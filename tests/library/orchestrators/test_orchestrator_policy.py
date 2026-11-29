@@ -52,11 +52,14 @@ def runtime(*, candidate="child", guard=True, gate=True):
             "config",
             "register_parent",
             "metric_calls",
+            "inherited_metric_calls",
             "validation_report",
             "promote",
             "record",
             "load_record",
             "finish_selected",
+            "import_round",
+            "commit_round",
             "snapshot",
         ]
     )
@@ -74,6 +77,8 @@ def runtime(*, candidate="child", guard=True, gate=True):
     rt.versions.side_effect = versions
     rt.gate_reports.return_value = ({"child": True}, {"parent": True})
     rt.evaluate.return_value = {"complete": True}
+    rt.import_round.return_value = (0, None)
+    rt.inherited_metric_calls.return_value = 0
     rt.stop_reason.return_value = None
     rt.max_attempts = 1
     rt.started.return_value = False

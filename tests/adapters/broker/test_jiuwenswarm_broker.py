@@ -154,7 +154,7 @@ def test_task_usage_claim_cannot_replace_trusted_gateway_bill(candidate, tmp_pat
 
     class Client:
         @staticmethod
-        def execute(*args, **kwargs):
+        def execute(request, **kwargs):
             return dict(
                 result=dict(
                     exit_code=0,
@@ -167,6 +167,7 @@ def test_task_usage_claim_cannot_replace_trusted_gateway_bill(candidate, tmp_pat
                     },
                 ),
                 resources=dict(task="task", gateway="gateway", network="network"),
+                run_id=request["run_id"],
                 image_id="sha256:fixed",
                 cleanup_confirmed=True,
             )

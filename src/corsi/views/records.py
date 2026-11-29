@@ -853,11 +853,17 @@ def evaluation_progress(run_dir, run_id=None, *, references=None, cache=None, hi
     for directory in root.glob("*"):
         try:
             metadata = directory.lstat()
-            stamp = metadata.st_ino, metadata.st_mtime_ns
+            if not stat.S_ISDIR(metadata.st_mode):
+                continue
+            paths = sorted(
+                (path for path in directory.glob("*.json") if path.stem.isascii() and path.stem.isdecimal()),
+                key=lambda path: int(path.stem),
+            )
+            stamp = metadata.st_ino, metadata.st_mtime_ns, paths
             if cache is not None and directory in cache and cache[directory][0] == stamp:
                 row = cache[directory][1]
             else:
-                row = _evaluation_progress(directory, run_id)
+                row = _evaluation_progress(directory, run_id, paths)
                 if cache is not None:
                     cache[directory] = stamp, row
         except (OSError, ValueError, KeyError, TypeError):
@@ -987,7 +993,7 @@ def _committed_progress(root, run_id, identity, references):
     return None
 
 
-def _evaluation_progress(directory, run_id):
+def _evaluation_progress(directory, run_id, paths):
     if directory.is_symlink() or not directory.is_dir():
         return None
     plan, _, _ = _read_evaluation_fact(directory / "0.json")
@@ -1000,10 +1006,6 @@ def _evaluation_progress(directory, run_id):
         return None
     counts = _EvaluationCounts(plan["conditions"])
     updates = []
-    paths = sorted(
-        (path for path in directory.glob("*.json") if path.stem.isascii() and path.stem.isdecimal()),
-        key=lambda path: int(path.stem),
-    )
     for sequence, path in enumerate(paths[1:], 1):
         if path.stem != str(sequence):
             break

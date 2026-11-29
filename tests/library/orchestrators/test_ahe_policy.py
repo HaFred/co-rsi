@@ -22,7 +22,8 @@ pytestmark = pytest.mark.unit
 )
 def test_ahe_stops_and_returns_last_retained(monkeypatch, baseline, stop, reason, steps):
     rt = Mock(
-        spec=["evaluate", "config", "stop_reason", "version_state", "promote", "finish_selected"]
+        spec=["evaluate", "config", "stop_reason", "version_state", "promote", "finish_selected",
+              "import_round", "commit_round", "checkpoint_artifact"]
     )
     rt.config = {"primary_metric": "score"}
     rt.evaluate.return_value = {
@@ -30,12 +31,14 @@ def test_ahe_stops_and_returns_last_retained(monkeypatch, baseline, stop, reason
         "metrics": {"score": baseline},
         "conditions": {"metrics": {"score": {"direction": "maximize"}}},
     }
+    rt.import_round.return_value = (0, None)
     rt.stop_reason.return_value = stop
     rt.version_state.return_value = {"current_version": "last" if steps else "root"}
+    evidence = dict(effect="helpful", optimize_call="optimize-0", gate_call="gate-0")
     step = Mock(
         side_effect=[
-            ("middle", {"metrics": {"score": 0.5}}, {"effect": "helpful"}, []),
-            ("last", {"metrics": {"score": 0.2}}, {"effect": "harmful"}, []),
+            ("middle", {"metrics": {"score": 0.5}, "evaluation_id": "middle-train"}, evidence, []),
+            ("last", {"metrics": {"score": 0.2}, "evaluation_id": "last-train"}, None, []),
         ]
     )
     monkeypatch.setattr(orchestrator, "_step", step)
@@ -45,7 +48,7 @@ def test_ahe_stops_and_returns_last_retained(monkeypatch, baseline, stop, reason
     assert step.call_count == steps
     if steps:
         assert step.call_args_list[1].args[3] == "middle"
-        assert step.call_args_list[1].args[5] == {"effect": "helpful"}
+        assert step.call_args_list[1].args[5] == evidence
     selected = "last" if steps else "root"
     rt.promote.assert_called_once_with(selected, key="ahe:promotion")
     assert rt.finish_selected.call_args.args == (reason, [selected], selected)

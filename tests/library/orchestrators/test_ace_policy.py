@@ -33,6 +33,8 @@ def test_mode_selection_and_stream_mean(monkeypatch, mode, scores, selected):
             "load_record",
             "promote",
             "finish_selected",
+            "import_round",
+            "commit_round",
         ]
     )
     rt.tasks = [
@@ -41,6 +43,7 @@ def test_mode_selection_and_stream_mean(monkeypatch, mode, scores, selected):
         SimpleNamespace(split="val"),
     ]
     rt.config = {"primary_metric": "score"}
+    rt.import_round.return_value = (0, None)
     rt.stop_reason.return_value = None
     rt.evaluate.side_effect = [{"complete": True, "metrics": {"score": s}} for s in scores]
     rt.load_record.side_effect = [{"scores": [0.2, 0.4]}, {"scores": [0.9]}]
@@ -70,6 +73,8 @@ def test_offline_final_validation_after_unvalidated_update(monkeypatch, final_sc
             "load_record",
             "promote",
             "finish_selected",
+            "import_round",
+            "commit_round",
         ]
     )
     rt.tasks = [
@@ -78,6 +83,7 @@ def test_offline_final_validation_after_unvalidated_update(monkeypatch, final_sc
         SimpleNamespace(split="val"),
     ]
     rt.config = {"primary_metric": "score"}
+    rt.import_round.return_value = (0, None)
     rt.stop_reason.return_value = None
     rt.evaluate.side_effect = [
         {"complete": True, "metrics": {"score": s}} for s in (0.5, final_score)

@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | [English](README.md) · [openJiuwen website](https://www.openjiuwen.com/en/)
 
-CO-RSI orchestrates evaluation and iterative improvement of AI agents, comparing harnesses and artifacts against a baseline and recording scores and model usage.
+CO-RSI is a framework for recursive self-improvement in AI systems, designed to evolve artifacts, agent harnesses, and models together and to compare improvement algorithms under consistent evaluation criteria and cost constraints.
 
 This product serves solely as a workflow orchestration tool and does not embed any AI model capabilities. When users integrate AI models for specific business scenarios, they shall bear full responsibility for compliance obligations under the EU AI Act and other relevant regulatory frameworks.
 

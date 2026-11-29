@@ -89,6 +89,7 @@ def history(tmp_path):
         history=lambda: copy.deepcopy([dict(event=e) for e in events]),
     )
     kernel = SimpleNamespace(
+        journal={},
         archive=archive,
         snapshots=store,
         scope=ScopeGuard(ScopeSpec(("*.py",))),

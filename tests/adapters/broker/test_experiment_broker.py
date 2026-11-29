@@ -71,11 +71,12 @@ class AuditEngine(Engine):
     def __init__(self):
         super().__init__()
         self.pending = True
+        self.settles_on_stop = True
 
     def request(self, method, path, body=None, **kwargs):
         if method == "GET" and path == "/version":
             return b"{}"
-        if method == "POST" and path.endswith("-gateway/stop?t=3"):
+        if self.settles_on_stop and method == "POST" and path.endswith("-gateway/stop?t=3"):
             self.pending = False
         if "-gateway/logs?" in path:
             record = (
@@ -164,7 +165,9 @@ def test_create_preserves_security_and_effective_task_budgets(tmp_path):
         and config["max_calls"] == 10
         and config["llm"]["max_tokens"] == 128
     )
-    assert "read_chat_stream" in gateway["Entrypoint"][-1]
+    from corsi.substrate.sandbox.experiment_broker import MINIAGENT_GATEWAY_ENTRYPOINT
+
+    assert gateway["Entrypoint"][-2:] == ["-m", MINIAGENT_GATEWAY_ENTRYPOINT]
     assert gateway["HostConfig"]["ReadonlyRootfs"] and gateway["HostConfig"]["CapDrop"] == ["ALL"]
     assert "synthetic-secret" not in json.dumps(task) and "/var/run/docker.sock" not in json.dumps(
         task
@@ -225,6 +228,7 @@ def test_nonblocking_settlement_survives_restart_and_retains_failed_task(tmp_pat
 
 def test_settlement_expires_with_unknown_usage(tmp_path):
     broker, engine, payload = scene(tmp_path)
+    engine.settles_on_stop = False
     broker.settlement_seconds = 0
     broker.create(payload)
     broker.start(payload["run_id"], payload["execution_id"])
@@ -272,7 +276,7 @@ def test_running_reply_crossing_deadline_still_collects_broker_terminal_result(m
     def call(self, operation, scope):
         operations.append(operation)
         if operation == "create":
-            return dict(corsi_transport=TRANSPORT)
+            return dict(corsi_transport=TRANSPORT, corsi_capabilities=["miniagent_task_gateway"])
         if operation == "delete":
             return dict(cleanup_confirmed=True)
         if operation == "wait":

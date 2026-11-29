@@ -9,6 +9,7 @@ from corsi.kernel.state.history import HistoryService
 
 def test_opro_history_never_dispatches_other_queries(monkeypatch):
     kernel = SimpleNamespace(
+        journal={},
         archive=SimpleNamespace(history=lambda: []),
         operators={
             "diagnose": dict(

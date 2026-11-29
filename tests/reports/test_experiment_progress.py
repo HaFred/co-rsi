@@ -4,6 +4,7 @@
 
 import io
 import json
+import os
 import sys
 
 from corsi.reports.progress import Progress, failure_reason
@@ -46,7 +47,10 @@ def test_progress_uses_durable_counts_without_exposing_tasks(tmp_path):
     progress.poll()
     item(folder, 1, "PRIVATE_TASK_1")
     progress.poll()
+    stamp = folder.stat()
     item(folder, 2, "PRIVATE_TASK_2", status="error")
+    # Consecutive appends can share a directory timestamp on CI filesystems.
+    os.utime(folder, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
     progress.poll()
     progress.poll()
     text = console.getvalue()

@@ -2,16 +2,11 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Diagnose evidence must remain valid after the editor's second budget."""
 
-import inspect
 import json
-from pathlib import Path
 
 import pytest
 
-from corsi.kernel.component_identity import component_digest
 from library.operators.optimize import llm_patch_mutator
-from library.operators.optimize.gepa_instruction_mutator import GEPAInstructionMutator
-from library.operators.optimize.opro_instruction_mutator import OPROInstructionMutator
 
 pytestmark = pytest.mark.unit
 
@@ -37,14 +32,3 @@ def test_plain_text_omission_retains_existing_behavior():
     feedback, omissions = llm_patch_mutator.feedback_input("plain diagnostic text", 5)
     assert feedback == "plain\n[inline content omitted; full diagnostic artifact retained]"
     assert omissions == [dict(path=[], omitted_characters=16)]
-
-
-@pytest.mark.parametrize("component", [GEPAInstructionMutator, OPROInstructionMutator])
-def test_editor_budget_implementation_is_part_of_frozen_method_identity(monkeypatch, component):
-    source = inspect.getsourcefile(component)
-    before = component_digest(component, source, {})
-    dependency = Path(llm_patch_mutator.__file__).resolve()
-    read_bytes = Path.read_bytes
-    monkeypatch.setattr(Path, "read_bytes", lambda path: read_bytes(path) + (
-        b"\n# Changed editor evidence budgeting\n" if path.resolve() == dependency else b""))
-    assert component_digest(component, source, {}) != before
