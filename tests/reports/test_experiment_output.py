@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from corsi.reports import publication as output
 from corsi.run import experiment_run as workflow
@@ -236,6 +237,16 @@ def test_export_ownership_and_batch_only_recognizes_new_experiments(tmp_path, re
 def test_batch_preserves_metric_protocol(tmp_path, report, monkeypatch, benchmark, label, has_f1):
     batch = tmp_path / "batch"
     config = write_experiment_profile(tmp_path / "experiment.yaml", benchmark)
+    if benchmark in {"nq", "musique"}:
+        data = yaml.safe_load(config.read_text())
+        fixture = Path(__file__).parents[1] / f"fixtures/native-baseline/{benchmark}.yaml"
+        protocol = yaml.safe_load(fixture.read_text())["benchmark"]
+        protocol["options"]["splits"] = {
+            split: str((fixture.parent / path).resolve())
+            for split, path in protocol["options"]["splits"].items()
+        }
+        data["benchmark"] = protocol
+        config.write_text(yaml.safe_dump(data))
     experiment = workflow._initialize(batch / "experiments/test", config)
     (experiment / "run").mkdir()
     (experiment / "run/archive.jsonl").write_text("report boundary")

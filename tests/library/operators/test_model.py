@@ -61,7 +61,15 @@ def test_structured_diagnosis_reads_supported_response_shapes(shape):
     )
     assert result.findings[0].hypothesis == finding["hypothesis"]
     assert result.findings[0].insufficient_evidence == "No causal trace"
-    assert artifacts["diagnosis-input"]["messages"] == model.calls[0]["messages"]
+    effective, = [
+        value["messages"] for key, value in artifacts.items()
+        if key.startswith("diagnosis-effective-input-")
+    ]
+    original = artifacts["diagnosis-input"]["messages"]
+    assert effective == model.calls[0]["messages"]
+    assert effective[0]["content"].startswith(original[0]["content"])
+    assert "Exact final diagnosis contract" in effective[0]["content"]
+    assert effective[1] == original[1]
     if shape == "native":
         assert artifacts["diagnosis-response"] == response
     else:

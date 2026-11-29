@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | [English](README.md) · [openJiuwen 官网](https://www.openjiuwen.com/)
 
-CO-RSI 是面向 AI Agent 的评测与演进编排框架，通过基线评测、候选改进和复评，帮助开发者比较 Agent 的运行方式与产物质量，并追溯评分和模型用量。
+CO-RSI 是面向 AI 系统的递归自演进框架，旨在让交付产物、智能体 Harness 和模型协同演进，并在统一的评测标准和成本约束下比较不同演进算法的效果。
 
 本产品仅作为流程编排工具，不包含 AI 模型能力；用户在连接AI模型用于特定业务场景时，需自行承担欧盟 AI 法案等相关合规义务
 

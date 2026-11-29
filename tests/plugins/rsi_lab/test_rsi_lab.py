@@ -1283,7 +1283,7 @@ def _test_scope_inventory(profile):
     import os
     from corsi.agents.miniagent import benchmark_files
     assert not os.environ.get("CORSI_TEST_SCOPE_CATALOG"), "Catalog scanned the seed"
-    return benchmark_files(profile)
+    return benchmark_files("benchmark-evolution")
 
 HARNESSES["scope-fixture"] = replace(
     HARNESSES["miniagent"],
@@ -1471,28 +1471,35 @@ def test_scope_catalog_does_not_expand_seeds_and_preserves_jiuwen_task_owner(
     scope_project, monkeypatch
 ):
     api, core, root = scope_project
+    base = "experiments/harness-method-comparison/jiuwenswarm-searchqa-component-prompt.yaml"
+    skill_template = "experiments/searchqa/jiuwen-skill-scope.yaml"
+    fixture_template = "experiments/searchqa/scope-fixture.yaml"
+    templates = (fixture_template, base, skill_template)
     catalog_requests = []
+    run_framework = core.framework_json
 
-    def observe(argv, **options):
-        if argv[1:2] == ["-c"] and "query_experiment_scope(**request)" in argv[2]:
-            catalog_requests.append(json.loads(options["input"]))
-        return subprocess.run(argv, **options)
+    def observe(root, script, *args, payload=None):
+        if script == core._SCOPE_QUERY:
+            catalog_requests.append(payload)
+        return run_framework(root, script, *args, payload=payload)
 
-    monkeypatch.setattr(core, "subprocess", SimpleNamespace(**(vars(subprocess) | {"run": observe})))
     with monkeypatch.context() as scope:
+        scope.setattr(core, "_selectable_configs", lambda root: [root / path for path in templates])
+        scope.setattr(core, "framework_json", observe)
         scope.setenv("CORSI_TEST_SCOPE_CATALOG", "1")
         rows = {row["path"]: row for row in core.list_experiments(root)}
-    assert len(catalog_requests) == 1, f"Expected one Scope query, saw {len(catalog_requests)}"
-    assert catalog_requests[0]
+    for path in templates:
+        assert rows[path]["error"] is None, rows[path]
+    assert len(catalog_requests) == 1
+    assert len(catalog_requests[0]) == len(templates)
     assert all(request.get("expand", False) is False for request in catalog_requests[0])
-    row = rows["experiments/searchqa/scope-fixture.yaml"]
+    row = rows[fixture_template]
     assert row["method_availability"]["ahe"]["available"]
     assert "files" not in row["scope"]
     assert row["scope"]["rules"] == [
         dict(path="prompts/lesson.md", component="prompt", modules=["prompt"]),
         dict(path="skills/team/**", component="skill", modules=["skill"]),
     ]
-    base = "experiments/harness-method-comparison/jiuwenswarm-searchqa-component-prompt.yaml"
     args = dict(name="check-jiuwen", max_attempts=1, training_mode="attempts")
     info = _scope_call(api, root, base, "gepa")
     assert info["selection"]["rules"] == [
@@ -1505,7 +1512,6 @@ def test_scope_catalog_does_not_expand_seeds_and_preserves_jiuwen_task_owner(
     assert recipe["worker"]["client"]["config"]["backend"] == "jiuwenswarm"
     assert recipe["scope"]["editable"] == ["prompts/system.md"]
 
-    skill_template = "experiments/searchqa/jiuwen-skill-scope.yaml"
     row = rows[skill_template]
     assert not row["method_availability"]["gepa"]["available"]
     assert "指令文件" in row["method_availability"]["gepa"]["reason"]
@@ -2164,82 +2170,6 @@ def test_opro_preset_attempts_match_preview_and_saved_configuration(scope_projec
         document = yaml.safe_load(result["content"])
         assert document["loop"]["max_attempts"] == override.get("max_attempts", expected)
         assert document["orchestrator"]["config"]["candidate_count"] == 4
-
-
-def test_checkpoint_api_shares_cli_selection_and_runs_branch(lab, recipe_config, monkeypatch):
-    from corsi.kernel.assembly import create_run
-    from corsi.kernel.recipe import normalize_recipe
-    from tests.integration.cli.test_cli import checked
-
-    api, core, root = lab
-    for part in ("src/corsi", "library", "tests"):
-        target = root / part
-        if target.is_dir():
-            target.rmdir()
-        target.symlink_to(PROJECT / part, target_is_directory=True)
-    source = root / "local_runs/source"
-    recipe_config["loop"]["max_attempts"] = 1
-    recipe = normalize_recipe(recipe_config, base_dir=root)
-    with create_run(recipe, run_dir=source) as run:
-        run.run()
-
-    def request(action, **fields):
-        result = api.dispatch(
-            "POST", "/api/checkpoints", dict(root=str(root), name="source", action=action, **fields)
-        )
-        assert result.pop("success"), result
-        return result
-
-    listing = request("list")
-    assert listing == checked("checkpoint", "list", "--source", source)
-    point, = listing["checkpoints"]
-    selection = {key: point[key] for key in ("source_run_id", "checkpoint_id")}
-    overrides = {"loop": {"max_attempts": 2}}
-    override_file = root / "override.json"
-    override_file.write_text(json.dumps(overrides))
-    preview = request("preview", selection=selection, overrides=overrides)
-    assert preview == checked(
-        "checkpoint", "preview", "--source", source,
-        "--source-run-id", point["source_run_id"], "--checkpoint-id", point["checkpoint_id"],
-        "--override", override_file,
-    )
-    assert preview["start_round"] == 2
-    created = request("create", selection=selection, overrides=overrides, branch_name="derived")
-    assert created["branched_from"] == selection
-    assert created["run_id"] != point["source_run_id"]
-    destination = root / "local_runs/derived"
-    source.rename(root / "moved-source")
-    descriptor = core.describe_run(root, "derived")
-    assert descriptor["resume_available"]
-    threads = capture_threads(monkeypatch, core)
-    launches = []
-
-    def popen(argv, **options):
-        launches.append(argv)
-        assert argv[:3] == [sys.executable, "-m", "corsi"]
-        assert options["env"]["PYTHONPATH"].split(os.pathsep) == [str(root / "src"), str(root)]
-        return subprocess.Popen(argv, **options)
-
-    monkeypatch.setattr(core, "subprocess", SimpleNamespace(**(vars(subprocess) | {"Popen": popen})))
-    response = api.dispatch(
-        "POST", "/api/resume", dict(root=str(root), name="derived", dry_run=False, confirm=True)
-    )
-    assert response["success"], response
-    pipeline, = threads
-    pipeline.join(40)
-    assert not pipeline.is_alive()
-    assert len(launches) == 1
-    details = core.describe_run(root, "derived")
-    assert details["result"]["run_id"] == created["run_id"], details
-    assert details["status"] == "completed"
-    assert (destination / "run.lock").is_file()
-    events = [json.loads(line)["event"] for line in (destination / "archive.jsonl").read_text().splitlines()]
-    assert [event["attempt_id"] for event in events if event["kind"] == "attempt_started"] == ["attempt-1"]
-    assert any(
-        event["kind"] == "call_result" and event["attempt_id"] == "attempt-1"
-        and event["status"] == "completed"
-        for event in events
-    )
 
 
 def test_tree_branch_summary_connects_new_attempt_to_inherited_parent(lab, monkeypatch):

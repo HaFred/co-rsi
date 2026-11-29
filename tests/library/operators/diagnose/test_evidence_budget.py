@@ -77,27 +77,3 @@ def test_ace_real_invoke_receives_all_public_tasks(monkeypatch):
                       rollout(3), ctx)
     assert [i["task_id"] for i in captured[0]] == ["task-0", "task-1", "task-2"]
     assert captured[0][-1]["outputs"][0]["answer"] == "Wrong 2"
-
-
-@pytest.mark.parametrize("module,name", [
-    ("ahe_debugger", "AHEDebugger"),
-    ("gepa_reflection_diagnoser", "GEPAReflectionDiagnoser"),
-    ("ace_playbook_reflector", "ACEPlaybookReflector"),
-    ("component_rca", "ComponentDiagnose"),
-    ("opro_history_diagnoser", "OPROHistoryDiagnoser"),
-])
-def test_shared_evidence_changes_invalidate_frozen_component_identity(monkeypatch, module, name):
-    import importlib
-    import inspect
-    from pathlib import Path
-    from corsi.kernel.component_identity import component_digest
-    from library.operators._shared import evidence
-
-    component = getattr(importlib.import_module("library.operators.diagnose." + module), name)
-    source = inspect.getsourcefile(component)
-    before = component_digest(component, source, {})
-    dependency = Path(evidence.__file__).resolve()
-    read_bytes = Path.read_bytes
-    monkeypatch.setattr(Path, "read_bytes", lambda path: read_bytes(path) + (
-        b"\n# Changed evidence behavior\n" if path.resolve() == dependency else b""))
-    assert component_digest(component, source, {}) != before

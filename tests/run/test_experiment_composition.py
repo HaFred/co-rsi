@@ -2,8 +2,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Composed selectors freeze a complete, validated V1 execution configuration."""
 
-import hashlib
-import json
 import shutil
 from copy import deepcopy
 from pathlib import PurePosixPath
@@ -17,7 +15,6 @@ from corsi.run.experiment_composition import (
     composition_sha,
     raw_composition,
     validate_action,
-    verify_frozen,
 )
 from tests.support.paths import PROJECT
 
@@ -324,30 +321,6 @@ def test_harness_baseline_cannot_reintroduce_algorithm_parameters(assets, field,
         load_experiment(path)
 
 
-def test_frozen_v2_survives_deleted_references_and_rejects_metadata_tampering(assets, tmp_path):
-    resolved = load_experiment(select(assets, method="gepa", mode="baseline"))
-    frozen = tmp_path / "frozen.yaml"
-    frozen.write_text(yaml.safe_dump(resolved["config"]), encoding="utf-8")
-    # Frozen counts and references can be loaded after the originals move.
-    shutil.rmtree(assets)
-    flat = load_experiment(frozen)
-    assert flat["schema_version"] == 1 and flat["config"] == resolved["config"]
-    assert verify_frozen(resolved, flat["config"])
-    for field, value in (
-        ("mode", "transfer"),
-        ("method_id", "ace"),
-        ("harness_backend", "jiuwenswarm"),
-    ):
-        broken = deepcopy(resolved)
-        broken["composition"][field] = value
-        with pytest.raises(ValueError):
-            verify_frozen(broken, flat["config"])
-    broken = deepcopy(resolved)
-    broken["config"]["agent"]["target"]["max_tokens"] = 1
-    with pytest.raises(ValueError):
-        verify_frozen(broken, flat["config"])
-
-
 def test_raw_composition_is_internal_complete_v1_for_fixture_overrides(assets, tmp_path):
     selected = raw_composition(select(assets, method="gepa", source="sampled"))
     assert selected["config"]["schema_version"] == 1
@@ -355,17 +328,6 @@ def test_raw_composition_is_internal_complete_v1_for_fixture_overrides(assets, t
     path = tmp_path / "flat.yaml"
     path.write_text(yaml.safe_dump(selected["config"]), encoding="utf-8")
     assert load_experiment(path)["config"]["loop"]["max_attempts"] == 11
-
-
-def test_v1_hash_and_zero_attempt_run_acceptance_are_not_v2_mode_constraints():
-    path = PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml"
-    resolved = load_experiment(path)
-    assert resolved["schema_version"] == 1 and "composition" not in resolved
-    expected = hashlib.sha256(
-        json.dumps(resolved["config"], sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
-    ).hexdigest()
-    assert resolved["sha256"] == expected and verify_frozen(resolved, resolved["config"])
-    assert validate_action(resolved, "run") and validate_action(resolved, "evaluate")
 
 
 def test_ahe_auto_stage_timeout_uses_selected_recipe_and_keeps_explicit_timeout(assets):

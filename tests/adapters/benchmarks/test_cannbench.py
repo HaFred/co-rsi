@@ -281,6 +281,7 @@ def test_official_grading_runs_template_and_reads_newest_report(dataset, tmp_pat
         reports = workspace / "reports"
         stale = reports / "cann_final_eval_old.json"
         stale.write_text(json.dumps({"overall_score": 1.0}), encoding="utf-8")
+        os.utime(stale, (1, 1))
         (reports / "cann_final_eval_new.json").write_text(
             json.dumps(
                 {

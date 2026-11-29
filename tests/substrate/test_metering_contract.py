@@ -101,7 +101,7 @@ def test_snapshot_harness_usage_requirement_is_independent(tmp_path, required):
     harness = object.__new__(SnapshotHarness)
     harness.requires_usage = required
     harness.config = dict(
-        provider="fixture", failure_policy="stop", max_tokens=16, max_retry_tokens=16
+        backend="miniagent", provider="fixture", failure_policy="stop", max_tokens=16, max_retry_tokens=16
     )
     harness.run_id = "run"
     adapter = SimpleNamespace(
