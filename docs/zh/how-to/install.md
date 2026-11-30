@@ -26,7 +26,7 @@ docker info --format '{{.OSType}}'
 准备 Git 和 uv，然后克隆 CO-RSI 上游仓库的 `develop` 分支。已有该分支的源码时，进入含 `pyproject.toml` 和 `uv.lock` 的根目录，从 `uv sync --locked` 开始。
 
 ```sh
-git clone --branch develop https://gitcode.com/Agent_RSI/CO-RSI.git co-rsi
+git clone --branch develop https://gitcode.com/openJiuwen/co-rsi.git co-rsi
 cd co-rsi
 uv sync --locked
 uv run corsi --help

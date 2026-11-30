@@ -1,51 +1,45 @@
-# CO-RSI 文档 | Documentation
+# CO-RSI documentation
 
-## 教程 | Tutorial
+[中文](README.zh.md) | [English](README.md)
 
-- [第一次评测并演进一个 Agent](zh/tutorial/01-first-evolution.md) | [English](en/tutorial/01-first-evolution.md)
+## Tutorial
 
-## 操作指南 | How-to
+- [Evaluate and evolve your first agent](en/tutorial/01-first-evolution.md)
 
-- [为已有 Target 接入问答任务](zh/how-to/add-benchmark.md) | [English](en/how-to/add-benchmark.md)
+## How-to
 
-- [接入 Harness](zh/how-to/add-harness.md) | [English](en/how-to/add-harness.md)
+- [Add benchmark](en/how-to/add-benchmark.md)
+- [Add a harness](en/how-to/add-harness.md)
+- [Configure RRSI](en/how-to/configure-rrsi.md)
+- [Install](en/how-to/install.md)
+- [Manage existing runs](en/how-to/manage-runs.md)
+- [Run in workswarm](en/how-to/run-in-workswarm.md)
+- [Add an evolution algorithm](en/how-to/add-algorithm.md)
+- [Write an Operator and verify a stage policy](en/how-to/write-operator.md)
+- [Write an Orchestrator and verify recovery](en/how-to/write-orchestrator.md)
 
-- [配置 RRSI](zh/how-to/configure-rrsi.md) | [English](en/how-to/configure-rrsi.md)
+## Reference
 
-- [安装 CO-RSI](zh/how-to/install.md) | [English](en/how-to/install.md)
+- [Modules and interfaces](en/reference/README.md)
+- [Command line](en/reference/cli.md)
+- [Experiment configuration](en/reference/experiment-config.md)
+- [Built-in operators](en/reference/operator-catalog.md)
+- [Built-in orchestrators](en/reference/orchestrator-catalog.md)
+- [Run reports](en/reference/run-reports.md)
+- [Supported components](en/reference/supported-components.md)
 
-- [查看、恢复和比较已有运行](zh/how-to/manage-runs.md) | [English](en/how-to/manage-runs.md)
+## Explanation
 
-- [在 WorkSwarm 中完成 SearchQA 实验](zh/how-to/run-in-workswarm.md) | [English](en/how-to/run-in-workswarm.md)
+- [Architecture](en/explanation/architecture.md)
+- [Evaluation and comparison](en/explanation/evaluation-and-comparison.md)
+- [From recipe to selected version](en/explanation/evolution-process.md)
+- [Execution and recovery](en/explanation/execution-and-recovery.md)
+- [RRSI search](en/explanation/rrsi-search.md)
 
-- [开发 Operator：实现、绑定并验证一个阶段策略](zh/how-to/write-operator.md) | [English](en/how-to/write-operator.md)
+## Examples and research
 
-- [开发 Orchestrator：组织阶段、结束轮次并验证恢复](zh/how-to/write-orchestrator.md) | [English](en/how-to/write-orchestrator.md)
-
-## 参考 | Reference
-
-- [模块与接口参考](zh/reference/README.md) | [English](en/reference/README.md)
-
-- [命令行](zh/reference/cli.md) | [English](en/reference/cli.md)
-
-- [实验配置](zh/reference/experiment-config.md) | [English](en/reference/experiment-config.md)
-
-- [内置算子](zh/reference/operator-catalog.md) | [English](en/reference/operator-catalog.md)
-
-- [内置编排器](zh/reference/orchestrator-catalog.md) | [English](en/reference/orchestrator-catalog.md)
-
-- [运行报告](zh/reference/run-reports.md) | [English](en/reference/run-reports.md)
-
-- [正式支持清单](zh/reference/supported-components.md) | [English](en/reference/supported-components.md)
-
-## 原理 | Explanation
-
-- [CO-RSI 架构](zh/explanation/architecture.md) | [English](en/explanation/architecture.md)
-
-- [评估、版本比较与结果解释](zh/explanation/evaluation-and-comparison.md) | [English](en/explanation/evaluation-and-comparison.md)
-
-- [从配方到选中版本](zh/explanation/evolution-process.md) | [English](en/explanation/evolution-process.md)
-
-- [受管执行、提交与恢复](zh/explanation/execution-and-recovery.md) | [English](en/explanation/execution-and-recovery.md)
-
-- [RRSI 演进策略](zh/explanation/rrsi-search.md) | [English](en/explanation/rrsi-search.md)
+- [SearchQA](../examples/searchqa_harness/README.md)
+- [Hello World](../examples/hello_world/README.md)
+- [Paper refinement](../examples/paper_refinement/README.md)
+- [Ascend C kernels](../examples/cannbench_operator/README.md)
+- [Research comparisons and migration](../experiments/README.md)

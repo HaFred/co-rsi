@@ -40,7 +40,7 @@ class Orchestrator(DefaultOrchestrator):
 
 
 def prepare(config, **requirements):
-    return normalize_config(config), {}, None, False
+    return normalize_config(config), {}, False
 ```
 
 `runtime.operators.select` 由 Recipe 绑定具体选父策略。编排器用 `runtime.call()` 指定这轮何时调用它，框架负责受管调度和归档。输入含轮次、可选版本、尝试历史和上下文。第 0 轮的调用 key 为 `attempt-0:select`。同一个逻辑步骤恢复时必须用同一个 key 和同一份输入，框架也会核对绑定的实现身份。
@@ -49,9 +49,9 @@ Select 返回的 `choice.parent_id` 通过 `finish_attempt()` 进入轮次终态
 
 ## 注册并启动
 
-在 `library/orchestrators/__init__.py` 的 `BUILTINS` 中加入 `"my_search": "library.orchestrators.my_search"`。从源码根目录执行 `mkdir -p local_runs`，将以下配置保存为 `local_runs/select-demo.yaml`。
+在 `library/orchestrators/__init__.py` 的 `BUILTINS` 中加入 `"my_search": "library.orchestrators.my_search"`。从源码根目录执行 `mkdir -p local_runs`。
 
-复制 [官方配置](../../../examples/searchqa_harness/searchqa.yaml)，在副本中修改以下字段。保留其他必填配置。
+将[官方配置](../../../examples/searchqa_harness/searchqa.yaml)复制为 `local_runs/select-demo.yaml`。整段替换 `orchestrator.operators.rollout`，其余字段按所示路径更新，保留其他阶段绑定。
 
 ```yaml
 name: searchqa-select-demo
@@ -144,8 +144,8 @@ def test_select_only_recovery(tmp_path, recipe_config, monkeypatch):
 uv run --locked pytest tests/integration/test_select_only_example.py
 ```
 
-框架在复用前先核对调用身份，已有结果才能按 key 继续。若变更了同一 key 的输入，框架会报告身份冲突。 [运行时复用实现](../../../src/corsi/orchestration/runtime.py#L88)
+框架在复用前先核对调用身份，已有结果才能按 key 继续。若变更了同一 key 的输入，框架会报告身份冲突。 [运行时复用实现](../../../src/corsi/orchestration/runtime.py)
 
 ## 扩展到自己的阶段组合
 
-新增分支时，逐条写清条件、下一次调用、终态和从哪里恢复。例如，Filter 裁决为拒绝时，保存候选和拒绝理由，以 `rejected_filter` 结束。如果通过，再通过受管接口请求父子 Validation，交给 Gate 决定准入。恢复时重新读取已提交的 Filter 裁决，并沿同一分支继续。每个新步骤都要有稳定的调用 key 和对应的归档判据。 [默认流程](../../../library/orchestrators/default.py) · [RRSI 专题](configure-rrsi.md) · [执行与恢复](../explanation/execution-and-recovery.md)
+新增分支时，逐条写清条件、下一次调用、终态和从哪里恢复。例如，Filter 裁决为拒绝时，保存候选和拒绝理由，以 `rejected_filter` 结束。如果通过，再通过受管接口请求父子 Validation，交给 Gate 决定准入。恢复时重新读取已提交的 Filter 裁决，并沿同一分支继续。每个新步骤都要有稳定的调用 key 和对应的归档判据。 [默认流程](../../../library/orchestrators/default.py) · [RRSI 专题](configure-rrsi.md) · [执行与恢复](../explanation/execution-and-recovery.md) 将阶段组合装配为可复用的方法配方，见[接入新算法](add-algorithm.md)。

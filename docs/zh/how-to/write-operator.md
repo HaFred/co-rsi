@@ -6,7 +6,7 @@
 
 | 阶段 | 回答什么问题 | 主要输入 | 产出 |
 | --- | --- | --- | --- |
-| Select | 本轮从哪个版本开始？ | 可选版本和尝试历史 | 包含父版本 ID 的 `Selection` |
+| Select | 本轮从哪个版本开始？ | 可选版本和尝试历史 | 单父版本的 `Selection`，或多父版本的 `ParentSelection` |
 | Rollout | 用哪些训练任务了解父版本的表现？ | 父版本、Train 任务和可复用结果 | `RolloutPlan`，框架据此执行或复用评测 |
 | Diagnose | 训练表现暴露了什么问题？ | 可见的父版本和训练报告 | `DiagnosisReport` |
 | Optimize | 要改哪些资源？ | 候选工作区和诊断 | 工作区改动，由框架生成候选快照及差异 |
@@ -55,7 +55,7 @@ class PromptLengthLimit(FilterOperator):
 
 ## 绑定到 SearchQA
 
-从仓库根目录创建 `local_runs`，把 [官方演进配置](../../../examples/searchqa_harness/searchqa.yaml) 复制为 `local_runs/operator-demo.yaml`，并在副本内修改下列字段。Filter 用 `module/name` 绑定实现，并显式设置长度上限。候选可编辑范围收窄到系统 Prompt，样本和尝试次数缩小到一次验证所需的规模。
+从仓库根目录创建 `local_runs`，把 [官方演进配置](../../../examples/searchqa_harness/searchqa.yaml) 复制为 `local_runs/operator-demo.yaml`，并在副本内修改下列字段。整段替换 `orchestrator.operators.rollout`、`orchestrator.operators.filter` 和 `evolution.modules`；其余字段按所示路径更新。Filter 用 `module/name` 绑定实现，并显式设置长度上限。候选可编辑范围收窄到系统 Prompt，样本和尝试次数缩小到一次验证所需的规模。
 
 ```yaml
 name: searchqa-prompt-length
@@ -124,7 +124,7 @@ uv run corsi run \
 
 ## 推广到自己的 Operator
 
-先在阶段表中确定接口，明确返回对象、业务失败条件和允许的副作用。用固定输入检查判断分支，再从公开入口核对绑定、调用和实际产物。涉及受管 Worker 的算子，还要核对回执和费用记录。 [Operator 接口](../../../src/corsi/contracts/interfaces.py) · [评估和计量](../explanation/evaluation-and-comparison.md#报告怎样呈现质量用量与费用) · [测试入口](../../../tests/README.md)
+需要组合多个阶段时，见[接入新算法](add-algorithm.md)。先在阶段表中确定接口，明确返回对象、业务失败条件和允许的副作用。用固定输入检查判断分支，再从公开入口核对绑定、调用和实际产物。涉及受管 Worker 的算子，还要核对回执和费用记录。 [Operator 接口](../../../src/corsi/contracts/interfaces.py) · [评估和计量](../explanation/evaluation-and-comparison.md#报告怎样呈现质量用量与费用) · [测试入口](../../../tests/README.md)
 
 ### 算子注册与发现
 
