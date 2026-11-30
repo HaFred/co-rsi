@@ -14,7 +14,7 @@ files:
   - config/legacy_experiment_ids.json
   - config/legacy/workspace_experiment_fragments.json
 designs: [D-20261118-1509-rsi-lab-harness-base]
-updated: 2026-11-20
+updated: 2026-11-27
 ---
 
 # RSI Lab Harness 底座选择契约
@@ -25,4 +25,4 @@ updated: 2026-11-20
 
 研究配方的任务、方法、预算和编辑范围来自同一份已装配配置。沿用配方启动时，Runner 使用所选 YAML。切换方法时，Lab 读取 `config/lab_method_defaults.yaml` 的产品默认值，由框架结合当前 Harness 资源、指令文件和模板 Scope 计算编辑范围。产品默认值独立于研究配方。JiuwenSwarm 的受管环境由容器中的 Runner 检查。
 
-结构化数据集生成独立的 `baseline.yaml`，内含选定 Benchmark 和基线执行条件。旧模板标识通过显式映射指向等价入口。导入、预览、保存和启动使用同一份 `schema_version: 3` Experiment YAML。选择方法模板时将绑定及配置写入草稿。已落盘的旧配置通过 `corsi migrate-experiment` 转换，历史结果与恢复使用原归档。启动新的冻结迁移时，Lab 可只读挂载工作区 `local_runs/` 下的完整源实验，运行目录与源身份报告一起提供给 Runner。
+结构化数据集生成独立的 `baseline.yaml`，内含选定 Benchmark 和基线执行条件。旧模板标识通过显式映射指向等价入口。导入、预览、保存和启动使用同一份 `schema_version: 3` Experiment YAML。选择方法模板时将绑定及配置写入草稿。选用 GEPA 且显式设置尝试次数时，Lab 同时将该值写入 `loop.max_attempts` 和 Population 的 `orchestrator.config.max_iterations`。已落盘的旧配置通过 `corsi migrate-experiment` 转换，历史结果与恢复使用原归档。启动新的冻结迁移时，Lab 可只读挂载工作区 `local_runs/` 下的完整源实验，运行目录与源身份报告一起提供给 Runner。

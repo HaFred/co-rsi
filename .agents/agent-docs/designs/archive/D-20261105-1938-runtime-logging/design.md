@@ -205,4 +205,4 @@ SDK DefaultLogger 基于进程级 logging 名称管理，需要唯一名称并�
 - RSIHub：`RSI/code/RSIHub/src/evolve/candidate/smoke.py` 的 _redact 在保存前处理 stdout/stderr、URL 用户信息和凭据文本；`agent_launcher.py` 在一次调用完成后 write_text 保存 stdout.log/stderr.log。采用输出归属和文本规则，不照搬整段覆盖写入，也不推断所有路径都已脱敏。
 - 本地可行性实验验证了 SDK 专属 logger、不改变宿主配置、追加写入、格式化后堆栈脱敏、失败处理器降级和动态 SDK logger 路由。原始探针位于 `.agents/local/runtime-logging-design-20261105/`；这些证据只支持接入选择，不代表本方案已完成开发。
 
-开发需阅读 [S_04](../../../specs/corsi/S_04_version-records.md)、[S_07](../../../specs/corsi/S_07_kernel-runtime.md)、[S_10](../../../specs/corsi/S_10_managed-execution.md) 和 [S_14](../../../specs/corsi/S_14_runtime-logging.md)，按第 8 节组织验收。尚无实施归档；方案已具备交给 jw-dev 的条件，开发尚未开始。
+开发需阅读 [S_04](../../../specs/corsi/S_04_version-records.md)、[S_07](../../../specs/corsi/S_07_kernel-runtime.md)、[S_10](../../../specs/corsi/S_10_managed-execution.md) 和 [S_14](../../../specs/corsi/S_14_runtime-logging.md)，按第 8 节组织验收。尚无实施归档；方案已具备交给 corsi-dev 的条件，开发尚未开始。

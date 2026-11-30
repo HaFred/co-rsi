@@ -61,7 +61,7 @@ files:
 
 最终证据：local_runs/20261119-neutral-runtime-names/evidence/merged-installed-final.xml、merged-worker-broker.xml、preservation.json；完整路径映射和原修改快照见rename-manifest.json及preexisting.patch。镜像和安装证明在local_runs/20261119-neutral-runtime-images-03。中间版和负向收据保留，不把构建并行期间的预检/本地HTTP短超时归为命名逻辑错误；最终串行验证通过。另同步两处既有batch20测试断言和一处basename extends遗漏。
 
-按jw-review复核新旧入口、兼容边界、真实文件加载、类/注册引用、冻结身份、打包和远端冲突；本范围未发现可确认的未解决阻断项。README和S11/S15维护当前命名，详细复现续C开发与验证记录。未运行格式化或静态检查，未读改根.env，未重启付费实验、提交或推送。设计保持active，交付验收与后续提交另行确认。
+按corsi-review复核新旧入口、兼容边界、真实文件加载、类/注册引用、冻结身份、打包和远端冲突；本范围未发现可确认的未解决阻断项。README和S11/S15维护当前命名，详细复现续C开发与验证记录。未运行格式化或静态检查，未读改根.env，未重启付费实验、提交或推送。设计保持active，交付验收与后续提交另行确认。
 
 ## 2026-11-20 当前工作区交付复查
 

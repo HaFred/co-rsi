@@ -170,7 +170,7 @@ GEPA 单个原集成场景先通过（1 passed、3 deselected in 27.85s）。Rec
 
 使用基线 993c8f61 的真实旧运行补齐 batch、population、ACE online/offline、AHE 样本，转换后保留旧执行结果并继续完成原算法。正常续跑样本在创建时关闭运行总时限；另保留已过期样本验证原截止时间不刷新。7 项默认与其他模式迁移测试通过（83.59s），AHE 单独通过（16.32s）。随后隔离原生成目录，发现 AHE 命令参数中的 /tmp 别名没有被 /private/tmp 字符串匹配重定位。改为路径解析后匹配，隔离条件下 AHE 重验通过（15.94s）。全部迁移最终回归仍以文末新增结果为准。
 
-按 jw-review 对提交入口做定点检视，发现 finish_attempt 能直接写入采用状态。返回 jw-dev 后限制其为无修改、拒绝和失败；新增 retain_update 核对修改及 Guardrail，AHE 同时核对训练判定。finish_selected 也核对保留资格。接口、ACE 与 AHE 恢复测试 19 passed in 201.95s，退出码 0。
+按 corsi-review 对提交入口做定点检视，发现 finish_attempt 能直接写入采用状态。返回 corsi-dev 后限制其为无修改、拒绝和失败；新增 retain_update 核对修改及 Guardrail，AHE 同时核对训练判定。finish_selected 也核对保留资格。接口、ACE 与 AHE 恢复测试 19 passed in 201.95s，退出码 0。
 
 同一 attempt 多次 Rollout 原先会共用默认评估 ID。改为按调用 key 分配评估身份，原六步键保留历史评估名；独立调用与重复复用测试通过，接口合计 11 passed in 5.54s。删除项与 Recipe 盘点另发现 agentic.yaml、batch.yaml 片段仍使用旧层级，已转换为 orchestrator.operators；三个直接包含 diagnose/mutate 的方法片段仍是算子字典，按其原用途合并到 operators 内。
 
@@ -223,7 +223,7 @@ D-20261116-1028-evolution-orchestrator 的 I-01 至 I-06 开发范围已完成�
 
 在同一开发 worktree 的 CO-RSI/v1_mvp 中激活主检出 .venv，设置 PYTHONPATH 为当前 src 与项目目录，并清除继承代理后，执行 `python -m pytest tests/integration/test_ace_search.py tests/integration/test_ahe_search.py -q`，结果为 **7 passed in 185.80s，退出码 0**。用例覆盖 ACE online/offline 最终版本选择，以及 ACE/AHE 在修改保存、版本激活和 Gate 提交边界的中断恢复；日志位于 /tmp/corsi-entry-tests.log。复用现有行为测试，未新增 UT，未调用外部真实模型。
 
-按 jw-review 对本次三个代码文件的入口差异、装配调用和旧符号引用完成定点自检，未发现本次新增问题；S_21 同步入口说明。设计中的 run_ace/run_ahe 属于开发前源码盘点，保留其历史语义。本次验证仅覆盖入口统一增量，不替代全量回归或人工代码审查；尚未提交或推送。
+按 corsi-review 对本次三个代码文件的入口差异、装配调用和旧符号引用完成定点自检，未发现本次新增问题；S_21 同步入口说明。设计中的 run_ace/run_ahe 属于开发前源码盘点，保留其历史语义。本次验证仅覆盖入口统一增量，不替代全量回归或人工代码审查；尚未提交或推送。
 
 
 ## 框架机制与内置算法的目录边界
@@ -249,7 +249,7 @@ D-20261116-1028-evolution-orchestrator 的 I-01 至 I-06 开发范围已完成�
 
 另一次消费者验证为 69 passed、1 failed；失败来自既有 Agentic 测试仍访问旧 operators 层级，已对齐当前 orchestrator.operators，定点及最新 121 项复验均通过。qa 资源缺失已在本次修改前的代码快照中独立复现，保持范围外。测试日志与 XML 位于 `/tmp/corsi-layout-*.log` 和 `/tmp/corsi-layout-*.xml`，构建材料位于 `/tmp/corsi-layout-wheel/`；临时脚本和快照未进入项目产物。
 
-按 jw-review 复查本次相对修改前快照的差异，核对五个流程的主体、配置归属、注册/装配调用链、旧记录摘要及发布包路径，未发现其他本次新增问题。该自检不替代合并前人工审查。未运行格式化或静态检查；未提交、推送或修改主检出中的并行工作。
+按 corsi-review 复查本次相对修改前快照的差异，核对五个流程的主体、配置归属、注册/装配调用链、旧记录摘要及发布包路径，未发现其他本次新增问题。该自检不替代合并前人工审查。未运行格式化或静态检查；未提交、推送或修改主检出中的并行工作。
 
 
 最后一次在线重建因 PyPI TLS 连接失败未完成，随后使用缓存执行 `uv build --offline --wheel --out-dir /tmp/corsi-layout-wheel` 成功，退出码 0。独立读取 wheel 内的当前配置/迁移及编排源码核对字节一致，再从解包目录隔离导入五个入口与 37 个算子，退出码 0；最终包覆盖最后的局部清理。
@@ -272,7 +272,7 @@ AHE Mutate 保留必要字段校验和无修改、无效生成处理，去掉 ma
 
 离线 wheel 构建成功，解包验证无 library/support Python 实现，37 个注册算子隔离导入通过。旧记录的严格源码身份与拒绝机制保留；此次存在算子源码与 AHE 拒绝语义变化，不提供旧运行无条件换实现续跑的兼容适配。未执行旧记录全量正向迁移测试，不沿用前文的历史迁移通过结论。
 
-按 jw-review 对本增量的函数归属、调用者、声明传递和拒绝记录做自检，未发现其他本次新增问题。README、S_21 已同步实际行为，设计保持适配原则说明，不新增专项设计小结。未运行格式化、静态检查或真实模型验证，未提交或推送。
+按 corsi-review 对本增量的函数归属、调用者、声明传递和拒绝记录做自检，未发现其他本次新增问题。README、S_21 已同步实际行为，设计保持适配原则说明，不新增专项设计小结。未运行格式化、静态检查或真实模型验证，未提交或推送。
 
 
 ## 迁移方案文档修订（2026-11-16）
@@ -305,7 +305,7 @@ AHE Mutate 保留必要字段校验和无修改、无效生成处理，去掉 ma
 
 离线 wheel 构建成功，独立核对版本识别模块及兼容规则 JSON 已打包，解包环境成功加载规则。同步 S_22 当前契约、Library 说明、设计链接与自动索引；修正目录迁移时误改的测试 README 路径，测试本身仍按原有 tests/library 目录组织。
 
-按 jw-review 核对本次迁移增量的格式边界、源/目标锁、发布状态、原时间及历史事实、固定摘要规则和运行入口调用链，并检查完整待提交清单。此次提交包含执行 worktree 中已连续开发的编排、算子布局与职责、迁移、相关消费者和配套项目文档；无主检出并行修改、个人规则、凭据或临时脚本。公开接口与迁移逻辑仍需在合并流程保留人工代码审查，本地提交不代表已合并或推送。
+按 corsi-review 核对本次迁移增量的格式边界、源/目标锁、发布状态、原时间及历史事实、固定摘要规则和运行入口调用链，并检查完整待提交清单。此次提交包含执行 worktree 中已连续开发的编排、算子布局与职责、迁移、相关消费者和配套项目文档；无主检出并行修改、个人规则、凭据或临时脚本。公开接口与迁移逻辑仍需在合并流程保留人工代码审查，本地提交不代表已合并或推送。
 
 
 ## 用临时构造的历史记录替代归档
@@ -332,7 +332,7 @@ Default 与 Batch 保留待完成操作；Population、ACE、AHE 构造已提交
 
 最终验证从本 worktree 的 CO-RSI/v1_mvp 复用主检出 .venv，显式设置当前 src 和项目目录为 PYTHONPATH，清除继承代理。删除归档后的 `python -m pytest tests/migration -q` 为 **32 passed in 68.36s，退出码 0**。`python -m pytest tests/integration/test_batch_operators.py tests/integration/test_gepa_search.py tests/integration/test_ace_search.py tests/integration/test_ahe_search.py -q` 为 **17 passed in 477.58s，退出码 0**。日志和 XML 为 /tmp/corsi-generated-migration-verified.* 与 /tmp/corsi-generated-algorithm-recovery.*。首次替换验证暴露构造输入的事件字段、嵌套编码和 AHE 命令约束问题，均修正后通过；未放宽生产校验。
 
-按 jw-review 对照原测试断言和最终差异自检：旧归档读取引用已清除，生产 src/library 与 tests/support 无改动；仅保留临时构造器、fixture、相关断言和当前说明调整。S_22 的测试材料指向已更新，索引自动同步。不运行格式化或静态检查，不自动暂存、提交或推送。
+按 corsi-review 对照原测试断言和最终差异自检：旧归档读取引用已清除，生产 src/library 与 tests/support 无改动；仅保留临时构造器、fixture、相关断言和当前说明调整。S_22 的测试材料指向已更新，索引自动同步。不运行格式化或静态检查，不自动暂存、提交或推送。
 
 构造样本证明受支持历史格式的行为；与真实归档的对照提供来源依据。两者均不代表任意历史运行、任意旧实现或任意中断阶段无条件兼容。本次没有新增覆盖全部历史版本的承诺，也未执行无关框架的全量测试。
 
@@ -375,7 +375,7 @@ python -m pytest tests/kernel tests/library tests/migration tests/test_native_me
 
 ### 检视与交付
 
-按 jw-review 相对本节基线检视工作区的生产代码、YAML、全部新增或调整测试及四份 Spec，并核对 normalize_recipe → 组件能力校验 → 新建/冻结配置恢复 → Population → Guardrail/显式 probe → 正式 Gate → 记录读取的调用链。在本轮差异范围内未发现可确认的 P0–P3 问题；组件能力与 probe_gate 冲突在准备前阻断，原显式路径的阶段记录和恢复断言保留，新路径的内部报告、期限和实际调用次数均有证据。文档同步完成后使用既有同步器 API 按原索引作者重新生成，保留已有署名，没有修改同步工具或 Git 身份配置。
+按 corsi-review 相对本节基线检视工作区的生产代码、YAML、全部新增或调整测试及四份 Spec，并核对 normalize_recipe → 组件能力校验 → 新建/冻结配置恢复 → Population → Guardrail/显式 probe → 正式 Gate → 记录读取的调用链。在本轮差异范围内未发现可确认的 P0–P3 问题；组件能力与 probe_gate 冲突在准备前阻断，原显式路径的阶段记录和恢复断言保留，新路径的内部报告、期限和实际调用次数均有证据。文档同步完成后使用既有同步器 API 按原索引作者重新生成，保留已有署名，没有修改同步工具或 Git 身份配置。
 
 设计第 9.2 节五步实施与确定性验收已完成，设计继续保持 active/in-development，等待用户确认交付后再按生命周期归档。以上证据是本地确定性模型替身及真实受管进程验证，未运行真实外部模型实验或全仓全量回归；未执行格式化或静态检查，未提交、推送或合并，人工合并审查尚未进行。
 
@@ -429,7 +429,7 @@ python -m pytest tests/kernel tests/library tests/migration tests/test_native_me
 
 ### 本轮检视与交付
 
-按 jw-review 固定 HEAD ed983db2 与当前工作区差异，包含前轮同一特性的未提交内容、两项删除和未跟踪测试材料，逐项核对生产代码、配方、断言承接与六份 Spec。当前调用链为 Recipe 合法角色校验 → 六角色绑定 → Population 父本选择、Rollout、Diagnose、Mutate 与全种群去重 → Guardrail 内 TrainProbe 和增益判定 → 正式 Gate → 准入及最终选择。TrainProbe 的受限权限、固定期限、用量和结果持久化继续由 Runtime 执行；泛化调用元数据、报告读取与正式 Gate 证据检查保留。
+按 corsi-review 固定 HEAD ed983db2 与当前工作区差异，包含前轮同一特性的未提交内容、两项删除和未跟踪测试材料，逐项核对生产代码、配方、断言承接与六份 Spec。当前调用链为 Recipe 合法角色校验 → 六角色绑定 → Population 父本选择、Rollout、Diagnose、Mutate 与全种群去重 → Guardrail 内 TrainProbe 和增益判定 → 正式 Gate → 准入及最终选择。TrainProbe 的受限权限、固定期限、用量和结果持久化继续由 Runtime 执行；泛化调用元数据、报告读取与正式 Gate 证据检查保留。
 
 在本轮差异范围内未发现可确认的 P0–P3 问题。搜索 probe_gate、TrainGainGate、train_gain_gate、probe-train、probe_strict，在当前 CO-RSI/v1_mvp/src 和 library 中无匹配（rg 退出码 1 表示无匹配）；其他引用用途已在本节说明。删除专属实现、注册和旧执行分支，正常配置错误拒绝旧角色，没有新增转换器、身份映射、运行兼容分支或记录格式。迁移源码/夹具、历史实验目录、skill 工具及无关材料保持不变。当前 Spec 的文件索引同时修正 S_21 既有 src/library 前缀，使其指向实际 Library 文件。
 

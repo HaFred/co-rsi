@@ -61,3 +61,6 @@ CO-RSI/v1_mvp/examples/paper_refinement/.paper_cache/
 # Local experiment evidence and exported artifacts.
 /logs/
 /local_exports/
+
+# Local testing handoffs
+/.agents/agent-docs/designs/testing/

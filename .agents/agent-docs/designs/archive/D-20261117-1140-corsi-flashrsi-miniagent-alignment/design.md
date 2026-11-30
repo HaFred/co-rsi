@@ -55,7 +55,7 @@ archived-date: '2026-11-23'
 
 本设计将 SearchQA、HotpotQA 的 GEPA、ACE、OPRO、AHE 从“适配 A 当前算法”调整为“按 FlashRSI 主表相关历史实验组织”。模型由用户现有环境变量提供，使用 deepseek-flash；不读取、修改或提交根 .env。数据采用指定固定包，不将模型或数据差异作为本轮阻断条件。
 
-用户先确认进入设计阶段，成稿后明确答复“允许该最小 A 兼容修正，实施完整方案”。本方案及限定的 A 例外已获实施批准。实际实施与验证由 jw-dev 维护 F 记录，设计中的目标不代表代码已经完成。
+用户先确认进入设计阶段，成稿后明确答复“允许该最小 A 兼容修正，实施完整方案”。本方案及限定的 A 例外已获实施批准。实际实施与验证由 corsi-dev 维护 F 记录，设计中的目标不代表代码已经完成。
 
 本设计局部替代 [D-20261112-1950-corsi-yaml-native-methods](../D-20261112-1950-corsi-yaml-native-methods/design.md) 中 OPRO 的 Batch/Gate 选择、AHE 的六个已有文件及最后版本交付、统一单轮 Worker 的选择。旧设计的公共 Runner、权限、计量、失败报告和数据隔离原则继续适用；旧实验及 component_rca 行为不在本轮改写范围内。
 

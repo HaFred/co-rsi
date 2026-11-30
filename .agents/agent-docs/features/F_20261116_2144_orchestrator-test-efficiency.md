@@ -193,7 +193,7 @@ design_note: 用户确认五阶段测试优化计划并直接授权执行；沿�
 /Users/z2tng/dev/co-rsi/CO-RSI/v1_mvp/.venv/bin/python ../../.agents/local/evolution-orchestrator-evidence/ut-efficiency/policy_mutations.py
 ```
 
-本次按 jw-review 进行差异自检，核对适用规则、组件检查/Evaluator 的真实边界、算法恢复、参数组合与原断言承接；未发现尚需扩展验证的本次问题。该结论不是独立人工审查。唯一生产改动迁入主检出已存在的 `score_protocol` 修复：通过注册的 AIME 实现身份识别答案协议，使相同评分实现的合法别名能生成报告；原有注册别名公共 CLI 测试已在两轮全量通过，未知协议拒绝逻辑保留。
+本次按 corsi-review 进行差异自检，核对适用规则、组件检查/Evaluator 的真实边界、算法恢复、参数组合与原断言承接；未发现尚需扩展验证的本次问题。该结论不是独立人工审查。唯一生产改动迁入主检出已存在的 `score_protocol` 修复：通过注册的 AIME 实现身份识别答案协议，使相同评分实现的合法别名能生成报告；原有注册别名公共 CLI 测试已在两轮全量通过，未知协议拒绝逻辑保留。
 
 日常验证范围已同步 `tests/README.md`。没有运行格式化或静态检查、安装环境、调用在线模型、提交或推送。Linux 独立 UID、Windows 和缺失外部资源的跳过项仍未验证。用户完善 migration 产生的既有代码、文档和历史夹具清理保持原样，不作为本次测试效率改动归属。
 

@@ -5,10 +5,10 @@ type: F
 author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
 modules:
-- .agents/skills/jw-design
+- .agents/skills/corsi-design
 files:
-- .agents/skills/jw-design/scripts/generate_index.py
-- .agents/skills/jw-design/scripts/sync_documents.py
+- .agents/skills/corsi-design/scripts/generate_index.py
+- .agents/skills/corsi-design/scripts/sync_documents.py
 designs: []
 design_note: 按会话确认的索引同步方案实施，无独立设计文档。
 ---

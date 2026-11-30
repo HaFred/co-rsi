@@ -294,6 +294,7 @@ generated: true
 |---|---|---|---|---|
 | [B_20261125_1743_shared-context-probe-validation](corsi/B_20261125_1743_shared-context-probe-validation.md) | B | 共享只读任务文件导致Agent不可读与探针提前拒绝 | guoyork | [D-20261125-1157-tree-parallel-exploration](../designs/active/D-20261125-1157-tree-parallel-exploration/design.md) |
 | [B_20261126_1002_compaction-empty-delivery](corsi/B_20261126_1002_compaction-empty-delivery.md) | B | 过大启动提示词触发压缩后空交付被记为无改动 | guoyork | 无独立 D：修复既有通用Agent证据交接和正式CANN完整回执检查的遗漏，无独立设计。 |
+| [B_20261127_1214_cannbench-probe-summary-python-isolation](corsi/B_20261127_1214_cannbench-probe-summary-python-isolation.md) | B | CANNBench 探针汇总器隔离继承的 Python 模块路径 | zhangzhongteng | 无独立 D：恢复现有探针汇总行为，沿用既有测量协议。 |
 
 <a id="module-src-corsi-adapters-benchmarks-paper"></a>
 

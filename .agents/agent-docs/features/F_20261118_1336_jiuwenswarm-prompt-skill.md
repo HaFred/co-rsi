@@ -73,7 +73,7 @@ designs:
 
 ## 本地检视与交接
 
-按jw-review对4e2ab72到当前C侧候选差异及新增文件只读复查，覆盖资源注册/物化、V2装配/Scope、NativeAgentClient、Broker/Task、原生Rail与最终SDK回调、过滤与AHE manifest、公开配置及双文件迁移。依据D1156、S_11/S_15与当前安装镜像证据，未发现本范围阻断交付的问题。未运行格式化/静态检查、未启动子代理；此结论不代表全仓检视或新profile真实模型效果通过。
+按corsi-review对4e2ab72到当前C侧候选差异及新增文件只读复查，覆盖资源注册/物化、V2装配/Scope、NativeAgentClient、Broker/Task、原生Rail与最终SDK回调、过滤与AHE manifest、公开配置及双文件迁移。依据D1156、S_11/S_15与当前安装镜像证据，未发现本范围阻断交付的问题。未运行格式化/静态检查、未启动子代理；此结论不代表全仓检视或新profile真实模型效果通过。
 
 首轮实现、离线验收及本地检视已完成，随后用户要求下述范围修订。用户验收、真实多资源验证、提交与合并尚未发生，设计继续active。
 
@@ -111,7 +111,7 @@ resource-04相比03仅有单指令方法filter保留条件及对应测试断言�
 
 最终适用证据合计412 passed、8 skipped。独立汇总确认16个Task关联48项隔离资源不存在，provider internal网络已移除，恢复零新增；component迁移实际复制prompt/skill/config三份选中字节且目标零Worker。自定义SyntheticBenchmark保留component5/AHE3条unmetered评分警告；正式Target执行用量完整，六真实数据评分测试用量完整，价格/真实模型收益不作推断。observation sink unavailable仍是既存过程观测限制，未改A/B内核掩盖。
 
-已按jw-review复核本轮差异、配置入口、资源消费、补丁双schema、算法filter、权限、迁移及证据适用范围，未发现本范围未解决的阻断项。日常说明在README，详细命令/失败留存在C记录第96节。未运行格式化/静态检查，未改保护文件、依赖锁或根.env，未启动付费实验、提交或推送；设计继续active，真实模型效果与用户验收另行记录。
+已按corsi-review复核本轮差异、配置入口、资源消费、补丁双schema、算法filter、权限、迁移及证据适用范围，未发现本范围未解决的阻断项。日常说明在README，详细命令/失败留存在C记录第96节。未运行格式化/静态检查，未改保护文件、依赖锁或根.env，未启动付费实验、提交或推送；设计继续active，真实模型效果与用户验收另行记录。
 
 ## 后续已授权真实配对实验（2026-11-18）
 
@@ -127,7 +127,7 @@ resource-04相比03仅有单指令方法filter保留条件及对应测试断言�
 
 本组控制镜像复用了另一窗口已授权的执行清理修复（B_20261118_1646_execution-cleanup-windows），Target资源实现与resource-04一致；公共component batch20未被本组使用，冻结Recipe已核实覆盖为8。
 
-用户授权检查当前改动、本地提交、整合远端并推送。提交前按jw-review核对装配、资源加载、Guard、Task/Worker隔离、快照与迁移以及既有清理修复。当前src/library、锁文件及实验配置与已安装paired32-cleanup-01候选逐文件哈希一致。首次回归302 passed、27 failed：旧text断言、缺少prompt的负例夹具、结构化校验前置与公共batch20未同步。转jw-dev仅修正测试，旧text扩权负例显式构造合法旧策略及匹配绑定，保持拒绝断言；没有放宽生产校验或改变运行实现。
+用户授权检查当前改动、本地提交、整合远端并推送。提交前按corsi-review核对装配、资源加载、Guard、Task/Worker隔离、快照与迁移以及既有清理修复。当前src/library、锁文件及实验配置与已安装paired32-cleanup-01候选逐文件哈希一致。首次回归302 passed、27 failed：旧text断言、缺少prompt的负例夹具、结构化校验前置与公共batch20未同步。转corsi-dev仅修正测试，旧text扩权负例显式构造合法旧策略及匹配绑定，保持拒绝断言；没有放宽生产校验或改变运行实现。
 
 最终冻结安装镜像禁网、复制当前测试与配置到Linux临时目录，329 passed、19 subtests passed（19.40秒），覆盖tests/test_jiuwenswarm*.py、test_experiment_composition.py及kernel清理/执行测试。证据：local_runs/20261119-prepush-review/evidence/prepush-tests-accepted.xml；前两轮失败收据保留。未运行格式化或静态检查，未读改根.env，未新增付费调用。检视范围内未发现可确认的阻断问题；诊断失败可靠性与未接入tool/code仍为已知限制，不以本次回归声称修复。
 

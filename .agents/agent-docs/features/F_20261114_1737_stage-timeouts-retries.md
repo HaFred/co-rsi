@@ -43,7 +43,7 @@ Recipe 校验六阶段 stage_overrides 和完整错误路径，等价默认规�
 
 ## 3 检视与验证
 
-按 jw-review 核对配置归一化、派发、重试、恢复消费者和旧记录处理。初轮测试发现非有限 JSON 数值丢失字段路径，已修复；旧时间缺失但已有完整结果的场景单独验证，真实归档一致性仍由进程集成测试覆盖。没有运行格式化或静态检查。
+按 corsi-review 核对配置归一化、派发、重试、恢复消费者和旧记录处理。初轮测试发现非有限 JSON 数值丢失字段路径，已修复；旧时间缺失但已有完整结果的场景单独验证，真实归档一致性仍由进程集成测试覆盖。没有运行格式化或静态检查。
 
 验证在 macOS arm64、Python 3.13 环境运行，使用真实受管进程。测试检查阶段原 deadline、超时不重试、retry_safe、恢复幂等、停止新增执行，以及已确认结果的复用。入口为 tests/kernel/test_stage_timeouts.py、tests/kernel/test_recipe.py、tests/integration/test_kernel_runtime.py；执行器与评测恢复交接由 test_execution.py 和 test_evaluation_resume.py 覆盖。主检出合并时修复 Agentic 嵌套执行的旧版空文件登记，改用外层范围的接纳锁与进程身份登记，保持 S_10 的结束证明要求。联合回归的批次数字统一保存在[联合验证记录](F_20261114_1737_usage-budgets.md)，不在三篇文档中重复累计。
 

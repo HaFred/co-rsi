@@ -32,7 +32,7 @@ Worker 复用 `agentic_mutator` 的 CLI 参数与 JSON 终态判定，使用 Bro
 
 ## 遗留
 
-没有独立 Chat Completions 凭据，真实模型待验。原生验证覆盖 Linux arm64，amd64 待复跑。未找到独立的 `code-quality` Skill，使用仓库 AGENTS 和 jw-review 检视。未运行静态检查。
+没有独立 Chat Completions 凭据，真实模型待验。原生验证覆盖 Linux arm64，amd64 待复跑。未找到独立的 `code-quality` Skill，使用仓库 AGENTS 和 corsi-review 检视。未运行静态检查。
 
 ## 返修
 
