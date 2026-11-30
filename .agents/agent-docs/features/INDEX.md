@@ -14,9 +14,10 @@ generated: true
 
 | 模块 |
 |---|
+| [.agents/skills](#module-agents-skills) |
 | [.agents/skills/corsi-adapter](#module-agents-skills-corsi-adapter) |
+| [.agents/skills/corsi-design](#module-agents-skills-corsi-design) |
 | [.agents/skills/corsi-experiment](#module-agents-skills-corsi-experiment) |
-| [.agents/skills/jw-design](#module-agents-skills-jw-design) |
 | [RSI/comparison_experiments](#module-RSI-comparison_experiments) |
 | [config](#module-config) |
 | [containers/cannbench](#module-containers-cannbench) |
@@ -73,6 +74,14 @@ generated: true
 | [tests/integration](#module-tests-integration) |
 | [tests/run](#module-tests-run) |
 
+<a id="module-agents-skills"></a>
+
+## .agents/skills
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261127_1053_skill-governance-and-unit-ci](F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
+
 <a id="module-agents-skills-corsi-adapter"></a>
 
 ## .agents/skills/corsi-adapter
@@ -81,6 +90,14 @@ generated: true
 |---|---|---|---|---|
 | [F_20261114_1509_doctor-preflight-and-skills](F_20261114_1509_doctor-preflight-and-skills.md) | F | 环境预检、受管范围与使用 Skill 实施 | zhangzhongteng | [D-20261105-1420-kernel-runtime](../designs/active/D-20261105-1420-kernel-runtime/design.md)<br>[D-20261105-1541-recipe-assembly](../designs/active/D-20261105-1541-recipe-assembly/design.md)<br>[D-20261105-1721-unified-cli](../designs/archive/D-20261105-1721-unified-cli/design.md)<br>[D-20261109-1053-corsi-readable-experiments](../designs/active/D-20261109-1053-corsi-readable-experiments/design.md)<br>[D-20261114-1123-corsi-doctor](../designs/archive/D-20261114-1123-corsi-doctor/design.md)<br>[D-20261114-1126-corsi-usage-skills](../designs/archive/D-20261114-1126-corsi-usage-skills/design.md) |
 
+<a id="module-agents-skills-corsi-design"></a>
+
+## .agents/skills/corsi-design
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261118_0913_stable-document-indexes](F_20261118_0913_stable-document-indexes.md) | F | 稳定文档索引生成 | zhangzhongteng | 无独立 D：按会话确认的索引同步方案实施，无独立设计文档。 |
+
 <a id="module-agents-skills-corsi-experiment"></a>
 
 ## .agents/skills/corsi-experiment
@@ -88,14 +105,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261114_1509_doctor-preflight-and-skills](F_20261114_1509_doctor-preflight-and-skills.md) | F | 环境预检、受管范围与使用 Skill 实施 | zhangzhongteng | [D-20261105-1420-kernel-runtime](../designs/active/D-20261105-1420-kernel-runtime/design.md)<br>[D-20261105-1541-recipe-assembly](../designs/active/D-20261105-1541-recipe-assembly/design.md)<br>[D-20261105-1721-unified-cli](../designs/archive/D-20261105-1721-unified-cli/design.md)<br>[D-20261109-1053-corsi-readable-experiments](../designs/active/D-20261109-1053-corsi-readable-experiments/design.md)<br>[D-20261114-1123-corsi-doctor](../designs/archive/D-20261114-1123-corsi-doctor/design.md)<br>[D-20261114-1126-corsi-usage-skills](../designs/archive/D-20261114-1126-corsi-usage-skills/design.md) |
-
-<a id="module-agents-skills-jw-design"></a>
-
-## .agents/skills/jw-design
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [F_20261118_0913_stable-document-indexes](F_20261118_0913_stable-document-indexes.md) | F | 稳定文档索引生成 | zhangzhongteng | 无独立 D：按会话确认的索引同步方案实施，无独立设计文档。 |
 
 <a id="module-RSI-comparison_experiments"></a>
 
@@ -746,6 +755,7 @@ generated: true
 | [F_20261116_2144_orchestrator-test-efficiency](F_20261116_2144_orchestrator-test-efficiency.md) | F | 演进编排测试分层与耗时优化 | zhangzhongteng | 无独立 D：用户确认五阶段测试优化计划并直接授权执行；沿用已实现的编排与 Runtime 契约，不建立独立设计。 |
 | [F_20261117_2201_terminology-migration](F_20261117_2201_terminology-migration.md) | F | Scope、Optimize、Filter 与评估命名迁移 | zhangzhongteng | 无独立 D：按用户本次明确给出的术语、权限规则、兼容策略与六阶段执行计划实施；没有另建独立 D。 |
 | [F_20261119_2112_retire-algotune-example](F_20261119_2112_retire-algotune-example.md) | F | 退役 AlgoTune 案例与适配器 | zhangzhongteng | 无独立 D：用户在会话中确认了案例退出、SearchQA 文档主线、通用测试保留和发行验收范围。 |
+| [F_20261127_1053_skill-governance-and-unit-ci](F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
 
 <a id="module-tests-experiments-harness_method_comparison"></a>
 

@@ -28,4 +28,4 @@ Messages 网关复用 DSH 已有的 SSE 和审计传输。仅 Claude 路由接�
 - **仓外 wheel**。wheel 包含固定身份、插件清单和 Skill、内置 SearchQA 配置。仓外的正常 `evaluate` 调用评分为 1/1，`evaluate --resume` 复用已完成评测，模型替身总计收到一次请求。
 - **兼容复查**。前序 Codex、DSH 和 Pi 使用真实 Docker 与本地模型替身的选定回归为 `20 passed, 10 deselected in 123.70s (0:02:03)`。内置案例装配审计为 `8/8 builtin plans, zero model calls`。
 
-Task 镜像 ID 为 `sha256:fee776d1fcb30e3a7032827b7426ee9d519f8b7e97d99544225495cd1e623025`，仓外 wheel SHA-256 为 `0c6e74a8d70cbc0efad09ce9c6ced5dbc34e706d6d5a6ca7ab1781643e3541d9`。证据在仓外 `/private/tmp/corsi-claude.GNZlIO`。真实 Anthropic Messages 凭据未配置，真实模型未调用。Claude 本轮只验证 Linux arm64。未找到独立的 `code-quality` Skill，使用 AGENTS 和 jw-review 检视。未运行静态检查。
+Task 镜像 ID 为 `sha256:fee776d1fcb30e3a7032827b7426ee9d519f8b7e97d99544225495cd1e623025`，仓外 wheel SHA-256 为 `0c6e74a8d70cbc0efad09ce9c6ced5dbc34e706d6d5a6ca7ab1781643e3541d9`。证据在仓外 `/private/tmp/corsi-claude.GNZlIO`。真实 Anthropic Messages 凭据未配置，真实模型未调用。Claude 本轮只验证 Linux arm64。未找到独立的 `code-quality` Skill，使用 AGENTS 和 corsi-review 检视。未运行静态检查。

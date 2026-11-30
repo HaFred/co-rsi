@@ -15,7 +15,7 @@ files:
 - src/corsi/kernel/runtime.py
 - src/corsi/adapters/benchmarks/ace_reflection.py
 - tests/integration/recovery/test_evaluation_resume.py
-updated: '2026-11-24'
+updated: '2026-11-27'
 designs:
 - D-20261117-1138-durable-concurrency-events
 - D-20261109-1449-corsi-evaluation-recovery
@@ -31,6 +31,8 @@ designs:
 本规约定义快照评估、Train/Validation/Test 反馈边界、完整性与可比性、有限恢复及失败计分。Benchmark 定义任务和评分语义，Target 运行被评估对象，Evaluator 负责计划与报告。
 
 原生 Agent Target 可声明 `requires_usage=true`：成功输出要求明确完整的 token_usage，被终止而缺账单的调用记录未知。默认在 conditions 固定 require_all_graded=true，逐题成功方可 complete。显式 allow_failure_scores 的 Target 则固定 require_all_attempted=true：每项 graded 或 error 后可完成全题集处理；失败采用 Benchmark 固定 failure_scores，分母不缩小。cancelled/not_started 不称 complete；coverage 始终为 graded/planned。历史报告不补条件，两种条件都参与身份和可比性校验。执行失败与计量不完整分别记录，成功重试不抹除此前未知用量。
+
+MiniAgent Gateway 将上游的 `content_filter` 和 `content_policy_violation` 记录为受信审计中的 `error_code`。允许失败计分的 Target 将这两类失败记为 `filtered`，单题直接按 Benchmark 的失败分计入汇总并继续处理其他题。缺少该分类的 HTTP 400 仍按配置错误处理。
 
 可选 execute_with_recovery(snapshot_id, task, timeout, previous_failures) 接收本题已持久化的执行失败 facts；ManagedEvaluation 只为实现该能力的 Target 转发，其他 Target 契约不变。预算增长由 Target 根据冻结配置决定，调度、退避、次数、执行 ID 和计量仍属于 Evaluator。每次失败执行均记录用量；确认终止的超时在显式失败计分策略下可有限重试，未确认终止仍抛 ExecutionUncertain。Target 可通过 usage_metric 声明将本题所有执行请求的已知 Token 总和用于成功项成本指标，避免只计算最终成功请求。
 

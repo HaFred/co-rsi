@@ -49,7 +49,7 @@ designs: [D-20261105-1541-recipe-assembly]
 - `.venv/bin/python -m pytest -q --junitxml=.../full-suite.xml`：527 项通过、5 项第三方 SDK 弃用警告，退出码 0。真实命令及结束状态保存在本地证据 `../../local/artifacts/logs/recipe-development-regression-wsy5k6zs/run.json`，输出见 `../../local/artifacts/logs/recipe-development-regression-wsy5k6zs/output.log`（未纳入 Git）。
 - 检视修复后，`.venv/bin/python -m pytest tests/test_recipe.py -q --junitxml=.../recipe-final.xml`：36 项通过，退出码 0。结果见本地证据 `../../local/recipe-development-20261105/recipe-final.xml`（未纳入 Git）。专项覆盖新建／恢复、源码变化、截止时间、真实进程中断、准备重试、价格捕获、输入隔离和凭据不落盘。
 - `.venv/bin/python -m pytest tests/test_recipe.py -k algotune -q --junitxml=.../algotune-final.xml`：2 项通过，33 项因选择条件未执行。使用实际 NumPy／SciPy 任务和受管子进程，验证 YAML 与 Python 场景接入；随后最终 36 项专项回归再次包含这两项。
-- 文档检查确认 11 个 Spec 文件采用两位数编号，正式文档及源码引用没有旧补零编号；本轮文档链接、锚点、实现位置和 Design 关联校验通过。依赖通过 `uv lock --offline` 更新；按 jw-dev 约定未运行格式化或静态代码检查。
+- 文档检查确认 11 个 Spec 文件采用两位数编号，正式文档及源码引用没有旧补零编号；本轮文档链接、锚点、实现位置和 Design 关联校验通过。依赖通过 `uv lock --offline` 更新；按 corsi-dev 约定未运行格式化或静态代码检查。
 
 全量 527 项结果先于最后的配置检查清理、目录保护和组件变化检测修复；这些改动由 36 项 Recipe 回归覆盖；随后追加的内置参数边界修复另以 1 项定向测试验证。CLI、其他阶段能力或真实服务可用性不由本轮证据推断。
 

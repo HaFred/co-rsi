@@ -39,7 +39,7 @@ superseded-by: D-20261116-1028-evolution-orchestrator
 
 当前 `kernel/recipe.py` 仅接收 `module/name/config`，通过受管子进程导入选定实现，核对阶段方法、参数及能力。`assembly.py` 保存展开后的配置和实现摘要，恢复时核对身份。上述行为已由当前工作区代码确认。
 
-本次是独立的新能力设计，扩展 D-20261105-1541-recipe-assembly 的组件引用入口。该设计的初始化、持久化、能力校验和恢复规则继续有效。用户已确认独立于 CLI 的开发方向；用户已在会话确认本方案范围，按本文接口及边界交给 jw-dev。
+本次是独立的新能力设计，扩展 D-20261105-1541-recipe-assembly 的组件引用入口。该设计的初始化、持久化、能力校验和恢复规则继续有效。用户已确认独立于 CLI 的开发方向；用户已在会话确认本方案范围，按本文接口及边界交给 corsi-dev。
 
 首版提供内置显式注册、Python 自定义注册、按阶段列举以及 Recipe 短名称解析。发现指查询注册目录，不包含扫描文件目录或自动加载第三方包 entry points。CLI、Target/Benchmark 注册、流程拓扑变更与热更新不在本次范围。
 
@@ -124,7 +124,7 @@ operators:
 
 开发阶段更新 S_11 的算子引用和配置入口，增加独立注册规约（使用届时尚未占用的 Spec 编号），将 AlgoTune Recipe 的六步引用改为内置短名称，并在 README/library README 说明查询及自定义注册用法。Target、Benchmark 和 Worker 示例继续使用完整引用。
 
-实施记录按 jw-dev 放在 features，引用本设计并记录实际验证；jw-review 检查基线至候选的差异和恢复边界。当前 worktree 基线继承了主工作区未提交的 Recipe 和测试整理，须以 `.agents/local/operator-registry/baseline.json` 区分本次修改，不能把继承内容算作本次实现。未经用户提交授权不产生提交。
+实施记录按 corsi-dev 放在 features，引用本设计并记录实际验证；corsi-review 检查基线至候选的差异和恢复边界。当前 worktree 基线继承了主工作区未提交的 Recipe 和测试整理，须以 `.agents/local/operator-registry/baseline.json` 区分本次修改，不能把继承内容算作本次实现。未经用户提交授权不产生提交。
 
 ## 7. 验收场景
 
@@ -139,13 +139,13 @@ operators:
 | R-07 | 运行后改变同名映射 | 不带新 Recipe 的恢复仍使用保存实现；携带指向不同实现的新 Recipe 则报告身份冲突 |
 | R-08 | AlgoTune 配方与既有显式引用回归 | 短名称配方完成离线基线评估；原配置入口和相关 Recipe 回归通过 |
 
-验证不需要真实模型凭据。行为测试使用既有 Python 环境，确保 worktree 的 src/library/tests 为实际导入路径；受管子进程测试确认正常结束。用户此前明确要求 code-quality 规范检查，开发阶段遵循该要求执行适用检查，不将 jw-dev 的默认跳过检查解释为取消用户要求。
+验证不需要真实模型凭据。行为测试使用既有 Python 环境，确保 worktree 的 src/library/tests 为实际导入路径；受管子进程测试确认正常结束。用户此前明确要求 code-quality 规范检查，开发阶段遵循该要求执行适用检查，不将 corsi-dev 的默认跳过检查解释为取消用户要求。
 
 ## 8. 已知限制与交接
 
 发现仅涵盖已经显式注册的条目，安装第三方包本身不会自动注册。注册表是配置准备阶段对象，调用方应在加载 Recipe 前完成注册，不提供并发修改保证。实现身份仍沿用现有模块文件摘要，未扩展为完整依赖闭包证明。
 
-本方案范围已获用户确认，进入 jw-dev，开发完成再进入 jw-review；设计状态、测试完成和人工验收分别记录。实际实施及验证记录于 features。
+本方案范围已获用户确认，进入 corsi-dev，开发完成再进入 corsi-review；设计状态、测试完成和人工验收分别记录。实际实施及验证记录于 features。
 
 ## 9. 设计确认
 

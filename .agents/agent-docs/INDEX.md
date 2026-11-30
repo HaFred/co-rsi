@@ -16,8 +16,8 @@ generated: true
 |---|
 | [.agents/skills](#module-agents-skills) |
 | [.agents/skills/corsi-adapter](#module-agents-skills-corsi-adapter) |
+| [.agents/skills/corsi-design](#module-agents-skills-corsi-design) |
 | [.agents/skills/corsi-experiment](#module-agents-skills-corsi-experiment) |
-| [.agents/skills/jw-design](#module-agents-skills-jw-design) |
 | [RSI/code/agent-core](#module-RSI-code-agent-core) |
 | [RSI/code/jiuwenswarm](#module-RSI-code-jiuwenswarm) |
 | [RSI/comparison_experiments](#module-RSI-comparison_experiments) |
@@ -107,6 +107,7 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [D-20261114-1126-corsi-usage-skills](designs/archive/D-20261114-1126-corsi-usage-skills/design.md) | D | CO-RSI 使用 Skill 与最小适配模板设计方案 | zhangzhongteng | — |
+| [F_20261127_1053_skill-governance-and-unit-ci](features/F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
 
 <a id="module-agents-skills-corsi-adapter"></a>
 
@@ -116,6 +117,14 @@ generated: true
 |---|---|---|---|---|
 | [F_20261114_1509_doctor-preflight-and-skills](features/F_20261114_1509_doctor-preflight-and-skills.md) | F | 环境预检、受管范围与使用 Skill 实施 | zhangzhongteng | [D-20261105-1420-kernel-runtime](designs/active/D-20261105-1420-kernel-runtime/design.md)<br>[D-20261105-1541-recipe-assembly](designs/active/D-20261105-1541-recipe-assembly/design.md)<br>[D-20261105-1721-unified-cli](designs/archive/D-20261105-1721-unified-cli/design.md)<br>[D-20261109-1053-corsi-readable-experiments](designs/active/D-20261109-1053-corsi-readable-experiments/design.md)<br>[D-20261114-1123-corsi-doctor](designs/archive/D-20261114-1123-corsi-doctor/design.md)<br>[D-20261114-1126-corsi-usage-skills](designs/archive/D-20261114-1126-corsi-usage-skills/design.md) |
 
+<a id="module-agents-skills-corsi-design"></a>
+
+## .agents/skills/corsi-design
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261118_0913_stable-document-indexes](features/F_20261118_0913_stable-document-indexes.md) | F | 稳定文档索引生成 | zhangzhongteng | 无独立 D：按会话确认的索引同步方案实施，无独立设计文档。 |
+
 <a id="module-agents-skills-corsi-experiment"></a>
 
 ## .agents/skills/corsi-experiment
@@ -123,14 +132,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261114_1509_doctor-preflight-and-skills](features/F_20261114_1509_doctor-preflight-and-skills.md) | F | 环境预检、受管范围与使用 Skill 实施 | zhangzhongteng | [D-20261105-1420-kernel-runtime](designs/active/D-20261105-1420-kernel-runtime/design.md)<br>[D-20261105-1541-recipe-assembly](designs/active/D-20261105-1541-recipe-assembly/design.md)<br>[D-20261105-1721-unified-cli](designs/archive/D-20261105-1721-unified-cli/design.md)<br>[D-20261109-1053-corsi-readable-experiments](designs/active/D-20261109-1053-corsi-readable-experiments/design.md)<br>[D-20261114-1123-corsi-doctor](designs/archive/D-20261114-1123-corsi-doctor/design.md)<br>[D-20261114-1126-corsi-usage-skills](designs/archive/D-20261114-1126-corsi-usage-skills/design.md) |
-
-<a id="module-agents-skills-jw-design"></a>
-
-## .agents/skills/jw-design
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [F_20261118_0913_stable-document-indexes](features/F_20261118_0913_stable-document-indexes.md) | F | 稳定文档索引生成 | zhangzhongteng | 无独立 D：按会话确认的索引同步方案实施，无独立设计文档。 |
 
 <a id="module-RSI-code-agent-core"></a>
 
@@ -672,6 +673,7 @@ generated: true
 | [F_20261125_1237_tree-parallel-exploration](features/F_20261125_1237_tree-parallel-exploration.md) | F | 通用演化树与六步多父本并行优化 | guoyork | [D-20261125-1157-tree-parallel-exploration](designs/active/D-20261125-1157-tree-parallel-exploration/design.md) |
 | [B_20261125_1743_shared-context-probe-validation](bugfix/corsi/B_20261125_1743_shared-context-probe-validation.md) | B | 共享只读任务文件导致Agent不可读与探针提前拒绝 | guoyork | [D-20261125-1157-tree-parallel-exploration](designs/active/D-20261125-1157-tree-parallel-exploration/design.md) |
 | [B_20261126_1002_compaction-empty-delivery](bugfix/corsi/B_20261126_1002_compaction-empty-delivery.md) | B | 过大启动提示词触发压缩后空交付被记为无改动 | guoyork | 无独立 D：修复既有通用Agent证据交接和正式CANN完整回执检查的遗漏，无独立设计。 |
+| [B_20261127_1214_cannbench-probe-summary-python-isolation](bugfix/corsi/B_20261127_1214_cannbench-probe-summary-python-isolation.md) | B | CANNBench 探针汇总器隔离继承的 Python 模块路径 | zhangzhongteng | 无独立 D：恢复现有探针汇总行为，沿用既有测量协议。 |
 | [S_17_cannbench-product-tuning](specs/corsi/S_17_cannbench-product-tuning.md) | S | 固定 CANNBench 算子产物调优 | guoyork | — |
 
 <a id="module-src-corsi-adapters-benchmarks-fixed_dataset"></a>
@@ -1297,6 +1299,7 @@ generated: true
 | [F_20261116_2144_orchestrator-test-efficiency](features/F_20261116_2144_orchestrator-test-efficiency.md) | F | 演进编排测试分层与耗时优化 | zhangzhongteng | 无独立 D：用户确认五阶段测试优化计划并直接授权执行；沿用已实现的编排与 Runtime 契约，不建立独立设计。 |
 | [F_20261117_2201_terminology-migration](features/F_20261117_2201_terminology-migration.md) | F | Scope、Optimize、Filter 与评估命名迁移 | zhangzhongteng | 无独立 D：按用户本次明确给出的术语、权限规则、兼容策略与六阶段执行计划实施；没有另建独立 D。 |
 | [F_20261119_2112_retire-algotune-example](features/F_20261119_2112_retire-algotune-example.md) | F | 退役 AlgoTune 案例与适配器 | zhangzhongteng | 无独立 D：用户在会话中确认了案例退出、SearchQA 文档主线、通用测试保留和发行验收范围。 |
+| [F_20261127_1053_skill-governance-and-unit-ci](features/F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
 | [B_20261112_1554_rrsi-structured-diagnosis](bugfix/corsi/B_20261112_1554_rrsi-structured-diagnosis.md) | B | RRSI 结构化诊断兼容与高阶组合修复 | yumotu | 无独立 D：设计草稿不纳入本次 PR；实现与验证以本文及相关规约为准。 |
 | [B_20261116_0939_continuous-session-recovery](bugfix/corsi/B_20261116_0939_continuous-session-recovery.md) | B | 连续会话首轮初始化恢复与 ACE 组合修复 | yumotu | 无独立 D：用户授权修复连续会话审查中发现的问题并准备 PR；在既有算子和 Jiuwen Driver 内补齐恢复条件与 ACE 配套元数据，不修改通用调度或新增独立设计审批。 |
 | [B_20261116_1007_rrsi-initialization-and-input-boundaries](bugfix/corsi/B_20261116_1007_rrsi-initialization-and-input-boundaries.md) | B | RRSI 初始化身份与可见输入边界修复 | yumotu | 无独立 D：对既有 RRSI 身份、筛查和输入约定的定向修复，不实施策略预设草案。 |

@@ -40,6 +40,6 @@ DSH 的原生 DeepSeek 适配器使用 Messages。Broker 新路由校验物理�
 
 ## 遗留
 
-本阶段缺少独立 DeepSeek Messages 凭据，真实模型验收待执行。已验证 Linux arm64，Linux amd64 未重跑 DSH 原生用例。未找到独立的 `code-quality` Skill，代码检视使用仓库 AGENTS 与 jw-review。未运行静态检查。
+本阶段缺少独立 DeepSeek Messages 凭据，真实模型验收待执行。已验证 Linux arm64，Linux amd64 未重跑 DSH 原生用例。未找到独立的 `code-quality` Skill，代码检视使用仓库 AGENTS 与 corsi-review。未运行静态检查。
 
 共享构建端的故障与复验见[Node 源码产物恢复记录](../bugfix/corsi/B_20261125_1406_node_source_publication_recovery.md)。

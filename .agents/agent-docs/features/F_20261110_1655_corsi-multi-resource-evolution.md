@@ -139,7 +139,7 @@ SkillFastDiagnose只读Train投影，将成功/失败分别反思；SkillFastMut
 
 ### 2026-11-10后续修订：YAML组件和可执行资源
 
-用户确认两层YAML及多资源范围后继续jw-coding-flow/jw-dev，设计确认续写同一D。以下局部替代早期“只开放Prompt/Skill”的实现状态，原阶段验证仍只适用于当时版本。
+用户确认两层YAML及多资源范围后继续corsi-coding-flow/corsi-dev，设计确认续写同一D。以下局部替代早期“只开放Prompt/Skill”的实现状态，原阶段验证仍只适用于当时版本。
 
 新增agents.components统一读取/校验声明，agent.components_file展开为冻结映射及来源SHA，组件和modules继承整体替换；准备时以稳定顺序写入受保护components.yaml。evolution不再持有Python资源白名单，编译为已有Surface；可自定义组件，模块列表可限制具体文件，省略允许组件内新增资源。默认路径沿用本地FlashRSI五组件布局。模块组织不等于实现ModularRSI算法。
 
@@ -185,19 +185,19 @@ README按正式A配置、资源权限、冻结迁移、通用核验和兼容入�
 
 三份替代策略样例是回归测试真实需要，转为tests/fixtures/evolution/{skill,joint,resources}.yaml；更新测试引用，未搬到另一个公开实验目录。六个compare-flashrsi基线保持不变；源原始快照与原镜像保留，旧C/F路径按历史事实不重写。README从366行缩至141行，仅保留操作步骤及必要约束；移除逐轮成绩、验收状态和开发整理流水。
 
-正式Linux镜像核对4个保留入口的运行参数等价（name除外）、6个未演进基线不变、3个测试fixture展开等价，0模型调用。93项离线/本地HTTP回归及2项真实Docker/本地模型替身流程通过，合计95项，无skip；覆盖新入口与fixture实际加载、晋升/拒绝/no_change、迁移及失败/过滤/未知用量/预算终态。按jw-review完成作者只读收尾，非第三方评审。本轮无生产Python、算法、权限、评分或A公共契约修改，无付费实验、根.env读写、格式化/静态检查、提交或推送。
+正式Linux镜像核对4个保留入口的运行参数等价（name除外）、6个未演进基线不变、3个测试fixture展开等价，0模型调用。93项离线/本地HTTP回归及2项真实Docker/本地模型替身流程通过，合计95项，无skip；覆盖新入口与fixture实际加载、晋升/拒绝/no_change、迁移及失败/过滤/未知用量/预算终态。按corsi-review完成作者只读收尾，非第三方评审。本轮无生产Python、算法、权限、评分或A公共契约修改，无付费实验、根.env读写、格式化/静态检查、提交或推送。
 
 ### 2026-11-11 六项benchmark成对配置整理
 
-按用户明确要求整理现有YAML和README，复用已有单父extends、counts和rollout.sample_size，不新增schema、规模CLI或A公共契约，因此按jw-coding-flow的明确开发任务接入jw-dev，无独立新D。六项各仅baseline/evolution两个入口；baseline继承对应evolution，仅覆盖名称和零候选。默认12/4/16、seed42、每轮4、演进3候选；公共配对预算在_base/paired.yaml，算法仍直接继承component-rca。自定义规模用一个演进派生YAML承载，配对基线再继承它，避免benchmark×条件×规模的组合文件膨胀。
+按用户明确要求整理现有YAML和README，复用已有单父extends、counts和rollout.sample_size，不新增schema、规模CLI或A公共契约，因此按corsi-coding-flow的明确开发任务接入corsi-dev，无独立新D。六项各仅baseline/evolution两个入口；baseline继承对应evolution，仅覆盖名称和零候选。默认12/4/16、seed42、每轮4、演进3候选；公共配对预算在_base/paired.yaml，算法仍直接继承component-rca。自定义规模用一个演进派生YAML承载，配对基线再继承它，避免benchmark×条件×规模的组合文件膨胀。
 
 移除旧miniagent-smoke/pilot/full/evaluate/text-em及evolution入口，无别名；实验YAML从37减为23（12配对入口、6原FlashRSI参考入口、5公共文件）。旧Prompt-only、后端注册及合成报告的必要样例移至tests/fixtures/legacy-config，显式与正式默认解耦，原断言未放宽；新的六项配对、注册默认及规模继承单独验证。新默认不继承旧HotpotQA扩大实验的32/16/32；原结果及冻结配置不改，README给出相同规模派生方法。参考FlashRSI六配置保持原字节，不拿它直接配对新演进。
 
-Compose两服务默认均为HotpotQA baseline的run --audit-final，控制器挂载Docker socket，复用已有任务隔离、secret入口；未访问或修改根.env。正式默认注册路径同步，README重新组织为运行、选择、数据量、资源、结果及扩展，不写进度/成绩日志。受影响S_12/S_15同步。安装包镜像corsi-config-pairs:validation构建成功，六项12份输入在network=none、只读原缓存且无凭据条件下prepare，公共配对核验全部通过，模型调用0。首组86通过/8跳过；补充组119通过/2条件不适用跳过，已覆盖FlashRSI八项参考协议。两组有重叠不累计；按jw-review只读核对本次YAML/注册/Compose/README及测试消费者，范围内未见待修复项，未扩展为整个已有特性的全量检视。未启动付费实验、不运行格式化/静态检查、不提交或推送。
+Compose两服务默认均为HotpotQA baseline的run --audit-final，控制器挂载Docker socket，复用已有任务隔离、secret入口；未访问或修改根.env。正式默认注册路径同步，README重新组织为运行、选择、数据量、资源、结果及扩展，不写进度/成绩日志。受影响S_12/S_15同步。安装包镜像corsi-config-pairs:validation构建成功，六项12份输入在network=none、只读原缓存且无凭据条件下prepare，公共配对核验全部通过，模型调用0。首组86通过/8跳过；补充组119通过/2条件不适用跳过，已覆盖FlashRSI八项参考协议。两组有重叠不累计；按corsi-review只读核对本次YAML/注册/Compose/README及测试消费者，范围内未见待修复项，未扩展为整个已有特性的全量检视。未启动付费实验、不运行格式化/静态检查、不提交或推送。
 
 ### 2026-11-11 公共配置层级与README可读性整理
 
-用户明确要求重新组织_base、README不使用“A算法”及component_rca术语。本次合并paired.yaml与component-rca.yaml为_base/evolution.yaml，六项演进入口直接继承它，_base从5份减为4份：miniagent、flashrsi、evolution与components。保留通用执行→参考条件→演进设置的复用关系，组件路径声明单独读取；不为取消全部继承而复制整套Task参数，也不保留空转兼容别名。算法选择、权限及所有最终运行设置不变，属于已授权配置整理，按jw-coding-flow/jw-dev复用已有设计，不新建D或改变A契约。
+用户明确要求重新组织_base、README不使用“A算法”及component_rca术语。本次合并paired.yaml与component-rca.yaml为_base/evolution.yaml，六项演进入口直接继承它，_base从5份减为4份：miniagent、flashrsi、evolution与components。保留通用执行→参考条件→演进设置的复用关系，组件路径声明单独读取；不为取消全部继承而复制整套Task参数，也不保留空转兼容别名。算法选择、权限及所有最终运行设置不变，属于已授权配置整理，按corsi-coding-flow/corsi-dev复用已有设计，不新建D或改变A契约。
 
 README改用“训练表现诊断、相关资源修改、候选验证”解释流程，集中讲运行、benchmark、数据量、可修改资源及结果；去掉内部算法命名和历史迁移日志。内部YAML的strategy仍保留有效配置值，不做无意义算法改名。记录原始输入语义后对28份正式/fixture配置逐一比较，结果完全一致，模型调用0。本轮不运行付费实验、格式化、静态检查或提交推送。
 
@@ -205,7 +205,7 @@ README改用“训练表现诊断、相关资源修改、候选验证”解释�
 
 用户要求将README按源任务演进→冻结目标→基线比较重写，并采用已完成实验的数据规模。正式默认调整为常规32/16/32、NQ16/10/32、AIME30/10/20，每轮Train抽8；3候选、1 repetition与原模型预算/权限/评分不变。新增三份experiments/transfer/入口，继承目标baseline，源路径对应README输出，保持零候选及五类资源完整迁移。目标基线与冻结目标统一示例experiment evaluate，仅Sealed；源自身仍run --audit-final。历史配置/身份/记录未改写，不启动新付费评测。
 
-27项配置回归通过，六项新规模断网只读缓存准备通过、初始资源一致、0模型调用；新安装包三条plan入口均planned/model_calls=0，正式镜像构建agent check通过。README保留日常运行、恢复、缓存与扩展，详细验证集中C，S_12/S_15同步新默认与正式迁移入口。按jw-review完成本轮范围只读自检，未发现未修复问题；不代表第三方或整个已有未提交工作区的全量检视。未提交/推送，未修改生产Python、A契约、总体规划、figures或根.env。
+27项配置回归通过，六项新规模断网只读缓存准备通过、初始资源一致、0模型调用；新安装包三条plan入口均planned/model_calls=0，正式镜像构建agent check通过。README保留日常运行、恢复、缓存与扩展，详细验证集中C，S_12/S_15同步新默认与正式迁移入口。按corsi-review完成本轮范围只读自检，未发现未修复问题；不代表第三方或整个已有未提交工作区的全量检视。未提交/推送，未修改生产Python、A契约、总体规划、figures或根.env。
 
 README补充独立数据准备节：说明默认自动准备、固定发布池缓存与本地抽样、input/raw复现副本、prepare零模型、offline及已有目录resume，并标清宿主/容器路径和源迁移准备前提。按当前fetch_sources/harness/experiment_run及Compose挂载核对；正式CLI断网prepare --resume --offline通过、model_calls=0。只补已有行为文档，未改代码/配置或重跑评测。
 
@@ -234,7 +234,7 @@ README补充独立数据准备节：说明默认自动准备、固定发布池�
 
 真实SearchQA缓存prepare为零模型；新资源/Sealed成员/评分摘要与native-aligned历史批次一致。最终wheel镜像中110个Python文件与源码逐字节一致，两份新YAML从安装包可加载。未执行格式化或静态检查。
 
-按jw-review核对基线到工作区的配置→资源→模型输入→候选→Gate→Sealed及迁移/报告消费者。自查修正了Guardrail视图和任务预算估算，未改kernel/frozen公共接口或总体规划。检视是作者自查，不冒充独立审阅；结果依赖当前工作区及锁，后续变更需按影响重验。
+按corsi-review核对基线到工作区的配置→资源→模型输入→候选→Gate→Sealed及迁移/报告消费者。自查修正了Guardrail视图和任务预算估算，未改kernel/frozen公共接口或总体规划。检视是作者自查，不冒充独立审阅；结果依赖当前工作区及锁，后续变更需按影响重验。
 
 ### 2026-11-10 真实验证续进
 
@@ -250,7 +250,7 @@ README补充独立数据准备节：说明默认自动准备、固定发布池�
 
 ### 2026-11-11收尾：最终对齐与范围验收
 
-用户明确要求完成最终对齐表/验收清单、决定文件范围，再选择一次不增题量的小实验。本轮沿用已确认D与jw-dev，仅新增HotpotQA配对YAML和验收资料，没有新增内核/公共契约或重写算法，不再增加独立设计文件。
+用户明确要求完成最终对齐表/验收清单、决定文件范围，再选择一次不增题量的小实验。本轮沿用已确认D与corsi-dev，仅新增HotpotQA配对YAML和验收资料，没有新增内核/公共契约或重写算法，不再增加独立设计文件。
 
 最终表统一维护在项目README第6节，区分FlashRSI主表可确认内容、SearchQA专用SkillOpt实验和ModularRSI示例，明确模型、算法、预算单位、Worker反馈、评分及网关差异。验收清单分已实现、已验证和缺失证据。
 
@@ -279,7 +279,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 依据当前全成功Train缺少改进信号，准备现有A FullOrRandomSampler的YAML用法：新增searchqa-component-rca-trainpool-smoke/baseline，Train池12，每轮抽4，3次尝试，Gate/Sealed各4；没有新算法/难例选择或权限放宽。只完成正式离线prepare、配对及代表性seed采样检查，尚未真实运行，不承诺抽到失败或收益。本轮不追加源搜索或反复换seed。日常用法见 README；实际证据在Git忽略的local_runs/20261111-selected-transfer，目录缺失须重验。
 
-本轮无生产Python/公共契约/依赖变更；新增实验YAML已在files所列目录范围内。作者按jw-review只读收尾核对，非第三方评审；未提交或推送。
+本轮无生产Python/公共契约/依赖变更；新增实验YAML已在files所列目录范围内。作者按corsi-review只读收尾核对，非第三方评审；未提交或推送。
 
 ### 2026-11-11 小规模真实冻结迁移验收补充
 
@@ -287,7 +287,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 两组Sealed EM均50%，F1分别57.14%/62.50%；资源相同，差值不能算迁移或演进收益。12次Task中11次成功评分经本地FlashRSI MuSiQue grader独立核对；迁移组1道Gate题模型传输/协议失败，保留原分母计零，无补跑。该调用用量不完整，合计12请求/40,442已知Token为下界；源历史演进成本单列、不重复计入本次目标评测。8次Sealed均完成，选中版本/零目标训练/网关账本/容器隔离清理及两组无凭据离线恢复通过。
 
-工程迁移链路验收通过，不能替代被选中非初始版本的真实迁移收益或全组合稳定性证明。证据在`CO-RSI/v1_mvp/local_runs/20261111-frozen-transfer`（Git忽略，缺失须重验）；正式自动报告、完整YAML、来源清单和独立audit均保留。日常说明见 README。按jw-review完成作者只读收尾检查，非第三方评审；未自动提交或推送。
+工程迁移链路验收通过，不能替代被选中非初始版本的真实迁移收益或全组合稳定性证明。证据在`CO-RSI/v1_mvp/local_runs/20261111-frozen-transfer`（Git忽略，缺失须重验）；正式自动报告、完整YAML、来源清单和独立audit均保留。日常说明见 README。按corsi-review完成作者只读收尾检查，非第三方评审；未自动提交或推送。
 
 ### 2026-11-11 Train池真实晋升与冻结迁移
 
@@ -297,7 +297,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 源配对42请求/220,226Token，目标配对12请求/23,708Token，合计54请求/243,934Token，金额未配置；48次Task独立评分一致、6次Worker只Train/空history、可信网关用量及隔离、仅选中Sealed检查通过，无失败或未知用量。源和目标已完成无凭据离线恢复，不产生新调用。正式自动报告、完整YAML、candidate.diff、源/目标配对及audit证据在Git忽略的local_runs/20261111-trainpool-real，缺失须重验；日常说明见 README。
 
-本轮复用已实现能力，无生产Python/公共契约/spec/依赖修改。按jw-review作者只读收尾，非第三方评审；不扩题量/搜索，不格式化/静态检查，不提交或推送。
+本轮复用已实现能力，无生产Python/公共契约/spec/依赖修改。按corsi-review作者只读收尾，非第三方评审；不扩题量/搜索，不格式化/静态检查，不提交或推送。
 
 ### 2026-11-12 三条冻结迁移路线
 
@@ -307,7 +307,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 三条真实冻结迁移均完成并通过正式来源/配对/本地FlashRSI独立复算。目标各32题、仅Sealed、无Worker/Train/Gate；基线EM→冻结EM：NQ 56.25%→53.125%，TriviaQA 68.75%→84.375%，MuSiQue 59.375%→75%。新96题次中1题execution计零分，分母保留；106请求/323903 Token，价格缺失为未知。源历史成本单列，SearchQA共享不重复累计；基线TriviaQA未知用量保留。232个成功计分条目逐项复算一致、2个失败零分（包含既有基线），不混作新增模型答题数。规范化源Train/目标Gate与Sealed题目文本交集均0，不推断语义完全无重叠。
 
-两源实际3批×8题=24题次、覆盖20题，4题跨批重复一次；没有全量epoch或额外独立重复采样。结果一降两升，只是单次观察，不证明稳定收益或主表完整复现。按jw-review完成本轮范围只读自检；未发现未修复问题，不代表第三方或整个既有未提交工作区检视。原批次/模型凭据/总体设计/figures保持原位，不提交或推送。
+两源实际3批×8题=24题次、覆盖20题，4题跨批重复一次；没有全量epoch或额外独立重复采样。结果一降两升，只是单次观察，不证明稳定收益或主表完整复现。按corsi-review完成本轮范围只读自检；未发现未修复问题，不代表第三方或整个既有未提交工作区检视。原批次/模型凭据/总体设计/figures保持原位，不提交或推送。
 
 </details>
 
@@ -329,7 +329,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 首页直接显示分数、失败分母、候选数及分项用量，changes.md明确最终修改与拒绝候选；差异从SnapshotStore读取，限制单文件内联尺寸并脱敏，无法读取显式说明。index可从local_runs根生成总入口和批次页，并刷新正式实验阅读页；手工首页保留，批次/单实验分别使用EXPERIMENTS.md/EXPERIMENT.md。未知目录仅链接，现存XML标作开发报告不移动；pytest默认JUnit写.cache/validation/pytest.xml。
 
-比较只在同批次同benchmark下基线/演进各唯一时尝试，核验真实成员、模型/预算配置、初始资源/归档快照、最终所选完整Sealed、实际Task模型与执行模式；不满足则列出原因，无差值。支持失败计零分的固定分母，差值明确是单次观察。冻结迁移仍需源身份显式核验，不自动混入常规演进收益。历史源、镜像与恢复输入原位保留，README 集中说明日常用法。定向回归45通过，Docker及目录范围2通过，实际默认JUnit子进程1通过（有重叠不累计）；现有49实验重建，无读取错误，6组配对中5通过、1因未运行不可比。18,785个input/run文件前后SHA256一致，6手工页和12根XML保留，111生成页470本地链接有效。正式镜像CLI index确认0模型调用；按jw-review核对本次写入/权限/选择边界未见未修复项，未冒称全仓检视或用户验收。
+比较只在同批次同benchmark下基线/演进各唯一时尝试，核验真实成员、模型/预算配置、初始资源/归档快照、最终所选完整Sealed、实际Task模型与执行模式；不满足则列出原因，无差值。支持失败计零分的固定分母，差值明确是单次观察。冻结迁移仍需源身份显式核验，不自动混入常规演进收益。历史源、镜像与恢复输入原位保留，README 集中说明日常用法。定向回归45通过，Docker及目录范围2通过，实际默认JUnit子进程1通过（有重叠不累计）；现有49实验重建，无读取错误，6组配对中5通过、1因未运行不可比。18,785个input/run文件前后SHA256一致，6手工页和12根XML保留，111生成页470本地链接有效。正式镜像CLI index确认0模型调用；按corsi-review核对本次写入/权限/选择边界未见未修复项，未冒称全仓检视或用户验收。
 
 ### 2026-11-12 评分口径与阅读层修正
 
@@ -337,7 +337,7 @@ baseline53请求/138,257Token，evolution190请求/778,326Token，合计243请�
 
 experiment_reading.score_protocol集中解释冻结评分协议，读取注册primary_metric作为报告取值，标注Accuracy/Hard/EM及答案F1；experiment_catalog.compare复用同一指标键并在机器结果中声明primary_metric/primary_label。正常完成仅表示可评分执行数；首页和批次页明确区别于答对数，context明确不含支持事实。没有切换评分协议、Gate选择指标或A公共契约，也没有重新运行付费评测；历史input/run、分母、失败、原评分及所选版本均保留。README/S_12同步实际使用口径。
 
-本轮离线回归初次49 passed/1 failed（旧AIME标签断言），更新预期后四项协议展示复验4 passed；集合重叠，不累计为53项。六项本地FlashRSI真实类主指标核验均通过，无跳过。正式镜像corsi-metric-alignment:20261112按原锁构建并安装wheel，agent check为ready=true/model_calls=0；其真实CLI对已完成AIME基线summarize成功，report_error=null/model_calls=0，不借助源码覆盖运行。按jw-review对本轮两处生成代码、配对消费者、旧档案兼容和S_12逐项只读自检，未发现本轮范围内未修复问题；不是第三方检视或全工作区检视。
+本轮离线回归初次49 passed/1 failed（旧AIME标签断言），更新预期后四项协议展示复验4 passed；集合重叠，不累计为53项。六项本地FlashRSI真实类主指标核验均通过，无跳过。正式镜像corsi-metric-alignment:20261112按原锁构建并安装wheel，agent check为ready=true/model_calls=0；其真实CLI对已完成AIME基线summarize成功，report_error=null/model_calls=0，不借助源码覆盖运行。按corsi-review对本轮两处生成代码、配对消费者、旧档案兼容和S_12逐项只读自检，未发现本轮范围内未修复问题；不是第三方检视或全工作区检视。
 
 最终12份实验阅读页及批次页已刷新，model_calls=0/unreadable=[]；五组有效配对核验仍通过，AIME未完成保持不可比。17,531个input/run文件前后SHA256完全一致。未重跑模型、未提交或推送。
 
@@ -496,7 +496,7 @@ Linux锁定依赖回归74 passed/8参考源码条件跳过，164.90s；补充源
 
 用户要求检查冗余，准备向新远程提交。检视基准HEAD=da54c35、分支co-rsi-architecture，范围包含本轮C侧未提交代码、未跟踪适配/测试、实验YAML及关联README/D/F/B/S。未发现需要删去的第二套演进内核；scenarios/native_methods负责配置装配，adapters/operators/native_methods通过既有library算子执行，职责不同。ACE派生Train评分、AHE内置编辑Worker及流式结算均有真实调用链和回归依据，不按调试残留删除。四算法×任务/迁移的YAML保留独立入口，不再增加继承层级。
 
-检视转jw-dev后清理：model_gateway.py的非200响应已在前面记录并返回，删除后续不可达HTTP错误返回和重复条件；SSE已得到解析对象，避免再反序列化自己生成的JSON；保留响应大小、终态、用量、安全错误回执及预算规则。独立参考评分测试改为沿用FLASHRSI_SOURCE（保留/flashrsi兼容默认），避免与其他参考测试使用不同目录而误跳过。两项新增Docker集成测试按自身trace中的容器名称检查Task、代理和网络GET均404，不再要求整个daemon前后集合静止，可与既有实验并行验证。其余旧专用隔离测试仍要求干净测试daemon，本轮未扩大重构范围。
+检视转corsi-dev后清理：model_gateway.py的非200响应已在前面记录并返回，删除后续不可达HTTP错误返回和重复条件；SSE已得到解析对象，避免再反序列化自己生成的JSON；保留响应大小、终态、用量、安全错误回执及预算规则。独立参考评分测试改为沿用FLASHRSI_SOURCE（保留/flashrsi兼容默认），避免与其他参考测试使用不同目录而误跳过。两项新增Docker集成测试按自身trace中的容器名称检查Task、代理和网络GET均404，不再要求整个daemon前后集合静止，可与既有实验并行验证。其余旧专用隔离测试仍要求干净测试daemon，本轮未扩大重构范围。
 
 正式Linux/uv.lock离线回归215 passed/1参考路径条件跳过，298.95秒，收据.cache/validation/prepublish-20261116.xml；修正参考目录后，真实CLI/四算法编辑与恢复/冻结迁移/报告发布/Docker隔离/独立参考评分共16 passed，497.19秒，收据prepublish-integration-20261116.xml。容器归属断言修改后的两项另行复核2 passed、9.38秒，收据prepublish-owned-cleanup-20261116.xml。所有模型为本地HTTP假服务，无真实模型费用；不安装新依赖或修改锁文件，不运行格式化/静态检查。
 
@@ -533,7 +533,7 @@ experiment_run 同时保留远程单次 doctor/normalize/_open_run，以及本�
 
 ### 2026-11-16：本地提交前复查与冗余清理
 
-基准HEAD=65faa3d6b452a6c5d628d4091f7b7a61ae52502d，范围为本轮全部未提交C代码、YAML、README、测试及关联D/F/B/S；无暂存项。先按jw-review只读盘点，再转jw-dev处理明确局部问题，未扩大算法/资源契约。继续保持A/B、依赖锁、根.env及总体规划/figures不改。
+基准HEAD=65faa3d6b452a6c5d628d4091f7b7a61ae52502d，范围为本轮全部未提交C代码、YAML、README、测试及关联D/F/B/S；无暂存项。先按corsi-review只读盘点，再转corsi-dev处理明确局部问题，未扩大算法/资源契约。继续保持A/B、依赖锁、根.env及总体规划/figures不改。
 
 实际清理：agents/miniagent/_container.py 只保留容器内main，删除正式路径已无调用的直连Docker请求、资源打包、旧Task/代理/网络启动、SIGTERM处理和旧结算/清理实现，相对HEAD减少约253行。原test_gateway_settlement.py只测旧路径，移除其重复测试；私有资源/凭据隔离验证改为捕获实际broker_target payload，清理、真实迟到计量与失败保留由现有Broker单元/真实Docker回归承接。model_proxy.py仍被独立FlashRSI对齐验证工具作为逐字节参考资产使用，保留其来源与许可证，不当作无用代码删除。scenarios/native_methods与adapters/operators/native_methods分别负责配置装配和算子适配，有不同消费者，不合并成另一演进内核；每任务/方法YAML保留独立入口，不增加继承层。
 

@@ -4,7 +4,7 @@ author: sync_documents.py
 generated: true
 ---
 
-<!-- 本文件由 .agents/skills/jw-design/scripts/generate_index.py 自动生成，请勿手改。重新生成：python .agents/skills/jw-design/scripts/generate_index.py -->
+<!-- 本文件由 .agents/skills/corsi-design/scripts/generate_index.py 自动生成，请勿手改。重新生成：python .agents/skills/corsi-design/scripts/generate_index.py -->
 
 # 设计文档索引 (INDEX)
 
