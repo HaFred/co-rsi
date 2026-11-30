@@ -1,6 +1,6 @@
 # CO-RSI
 
-[中文](README.zh.md) | [English](README.md) · [openJiuwen 官网](https://www.openjiuwen.com/)
+[中文](README.zh.md) | [English](README.md)
 
 CO-RSI 是面向 AI 系统的递归自演进框架，旨在让交付产物、智能体 Harness 和模型协同演进，并在统一的评测标准和成本约束下比较不同演进算法的效果。
 
@@ -16,11 +16,10 @@ CO-RSI 是面向 AI 系统的递归自演进框架，旨在让交付产物、智
 
 ## 相关文档
 
-[文档导航](docs/README.md) · [安装说明](docs/zh/how-to/install.md) · [架构与运行链路](docs/zh/explanation/architecture.md) · [命令行用法](docs/zh/tutorial/01-first-evolution.md)
-
-[SearchQA](examples/searchqa_harness/README.md) · [Hello World](examples/hello_world/README.md) · [论文改进](examples/paper_refinement/README.md) · [Ascend C 算子](examples/cannbench_operator/README.md)
-
-[WorkSwarm](docs/zh/how-to/run-in-workswarm.md) · [开发指南](docs/zh/reference/README.md) · [研究对照与迁移](experiments/README.md) · [版本发布](https://gitcode.com/Agent_RSI/CO-RSI/releases)
+- [安装指南](docs/zh/how-to/install.md)
+- [第一次评测并演进一个 Agent](docs/zh/tutorial/01-first-evolution.md)
+- [框架架构](docs/zh/explanation/architecture.md)
+- [全部文档](docs/README.zh.md)
 
 ## 环境要求
 
@@ -31,7 +30,7 @@ Windows、macOS 和 Linux 均推荐从源码安装，使用 Git、uv 和 Python 
 首次从源码安装时执行以下命令。已有 `develop` 检出的读者可从 `uv sync` 开始。
 
 ```sh
-git clone --branch develop https://gitcode.com/Agent_RSI/CO-RSI.git co-rsi
+git clone --branch develop https://gitcode.com/openJiuwen/co-rsi.git co-rsi
 cd co-rsi
 uv sync --locked
 uv run corsi --help
@@ -63,6 +62,14 @@ uv run corsi evaluate --config builtin:searchqa/searchqa.yaml --output ./runs/se
 打开 `runs/searchqa-baseline/README.md` 查看 Test 完成题数和评分。wheel 用户可直接运行 `corsi evaluate`。
 
 [继续完成候选演进和最终比较](docs/zh/tutorial/01-first-evolution.md)。
+
+## 相关链接
+
+- [openJiuwen 官网](https://www.openjiuwen.com/)
+- [WorkSwarm 官网与下载](https://www.openjiuwen.com/workswarm)
+- [openJiuwen GitHub 开源仓库](https://github.com/openJiuwen-ai)
+- [openJiuwen AtomGit 开源仓库](https://gitcode.com/openJiuwen)
+- [CO-RSI 开源代码仓](https://gitcode.com/openJiuwen/co-rsi)
 
 ## 许可证
 

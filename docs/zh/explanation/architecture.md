@@ -31,9 +31,7 @@ CO-RSI 把可替换的演进策略建立在共同的执行底座上。一次运�
 
 ## 一次演进怎样运行
 
-一份 Recipe 将配置、候选快照、评测与准入结果串到同一个运行目录。图中的调用、观测和正式提交各有自己的去向。
-
-![从准备 Recipe 到受管调用、正式提交和报告读取的运行链路](../images/architecture/runtime-architecture.svg)
+一份 Recipe 将配置、候选快照、评测与准入结果串到同一个运行目录。
 
 1. **准备输入。** Experiment 固定任务和运行条件并生成 Recipe，也可以直接使用已有 Recipe。框架解析绑定并固定运行身份。
 2. **安排阶段调用。** 默认 Orchestrator 在初始 Validation 后组织各轮。Select 选父版本，Rollout 请求 Train 反馈，Diagnose 形成诊断，Optimize 修改候选。批量、种群等流程由各自的 Orchestrator 组织。

@@ -1,6 +1,6 @@
 # CO-RSI
 
-[中文](README.zh.md) | [English](README.md) · [openJiuwen website](https://www.openjiuwen.com/en/)
+[中文](README.zh.md) | [English](README.md)
 
 CO-RSI is a framework for recursive self-improvement in AI systems, designed to evolve artifacts, agent harnesses, and models together and to compare improvement algorithms under consistent evaluation criteria and cost constraints.
 
@@ -16,11 +16,10 @@ This product serves solely as a workflow orchestration tool and does not embed a
 
 ## Documentation
 
-[Documentation index](docs/README.md) · [Installation](docs/en/how-to/install.md) · [Runtime architecture](docs/en/images/architecture/runtime-architecture.svg) · [CLI guide](docs/en/tutorial/01-first-evolution.md)
-
-[SearchQA](examples/searchqa_harness/README.md) · [Hello World](examples/hello_world/README.md) · [Paper refinement](examples/paper_refinement/README.md) · [Ascend C kernels](examples/cannbench_operator/README.md)
-
-[WorkSwarm](docs/en/how-to/run-in-workswarm.md) · [Development guide](docs/en/reference/README.md) · [Research comparisons and migration](experiments/README.md) · [Releases](https://github.com/openJiuwen-ai/co-rsi/releases)
+- [Installation](docs/en/how-to/install.md)
+- [Evaluate and evolve your first agent](docs/en/tutorial/01-first-evolution.md)
+- [Framework architecture](docs/en/explanation/architecture.md)
+- [All documentation](docs/README.md)
 
 ## Requirements
 
@@ -63,6 +62,14 @@ uv run corsi evaluate --config builtin:searchqa/searchqa.yaml --output ./runs/se
 Open `runs/searchqa-baseline/README.md` for Test completion and scores. Wheel users can run `corsi evaluate` directly.
 
 [Continue through evolution and final comparison](docs/en/tutorial/01-first-evolution.md).
+
+## Related links
+
+- [openJiuwen website](https://www.openjiuwen.com/en/)
+- [WorkSwarm website and downloads](https://www.openjiuwen.com/en/workswarm)
+- [openJiuwen repositories on GitHub](https://github.com/openJiuwen-ai)
+- [openJiuwen repositories on AtomGit](https://gitcode.com/openJiuwen)
+- [CO-RSI source repository](https://github.com/openJiuwen-ai/co-rsi)
 
 ## License
 
