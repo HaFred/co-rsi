@@ -1,5 +1,7 @@
 # Evaluate and evolve your first agent
 
+Start a SearchQA experiment using the [README quick start](../../../README.md#quick-start). This guide covers evaluation, evolution and result comparison.
+
 Use the SearchQA recipe for both runs. Install Git, uv, Python 3.11–3.13 and Docker. From the checkout, install the QA dependencies. Set OPENAI_BASE_URL, OPENAI_API_KEY, MODEL_NAME and WORKER_MODEL_NAME in .env. The model endpoint must be reachable from the container.
 
 ```sh

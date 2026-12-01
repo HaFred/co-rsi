@@ -148,4 +148,4 @@ uv run --locked pytest tests/integration/test_select_only_example.py
 
 ## 扩展到自己的阶段组合
 
-新增分支时，逐条写清条件、下一次调用、终态和从哪里恢复。例如，Filter 裁决为拒绝时，保存候选和拒绝理由，以 `rejected_filter` 结束。如果通过，再通过受管接口请求父子 Validation，交给 Gate 决定准入。恢复时重新读取已提交的 Filter 裁决，并沿同一分支继续。每个新步骤都要有稳定的调用 key 和对应的归档判据。 [默认流程](../../../library/orchestrators/default.py) · [RRSI 专题](configure-rrsi.md) · [执行与恢复](../explanation/execution-and-recovery.md) 将阶段组合装配为可复用的方法配方，见[接入新算法](add-algorithm.md)。
+新增分支时，逐条写清条件、下一次调用、终态和从哪里恢复。例如，Filter 裁决为拒绝时，保存候选和拒绝理由，以 `rejected_filter` 结束。如果通过，再通过受管接口请求父子 Validation，交给 Gate 决定准入。恢复时重新读取已提交的 Filter 裁决，并沿同一分支继续。每个新步骤都要有稳定的调用 key 和对应的归档判据。 [默认流程](../../../library/orchestrators/default.py) · [RRSI 专题](../explanation/rrsi-search.md) · [执行与恢复](../explanation/execution-and-recovery.md) 将阶段组合装配为可复用的方法配方，见[接入新算法](add-algorithm.md)。

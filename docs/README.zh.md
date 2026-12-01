@@ -10,7 +10,6 @@
 
 - [为已有 Target 接入问答任务](zh/how-to/add-benchmark.md)
 - [接入 Harness](zh/how-to/add-harness.md)
-- [配置 RRSI](zh/how-to/configure-rrsi.md)
 - [六步并行优化与通用演化树](zh/how-to/tree-exploration.md)
 - [安装 CO-RSI](zh/how-to/install.md)
 - [查看、恢复和比较已有运行](zh/how-to/manage-runs.md)
