@@ -1,10 +1,9 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Trusted usage evidence from a Messages provider response."""
 
 import pytest
 
-from corsi.substrate.sandbox.messages_gateway import MessagesGateway
+from corsi.substrate.sandbox.gateways.messages import MessagesGateway
 from tests.support.codex_provider import provider, wire_events
 
 
@@ -47,7 +46,7 @@ def test_messages_requires_final_output_usage(tmp_path, usage, endpoint):
 
 
 def test_claude_wire_uses_broker_model_policy_and_drops_cli_metadata():
-    from corsi.substrate.sandbox.messages_gateway import _request_body
+    from corsi.substrate.sandbox.gateways.messages import _request_body
 
     llm = dict(model_name="fixture", max_tokens=64, reasoning_effort="high")
     request = dict(

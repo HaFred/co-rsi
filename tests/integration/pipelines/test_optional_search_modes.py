@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """The merged optional methods keep their existing evidence and controller boundaries."""
 
@@ -14,7 +13,7 @@ from tests.support.rrsi import recipe
 def test_rrsi_example_resolves_current_base_without_data_or_model_calls():
     from corsi.run.experiment import load_experiment
 
-    value = load_experiment(PROJECT / "examples/searchqa_harness/variants/miniagent-rrsi.yaml")[
+    value = load_experiment(PROJECT / "examples/searchqa_harness/variants/liteagent-rrsi.yaml")[
         "config"
     ]
     assert value["loop"]["max_attempts"] == 4

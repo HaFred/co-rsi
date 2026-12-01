@@ -2,15 +2,15 @@
 
 ## 启用 RRSI 与调整参数
 
-从源码根目录展开 [SearchQA 示例](../../../examples/searchqa_harness/variants/miniagent-rrsi.yaml)。已安装的环境使用 `corsi`，源码环境也可用 `uv run --locked corsi`。
+从源码根目录展开 [SearchQA 示例](../../../examples/searchqa_harness/variants/liteagent-rrsi.yaml)。已安装的环境使用 `corsi`，源码环境也可用 `uv run --locked corsi`。
 
 ```sh
-corsi agent plan --config examples/searchqa_harness/variants/miniagent-rrsi.yaml
+corsi agent plan --config examples/searchqa_harness/variants/liteagent-rrsi.yaml
 ```
 
 检查 `orchestrator.use` 为 `rrsi`、候选数为 2、尝试上限为 4。规划只展开配置。运行时沿用 [CLI 使用指南](../tutorial/01-first-evolution.md)，用此路径替换演进配置，并给运行独立的输出目录。先按 [SearchQA 案例](../../../examples/searchqa_harness/README.md) 准备模型服务与数据。RRSI 变体使用不同的题量。要比较基线与演进，须让两者使用相同的 Test 成员、初始快照和评测条件。
 
-在一份已配置 Benchmark、Harness 和普通阶段绑定的 Experiment 中，以下覆盖项切换到默认 RRSI 行为。若配置使用 `evolution` 生成阶段绑定，先检查是否与这里的显式绑定冲突。SearchQA 示例另外显式收窄了 `components`，并要求候选保留 `prompts/system.md`。RRSI 的交换协议需要 Worker 能生成计量文本，原生 MiniAgent 和 JiuwenSwarm 可通过 `AgentClient` 使用这一能力。
+在一份已配置 Benchmark、Harness 和普通阶段绑定的 Experiment 中，以下覆盖项切换到默认 RRSI 行为。若配置使用 `evolution` 生成阶段绑定，先检查是否与这里的显式绑定冲突。SearchQA 示例另外显式收窄了 `components`，并要求候选保留 `prompts/system.md`。RRSI 的交换协议需要 Worker 能生成计量文本，原生 LiteAgent 和 JiuwenSwarm 可通过 `AgentClient` 使用这一能力。
 
 ```yaml
 loop:
@@ -74,12 +74,12 @@ Train 供诊断使用。Validation 汇总被跨轮复用，承担自适应选择
 
 ## 与高阶算子组合
 
-要优先复查历史失败题，并把诊断关联到具体组件，在 `examples/searchqa_harness/variants/` 保存以下配置，例如 `miniagent-rrsi-advanced.yaml`。用 `corsi agent plan --config examples/searchqa_harness/variants/miniagent-rrsi-advanced.yaml` 检查展开后的三个绑定。
+要优先复查历史失败题，并把诊断关联到具体组件，在 `examples/searchqa_harness/variants/` 保存以下配置，例如 `liteagent-rrsi-advanced.yaml`。用 `corsi agent plan --config examples/searchqa_harness/variants/liteagent-rrsi-advanced.yaml` 检查展开后的三个绑定。
 
 复制完整的 RRSi 实验 YAML，在副本中修改以下字段。
 
 ```yaml
-name: searchqa-miniagent-rrsi-advanced
+name: searchqa-liteagent-rrsi-advanced
 orchestrator:
   operators:
     rollout:

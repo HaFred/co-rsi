@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real native shell and filesystem alias regressions, without model requests."""
 
@@ -10,13 +9,13 @@ from unittest.mock import AsyncMock, patch
 
 from corsi.adapters.shared.backends import create_target
 from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmWorker
-from corsi.adapters.workers.miniagent import MiniAgentWorker
-from corsi.agents.miniagent import RESOURCES, AgentResult
+from corsi.adapters.workers.liteagent import LiteAgentWorker
+from corsi.agents.liteagent import RESOURCES, AgentResult
 
 
 class AliasTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows junction regression")
-    def test_miniagent_target_rejects_junction_root_before_resolving(self):
+    def test_liteagent_target_rejects_junction_root_before_resolving(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             link = root / "candidate"
@@ -25,7 +24,7 @@ class AliasTests(unittest.TestCase):
             CreateJunction(str(RESOURCES), str(link))
             working = root / "work"
             working.mkdir()
-            with patch("corsi.agents.miniagent._execution.execute_candidate") as agent:
+            with patch("corsi.agents.liteagent.runtime.process.execute_candidate") as agent:
                 agent.return_value.run = AsyncMock(
                     return_value=AgentResult(
                         output="42",
@@ -48,7 +47,7 @@ class AliasTests(unittest.TestCase):
                 agent.assert_not_called()
 
     def workers(self, root):
-        return (MiniAgentWorker({}), JiuwenSwarmWorker({}, source_dir=root))
+        return (LiteAgentWorker({}), JiuwenSwarmWorker({}, source_dir=root))
 
 
 if __name__ == "__main__":

@@ -16,7 +16,6 @@ generated: true
 |---|
 | [examples/cannbench_operator](#module-examples-cannbench_operator) |
 | [examples/paper_refinement](#module-examples-paper_refinement) |
-| [examples/searchqa_harness](#module-examples-searchqa_harness) |
 | [examples/werewolf_arena](#module-examples-werewolf_arena) |
 | [experiments](#module-experiments) |
 | [library](#module-library) |
@@ -26,18 +25,13 @@ generated: true
 | [rsi-lab](#module-rsi-lab) |
 | [src/corsi](#module-src-corsi) |
 | [src/corsi/adapters](#module-src-corsi-adapters) |
-| [src/corsi/adapters/benchmarks/aime](#module-src-corsi-adapters-benchmarks-aime) |
 | [src/corsi/adapters/benchmarks/cannbench](#module-src-corsi-adapters-benchmarks-cannbench) |
-| [src/corsi/adapters/benchmarks/hotpotqa](#module-src-corsi-adapters-benchmarks-hotpotqa) |
-| [src/corsi/adapters/benchmarks/musique](#module-src-corsi-adapters-benchmarks-musique) |
-| [src/corsi/adapters/benchmarks/nq](#module-src-corsi-adapters-benchmarks-nq) |
 | [src/corsi/adapters/benchmarks/paper](#module-src-corsi-adapters-benchmarks-paper) |
-| [src/corsi/adapters/benchmarks/searchqa](#module-src-corsi-adapters-benchmarks-searchqa) |
-| [src/corsi/adapters/benchmarks/triviaqa](#module-src-corsi-adapters-benchmarks-triviaqa) |
 | [src/corsi/adapters/targets](#module-src-corsi-adapters-targets) |
+| [src/corsi/adapters/targets/harness](#module-src-corsi-adapters-targets-harness) |
 | [src/corsi/adapters/workers](#module-src-corsi-adapters-workers) |
 | [src/corsi/agents](#module-src-corsi-agents) |
-| [src/corsi/agents/miniagent](#module-src-corsi-agents-miniagent) |
+| [src/corsi/agents/liteagent](#module-src-corsi-agents-liteagent) |
 | [src/corsi/contracts](#module-src-corsi-contracts) |
 | [src/corsi/kernel](#module-src-corsi-kernel) |
 | [src/corsi/orchestration](#module-src-corsi-orchestration) |
@@ -60,14 +54,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [S_23_paper-refinement](corsi/S_23_paper-refinement.md) | S | 论文优化与裁决规约 | zhangzhongteng | — |
-
-<a id="module-examples-searchqa_harness"></a>
-
-## examples/searchqa_harness
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
 
 <a id="module-examples-werewolf_arena"></a>
 
@@ -151,17 +137,8 @@ generated: true
 |---|---|---|---|---|
 | [S_10_managed-execution](corsi/S_10_managed-execution.md) | S | 受管执行规约 | zhangzhongteng | — |
 | [S_11_recipe-assembly](corsi/S_11_recipe-assembly.md) | S | Recipe、Experiment 配置与公共装配规约 | zhangzhongteng | — |
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
 | [S_16_cannbench-grading](corsi/S_16_cannbench-grading.md) | S | CANNBench 官方评分适配 | guoyork | — |
 | [S_19_agentic-mutator](corsi/S_19_agentic-mutator.md) | S | 通用 Agentic Mutator 与专用算子分类 | guoyork | — |
-
-<a id="module-src-corsi-adapters-benchmarks-aime"></a>
-
-## src/corsi/adapters/benchmarks/aime
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
 
 <a id="module-src-corsi-adapters-benchmarks-cannbench"></a>
 
@@ -171,30 +148,6 @@ generated: true
 |---|---|---|---|---|
 | [S_17_cannbench-product-tuning](corsi/S_17_cannbench-product-tuning.md) | S | 固定 CANNBench 算子产物调优 | guoyork | — |
 
-<a id="module-src-corsi-adapters-benchmarks-hotpotqa"></a>
-
-## src/corsi/adapters/benchmarks/hotpotqa
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
-
-<a id="module-src-corsi-adapters-benchmarks-musique"></a>
-
-## src/corsi/adapters/benchmarks/musique
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
-
-<a id="module-src-corsi-adapters-benchmarks-nq"></a>
-
-## src/corsi/adapters/benchmarks/nq
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
-
 <a id="module-src-corsi-adapters-benchmarks-paper"></a>
 
 ## src/corsi/adapters/benchmarks/paper
@@ -203,22 +156,6 @@ generated: true
 |---|---|---|---|---|
 | [S_23_paper-refinement](corsi/S_23_paper-refinement.md) | S | 论文优化与裁决规约 | zhangzhongteng | — |
 
-<a id="module-src-corsi-adapters-benchmarks-searchqa"></a>
-
-## src/corsi/adapters/benchmarks/searchqa
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
-
-<a id="module-src-corsi-adapters-benchmarks-triviaqa"></a>
-
-## src/corsi/adapters/benchmarks/triviaqa
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
-
 <a id="module-src-corsi-adapters-targets"></a>
 
 ## src/corsi/adapters/targets
@@ -226,6 +163,14 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [S_23_paper-refinement](corsi/S_23_paper-refinement.md) | S | 论文优化与裁决规约 | zhangzhongteng | — |
+
+<a id="module-src-corsi-adapters-targets-harness"></a>
+
+## src/corsi/adapters/targets/harness
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
 
 <a id="module-src-corsi-adapters-workers"></a>
 
@@ -244,9 +189,9 @@ generated: true
 |---|---|---|---|---|
 | [S_15_agent-components](corsi/S_15_agent-components.md) | S | Agent 正式接入组件规约 | longyongliu | — |
 
-<a id="module-src-corsi-agents-miniagent"></a>
+<a id="module-src-corsi-agents-liteagent"></a>
 
-## src/corsi/agents/miniagent
+## src/corsi/agents/liteagent
 
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|

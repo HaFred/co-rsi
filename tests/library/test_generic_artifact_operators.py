@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Core task-context, multi-role, and managed-worker behavior, without paid calls."""
 
@@ -326,11 +325,12 @@ else:
 
 def test_diagnosis_report_is_writable_with_existing_file_only_tools():
     import asyncio
-    from library.operators.diagnose.agentic_diagnoser import _DiagnosisWorkspace, AgenticDiagnoser
+
     from corsi.adapters.workers.agentic.workspace import staging
-    from corsi.agents.miniagent.resources.runtime.workspace import WorkspaceBundle
-    from corsi.agents.miniagent.resources.tools.files import attach
+    from corsi.agents.liteagent.resources.runtime.workspace import WorkspaceBundle
+    from corsi.agents.liteagent.resources.tools.files import attach
     from corsi.contracts.validation import InvalidOperatorOutput
+    from library.operators.diagnose.agentic_diagnoser import AgenticDiagnoser, _DiagnosisWorkspace
 
     parent = ScopeView("parent", {"main.tex": b"unchanged"})
     workspace = _DiagnosisWorkspace(parent)

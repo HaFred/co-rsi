@@ -1,9 +1,9 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real JiuwenSwarm Worker using native file tools and staged changes."""
 
 import asyncio
 import json
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -96,10 +96,12 @@ class JiuwenSwarmWorker:
                 )
                 (harness / "prompts/system.md").write_text(
                     "You are the CO-RSI Worker. Follow the requested scope exactly. "
-                    "For file edits, use native read_file and write_file: read existing targets first, "
+                    "For file edits, use native read_file and"
+                    " write_file: read existing targets first, "
                     "make only the requested changes, then read back to verify. "
                     "Do not invent extra mathematical rules. Do not use shell or delegate. "
-                    + ("You may create requested files. Deletion is unsupported; report it explicitly.\n"
+                    + ("You may create requested files. Deletion"
+                    " is unsupported; report it explicitly.\n"
                      if self.allow_create else "Do not create or delete files.\n"),
                     encoding="utf-8",
                 )
@@ -199,7 +201,8 @@ class JiuwenSwarmBrokerWorker(ContainerWorker, JiuwenSwarmAdapter):
 
         options.setdefault("runtime_identity", release_identity())
         if any(options.get(key) is not None for key in ("source_dir", "python_executable")):
-            raise ValueError("JiuwenSwarm Broker Worker uses its Task image, not host backend paths")
+            raise ValueError("JiuwenSwarm Broker Worker uses its"
+            " Task image, not host backend paths")
         if options.get("prompt_profile") not in (None, "native"):
             raise ValueError("JiuwenSwarm Worker requires its trusted native profile")
         super().__init__(llm_config, **options)
@@ -210,3 +213,21 @@ class JiuwenSwarmBrokerWorker(ContainerWorker, JiuwenSwarmAdapter):
         record = super()._record(operation)
         record["supported_file_operations"] = ["read", "create", "modify"]
         return record
+
+
+def execute_worker(payload, question, working, metadata, timeout):
+    """Use a trusted Worker template; candidate files are workspace data only."""
+    worker = JiuwenSwarmWorker(
+        {key: value for key, value in payload["config"].items() if key != "reasoning_effort"},
+        source_dir=metadata["source_dir"],
+        python_executable=metadata["python_executable"],
+        max_turns=payload["max_turns"],
+        timeout=timeout,
+        allow_create=True,
+    )
+    output = asyncio.run(worker.invoke_task(
+        question, working if payload["worker_operation"] == "edit" else None
+    ))
+    record = worker.records[-1]
+    return dict(output=output, steps=record["steps"], usage=asdict(record["usage"]),
+        error=record["error"])

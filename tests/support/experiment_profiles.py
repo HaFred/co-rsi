@@ -1,25 +1,16 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Explicit neutral Prompt-only profiles for legacy protocol regression tests.
-
-Public paired configurations are exercised independently by test_benchmark_pairs.
-These fixtures keep old synthetic datasets and fake Archive reports independent
-of the public experiment defaults.
-"""
+"""Neutral single-file Experiment fixtures for tests of QA behavior."""
 
 from pathlib import Path
 
 
-def legacy_experiment(name):
+def experiment_profile(name):
     filename = "searchqa-smoke" if name == "searchqa" else name
-    return Path(__file__).parents[1] / "fixtures/legacy-config" / (filename + ".yaml")
+    return Path(__file__).parents[1] / "fixtures/experiment-profiles" / (filename + ".yaml")
 
 
 def write_experiment_profile(path, name):
-    """Retain legacy fixture values in a single-file input for current entry points."""
-    filename = "searchqa-smoke" if name == "searchqa" else name
-    fixture = Path(__file__).parents[1] / "fixtures/experiment-profiles" / (filename + ".yaml")
-    path.write_bytes(fixture.read_bytes())
+    path.write_bytes(experiment_profile(name).read_bytes())
     return path
 
 

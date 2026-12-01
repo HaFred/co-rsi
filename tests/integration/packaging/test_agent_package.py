@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Release check against an installed wheel, outside every source checkout.
 
@@ -15,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 __all__ = ["searchqa_source_fixture"]
 
@@ -120,7 +119,8 @@ base_path = Path(sys.argv[1])
 base = yaml.safe_load(base_path.read_text())
 for name in ('gepa', 'ace', 'ahe', 'opro'):
     overlay = yaml.safe_load(files('library').joinpath('recipes', name + '.yaml').read_text())
-    config = dict(base, orchestrator=overlay['orchestrator'], loop={**base['loop'], **overlay['loop']})
+    config = dict(base, orchestrator=overlay['orchestrator'], loop={**base['loop'], *\
+*overlay['loop']})
     normalized = normalize_recipe(config, base_dir=base_path.parent, components=False)
     operators = normalized.config['orchestrator']['operators']
     if name == 'ahe':
@@ -144,7 +144,9 @@ for name in ('gepa', 'ace', 'ahe', 'opro'):
         assert packed["config"]["agent"]["backend"] == backend
         assert packed["config"]["mode"] == "baseline"
         assert packed["config"]["benchmark"]["counts"] == dict(train=0, val=0, test=1)
-    codex_recipe = Path(__file__).resolve().parents[3] / "tests/fixtures/evolution/codex-searchqa.yaml"
+    codex_recipe = Path(
+        __file__
+    ).resolve().parents[3] / "tests/fixtures/evolution/codex-searchqa.yaml"
     packed = command("agent", "plan", "--config", str(codex_recipe))
     assert packed["config"]["agent"]["backend"] == "codex"
     assert packed["config"]["mode"] == "evolution"

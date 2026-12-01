@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Optional pinned Jiuwen Worker + real loopback SSE; local HTTP only."""
 
@@ -11,7 +10,7 @@ import pytest
 
 from corsi.adapters.workers.client import AgentClient
 from corsi.agents.jiuwenswarm.environment import check_environment
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 @pytest.fixture(scope="module")

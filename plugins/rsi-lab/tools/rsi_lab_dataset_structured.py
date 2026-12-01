@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Turn a validated field mapping into a pinned, local benchmark."""
 
@@ -42,7 +41,7 @@ def _supports_source(source, local):
 def supports(staged, source, local):
     return (
         _supports_source(source, local)
-        and (staged / "src/corsi/agents/miniagent/miniagent-runtime.yaml").is_file()
+        and (staged / "config/legacy/harness/liteagent-runtime.yaml").is_file()
     )
 
 
@@ -103,17 +102,24 @@ _MAPPING_REQUEST = Template("""把自然语言需求转成数据映射。插件�
 
 ## 映射要求
 
-根据下方实际数据结构选取记录。rows 为记录数组路径，根数组用 []。路径中字符串取对象键，整数取数组下标，null 取恰好一个元素的数组的唯一元素，其他记录自动跳过。
+根据下方实际数据结构选取记录。rows 为记录数组路径，根数组用 []\
+。路径中字符串取对象键，整数取数组下标，null 取恰好一个元素的数组的唯一元素，其他记录自动跳过。
 
-公开字段和私有答案分开。prompt 是标签到路径的对象，answer 是单个路径数组。评分 exact 匹配去除首尾空白后的文本，json 匹配 JSON 结构，function_call 匹配 {工具名:{参数名:[允许值]}} 与输出 {name,arguments}。
+公开字段和私有答案分开。prompt 是标签到路径的对象，a\
+nswer 是单个路径数组。评分 exact 匹配去除首尾空白后的文本，json 匹配 JSON 结构，fun\
+ction_call 匹配 {工具名:{参数名:[允许值]}} 与输出 {name,arguments}。
 
-- expand 可并行展开一条记录，如 "expand":{"instruction":["row","instructions"],"gold":["row","answers"]}。展开后可用 ["item","instruction"] 和 ["item","gold",null,"operation"]，row 仍指父记录。
-- join 可按键关联同目录或子目录中的独立答案文件。例如 "join":{"file":"answers/source.json","rows":[],"left":["row","id"],"right":["id"]}。答案从 reference 取。
+- expand 可并行展开一条记录，如 "expand":{"instruction":["row","instructions"],"gold":["row","an\
+swers"]}。展开后可用 ["item","instruction"] 和 ["item","gold",null,"operation"]，row 仍指父记录。
+- join 可按键关联同目录或子目录中的独立答案文件。例如\
+ "join":{"file":"answers/source.json","rows":[],"left":\
+["row","id"],"right":["id"]}。答案从 reference 取。
 - 用户未要求划分大小时使用 4/4/4，种子 42。
 
 ## 交付
 
-只写工作区根目录的 import-plan.json，写完立即结束。不要运行命令、读取项目代码或写适配器。需要自定义评分、状态环境或其他优化目标时写 {"custom":true}。
+只写工作区根目录的 import-plan.json，写完立即结束。不要\
+运行命令、读取项目代码或写适配器。需要自定义评分、状态环境或其他优化目标时写 {"custom":true}。
 
 以下示例说明结构，字段名须使用实际数据中的键。
 
@@ -184,10 +190,13 @@ def _plan(path):
         return None
     required = {"train", "validation", "test", "seed", "score", "rows", "prompt", "answer"}
     invalid = "通用接入配置的评分、字段路径、划分或种子无效"
-    if not isinstance(plan, dict) or set(plan) - required - {"join", "expand"} or required - set(plan):
+    if not isinstance(plan, dict) or set(plan) - required - {"join",
+        "expand"} or required - set(plan):
         raise ValueError(invalid)
-    if not all(type(plan[k]) is int and 1 <= plan[k] <= 400 for k in ("train", "validation", "test")):
-        raise ValueError(invalid)
+    for split in ("train", "validation", "test"):
+        count = plan[split]
+        if type(count) is not int or not 1 <= count <= 400:
+            raise ValueError(invalid)
     seed, score = plan["seed"], plan["score"]
     if type(seed) is not int or not 0 <= seed <= 2**32 - 1:
         raise ValueError(invalid)
@@ -431,7 +440,8 @@ def build(core, root, staged, dataset, slug, source, local, mapping):
         registry,
         marker,
         f'    "{slug}": Benchmark("corsi.adapters.benchmarks.{slug}.data", '
-        f'"corsi.adapters.benchmarks.{slug}.benchmark", {{None: "StructuredCall"}}{profile_argument}),\n',
+        f'"corsi.adapters.benchmarks.{slug}.benchmark",'
+        f' {{None: "StructuredCall"}}{profile_argument}),\n',
     )
     report_marker = (
         "    if name == 'aime'" if legacy else "    if scoring is None and (registered.module"
@@ -452,15 +462,15 @@ def build(core, root, staged, dataset, slug, source, local, mapping):
     name = f"name: {slug.replace('_', '-')}-baseline\n"
     if legacy:
         experiment.write_text(
-            "extends: builtin:_base/miniagent.yaml\n"
+            "extends: builtin:_base/liteagent.yaml\n"
             + name
             + config
-            + "agent:\n  backend: miniagent\nloop:\n  max_attempts: 0\n"
+            + "agent:\n  backend: liteagent\nloop:\n  max_attempts: 0\n"
             "system_prompt: Follow the requested answer format.\n",
             encoding="utf-8",
         )
     else:
-        runtime = staged / "src/corsi/agents/miniagent/miniagent-runtime.yaml"
+        runtime = staged / "config/legacy/harness/liteagent-runtime.yaml"
         baseline = core.framework_json(
             root,
             _FLAT_BASELINE,

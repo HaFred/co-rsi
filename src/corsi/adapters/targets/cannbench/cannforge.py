@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Drive the RSIagent ``cannforge`` outer script for one CANNBench operator.
 
@@ -143,7 +142,7 @@ class CannforgeAgent:
         task_dir.mkdir(parents=True, exist_ok=True)
         templates = shadow / ".rsi" / "templates"
         templates.mkdir(parents=True, exist_ok=True)
-        (templates / "miniagent.json").write_text(
+        (templates / "liteagent.json").write_text(
             json.dumps(
                 dict(objective=brief, docker=dict(image=self.config["image"])),
                 ensure_ascii=False,

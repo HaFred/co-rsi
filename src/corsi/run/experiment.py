@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Strict YAML experiment composition, compiled into the existing Recipe."""
 
@@ -32,7 +31,8 @@ def _merge(base, override, path=()):
         if "backend" in override and override["backend"] != base.get("backend"):
             return deepcopy(override)
     operator_binding = len(path) == 3 and path[:2] == ("orchestrator", "operators")
-    if operator_binding and isinstance(override, dict) and set(override) & {"use", "module", "name"}:
+    if operator_binding and isinstance(override, dict) and set(override) & {"use", "module",
+        "name"}:
         return deepcopy(override)
     if not isinstance(base, dict) or not isinstance(override, dict):
         return deepcopy(override)
@@ -270,7 +270,8 @@ def load_experiment(path, *, content=None):
         "experiment",
     )
     if isinstance(value.get("agent"), dict):
-        _keys(value["agent"], ("backend", "environment", "resources", "target", "worker", "components"), "agent")
+        _keys(value["agent"], ("backend", "environment", "resources", "target", "worker",
+            "components"), "agent")
     policy = value.get("evolution")
     if policy is not None:
         if not isinstance(policy, dict):
@@ -412,7 +413,7 @@ def _validate_config(value, path, sources):
     elif "components" in agent:
         if resource_profile not in selected.evolution_profiles:
             raise ExperimentError(
-                "Custom components require the isolated miniagent evolution profile"
+                "Custom components require the isolated liteagent evolution profile"
             )
         agent["components"] = declarations
     _require_active_data_source(benchmark)
@@ -448,7 +449,8 @@ def _validate_config(value, path, sources):
             count_error = "Benchmark counts must be three positive integers or all for every split"
             if not isinstance(counts, dict) or set(counts) != {"train", "val", "test"}:
                 raise ExperimentError(count_error)
-            if any(type(n) is not int or n < minimum for n in counts.values()) or counts["test"] < 1:
+            invalid_counts = any(type(n) is not int or n < minimum for n in counts.values())
+            if invalid_counts or counts["test"] < 1:
                 raise ExperimentError(count_error)
         if type(benchmark.get("seed")) is not int:
             raise ExperimentError("Benchmark seed must be an integer")
@@ -509,7 +511,8 @@ def _validate_config(value, path, sources):
             type(loop["max_attempts"]) is not int or loop["max_attempts"] not in (0, attempts)
         ):
             raise ExperimentError(
-                "loop.max_attempts must match complete training epochs, or be 0 for baseline/transfer"
+                "loop.max_attempts must match complete training"
+                " epochs, or be 0 for baseline/transfer"
             )
         if loop.get("max_attempts") is None:
             loop["max_attempts"] = attempts
@@ -545,7 +548,8 @@ def _validate_config(value, path, sources):
     if agent.get("resources") in ("benchmark-initial", "benchmark-evolution"):
         loop, target = value.get("loop"), agent.get("target")
         image_error = "Native initial baseline requires zero evolution and an isolated task image"
-        if not isinstance(loop, dict) or not isinstance(target, dict) or not target.get("container_image"):
+        if not isinstance(loop, dict) or not isinstance(target,
+            dict) or not target.get("container_image"):
             raise ExperimentError(image_error)
         if agent["resources"] == "benchmark-initial" and loop.get("max_attempts") != 0:
             raise ExperimentError(image_error)
@@ -558,7 +562,6 @@ def _validate_config(value, path, sources):
             )
     if value.get("evolution") is not None and not evaluation_only:
         from corsi.run.evolution import compile_policy
-
         from corsi.substrate.configuration import ConfigurationError
 
         try:
@@ -632,7 +635,8 @@ def _validate_config(value, path, sources):
             raise ExperimentError("target/worker must be option mappings")
         config = dict(agent[role])
         if "worker_execution" in config:
-            raise ExperimentError("Use agent.worker.execution; worker_execution is a frozen Recipe field")
+            raise ExperimentError("Use agent.worker.execution; worker"
+            "_execution is a frozen Recipe field")
         base_dir = Path(path).resolve().parent
         if role == "target":
             if "backend" in config or "environment" in config:
@@ -696,9 +700,11 @@ def _validate_config(value, path, sources):
                     key: budget[key] for key in budget_fields if key in budget
                 }
                 if role_info["execution"] == "container":
-                    role_info["operations"][operation].setdefault("max_calls", budget.get("max_turns"))
+                    role_info["operations"][operation].setdefault("max_calls",
+                        budget.get("max_turns"))
         else:
-            role_info["budget"] = {key: normalized[key] for key in budget_fields if key in normalized}
+            budget = {key: normalized[key] for key in budget_fields if key in normalized}
+            role_info["budget"] = budget
         roles[role] = role_info
         if (
             role == "target"
@@ -746,7 +752,8 @@ def _validate_config(value, path, sources):
     ):
         raise ExperimentError("A neutral system_prompt is required")
     if agent["backend"] == "jiuwenswarm-source" and value["system_prompt"]:
-        raise ExperimentError("JiuwenSwarm source Target keeps its fixed system prompt; use system_prompt: ''")
+        raise ExperimentError("JiuwenSwarm source Target keeps its fixed"
+        " system prompt; use system_prompt: ''")
     if "mode" in value:
         from corsi.run.experiment_composition import MODES
 
@@ -800,18 +807,33 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
     resolved = load_experiment(path) if frozen is None else frozen
     path = _config_path(path)
     from corsi.compatibility import experiment as canonical_experiment
-
     from corsi.run.experiment_composition import validate_action
 
     if operation is not None:
         validate_action(resolved, operation)
     config = effective_experiment_config(canonical_experiment(resolved["config"]), operation)
     agent, benchmark = config["agent"], config["benchmark"]
+    if frozen is not None:
+        from corsi.agents.project_source import SOURCE_BACKENDS, current_source_path
+
+        backend = agent["backend"]
+        if backend in SOURCE_BACKENDS:
+            components = agent.get("components") or {}
+            if "code" in components:
+                paths = components["code"]
+                components["code"] = [current_source_path(path, backend) for path in paths]
+            modules = (config.get("evolution") or {}).get("modules") or {}
+            for name, paths in modules.items():
+                modules[name] = [current_source_path(path, backend) for path in paths]
     _require_active_data_source(benchmark)
     selected = harness(agent["backend"])
     native = {}
     from corsi.run.harness import (
-        _recipe, container_only_target, resource_declaration, target_configuration, worker_selection,
+        _recipe,
+        container_only_target,
+        resource_declaration,
+        target_configuration,
+        worker_selection,
     )
 
     worker_options = None
@@ -825,7 +847,7 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
     transfer = None
     resource_transfer = config.get("transfer_from") and "transfer_resources" in config
     if resource_transfer:
-        from corsi.run.resource_transfer import selected_resources
+        from corsi.run.resource_transfer import rebase_source_export, selected_resources
 
         expected = (
             resolved["composition"]["method_id"]
@@ -843,16 +865,20 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
         )
         if source_target["config"] != target_config:
             raise ExperimentError(
-                "Frozen resource transfer requires identical Task model references and execution budgets"
+                "Frozen resource transfer requires identical"
+                " Task model references and execution budgets"
             )
         from corsi.agents.components import component_for
 
         allowed = resource_declaration(
             selected, agent.get("components"), profile=agent.get("resources", "text")
         )
+        transferred, root_files, removed = rebase_source_export(
+            transferred, root_files, transfer.get("removed", ()), agent["backend"],
+        )
         if any(
             component_for(path, allowed) not in config["transfer_resources"]
-            for path in set(transferred) | set(transfer.get("removed", ()))
+            for path in set(transferred) | set(removed)
         ):
             raise ExperimentError(
                 "Transferred file is outside the destination resource declaration"
@@ -933,7 +959,8 @@ def validate_experiment(
     from corsi.doctor import PreflightError, environment_checks, failed
     from corsi.kernel.recipe import normalize_recipe
 
-    plan = plan_experiment(path, destination, frozen=frozen, operation=operation, cancelled=cancelled)
+    plan = plan_experiment(path, destination, frozen=frozen, operation=operation,
+        cancelled=cancelled)
     resolved = normalize_recipe(plan["recipe"], base_dir=plan["base_dir"], cancelled=cancelled)
     checks = environment_checks(
         resolved.config,
@@ -1075,7 +1102,8 @@ def _transfer_prompt(directory):
         for path in set(selected) | {path for path in root if path.startswith("prompts/")}
     ):
         raise ExperimentError(
-            "Legacy transfer copies system Prompt only; use transfer_resources for other evolved Prompt files"
+            "Legacy transfer copies system Prompt only; use"
+            " transfer_resources for other evolved Prompt files"
         )
     prompt = selected["prompts/system.md"].content
     text = prompt.decode("utf-8")

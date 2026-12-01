@@ -20,15 +20,17 @@ design_note: 按会话中用户确认的 Responses 网关 SDK 迁移、取消及
 
 # Responses 网关的 SDK 传输与取消
 
-Codex 的 Responses 网关通过锁定的 OpenAI Python SDK 3.45.0 连接上游。网关继续执行 Broker 的路由和预算，保留原生事件并生成请求审计。当前行为契约见 [Agent 组件规范](../specs/corsi/S_15_agent-components.md#codex-python-target-与-harness-登记扩展)。
+## 交付范围
 
-## 实现决策
+Codex 的 Responses 网关通过锁定的 OpenAI Python SDK 3.45.0 连接上游。网关继续执行 Broker 的路由和预算，保留原生事件并生成请求审计。当前行为契约见 [Agent 组件规范](../specs/corsi/S_15_agent-components.md#官方-codex-固定内核-target-与通用-worker)。
+
+## 实现与依据
 
 SDK 异步流式接口覆盖发送请求、等待响应头和读取字节。Broker 停止网关时可以取消正在等待的任务。网关以整次请求为单位限制时间和流字节数，关闭重试、重定向和环境代理继承。网关保留上游 HTTP 状态码，响应正文使用通用错误。
 
 Broker 先结束 Task，再给 Responses 网关一个有界的退出窗口写出最后一条审计。即使 Task 结果已保存而用量仍在结算，回收路径也会更新审计。调用缺少可验证的终态用量时保留一次物理请求记录，用量为未知。应用层模型客户端沿用现有实现。
 
-## 验证证据
+## 验证结果
 
 | 验证 | 实际结果 |
 | --- | --- |

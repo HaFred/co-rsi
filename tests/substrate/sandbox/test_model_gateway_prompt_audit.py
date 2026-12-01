@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Final request summaries preserve standalone Gateway routing and usage."""
 
@@ -7,7 +6,7 @@ import json
 import pytest
 
 from corsi.agents.jiuwenswarm.runtime.prompt_guard import message_audit
-from corsi.agents.miniagent.profiles.benchmark_runtime import model_gateway
+from corsi.substrate.sandbox.gateways import chat as model_gateway
 
 
 @pytest.mark.parametrize(

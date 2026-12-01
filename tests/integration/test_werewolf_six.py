@@ -1,18 +1,18 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import asyncio
 from collections import Counter
 
-from examples.werewolf_arena.game import Game, ROLES, LANES
 from examples.werewolf_arena.arena import play, schedule
+from examples.werewolf_arena.game import LANES, ROLES, Game
 
 
 def test_six_seats_three_backends_and_complete_role_rotation():
     assert len(ROLES) == len(LANES) == 6
-    assert Counter(lane['backend'] for lane in LANES) == dict(jiuwenswarm=2, miniagent=2, codex=2)
+    assert Counter(lane['backend'] for lane in LANES) == dict(jiuwenswarm=2, liteagent=2, codex=2)
     plans = schedule(42, 6)
     for lane in LANES:
-        assignments = [p['roles'][[row['id'] for row in p['lineup']].index(lane['id'])] for p in plans]
+        assignments = [p['roles'][[row['id'] for row in p['lineup']].index(lane['id'])] for p
+            in plans]
         assert Counter(assignments) == Counter(ROLES)
 
 
@@ -40,8 +40,9 @@ def test_preview_six_game_ends_with_valid_privacy_and_roles(tmp_path):
 
 def test_local_probe_exposes_records_without_native_session_storage(monkeypatch, capsys):
     import json
-    from pathlib import Path
     import runpy
+    from pathlib import Path
+
     from examples.werewolf_arena.managed import TASK
     created = []
 
@@ -50,7 +51,8 @@ def test_local_probe_exposes_records_without_native_session_storage(monkeypatch,
         created.append(output)
         (output / 'private-session.json').write_text('{"session_id":"PRIVATE-NATIVE-ID"}')
         replay = dict(seed=1, roles=list(ROLES), lineup=LANES, winner='wolf', reason='fixture',
-            events=[dict(kind='decision', action=dict(target=4), evidence=dict(session_id='PRIVATE-NATIVE-ID'))])
+            events=[dict(kind='decision', action=dict(target=4),
+                evidence=dict(session_id='PRIVATE-NATIVE-ID'))])
         path = output / 'replay.json'
         path.write_text(json.dumps(replay))
         return dict(replay=str(path), winner='wolf')
@@ -87,8 +89,10 @@ def test_six_rotations_have_equal_faction_weight(monkeypatch, tmp_path):
             winner[0] = faction
             scores = []
             for shift in range(6):
-                result = await entry.match(dict(group=dict(order=ids[shift:] + ids[:shift], seed=42),
-                    cohort=0, output=str(tmp_path), mode='preview', decision_seconds=1, game_seconds=1))
+                result = await entry.match(dict(group=dict(order=ids[shift:] + ids[:shift],
+                    seed=42),
+                    cohort=0, output=str(tmp_path), mode='preview', decision_seconds=1,
+                    game_seconds=1))
                 scores.append(result['metrics'])
             for lane in ids:
                 assert sum(row[lane + '.balanced_win_rate'] for row in scores) / 6 == .5

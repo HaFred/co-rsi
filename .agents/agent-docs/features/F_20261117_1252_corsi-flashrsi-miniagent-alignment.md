@@ -6,7 +6,8 @@ author: longyongliu
 author_email: longyongliu@huawei.com
 created: '2026-11-17'
 updated: '2026-11-17'
-designs: [D-20261117-1140-corsi-flashrsi-miniagent-alignment]
+designs:
+- D-20261125-1040-official-harness-integration
 modules:
 - src/corsi/run
 - src/corsi/adapters/benchmarks/fixed_dataset
@@ -39,15 +40,15 @@ files:
 
 # FlashRSI MiniAgent 主表条件与固定集适配
 
-## 范围与依据
+## 交付范围
 
-用户确认[设计](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md)，并明确允许仅为零演进 Sealed-only 初始化做最小 A 兼容修正。其他实现位于 C；不修改 A 的算法、runtime、权限、评分或计量，不修改 B。并行 JiuwenSwarm 修改予以保留，不能把整个工作区差异都归本特性。
+用户当时确认 FlashRSI 对齐方案，实验条件见[历史基线与主表对照](../../../experiments/harness-method-comparison/README.md#历史基线与主表对照)。当时同时允许仅为零演进 Sealed-only 初始化做最小 A 兼容修正。其他实现位于 C；不修改 A 的算法、runtime、权限、评分或计量，不修改 B。并行 JiuwenSwarm 修改予以保留，不能把整个工作区差异都归本特性。
 
 FlashRSI 参考为 cbba2e081108ae98dad0477d147a36c1499086df；配置取 examples/experiments 的 MiniAgent SearchQA/HotpotQA 八份 YAML，结合公开历史资源和父子关系核验，不使用 quickstart/default 替代。用户模型沿现有环境变量，不读取、修改或提交根 .env。
 
 固定数据为 RSI/code/rsi-experiment 的 gxh_experiment 分支 b464e6931189d5da74bd644fc564fed54faf4823。manifest SHA256：14a81c76d302c66aa786f44da48f01f9b0cba8e1419d631b2526b1959c7735c5。Windows checkout 的换行转换曾破坏哈希，已获取 Git blob 原件；运行导入仍严格检查原始字节，不忽略校验。
 
-## 已实现
+## 实现与依据
 
 - 固定包校验28份管理文件、1080条成员、有序 ID、原生别名与评分协议，直接复制五字段 JSONL，不重抽、不重渲染、不删题。原生 JSON 的行序与 loader 输出不同，校验按 task_id 联结，保持 JSONL/manifest 顺序。
 - SearchQA、HotpotQA 为100/50/300；NQ、TriviaQA、MuSiQue 仅75、75、30 Sealed。公共准备仅对零演进的纯 Sealed 放宽；搜索仍须 Train/Gate，无 Gate 的 run/显式 Gate 评估拒绝。
@@ -59,7 +60,7 @@ FlashRSI 参考为 cbba2e081108ae98dad0477d147a36c1499086df；配置取 examples
 - 报告与CLI共用实际模型和迁移证据核验；不依赖旧 pair-audit。未测完时模型身份标为待核验；完成比较要求各方实际 provider/model 唯一一致。确定性固定评分的 none 计量不误报为模型漏账。
 - Train标签反馈由C评分适配在私有身份校验后显式提供，反馈协议摘要参与身份；Gate/Sealed绝不发布。OPRO按原证据范围排除标签。AHE只在agent.worker保存权威预算，在继承归一化前派生编辑参数，冻结重载保持幂等。
 
-## 关键决策与兼容
+### 关键决策与兼容
 
 新主表流程仅由显式 agent.worker.type 启用；无 type 的旧流程和 JiuwenSwarm 专用流程不被静默替换。C 追加独立编排名，Experiment 在准备、运行、恢复前注册；裸 Recipe 的 Python 调用者需显式 bootstrap。没有修改 Library 原编排映射。
 
@@ -69,7 +70,9 @@ Broker许可扩大为65536 Tokens/900秒，实际Task/Worker仍受YAML较低预�
 
 本次A变更仅 kernel/assembly.py：纯Sealed零演进准入及错误入口拒绝。C固定数据与Worker接入未改变公共权限、评分、计量和容器协议。
 
-## 验证
+<a id="验证"></a>
+
+## 验证结果
 
 - 已验证：实际固定包manifest/28份文件/1080成员与别名；五个Benchmark均完成真实离线 Experiment prepare，模型调用0。
 - 已验证：Linux/Docker真实Worker四例，raw shell隔离、授权增删、Protected优先级、运行副产物审计、11次forced-final计量、content_filter保留已知用量；每项Task/Gateway/Network独立GET均404且cleanup_confirmed。
@@ -90,7 +93,7 @@ Broker许可扩大为65536 Tokens/900秒，实际Task/Worker仍受YAML较低预�
 
 已确认保留的A契约差异：GEPA尾批补齐在既有GEPAMinibatchSampler中折叠同批重复Task ID，RolloutPlan仍要求唯一ID。本轮不为此扩大A授权或改写任务身份，不能声称原始重复执行序列完全相同。
 
-日常使用集中于 README.md；详细复现与收据续 local_runs/C_开发与验证记录.md。当前spec为S_11的Sealed-only入口和S_15 §10的固定集/方法；旧小批量运行要求原冻结输入与镜像，不能据新协议刷新成新测量。
+日常使用集中于 README.md；详细复现与收据续 local_runs/C_开发与验证记录.md。当前spec为S_11的Sealed-only入口和[S_15 的 Benchmark 交接](../specs/corsi/S_15_agent-components.md#6-benchmark-与实验交接)；旧小批量运行要求原冻结输入与镜像，不能据新协议刷新成新测量。
 
 ## 数据方式说明补全
 

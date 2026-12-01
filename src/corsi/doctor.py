@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared read-only diagnostics and explicitly authorized probes (S_20)."""
 
@@ -67,7 +66,8 @@ def host_checks():
         check(
             "host.python",
             "pass"
-            if sys.platform in ("linux", "darwin", "win32") and (3, 11) <= sys.version_info[:2] < (3, 14)
+            if sys.platform in ("linux", "darwin", "win32") and (3,
+                11) <= sys.version_info[:2] < (3, 14)
             else "fail",
             "Requires Linux, macOS, or Windows and Python >=3.11,<3.14",
             remediation="Use a supported interpreter or Linux container",
@@ -208,8 +208,8 @@ def environment_checks(
     results = host_checks() if include_host else []
     variables, backends, images, runtimes = set(), set(), set(), []
     local_images, process_backends = set(), set()
-    from corsi.agents.registry import HARNESSES
     from corsi.adapters.workers.client import AgentClient
+    from corsi.agents.registry import HARNESSES
     from corsi.run.broker_environment import NATIVE_TYPES, WORKER_TYPE, container_session_options
 
     broker_backends = {name for name, entry in HARNESSES.items() if entry.container_entry}
@@ -276,11 +276,11 @@ def environment_checks(
         for _, key, path in runtimes
         if not path.exists() or (key == "python_executable" and not os.access(path, os.X_OK))
     ]
-    if "miniagent" in backends:
-        resources = Path(__file__).parent / "agents/miniagent/resources"
-        for name in ("runtime/agent.py", "agent.yaml", "components.yaml"):
+    if "liteagent" in backends:
+        resources = Path(__file__).parent / "agents/liteagent"
+        for name in ("resources/runtime/agent.py", "resources/agent.yaml", "resources.yaml"):
             if not (resources / name).is_file():
-                bad_runtime.append("miniagent/" + name)
+                bad_runtime.append("liteagent/" + name)
     if "jiuwenswarm" in process_backends:
         import platform
 
@@ -554,7 +554,8 @@ def diagnose(
                 # The static pass already resolved method-owned bindings. Recheck
                 # that frozen configuration rather than treating its fixed Gate
                 # as a user override on this second normalization pass.
-                resolved = normalize_recipe(config, base_dir=base_dir, cancelled=cancelled, frozen=True)
+                resolved = normalize_recipe(config, base_dir=base_dir, cancelled=cancelled,
+                    frozen=True)
                 config = resolved.config
                 checks.append(
                     check(
@@ -671,7 +672,8 @@ def diagnose(
                 if item["id"] == "container.runtime" and item["reason"] == (
                     "Broker connection and image availability are not verified"
                 ):
-                    item.update(status="skip", required=False, reason="See broker.readiness", remediation="")
+                    item.update(status="skip", required=False, reason="See broker.readiness",
+                        remediation="")
             checks.extend(broker)
     else:
         for name in (

@@ -16,7 +16,7 @@ files:
 - tests/doctor/test_probes.py
 - tests/integration/cli/test_doctor.py
 - tests/integration/assembly/test_input_resources.py
-updated: '2026-11-24'
+updated: '2026-11-30'
 designs:
 - D-20261117-1055-corsi-jiuwenswarm-benchmarks
 - D-20261105-1420-call-metering
@@ -44,7 +44,7 @@ designs:
 | 最终结果 | schema_version 表示格式版本；operation 表示检查操作；checks 保存逐项结果；exit_code 由 CLI 汇总 |
 | 检查项 | id 为稳定检查标识；status 取 pass/warn/fail/skip/blocked；required 表示本次操作是否必需；reason 解释结论；remediation 给出可执行修复建议；blocked_by 列出依赖检查 ID；evidence 只保存脱敏事实 |
 
-凭据仅展示环境变量名称及是否存在，不输出密钥、原始配置或客户端参数。MiniAgent 的 Broker 容器模式只在调度端检查模型引用，不要求由网关持有的上游密钥和地址变量，也不因调度端缺少 Docker CLI 而失败；process 模式仍检查实际使用的凭据引用。脱敏同时作用于结构化结果、异常、组件诊断及模型费用提示。JSON 模式 stdout 只包含一个可解析结果，发生检查失败时仍保留失败和未执行项。
+凭据仅展示环境变量名称及是否存在，不输出密钥、原始配置或客户端参数。LiteAgent 的 Broker 容器模式只在调度端检查模型引用，不要求由网关持有的上游密钥和地址变量，也不因调度端缺少 Docker CLI 而失败；process 模式仍检查实际使用的凭据引用。脱敏同时作用于结构化结果、异常、组件诊断及模型费用提示。JSON 模式 stdout 只包含一个可解析结果，发生检查失败时仍保留失败和未执行项。
 
 | 状态 | 含义 | 对操作的影响 |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Experiment 内存准备计划明确列出将生成的资源，按完整字段位
 
 `--components` 增加组件契约检查，并沿用默认环境项和 Broker 只读就绪检查。容器 Target 的宿主环境检查只涉及数据、资源和 Broker。独立运行的 JiuwenSwarm Target 或 Worker 使用其自身托管环境，并检查宿主 Linux x86_64 条件。容器创建探测和模型请求分别由 `--deep` 和 `--probe-model` 显式触发。
 
-init/run/prepare 按 [S_11 §3.6](S_11_recipe-assembly.md) 执行强制 preflight，不复用历史 doctor 结果，不自动执行 deep 或 probe-model。组件检查属于可信第三方代码执行；临时进程范围管理不能提供文件或网络沙箱。非零尝试的 AHE 在启动时检查内置 MiniAgent 资源，或检查 `process` 命令编辑器在宿主是否可执行。使用 `container` 时，Broker 在所选镜像中启动编辑命令，命令缺失由容器执行结果报告。 [AHE 预检入口](../../../../src/corsi/run/native_methods.py)
+init/run/prepare 按 [S_11 §3.6](S_11_recipe-assembly.md) 执行强制 preflight，不复用历史 doctor 结果，不自动执行 deep 或 probe-model。组件检查属于可信第三方代码执行；临时进程范围管理不能提供文件或网络沙箱。非零尝试的 AHE 在启动时检查内置 LiteAgent 资源，或检查 `process` 命令编辑器在宿主是否可执行。使用 `container` 时，Broker 在所选镜像中启动编辑命令，命令缺失由容器执行结果报告。 [AHE 预检入口](../../../../src/corsi/run/native_methods.py)
 
 ## 5 失败与资源生命周期
 

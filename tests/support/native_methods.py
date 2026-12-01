@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Local transport substitute; production method assembly and Runner stay real."""
 
@@ -22,7 +21,7 @@ class LocalMethodBenchmark(SyntheticBenchmark):
 def materialize_alternate(destination, **options):
     import yaml
 
-    from corsi.agents.miniagent import materialize_benchmark
+    from corsi.agents.liteagent import materialize_benchmark
 
     root = materialize_benchmark(destination, **options)
     (root / "prompts/system.md").rename(root / "prompts/alternate.md")
@@ -43,4 +42,4 @@ class LocalMethodTarget(LocalTarget):
             "max_calls",
         ):
             options.pop(key, None)
-        return resolve(harness("miniagent").task)(llm, **options)
+        return resolve(harness("liteagent").task)(llm, **options)

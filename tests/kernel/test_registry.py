@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Operator discovery is deterministic metadata lookup, independent of imports."""
 
@@ -54,7 +53,7 @@ def test_builtin_discovery_without_imports(monkeypatch):
         ("optimize", "ace_playbook_updater"),
         ("optimize", "agentic_mutator"),
         ("optimize", "ahe_agentic_mutator"),
-        ("optimize", "ahe_miniagent_mutator"),
+        ("optimize", "ahe_liteagent_mutator"),
         ("optimize", "artifact_patch"),
         ("optimize", "artifact_agent"),
         ("optimize", "artifact_single_patch"),

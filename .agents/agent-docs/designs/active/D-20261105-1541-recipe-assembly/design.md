@@ -34,7 +34,7 @@ related:
 - D-20261110-1623-corsi-multi-resource-evolution
 - D-20261112-1950-corsi-yaml-native-methods
 - D-20261114-1126-corsi-usage-skills
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 - D-20261117-1528-corsi-experiment-composition
 - D-20261119-1507-neutral-runtime-names
 - D-20261120-1521-method-operator-contracts
@@ -84,7 +84,6 @@ run --config 接收 Experiment，run --recipe 接收直接 Recipe；独立基线
 - 方法配置与公共准备。[YAML 配置原生演进算法](../../archive/D-20261112-1950-corsi-yaml-native-methods/design.md)
 - 静态预检、可选探测与失败边界。[CO-RSI 环境预检设计方案](../../archive/D-20261114-1123-corsi-doctor/design.md)
 - 运行者与接入者操作入口。[CO-RSI 使用 Skill 与最小适配模板设计方案](../../archive/D-20261114-1126-corsi-usage-skills/design.md)
-- 旧配置与冻结输入。[FlashRSI 主表 MiniAgent 的 C 侧适配](../../archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md)
 - 方法、数据、Harness 分离以及冻结迁移。[实验方法与数据配置分离](../../archive/D-20261117-1528-corsi-experiment-composition/design.md)
 - 按职责命名、窄范围兼容与冻结身份。[实验运行代码按职责命名并兼容历史配置](../../archive/D-20261119-1507-neutral-runtime-names/design.md)
 - 方法阶段、固定实现及冻结兼容。[GEPA、ACE 与 AHE 的算子装配、结果交接与执行计划](../../archive/D-20261120-1521-method-operator-contracts/design.md)

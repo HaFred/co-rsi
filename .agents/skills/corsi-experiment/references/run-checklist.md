@@ -73,7 +73,7 @@ loop.stage_overrides 可按 select/rollout/diagnose/optimize/filter/gate 设置 
 
 ## 两类预算与调用数量
 
-操作/开发预算控制执行任务的 MiniAgent。Target 预算控制被测模型。两类预算分别配置。Target 输出上限、单题时限、评估总时限、运行总时限分别配置。同一请求的输出上限取相关上限的最小值。时间受单题上限及评估、运行剩余时限共同约束。先解析覆盖关系，再核对实际生效值。推理 Token 可能占用输出预算，须按 provider 验证。
+操作/开发预算控制执行任务的 LiteAgent。Target 预算控制被测模型。两类预算分别配置。Target 输出上限、单题时限、评估总时限、运行总时限分别配置。同一请求的输出上限取相关上限的最小值。时间受单题上限及评估、运行剩余时限共同约束。先解析覆盖关系，再核对实际生效值。推理 Token 可能占用输出预算，须按 provider 验证。
 
 框架当前使用软预算：开始新工作前检查已记录用量，在途调用可能超额。未知用量与未知费用分别标注。缓存计量按真实 provider/harness 语义验证，按 provider 的包含关系累计缓存 Token。
 
@@ -108,7 +108,7 @@ loop.stage_overrides 可按 select/rollout/diagnose/optimize/filter/gate 设置 
 
 | 任务类型 | 单题时限 | 评估总时限 | 运行总时限 | 时限锚点与建议范围 |
 | --- | --- | --- | --- | --- |
-| 短文本/QA | 300–600 | 420–900 | 3,600–14,400 | config/profiles/_base/miniagent.yaml：Target timeout 600、运行总时限 14,400；flashrsi.yaml：Target timeout 300；其余为任务起点，需实测 |
+| 短文本/QA | 300–600 | 420–900 | 3,600–14,400 | config/profiles/_base/liteagent.yaml：Target timeout 600、运行总时限 14,400；flashrsi.yaml：Target timeout 300；其余为任务起点，需实测 |
 | 多步 Agent/工具/代码 | 600–1,800 | 1,800–7,200 | 7,200–21,600 | config/profiles/_base/evolution.yaml：评估/运行总时限 7,200/21,600；其余为任务起点，需实测 |
 | 长时性能/远端执行 | 1,200–5,400 | 3,600–7,200 | 21,600 以上 | examples/cannbench_operator/recipe.yaml：执行/评估/运行时限 5,400/7,200/21,600；其余为任务起点，需实测 |
 

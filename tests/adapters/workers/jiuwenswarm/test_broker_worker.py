@@ -1,18 +1,18 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public Worker selection, trusted Task workspace and Scope writeback."""
 
 import asyncio
-import time
+import base64
 from pathlib import Path
 
 import pytest
 
 from corsi.adapters.shared import backends
-from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmBrokerWorker
+from corsi.adapters.shared.task_entry import prepare_task
+from corsi.adapters.workers import jiuwenswarm as container_entry
 from corsi.adapters.workers.client import AgentClient
+from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmBrokerWorker
 from corsi.adapters.workers.workspace.staging import ScopeSpec
-from corsi.agents.jiuwenswarm import container_entry
 from corsi.substrate.metering.external_usage import UsageStats
 from tests.support.jiuwenswarm_broker_fixtures import llm
 
@@ -39,7 +39,8 @@ def test_frozen_broker_configuration_requires_image_and_native_profile(tmp_path)
     config = dict(backend="jiuwenswarm", worker_execution="broker")
     with pytest.raises(ValueError, match="container_image"):
         AgentClient.normalize_config(config, base_dir=tmp_path)
-    config.update(container_image="fixture:jiuwen", model_only_network=True, trusted_model_gateway=True)
+    config.update(container_image="fixture:jiuwen", model_only_network=True,
+        trusted_model_gateway=True)
     normalized = AgentClient.normalize_config(config, base_dir=tmp_path)
     assert normalized["worker_execution"] == "broker"
     assert normalized["source_dir"] is None and normalized["python_executable"] is None
@@ -93,14 +94,16 @@ def test_task_uses_trusted_template_not_candidate_agent(tmp_path, monkeypatch):
             return "done"
 
     monkeypatch.setattr(native, "JiuwenSwarmWorker", Worker)
-    # Keep the real Task workspace selection, redirecting only its filesystem root.
-    monkeypatch.setattr(container_entry, "Path", lambda path: tmp_path / "workspace")
-    result = container_entry.execute_worker(
-        dict(config=llm(), worker_operation="edit", question="change", max_turns=3),
-        {"agent.yaml": b"untrusted candidate config"},
-        dict(source_dir="fixed", python_executable="fixed-python"),
-        time.time() + 30,
-    )
+    payload = dict(config=llm(), worker_operation="edit", question="change", max_turns=3,
+                   files={"agent.yaml": base64.b64encode(b"untrusted candidate config").decode()})
+    with prepare_task(payload, export_root=tmp_path, temporary_root=tmp_path) as task:
+        options, question, resources, working, private, _ = task
+        assert resources == working == tmp_path / "workspace"
+        result = container_entry.execute_worker(
+            options, question, working, dict(source_dir="fixed", python_executable="fixed-python"),
+            30,
+        )
+    assert private is None
     assert result["output"] == "done" and observed == [tmp_path / "workspace"]
     assert (observed[0] / "new.txt").read_text() == "edited"
 

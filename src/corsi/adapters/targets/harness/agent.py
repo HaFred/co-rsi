@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Formal snapshot/usage bridge shared by registered harness task adapters."""
 
@@ -119,10 +118,10 @@ class AgentTarget:
                 if key in self.config
             }
         )
-        if self.config["backend"] == "miniagent" and not self.config.get("container_image"):
-            from corsi.adapters.shared.native_options import miniagent_web
+        if self.config["backend"] == "liteagent" and not self.config.get("container_image"):
+            from corsi.adapters.shared.native_options import liteagent_web
 
-            options["web"] = miniagent_web(self.config)
+            options["web"] = liteagent_web(self.config)
         options["timeout"] = min(timeout, self.execution_timeout)
         return create_target(llm, self.config["backend"], **options)
 
@@ -138,7 +137,7 @@ class AgentTarget:
         return evidence.get("recovered_gateway_timeout") is True
 
     def _recovered_gateway_timeout(self, answer, trace, usage):
-        if self.config["backend"] != "miniagent" or not answer.strip():
+        if self.config["backend"] != "liteagent" or not answer.strip():
             return False
         audit = next(
             (row for row in trace if row.get("type") == "trusted_model_gateway"), None

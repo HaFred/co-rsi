@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Read and narrow a Task Harness's effective Experiment editing scope."""
 
@@ -111,14 +110,14 @@ def _selected_method(template, selected, declarations, policy, preset):
     compiled = _compile(active, selected, declarations)
     if policy["strategy"] == "ahe":
         worker = dict(template["agent"].get("worker") or {})
-        if worker.get("backend", template["agent"]["backend"]) != "miniagent":
+        if worker.get("backend", template["agent"]["backend"]) != "liteagent":
             for key in (
                 "execution", "environment", "container_image", "runtime_identity",
                 "model_only_network", "trusted_model_gateway",
             ):
                 worker.pop(key, None)
-            worker["model_api"] = harness("miniagent").wire_api
-        worker["backend"] = "miniagent"
+            worker["model_api"] = harness("liteagent").wire_api
+        worker["backend"] = "liteagent"
         worker["operations"] = ["ask", "edit"]
         compiled["worker"] = worker_selection(
             dict(template["agent"], worker=worker), compiled["operators"]

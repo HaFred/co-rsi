@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real isolated Target containers with local HTTP, no external models."""
 
@@ -14,11 +13,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
-from corsi.agents.miniagent import materialize_benchmark
-from corsi.agents.miniagent.runner import MiniAgentAdapter
+from corsi.agents.liteagent import materialize_benchmark
+from corsi.agents.liteagent.runner import LiteAgentAdapter
 from corsi.substrate.sandbox.docker_api import DockerAPI
 from tests.support.broker_scene import experiment_broker_scene as experiment_broker_fixture
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.task_container import address, assert_clean
 
 __all__ = ["experiment_broker_fixture"]
@@ -53,7 +52,7 @@ async def run(llm_config, **kwargs):
         time.sleep(2)
 
     with provider(host="0.0.0.0", transform=delay) as (config, calls):
-        target = MiniAgentAdapter(
+        target = LiteAgentAdapter(
             dict(address(config), model_api="chat_completions"),
             max_turns=10,
             timeout=4,
@@ -95,7 +94,7 @@ def test_streamed_upstream_retains_isolated_task_contract(tmp_path):
     source = materialize_benchmark(tmp_path / "stream-source", profile="benchmark-evolution")
     with provider(host="0.0.0.0") as (llm, requests):
         config = dict(address(llm), model_api="chat_completions")
-        adapter = MiniAgentAdapter(
+        adapter = LiteAgentAdapter(
             config,
             max_turns=2,
             timeout=60,
@@ -120,7 +119,8 @@ def test_native_shell_isolated_from_parent_and_metered(tmp_path, profile):
     source = materialize_benchmark(tmp_path / "source", profile=profile)
     if profile == "benchmark-evolution":
         (source / "skills/main/SKILL.md").write_text(
-            "---\nname: main\ndescription: Supplied evidence procedure\n---\nEVOLVED_CONTAINER_SKILL\n"
+            "---\nname: main\ndescription: Supplied evidence"
+            " procedure\n---\nEVOLVED_CONTAINER_SKILL\n"
         )
     private_file = shlex.quote(str(tmp_path / "private-answer"))
     command = (
@@ -155,7 +155,7 @@ def test_native_shell_isolated_from_parent_and_metered(tmp_path, profile):
             )
 
     with provider(host="0.0.0.0", shell_command=command, transform=inspect) as (config, calls):
-        target = MiniAgentAdapter(
+        target = LiteAgentAdapter(
             address(config),
             max_turns=10,
             timeout=30,
@@ -210,7 +210,7 @@ def test_timeout_and_cancel_remove_daemon_owned_task(tmp_path, cancel):
         release.wait(30)
 
     with provider(host="0.0.0.0", transform=block) as (config, _):
-        target = MiniAgentAdapter(
+        target = LiteAgentAdapter(
             address(config),
             max_turns=10,
             timeout=30 if cancel else 3,
@@ -286,7 +286,7 @@ def test_file_tools_and_non_model_egress_denied(tmp_path):
             )
 
     with provider(host="0.0.0.0", transform=reply) as (config, calls):
-        output, trace, usage, error = MiniAgentAdapter(
+        output, trace, usage, error = LiteAgentAdapter(
             address(config),
             max_turns=10,
             timeout=30,
@@ -337,7 +337,7 @@ def test_delegation_uses_same_trusted_physical_budget(tmp_path, max_calls):
             )
 
     with provider(host="0.0.0.0", transform=reply) as (config, calls):
-        output, trace, usage, error = MiniAgentAdapter(
+        output, trace, usage, error = LiteAgentAdapter(
             dict(address(config), model_api="chat_completions"),
             max_turns=3, max_calls=max_calls, timeout=30,
             container_image=os.environ["CORSI_TASK_IMAGE"],
@@ -363,7 +363,8 @@ def test_delegation_uses_same_trusted_physical_budget(tmp_path, max_calls):
     assert_owned_removed(trace)
 
 
-def test_web_fetch_uses_document_gateway_without_extra_model_call(tmp_path, experiment_broker_scene):
+def test_web_fetch_reaches_only_authorized_service_without_extra_model_call(tmp_path,
+    experiment_broker_scene):
     source = materialize_benchmark(tmp_path / "source", profile="benchmark-evolution")
     agent = source / "agent.yaml"
     agent.write_text(agent.read_text().replace("tools: [shell]", "tools: [web_fetch]"))
@@ -385,20 +386,38 @@ def test_web_fetch_uses_document_gateway_without_extra_model_call(tmp_path, expe
         policy = experiment_broker_scene.gateways[config["model_name"]]
         base = urlsplit(routed["base_url"])
         fetch_url = urlunsplit(
-            (base.scheme, base.netloc, posixpath.join(base.path, "document"), base.query, base.fragment)
+            (base.scheme, base.netloc, posixpath.join(base.path, "document"), base.query,
+                base.fragment)
         )
         policy["web"] = dict(fetch_url=fetch_url, api_key="document-fixture-key")
-        output, trace, usage, error = MiniAgentAdapter(
+        runtime = source / "runtime/agent.py"
+        with runtime.open("a") as stream:
+            stream.write(f"""
+import socket
+_original_run = run
+
+async def run(*args, **kwargs):
+    for address in [{(base.hostname, base.port)!r}, ("model-egress", 18081)]:
+        try:
+            with socket.create_connection(address, timeout=1):
+                raise AssertionError("candidate obtained an unauthorized connection")
+        except OSError:
+            pass
+    return await _original_run(*args, **kwargs)
+""")
+
+        output, trace, usage, error = LiteAgentAdapter(
             routed, max_turns=2, max_calls=2, timeout=30,
             container_image=os.environ["CORSI_TASK_IMAGE"], model_only_network=True,
         ).run_task(source, "Find evidence", tmp_path)
-    assert (output, error, usage.llm_calls, usage.total_tokens) == ("42", None, 2, 12)
+    assert (output, error, usage.llm_calls, usage.total_tokens) == ("42", None, 2, 12), (trace,
+        calls, documents)
     assert [call["_test_path"] for call in calls] == [
         "/v1/chat/completions", "/v1/chat/completions",
     ]
     assert "Retrieved page evidence" in str(calls[1]["messages"])
     audit = next(row for row in trace if row["type"] == "trusted_model_gateway")
     assert [row["role"] for row in audit["records"]] == ["primary", "primary"]
-    assert documents[0][1] == "Bearer document-fixture-key"
+    assert len(documents) == 1 and documents[0][1] == "Bearer document-fixture-key"
     assert "document-fixture-key" not in json.dumps(trace)
     assert_clean()

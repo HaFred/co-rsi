@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Budget validation, key redaction and interrupted native-run audit recovery."""
 
@@ -6,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from corsi.adapters.shared.backends import create_target, create_worker
-from corsi.agents.miniagent import MiniAgent
+from corsi.agents.liteagent import LiteAgent
 
 
 class ValidationTests(unittest.TestCase):
@@ -19,13 +18,13 @@ class ValidationTests(unittest.TestCase):
             for value in (0, -1, True, "5")
         ]
         cases += [{"llm": {"model_api": value}} for value in ("invalid", None, [], True)]
-        with patch("corsi.agents.miniagent._execution.ProcessRun") as process:
+        with patch("corsi.agents.liteagent.runtime.process.ProcessRun") as process:
             for config in cases:
                 with self.subTest(config=config), self.assertRaises(ValueError):
-                    MiniAgent(config)
+                    LiteAgent(config)
             process.assert_not_called()
         for factory in (create_target, create_worker):
-            for backend in ("miniagent", "jiuwenswarm"):
+            for backend in ("liteagent", "jiuwenswarm"):
                 options = {"source_dir": "unused"} if backend == "jiuwenswarm" else {}
                 with (
                     self.subTest(factory=factory.__name__, backend=backend),

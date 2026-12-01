@@ -113,7 +113,7 @@ allows_incomplete_usage(evidence)
 classify_failure(error, trace)
 ```
 
-### MiniAgent 候选资源
+### LiteAgent 候选资源
 
 在 `agent.yaml` 的 `tools` 中按工具名选择能力。每个 `tools/*.py` 模块用字面量列表 `TOOLS` 声明工具，并提供同名异步函数，例如 `web_fetch(args, invocation)`。一个模块可以声明多个工具。宿主读取声明，Task 加载所选模块。宿主按任务权限注册文件工具，Worker 在写回前用 Scope 核对实际改动。
 
@@ -138,11 +138,11 @@ max_turns: 1
 
 委派共享当前任务的回合额度、截止时间和网关请求上限。父模型发起一次委派并在下一轮使用结果时，连同子模型的一轮共需三步。子模型只使用声明工具与父本轮授权工具的交集。
 
-MiniAgent 配方使用 `rails/<name>.py`、`sub_agents/<name>.md` 和 `skills/<name>/SKILL.md`。Skill 元数据中的 `name` 与目录一致，并提供 `description`。可编辑路径和筛选条件直接引用这些资源。
+LiteAgent 配方使用 `rails/<name>.py`、`sub_agents/<name>.md` 和 `skills/<name>/SKILL.md`。Skill 元数据中的 `name` 与目录一致，并提供 `description`。可编辑路径和筛选条件直接引用这些资源。
 
-## [src/corsi/adapters/workers/miniagent.py](../../../../src/corsi/adapters/workers/miniagent.py)
+## [src/corsi/adapters/workers/liteagent.py](../../../../src/corsi/adapters/workers/liteagent.py)
 
-### MiniAgentWorker
+### LiteAgentWorker
 
 Keep legacy file-only calls and the fixed Broker-only Agent resource mode.
 

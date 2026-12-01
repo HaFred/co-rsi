@@ -1,20 +1,19 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavioral contracts for the real eight-seat game and public scenario entry."""
 import asyncio
-from collections import Counter
-from copy import deepcopy
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
-from types import SimpleNamespace
+
 from examples.werewolf_arena.arena import evaluate, paired, play, schedule, score
-from examples.werewolf_arena.game import Game, LANES, ROLES
-from examples.werewolf_arena.harness import baseline, digest, transform, parse_answer
+from examples.werewolf_arena.game import LANES, ROLES, Game
+from examples.werewolf_arena.harness import baseline, digest, parse_answer, transform
 from examples.werewolf_arena.players import Player
-from examples.werewolf_arena.server import Arena, checked_config
+from examples.werewolf_arena.server import checked_config
 
 
 def fake_conversation(model):
@@ -47,7 +46,7 @@ class GameTests(unittest.TestCase):
     def game(self):
         from examples.werewolf_arena.game import LEGACY_ROLES
         lanes = [dict(id=f'{b}-{d}', backend=b, direction=d, name=d) for b in ('jiuwenswarm',
-            'miniagent') for d in ('evidence', 'modeling', 'planning', 'persuasion')]
+            'liteagent') for d in ('evidence', 'modeling', 'planning', 'persuasion')]
         return Game(7, roles=LEGACY_ROLES, lineup=lanes)
 
     def night(self, game, victim=4, check=0, potion=None):
@@ -174,14 +173,16 @@ class ArenaTests(unittest.TestCase):
         original = dict(seed=7, roles=ROLES, lineup=LANES, winner='village',
                         reason='wolves_eliminated', events=[event], view={'events': [event]})
         projected = training_record(original)
-        self.assertEqual(projected['events'], [{'kind': 'decision', 'seat': 2, 'action': {'target': 1}}])
+        self.assertEqual(projected['events'], [{'kind': 'decision', 'seat': 2,
+            'action': {'target': 1}}])
         self.assertEqual(projected['roles'], ROLES)
         self.assertNotIn('view', projected)
         self.assertIn('evidence', original['events'][0])
 
     def test_invalid_optional_memory_keeps_only_a_strictly_decoded_action(self):
         repairs = []
-        result = parse_answer('{"action":{"speech":"投票理由已经明确。","memory":{"reads":{"a":"b"}],"x":1}}',
+        result = parse_answer('{"action":{"speech":"投票理由已经明确'
+        '。","memory":{"reads":{"a":"b"}],"x":1}}',
             on_repair=repairs.append)
         self.assertEqual(result, {'action': {'speech': '投票理由已经明确。'}})
         self.assertEqual(repairs, ['discarded_invalid_memory'])
@@ -195,7 +196,8 @@ class ArenaTests(unittest.TestCase):
 
     def test_complete_action_with_nested_memory_and_missing_outer_brace(self):
         repairs = []
-        answer = parse_answer('{"action":{"speech":"明确投票理由。","memory":{"suspect":2}}', on_repair=repairs.append)
+        answer = parse_answer('{"action":{"speech":"明确投票理由'
+        '。","memory":{"suspect":2}}', on_repair=repairs.append)
         self.assertEqual(answer, {'action': {'speech': '明确投票理由。'}, 'memory': {'suspect': 2}})
         self.assertEqual(repairs, ['closed_outer_object', 'lifted_action_memory'])
         for incomplete in ('{"action":{"speech":"未结束', '{"action":{"target":',
@@ -204,24 +206,28 @@ class ArenaTests(unittest.TestCase):
                 parse_answer(incomplete)
 
     def test_reused_native_training_game_replays_and_does_not_reuse_scores(self):
+        from examples.werewolf_arena.harness import publish
         from examples.werewolf_arena.optimize import reuse_training_history
         from examples.werewolf_arena.players import preview_action
-        from examples.werewolf_arena.harness import publish
         products = {lane['id']: baseline(lane) for lane in LANES}
         game = Game(42, roles=ROLES)
         while game.winner is None:
             seat = game.actor
-            game.submit(seat, preview_action(game.observation(seat), game.lineup[seat]['direction']),
+            game.submit(seat, preview_action(game.observation(seat),
+                game.lineup[seat]['direction']),
                         evidence={'backend': game.lineup[seat]['backend'], 'error': None})
-        record = dict(game.record(), mode='native', products={k: digest(v) for k, v in products.items()})
+        record = dict(game.record(), mode='native', products={k: digest(v) for k, v
+            in products.items()})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             publish(root / 'replay.json', record)
-            self.assertEqual(len(reuse_training_history(root / 'replay.json', root / 'history', products)), 1)
+            self.assertEqual(len(reuse_training_history(root / 'replay.json', root / 'history',
+                products)), 1)
             report = json.loads((root / 'history/report.json').read_text())
             self.assertFalse(report['formal_scores_reused'])
             self.assertEqual(report['kind'], 'reused_training_history')
-            publish(root / 'wrong.json', dict(record, winner='wolf' if record['winner'] != 'wolf' else 'village'))
+            publish(root / 'wrong.json', dict(record, winner='wolf' if record['winner'] != 'wolf'
+                else 'village'))
             with self.assertRaisesRegex(ValueError, 'does not reproduce'):
                 reuse_training_history(root / 'wrong.json', root / 'rejected', products)
             publish(root / 'preview.json', dict(record, mode='preview'))
@@ -241,8 +247,10 @@ class ArenaTests(unittest.TestCase):
                 return dict(game.record(), plan_index=plan['index'], mode='preview')
             finally:
                 in_flight[0] -= 1
-        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf_arena.arena.play', match):
-            records, scores = asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p in LANES},
+        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf'
+        '_arena.arena.play', match):
+            records, scores = asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p
+                in LANES},
                 Path(tmp), workers=3))
             self.assertEqual([r['plan_index'] for r in records], list(range(6)))
             self.assertEqual(in_flight, [0, 3])
@@ -260,14 +268,17 @@ class ArenaTests(unittest.TestCase):
                 await asyncio.sleep(10)
             finally:
                 in_flight.remove(plan['index'])
-        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf_arena.arena.play', match):
+        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf'
+        '_arena.arena.play', match):
             with self.assertRaisesRegex(RuntimeError, 'fixture infrastructure failure'):
-                asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p in LANES}, Path(tmp), workers=3))
+                asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p in LANES},
+                    Path(tmp), workers=3))
             self.assertEqual(in_flight, set())
 
     def test_real_smart_quote_response_repairs_delimiters_without_rewriting_prose(self):
         repairs = []
-        actual = parse_answer('{"action":{"target":5},"memory":{"vote_plan":"保护队友，给对手制造压力”,"notes":"仍保留“怀疑”这个表述"}}',
+        actual = parse_answer('{"action":{"target":5},"memory":{"vote_plan"'
+        ':"保护队友，给对手制造压力”,"notes":"仍保留“怀疑”这个表述"}}',
             on_repair=repairs.append)
         self.assertEqual(actual['action'], {'target': 5})
         self.assertEqual(actual['memory']['vote_plan'], '保护队友，给对手制造压力')
@@ -275,7 +286,8 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual(repairs, ['smart_quote_delimiters'])
         repairs.clear()
         original = {'action': {'speech': '“我认为”，请核对投票。'}, 'memory': {}}
-        self.assertEqual(parse_answer(json.dumps(original, ensure_ascii=False), on_repair=repairs.append), original)
+        self.assertEqual(parse_answer(json.dumps(original, ensure_ascii=False),
+            on_repair=repairs.append), original)
         self.assertEqual(repairs, [])
         with self.assertRaises(json.JSONDecodeError):
             parse_answer('{"action":{"target":5},"memory":')
@@ -303,13 +315,16 @@ class ArenaTests(unittest.TestCase):
                 received.append((backend, system, payload))
                 return json.dumps({'action': {'speech': '模型原始发言'},
                     'memory': {'own': payload['observation']['seat']}}), {
-                    'backend': backend, 'status': 'finished', 'error': None, 'usage': {'unknown': True}}
+                    'backend': backend, 'status': 'finished', 'error': None,
+                    'usage': {'unknown': True}}
             candidate = dict(baseline(LANES[0]), source='''
-export function prepare({observation,memory}) { return {observation,memory,guidance:"测试候选证据整理"}; }
+export function prepare({obser\
+vation,memory}) { return {observation,memory,guidance:"测试候选证据整理"}; }
 export function finish({answer}) { return {action:{speech:"候选后处理发言"},memory:answer.memory}; }
 ''')
             with (tempfile.TemporaryDirectory() as tmp,
-                patch('examples.werewolf_arena.task.context.game.conversation.Conversation', fake_conversation(model))
+                patch('examples.werewolf_arena.task.context'
+                '.game.conversation.Conversation', fake_conversation(model))
             ):
                 game = Game(7, roles=ROLES)
                 game.phase, game.queue = 'speech', [4]
@@ -334,13 +349,15 @@ export function finish({answer}) { return {action:{speech:"候选后处理发言
                 obs = payload['observation']
                 requests.append((backend, obs))
                 return json.dumps({'action': preview_action(obs, 'evidence'), 'memory': {}}), {
-                    'backend': backend, 'status': 'finished', 'error': None, 'usage': {'unknown': True}}
+                    'backend': backend, 'status': 'finished', 'error': None,
+                    'usage': {'unknown': True}}
             with (tempfile.TemporaryDirectory() as tmp,
-                patch('examples.werewolf_arena.task.context.game.conversation.Conversation', fake_conversation(model))
+                patch('examples.werewolf_arena.task.context'
+                '.game.conversation.Conversation', fake_conversation(model))
             ):
                 record = await play(schedule(42, 6)[0], mode='native', work=Path(tmp), max_days=1)
                 self.assertIn(record['winner'], {'draw', 'wolf', 'village'})
-                self.assertEqual({r[0] for r in requests}, {'jiuwenswarm', 'miniagent', 'codex'})
+                self.assertEqual({r[0] for r in requests}, {'jiuwenswarm', 'liteagent', 'codex'})
                 self.assertFalse(any(e['kind'] == 'fault' for e in record['events']))
                 for _, observation in requests:
                     self.assertNotIn('roles', observation)
@@ -366,7 +383,8 @@ export function finish({answer}) { return {action:{speech:"候选后处理发言
     def test_full_preview_batch_and_paired_score(self):
         with tempfile.TemporaryDirectory() as tmp:
             products = {p['id']: baseline(p) for p in LANES}
-            records, scores = asyncio.run(evaluate(schedule(42, 6), products, Path(tmp), mode='preview'))
+            records, scores = asyncio.run(evaluate(schedule(42, 6), products, Path(tmp),
+                mode='preview'))
             self.assertEqual(len(records), 6)
             for lane in LANES:
                 s = scores[lane['id']]
@@ -421,7 +439,8 @@ export function finish({answer}) { return {action:{speech:"候选后处理发言
     def test_candidate_transform_and_deadline(self):
         async def run():
             p = baseline(LANES[0])
-            self.assertEqual((await transform(p, 'finish', {'answer': {'target': 1}, 'memory': {}}))['action'],
+            self.assertEqual((await transform(p, 'finish', {'answer': {'target': 1},
+                'memory': {}}))['action'],
                 {'target': 1})
             for source in ('export function prepare(){while(true){}}',
                            'export function prepare(){return {secret:process.env}}',

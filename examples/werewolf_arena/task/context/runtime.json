@@ -33,15 +33,15 @@
       "focus": "推演投票和技能的后果，比较反事实局面，协调己方阵营的行动。"
     },
     {
-      "id": "miniagent-evidence",
-      "backend": "miniagent",
+      "id": "liteagent-evidence",
+      "backend": "liteagent",
       "direction": "evidence",
       "name": "Mini · 证据推理",
       "focus": "提取事实和矛盾，区分角色声明与事实，更新身份概率。"
     },
     {
-      "id": "miniagent-planning",
-      "backend": "miniagent",
+      "id": "liteagent-planning",
+      "backend": "liteagent",
       "direction": "planning",
       "name": "Mini · 博弈规划",
       "focus": "推演投票和技能的后果，比较反事实局面，协调己方阵营的行动。"

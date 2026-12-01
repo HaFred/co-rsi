@@ -10,7 +10,7 @@ Target 使用候选答题，Worker 分析反馈或编辑候选。先按所需角
 
 | Harness | 运行环境 | 模型服务与额外资源 |
 | --- | --- | --- |
-| MiniAgent（`miniagent`） | Linux 或 macOS，Python 3.11–3.13 | 通过 agent-core Model 使用 OpenAI 兼容服务。隔离评测另需 Docker 和 Broker。候选 Skill 使用 `skills/<name>/SKILL.md`，正文由模型按需读取。 |
+| LiteAgent（`liteagent`） | Linux 或 macOS，Python 3.11–3.13 | 通过 agent-core Model 使用 OpenAI 兼容服务。隔离评测另需 Docker 和 Broker。候选 Skill 使用 `skills/<name>/SKILL.md`，正文由模型按需读取。 |
 | JiuwenSwarm（`jiuwenswarm`） | 后端为 Linux x86_64、Python 3.12。可用独立环境或专用容器。 | 需准备独立的 JiuwenSwarm 后端和对应模型服务。隔离评测使用 Docker 和 Broker。 |
 | JiuwenSwarm 源码（`jiuwenswarm-source`） | 显式准备固定 Swarm 源码及依赖，Python 3.12/Linux x86_64。 | Target 专用；Broker 校验并只读挂载候选产物。已用真实运行时、本地模型替身验证源码 A/B/A。参见[源码准备](../how-to/install.md#jiuwenswarm-源码与-worker)。 |
 | 官方 Codex（`codex`） | 使用 `corsi[codex]` 安装官方 Python SDK 与预编译运行时。固定内核 Target 与通用 Worker 使用 Linux Task 镜像。 | 需要 Broker 和支持流式 Responses API 的模型服务。候选可修改外围资源，包括 `AGENTS.md`、Skill 和本地插件。 |
@@ -43,7 +43,7 @@ Benchmark 决定题目来源、任务准备和评分方式。选择后核对题�
 | --- | --- | --- | --- |
 | Hello World（`hello_world`） | 去除首尾空白后严格匹配。 | 内置一道 Test 题。 | [四个官方运行时自检](../../../examples/hello_world/README.md) |
 | SearchQA（`searchqa`） | SkillOpt Hard/F1（`skillopt_hard_f1`）或文本 EM/F1（`text_em_f1`）。 | `skillopt2000` 或用户提供的 JSONL。 | `builtin:searchqa/searchqa.yaml` 或用户配置。 |
-| AIME（`aime`） | 数学题，按整数答案评分。 | 固定 AIME 题池或对应缓存。 | [研究数据配置](../../../experiments/harness-method-comparison/miniagent-aime-component.yaml)或用户配置。 |
+| AIME（`aime`） | 数学题，按整数答案评分。 | 固定 AIME 题池或对应缓存。 | [研究数据配置](../../../experiments/harness-method-comparison/liteagent-aime-component.yaml)或用户配置。 |
 | HotpotQA（`hotpotqa`） | 带上下文的多跳问答，答案 EM/F1（`hotpot_answer_em_f1`）。 | 用户提供的 HotpotQA JSONL。 | 用户配置。 |
 | MuSiQue（`musique`） | MuSiQue-Ans，答案别名最大 EM/F1（`musique_answer_em_f1`）。 | 用户提供的 MuSiQue-Ans JSONL。 | 用户配置。 |
 | Natural Questions（`nq`）、TriviaQA（`triviaqa`） | MRQA v2 格式的上下文问答，文本 EM/F1（`text_em_f1`）。 | 用户提供的 MRQA JSONL。 | 用户配置。 |
@@ -56,7 +56,7 @@ Benchmark 决定题目来源、任务准备和评分方式。选择后核对题�
 
 | 案例或集成 | 可以完成什么 | 运行条件 | 使用指南 |
 | --- | --- | --- | --- |
-| SearchQA Harness | 评测初始 Harness，演进后在相同 Test 条件下比较表现。 | MiniAgent、答题与演进模型、固定题库和 Docker 沙箱。 | [SearchQA 案例](../../../examples/searchqa_harness/README.md) |
+| SearchQA Harness | 评测初始 Harness，演进后在相同 Test 条件下比较表现。 | LiteAgent、答题与演进模型、固定题库和 Docker 沙箱。 | [SearchQA 案例](../../../examples/searchqa_harness/README.md) |
 | 论文修订 | 按冻结证据修订论文，获取编译结果、模型评审与选中版本。 | LaTeX 初稿及证据目录、TeX 容器、编辑模型和模型裁判。 | [论文修订](../../../examples/paper_refinement/README.md) |
 | CANNBench 算子 | 给已有 Ascend C 工程评分，或演进源码工程并跟踪性能。 | 可提交的算子工程或案例种子。正式测量需 CANNBench 验证数据、Ascend 验证机和受支持的编译环境。通过 SSH 送评需 `cannbench` extra。本地可用模拟评分端检查流程。 | [CANNBench 算子](../../../examples/cannbench_operator/README.md) |
 | WorkSwarm RSI Lab | 从模板生成配置，在页面启动或恢复运行并查阅结果。 | 可运行的 WorkSwarm 宿主、已安装的 RSI Lab、可访问的源码项目根、Docker 和所选案例的模型配置。 | [安装与连接](../../../plugins/rsi-lab/README.md) · [运行和读取结果](../how-to/run-in-workswarm.md) |
@@ -72,14 +72,14 @@ Benchmark 决定题目来源、任务准备和评分方式。选择后核对题�
 | 能力 | 验收环境与观察结果 | 历史验收记录 | 复跑入口 |
 | --- | --- | --- | --- |
 | 安装后加载或恢复 | macOS 仓外安装 wheel，另在 Linux amd64 容器核对数据和归档。11 月 19 日验收时，两份内置 SearchQA 配置均可展开；当前共用[一份正式配方](../../../examples/searchqa_harness/searchqa.yaml)，固定题集可准备，已提交的运行可恢复。 | [发行物验收](../../../.agents/agent-docs/features/F_20261119_1959_release-closure.md#验证) · [归档验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [仓外安装测试](../../../tests/integration/packaging/test_agent_package.py) |
-| SearchQA 的 CLI 与页面运行 | MiniAgent 通过 CLI 和实际 WorkSwarm 页面启动小规模演进，模型使用本地 HTTP 测试服务。两条路径得到一致的切分、选中版本和最终成绩。 | [页面与 CLI 验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [WorkSwarm 验证入口](../../../plugins/rsi-lab/README.md#验证入口) |
+| SearchQA 的 CLI 与页面运行 | LiteAgent 通过 CLI 和实际 WorkSwarm 页面启动小规模演进，模型使用本地 HTTP 测试服务。两条路径得到一致的切分、选中版本和最终成绩。 | [页面与 CLI 验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [WorkSwarm 验证入口](../../../plugins/rsi-lab/README.md#验证入口) |
 | 安装及运行 JiuwenSwarm | Linux x86_64、Python 3.12 使用固定源码缓存安装并检查环境，7 项原生测试通过。 | [后端安装与原生验证](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [原生后端测试](../../../tests/integration/harness/test_jiuwenswarm_native.py) |
-| 隔离运行 Codex | 固定内核 Worker/Target 与源码候选，已验证原生运行时和本地模型替身。 | [固定内核](../../../.agents/agent-docs/features/F_20261125_1040_official-codex-harness.md) · [源码候选](../../../.agents/agent-docs/features/F_20261125_1223_codex-native-source-target.md) | [原生用例](../../../tests/integration/sandbox/test_codex_sdk_broker.py) |
+| 隔离运行 Codex | 固定内核 Worker/Target 与源码候选，已验证原生运行时和本地模型替身。 | [固定内核与源码候选](../../../.agents/agent-docs/features/F_20261125_1040_official-codex-harness.md#当前入口) | [原生用例](../../../tests/integration/sandbox/test_codex_sdk_broker.py) |
 | 隔离运行 DSH RC | Linux arm64 使用实际 SDK 和 Docker，模型使用本地替身。覆盖 Worker、固定和源码 Target。 | [DSH 验收](../../../.agents/agent-docs/features/F_20261125_1329_official_dsh_harness.md) | [原生用例](../../../tests/integration/sandbox/test_dsh_sdk_broker.py) |
 | 隔离运行 Pi | Linux arm64 原生 CLI 和 Docker，模型使用本地替身。amd64 复验覆盖首次安装、Broker 启动及 CLI 版本。 | [Pi 验收](../../../.agents/agent-docs/features/F_20261125_1356_official_pi_harness.md) · [首次安装返修](../../../.agents/agent-docs/bugfix/corsi/B_20261125_1406_node_source_publication_recovery.md) | [原生用例](../../../tests/integration/sandbox/test_pi_cli_broker.py) |
 | 隔离运行 Claude Code | Linux arm64 实际 SDK/CLI 与 Docker，模型使用本地替身。覆盖 Worker、固定 Target、Skill 和仓外评测恢复。 | [Claude Code 验收](../../../.agents/agent-docs/features/F_20261125_1424_official_claude_harness.md) | [原生用例](../../../tests/integration/sandbox/test_claude_sdk_broker.py) |
 | 编译与评审论文 | CLI 与实际 WorkSwarm 页面用真实 TeX 镜像完成修订及 Test，评审模型使用本地 HTTP 测试服务。两条路径的选中版本和 L1 评分一致。 | [论文与页面验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [论文运行条件](../../../examples/paper_refinement/README.md#44-运行) |
-| 提交 CANNBench 工程 | 本地用模拟评分端和验证器替身检查独立送评，以及 MiniAgent 诊断、WorkSwarm 实施和恢复。正式性能测量仍需 Ascend 验证机。 | [独立送评验收](../../../.agents/agent-docs/features/F_20261119_1618_first-open-source-release-layout.md#验证) · [案例验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [双阶段流程测试](../../../tests/integration/pipelines/test_cannbench_product.py) |
+| 提交 CANNBench 工程 | 本地用模拟评分端和验证器替身检查独立送评，以及 LiteAgent 诊断、WorkSwarm 实施和恢复。正式性能测量仍需 Ascend 验证机。 | [独立送评验收](../../../.agents/agent-docs/features/F_20261119_1618_first-open-source-release-layout.md#验证) · [案例验收](../../../.agents/agent-docs/features/F_20261119_1028_release-run-layout.md#验证结果) | [双阶段流程测试](../../../tests/integration/pipelines/test_cannbench_product.py) |
 
 
 通用单体产物方法 `library/recipes/artifact_single.yaml` 已接入 RSI Lab 论文与 CANN 场景，原有专用算子继续可选。`task_function_gate` 接收任务配置的 module/name 函数并要求返回 Decision；论文的任务函数提供原 L1/L2 准入规则，评审模型、维度、盲评协议继续由论文 Benchmark 提供。

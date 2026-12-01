@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Explicit operator names, resolved without importing implementations."""
 
@@ -109,15 +108,55 @@ def builtin_registry() -> OperatorRegistry:
             stage, name, module=f"library.operators.{stage}.{name}", implementation=implementation
         )
     for stage, name, module, implementation in (
-        ("select", "batch_function_selector", "library.operators.select.batch_function", "BatchFunctionSelector"),
-        ("optimize", "artifact_single_patch", "library.operators.optimize.artifact_single", "ArtifactSinglePatch"),
-        ("optimize", "artifact_single_agent", "library.operators.optimize.artifact_single", "ArtifactSingleAgent"),
-        ("optimize", "artifact_single_session", "library.operators.optimize.artifact_single", "ArtifactSingleSession"),
-        ("filter", "task_function_filter", "library.operators.filter.task_function", "TaskFunctionFilter"),
+        (
+            "select",
+            "batch_function_selector",
+            "library.operators.select.batch_function",
+            "BatchFunctionSelector",
+        ),
+        (
+            "optimize",
+            "artifact_single_patch",
+            "library.operators.optimize.artifact_single",
+            "ArtifactSinglePatch",
+        ),
+        (
+            "optimize",
+            "artifact_single_agent",
+            "library.operators.optimize.artifact_single",
+            "ArtifactSingleAgent",
+        ),
+        (
+            "optimize",
+            "artifact_single_session",
+            "library.operators.optimize.artifact_single",
+            "ArtifactSingleSession",
+        ),
+        (
+            "filter",
+            "task_function_filter",
+            "library.operators.filter.task_function",
+            "TaskFunctionFilter",
+        ),
         ("gate", "task_function_gate", "library.operators.gate.task_function", "TaskFunctionGate"),
-        ("gate", "group_lexicographic", "library.operators.gate.group_lexicographic", "GroupLexicographic"),
-        ("diagnose", "artifact_diagnoser", "library.operators.diagnose.artifact", "ArtifactDiagnoser"),
-        ("diagnose", "artifact_agent_diagnoser", "library.operators.diagnose.artifact", "ArtifactAgentDiagnoser"),
+        (
+            "gate",
+            "group_lexicographic",
+            "library.operators.gate.group_lexicographic",
+            "GroupLexicographic",
+        ),
+        (
+            "diagnose",
+            "artifact_diagnoser",
+            "library.operators.diagnose.artifact",
+            "ArtifactDiagnoser",
+        ),
+        (
+            "diagnose",
+            "artifact_agent_diagnoser",
+            "library.operators.diagnose.artifact",
+            "ArtifactAgentDiagnoser",
+        ),
         (
             "diagnose",
             "artifact_joint_agent_diagnoser",
@@ -132,15 +171,30 @@ def builtin_registry() -> OperatorRegistry:
             "library.operators.diagnose.gepa_reflection_diagnoser",
             "GEPAReflectionDiagnoser",
         ),
-        ("diagnose", "ace_reflection", "library.operators.diagnose.ace_reflection_diagnoser", "ACEReflectionDiagnoser"),
-        ("diagnose", "opro_history", "library.operators.diagnose.opro_history_diagnoser", "OPROHistoryDiagnoser"),
+        (
+            "diagnose",
+            "ace_reflection",
+            "library.operators.diagnose.ace_reflection_diagnoser",
+            "ACEReflectionDiagnoser",
+        ),
+        (
+            "diagnose",
+            "opro_history",
+            "library.operators.diagnose.opro_history_diagnoser",
+            "OPROHistoryDiagnoser",
+        ),
         (
             "optimize",
             "gepa_instruction",
             "library.operators.optimize.gepa_instruction_mutator",
             "GEPAInstructionMutator",
         ),
-        ("optimize", "ace_playbook", "library.operators.optimize.ace_playbook_mutator", "ACEPlaybookMutator"),
+        (
+            "optimize",
+            "ace_playbook",
+            "library.operators.optimize.ace_playbook_mutator",
+            "ACEPlaybookMutator",
+        ),
         (
             "optimize",
             "opro_instruction",
@@ -173,7 +227,7 @@ def builtin_registry() -> OperatorRegistry:
         ("select", "ahe_current_selector", "AHECurrentSelector"),
         ("diagnose", "ahe_debugger", "AHEDebugger"),
         ("optimize", "ahe_agentic_mutator", "AHEAgenticMutator"),
-        ("optimize", "ahe_miniagent_mutator", "AHEMiniAgentMutator"),
+        ("optimize", "ahe_liteagent_mutator", "AHELiteAgentMutator"),
         ("filter", "ahe_manifest_guard", "AHEManifestGuard"),
         ("filter", "declared_change_paths", "DeclaredChangePathsFilter"),
         ("gate", "ahe_attribution_gate", "AHEAttributionGate"),

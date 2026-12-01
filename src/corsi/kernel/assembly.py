@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Recipe-driven initialization and recovery under one run owner."""
 
@@ -13,11 +12,14 @@ import uuid
 from pathlib import Path
 
 from corsi.contracts.models import ScopeSpec
+from corsi.kernel.component_identity import recipe_identity
 from corsi.kernel.execution.supervisor import ExecutionFailed, ProcessExecutor, decode
 from corsi.kernel.state.journal import Journal
-from corsi.kernel.component_identity import recipe_identity
+
 # Re-export the established assembly API.
-from corsi.run.run_format import create_run, open_preflighted_run, resume_run
+from corsi.run.run_format import create_run as create_run
+from corsi.run.run_format import open_preflighted_run as open_preflighted_run
+from corsi.run.run_format import resume_run as resume_run
 from corsi.substrate.configuration import json_copy
 from corsi.substrate.evaluation.evaluator import Recovery, Task
 from corsi.substrate.metering.llm_meter import UsageMeter, UsageRecorder
@@ -161,7 +163,8 @@ def _validate_prepared(value, directory, config):
         ids.add(task.task_id)
     splits = {task.split for task in tasks}
     searching = bool(config["loop"]["max_attempts"])
-    valid_splits = {"train", "val"} <= splits if searching else "val" in splits or splits == {"test"}
+    valid_splits = {"train",
+        "val"} <= splits if searching else "val" in splits or splits == {"test"}
     if not valid_splits:
         raise RunConflict("Prepared benchmark lacks required task splits")
     conditions = value["conditions"]
@@ -295,6 +298,9 @@ def _behavior(config):
         result["loop"]["concurrency"] = concurrency_options(result["loop"]["concurrency"])
         if result["loop"]["concurrency"] == dict(max_operator_calls=1, max_active_workers=1):
             result["loop"].pop("concurrency")
+    from corsi.run.harness import bind_target_scoped_filter
+
+    bind_target_scoped_filter(result["target"], result["orchestrator"]["operators"])
     return result
 
 
@@ -350,7 +356,8 @@ class PreparedRun:
         required_split = "train" if train_only else "val"
         if not any(task.split == required_split for task in self._kernel.tasks):
             raise ValueError(
-                f"Evolution requires {required_split} tasks; Test-only runs require evaluate_frozen()"
+                f"Evolution requires {required_split} tasks;"
+                f" Test-only runs require evaluate_frozen()"
             )
         return self._kernel.run_owned(self._root, initialization=self._identity)
 
@@ -404,7 +411,8 @@ def _assemble(
 ):
     identity_file = directory / recipe_identity_path()
     identity = (
-        json.loads(read_regular(directory, recipe_identity_path())) if identity_file.exists() else None
+        json.loads(read_regular(directory, recipe_identity_path())) if identity_file.exists()
+        else None
     )
     from corsi.compatibility import record as canonical
 
@@ -545,7 +553,8 @@ def _assemble(
 
     from corsi.kernel.evaluation.managed import changed_preparation, construct, recipe_bindings
 
-    target, grader = recipe_bindings(config, benchmark, directory, identity["run_id"], root.snapshot_id)
+    target, grader = recipe_bindings(config, benchmark, directory, identity["run_id"],
+        root.snapshot_id)
     target["retry_safe"] = identity["implementations"]["target.adapter"]["retry_safe"]
     grader["retry_safe"] = identity["implementations"]["evaluation.benchmark"]["retry_safe"]
     benchmark_runtime = grader["runtime"]
@@ -596,7 +605,8 @@ def _assemble(
     if archive.get("runtime:branch:state"):
         from corsi.checkpoint.state import validate_imported_reports
 
-        validate_imported_reports(archive, tasks, target_instance, benchmark_instance, config["evaluation"])
+        validate_imported_reports(archive, tasks, target_instance, benchmark_instance,
+            config["evaluation"])
     evaluation = {
         k: v
         for k, v in config["evaluation"].items()
@@ -657,6 +667,11 @@ def _assemble(
         validate_candidate=getattr(target_instance, "validate_candidate", None),
         **loop,
     )
+    from corsi.run.harness import bind_target_scoped_filter
+
+    # Kernel has already captured the archived bindings for identity checks.
+    # Supply the selected backend only to Filter dispatch on older runs.
+    bind_target_scoped_filter(config["target"], kernel.operators)
     kernel.observation_options = config.get("observability", {})
     journal.event(
         "root-snapshot",

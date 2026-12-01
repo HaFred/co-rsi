@@ -1,11 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Resource policy, edits, Train projection and frozen resource integrity."""
 
 import pytest
 import yaml
 
-from corsi.agents.miniagent import materialize_benchmark
+from corsi.agents.liteagent import materialize_benchmark
 from corsi.contracts.models import FileState
 from corsi.run.evolution import compile_policy
 from corsi.run.experiment import load_legacy_experiment as load_experiment
@@ -86,3 +85,37 @@ def test_transfer_replaces_skill_tree_and_checks_fixed_harness(tmp_path):
     (tmp_path / "runtime/a.py").write_bytes(b"different")
     with pytest.raises(ValueError, match="fixed harness"):
         install_resources(tmp_path, selected, source, ["skill"])
+
+
+def test_archived_source_export_rebases_only_the_destination_tree(tmp_path):
+    from corsi.agents.components import freeze_declaration
+    from corsi.run.resource_transfer import rebase_source_export
+
+    frozen = {
+        "components.yaml": FileState(b"code: [project/**]\nprompt: [AGENTS.md]\n"),
+        "AGENTS.md": FileState(b"outside"),
+        "project/AGENTS.md": FileState(b"inside"),
+        "project/obsolete.md": FileState(b"remove"),
+    }
+    selected = {"project/AGENTS.md": FileState(b"edited", executable=True)}
+    original_removed = ["project/obsolete.md"]
+    files, root, removed = rebase_source_export(selected, frozen, original_removed, "codex-source")
+    assert list(selected) == ["project/AGENTS.md"]
+    assert original_removed == ["project/obsolete.md"]
+    assert removed == ["codex/obsolete.md"]
+    freeze_declaration(tmp_path, {"code": ["codex/**"], "prompt": ["AGENTS.md"]})
+    for name, state in root.items():
+        if name != "components.yaml":
+            path = tmp_path / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(state.content)
+    install_resources(tmp_path, files, root, ["code"])
+    assert (tmp_path / "AGENTS.md").read_bytes() == b"outside"
+    assert (tmp_path / "codex/AGENTS.md").read_bytes() == b"edited"
+    assert (tmp_path / "codex/AGENTS.md").stat().st_mode & 0o111
+    assert not (tmp_path / "codex/obsolete.md").exists()
+    chosen = dict(frozen, **selected)
+    del chosen["project/obsolete.md"]
+    complete, _, _ = rebase_source_export(chosen, frozen, original_removed, "codex-source")
+    assert set(complete) == {"components.yaml", "AGENTS.md", "codex/AGENTS.md"}
+    assert complete["components.yaml"].content == (tmp_path / "components.yaml").read_bytes()

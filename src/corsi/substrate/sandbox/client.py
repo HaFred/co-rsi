@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Portable Broker client: no Docker transport or host process APIs."""
 
@@ -6,8 +5,8 @@ import hashlib
 import hmac
 import http.client
 import json
-import posixpath
 import os
+import posixpath
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -171,8 +170,6 @@ def reconcile_scopes(directory):
         record = json.loads(path.read_text())
         if record["cleanup_confirmed"] and record.get("audit_saved"):
             continue
-        from .miniagent import client_from_environment
-
         client = client_from_environment()
         if client.url.geturl() != record["url"]:
             raise SandboxError("Broker endpoint changed during execution recovery")
@@ -187,3 +184,10 @@ def reconcile_scopes(directory):
     from .audit import saved_audits
 
     return saved_audits(directory)
+
+
+def client_from_environment():
+    return BrokerClient(
+        os.environ["CORSI_BROKER_URL"],
+        Path(os.environ["CORSI_BROKER_SECRET_FILE"]).read_text().strip(),
+    )

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline error/protocol checks; these do not execute or simulate JiuwenSwarm."""
 
@@ -55,7 +54,7 @@ class ResourceTests(unittest.TestCase):
                 asyncio.run(module.verify_source(Path("source"), "pinned", ["jiuwenswarm"]))
 
     def test_loaded_upstream_modules_must_come_from_selected_sources(self):
-        from corsi.agents.jiuwenswarm.runtime.entry import verify_origins
+        from corsi.agents.jiuwenswarm.runtime.run_agent import verify_origins
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -77,7 +76,7 @@ class ResourceTests(unittest.TestCase):
                         ),
                     }
                     with patch(
-                        "corsi.agents.jiuwenswarm.runtime.entry.sys",
+                        "corsi.agents.jiuwenswarm.runtime.run_agent.sys",
                         SimpleNamespace(modules=modules),
                     ):
                         if rejected:

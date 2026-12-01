@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """YAML scopes and actual native resource selection, independent of Skill names."""
 
@@ -12,7 +11,7 @@ from corsi.agents.jiuwenswarm import materialize_benchmark
 
 
 def test_formal_broker_uses_agent_selection_without_fixed_skill_name(tmp_path, monkeypatch):
-    from corsi.adapters.targets.harness import broker as broker_target
+    from corsi.adapters.shared import broker_task as broker_target
 
     source = materialize_benchmark(tmp_path / "source", profile="resources")
     old = next((source / "skills").iterdir())

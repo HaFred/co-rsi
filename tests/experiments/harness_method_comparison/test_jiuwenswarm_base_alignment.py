@@ -1,9 +1,7 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Both Harnesses share measured budgets without sharing their native abilities."""
 
 import shutil
-
 from pathlib import PurePosixPath
 
 import pytest
@@ -23,14 +21,14 @@ def experiments(tmp_path):
     comparison = PROJECT / "tests/fixtures/experiment-composition"
     for folder in ("datasets", "methods"):
         shutil.copytree(comparison / folder, destination / folder)
-    agents = EXPERIMENTS.parent / "src/corsi/agents"
+    agents = PROJECT / "config/legacy/harness"
     local = destination / "_base"
     local.mkdir()
-    for backend in ("miniagent", "jiuwenswarm"):
+    for backend in ("liteagent", "jiuwenswarm"):
         (destination / backend).mkdir()
-        shutil.copy(agents / backend / f"components-{backend}.yaml", local)
-        source = "miniagent-runtime.yaml" if backend == "miniagent" else "jiuwenswarm.yaml"
-        shutil.copy(agents / backend / source, local / f"{backend}.yaml")
+        shutil.copy(agents / f"components-{backend}.yaml", local)
+        source = "liteagent-runtime.yaml" if backend == "liteagent" else "jiuwenswarm.yaml"
+        shutil.copy(agents / source, local / f"{backend}.yaml")
     return destination
 
 
@@ -73,7 +71,7 @@ def common_budgets(config):
 @pytest.mark.parametrize("benchmark", BENCHMARKS)
 def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiments, benchmark):
     mini, jiuwen = [
-        selected(experiments, backend, benchmark) for backend in ("miniagent", "jiuwenswarm")
+        selected(experiments, backend, benchmark) for backend in ("liteagent", "jiuwenswarm")
     ]
     assert common_budgets(mini) == common_budgets(jiuwen)
     target = jiuwen["agent"]["target"]
@@ -95,7 +93,7 @@ def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiment
 def test_gepa_baseline_uses_same_larger_answer_budget(experiments, benchmark):
     mini, jiuwen = [
         selected(experiments, backend, benchmark, method="gepa")
-        for backend in ("miniagent", "jiuwenswarm")
+        for backend in ("liteagent", "jiuwenswarm")
     ]
     assert common_budgets(mini) == common_budgets(jiuwen)
     target = jiuwen["agent"]["target"]
@@ -124,7 +122,7 @@ def test_evolution_worker_public_budget_matches_without_replacing_native_client(
 ):
     mini, jiuwen = [
         selected(experiments, backend, benchmark, method=method, mode="evolution")
-        for backend in ("miniagent", "jiuwenswarm")
+        for backend in ("liteagent", "jiuwenswarm")
     ]
     workers = [config["agent"]["worker"] for config in (mini, jiuwen)]
     assert [
@@ -141,7 +139,7 @@ def test_evolution_worker_public_budget_matches_without_replacing_native_client(
 
 def test_aligned_task_limits_keep_harness_specific_permissions_and_api(experiments):
     mini, jiuwen = [
-        selected(experiments, backend, "searchqa") for backend in ("miniagent", "jiuwenswarm")
+        selected(experiments, backend, "searchqa") for backend in ("liteagent", "jiuwenswarm")
     ]
     left, right = mini["agent"], jiuwen["agent"]
     assert left["resources"] == "benchmark-evolution" and right["resources"] == "resources"
@@ -156,7 +154,7 @@ def test_aligned_task_limits_keep_harness_specific_permissions_and_api(experimen
 
 
 def test_search_hard_protocol_is_shared_only_for_sampled_skillopt_source(experiments):
-    for backend in ("miniagent", "jiuwenswarm"):
+    for backend in ("liteagent", "jiuwenswarm"):
         sampled = selected(experiments, backend, "searchqa")
         fixed = selected(experiments, backend, "searchqa", source="local")
         assert sampled["benchmark"]["source"] == "skillopt2000"

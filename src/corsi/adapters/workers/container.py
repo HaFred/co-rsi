@@ -1,13 +1,13 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Ask and Scope-controlled edit through the Harness Broker."""
 
 import asyncio
 import os
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from corsi.adapters.targets.harness.broker import run_task
+from corsi.adapters.shared.broker_task import run_task
 from corsi.adapters.workers.workspace.staging import edit_scoped
 from corsi.substrate.metering.external_agent_meter import external_agent_call
 from corsi.substrate.metering.external_usage import UsageStats
@@ -19,10 +19,10 @@ class ContainerWorker:
         self.records = []
 
     @classmethod
-    def miniagent(cls, llm, config):
+    def liteagent(cls, llm, config):
         worker = cls()
         worker.__dict__.update(
-            name="miniagent", llm_config=llm, timeout=config["timeout"],
+            name="liteagent", llm_config=llm, timeout=config["timeout"],
             container_image=config["container_image"], max_turns=config["max_turns"],
             max_calls=config.get("max_calls"), upstream_stream=config.get("upstream_stream", False),
         )
@@ -83,3 +83,24 @@ class ContainerWorker:
             lambda stage, prompt: self._invoke(stage, prompt, record),
             lambda: [self.llm_config.get("api_key"), self.llm_config.get("base_url")],
         )
+
+
+
+def restore_workspace(root, files):
+    """Restore the exported Worker stage before the caller verifies Scope."""
+    from corsi.substrate.sandbox.payload import decode_files, relative_path
+
+    returned = {}
+    for name, data in decode_files(files).items():
+        if not name.startswith("workspace/"):
+            raise ValueError("Broker Worker result escaped its workspace")
+        returned[relative_path(name.removeprefix("workspace/"))] = data
+    for path in root.iterdir():
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    for name, data in returned.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)

@@ -141,11 +141,7 @@ flowchart LR
 
 ### 5.1 Harness、资源与能力准入
 
-目标在 `Harness` 增加内部能力字段 `evolution_profiles: tuple = ()` 和 `evolution_paths: tuple | None = None`。miniagent 仅声明原 evolution profile、paths 不另收紧；jiuwenswarm 声明 `text`、paths 为 `("prompts/system.md",)`，补 `instruction_file="prompts/system.md"`。Experiment 以所选 profile、组件声明及最终编译的 Surface 共同准入。本轮 Jiuwen components 必须等于可信 prompt-only 声明，`observable_components` 只能为 `[]`；最终 Editable 仅允许该 prompt，Observable 为空。基线无 evolution 时也覆盖旧默认的 `skills/**` Observable；始终保留所选 Harness 的 Protected 规则。不能只检查 Editable 后放任用户声明 config/skills 为可读资源。
-
-Jiuwen seed 的目标组件声明仅为 `prompt: [prompts/system.md]`。`agent.yaml`、`config/**`、Skills、components.yaml 和其他快照文件保持固定。无匹配权限的路径不提供给 Worker，不因进入快照就获得读写权限。所有 Benchmark 使用相同中性指令与固定资源，题面/答案只放 dataset，避免迁移被 Benchmark 特定固定文件阻断。
-
-使用已有 `Harness.normalize` 接入 Jiuwen 专用归一化，移除 `model_api=False` 作为所有桥接选项的总开关；该标记继续表示上游 API 不可任意切换。仅实现的容器/网关/流式选项可接受，Worker 仍拒绝 Task 容器字段。原生进程的 llm_config 仍只接收当前四字段，网关 model/reasoning/调用许可单独传递；不向固定 ModelConfig 塞入不支持参数。
+现行 Harness 方案见[主设计](../../active/D-20261125-1040-official-harness-integration/design.md)。
 
 ### 5.2 Task 与现有 Broker 的交接
 

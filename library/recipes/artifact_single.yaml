@@ -20,7 +20,7 @@ orchestrator:
           - -m
           - corsi.adapters.workers.native_edit
           - --backend
-          - miniagent
+          - liteagent
           - --workspace
           - '{workspace}'
           - --state-dir
@@ -46,7 +46,7 @@ orchestrator:
           - -m
           - corsi.adapters.workers.native_edit
           - --backend
-          - miniagent
+          - liteagent
           - --workspace
           - '{workspace}'
           - --state-dir

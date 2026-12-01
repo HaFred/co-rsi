@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real native shell and filesystem alias regressions, without model requests."""
 
@@ -9,23 +8,23 @@ from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
 from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmWorker
-from corsi.adapters.workers.miniagent import MiniAgentWorker
+from corsi.adapters.workers.liteagent import LiteAgentWorker
 from corsi.adapters.workers.workspace.staging import ScopeSpec
 from corsi.agents.jiuwenswarm.runner import load_agent_resources
 
 
 class AliasTests(unittest.TestCase):
     def test_first_file_partial_write_is_audited_for_both_workers(self):
-        for kind in ("miniagent", "jiuwenswarm"):
+        for kind in ("liteagent", "jiuwenswarm"):
             with self.subTest(worker=kind), TemporaryDirectory() as temporary:
                 root = Path(temporary).resolve()
                 (root / "editable.txt").write_text("original", encoding="utf-8")
                 worker = (
-                    MiniAgentWorker({})
-                    if kind == "miniagent"
+                    LiteAgentWorker({})
+                    if kind == "liteagent"
                     else JiuwenSwarmWorker({}, source_dir=root)
                 )
-                invoke_name = "invoke_record" if kind == "miniagent" else "_invoke"
+                invoke_name = "invoke_record" if kind == "liteagent" else "_invoke"
 
                 async def edit_stage(*args, **kwargs):
                     stage = args[2] if isinstance(args[1], dict) else args[1]
@@ -56,7 +55,7 @@ class AliasTests(unittest.TestCase):
                 self.assertEqual((root / "editable.txt").read_bytes(), b"partial")
 
     def workers(self, root):
-        return (MiniAgentWorker({}), JiuwenSwarmWorker({}, source_dir=root))
+        return (LiteAgentWorker({}), JiuwenSwarmWorker({}, source_dir=root))
 
     def test_hardlinks_cannot_optimize_no_access_or_external_files(self):
         with TemporaryDirectory() as temporary:
@@ -69,7 +68,8 @@ class AliasTests(unittest.TestCase):
             os.link(outside, checkout / "no_access.txt")
             for worker in self.workers(root):
                 with self.subTest(worker=type(worker).__name__):
-                    invoke_name = "invoke_record" if isinstance(worker, MiniAgentWorker) else "_invoke"
+                    invoke_name = "invoke_record" if isinstance(worker,
+                        LiteAgentWorker) else "_invoke"
                     with patch.object(worker, invoke_name, new_callable=AsyncMock) as invoke:
                         with self.assertRaisesRegex(ValueError, "Hard-linked"):
                             worker.edit(

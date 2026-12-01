@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Compatibility for the supported terminology transition.
 
@@ -11,7 +10,11 @@ from functools import wraps
 
 from corsi._legacy_bindings import (
     _LAYOUT_MODULES,
+)
+from corsi._legacy_bindings import (
     normalize_legacy_jiuwen_bindings as normalize_legacy_jiuwen_bindings,
+)
+from corsi._legacy_bindings import (
     require_active_benchmark as require_active_benchmark,
 )
 
@@ -50,7 +53,7 @@ _SPLIT_OPERATORS = {
         "MethodDiagnose": ("diagnose", "native_methods"),
         "MethodOptimize": ("optimize", "native_methods"),
         "HarnessOptimize": ("optimize", "native_methods"),
-        "MiniAgentHarnessOptimize": ("optimize", "native_methods"),
+        "LiteAgentHarnessOptimize": ("optimize", "native_methods"),
         "HarnessGuard": ("filter", "harness_guard"),
     },
 }
@@ -104,7 +107,8 @@ def keyword_aliases(**names):
 def reference(value):
     result = deepcopy(value)
     if isinstance(result, dict) and "module" in result:
-        if (result["module"], result.get("name")) == ("corsi.adapters.benchmarks.harness_smoke", "HarnessSmoke"):
+        if (result["module"], result.get("name")) == ("corsi.adapters"
+        ".benchmarks.harness_smoke", "HarnessSmoke"):
             result["name"] = "ReferenceAnswerBenchmark"
         module = _LAYOUT_MODULES.get(result["module"], result["module"])
         result["module"] = module
@@ -120,7 +124,8 @@ def reference(value):
         ):
             config = aliases(config, {"observable_components": "readonly_components"})
             if isinstance(config.get("policy"), dict):
-                config["policy"] = aliases(config["policy"], {"observable_components": "readonly_components"})
+                config["policy"] = aliases(config["policy"],
+                    {"observable_components": "readonly_components"})
             result["config"] = config
     return result
 
@@ -129,7 +134,7 @@ def worker_reference(value):
     """Convert retired Worker references before component loading."""
     module, name = value.get("module"), value.get("name")
     ahe = (module, name) in (
-        ("corsi.adapters.workers.miniagent.ahe_client", "AHEMiniAgentClient"),
+        ("corsi.adapters.workers.liteagent.ahe_client", "AHELiteAgentClient"),
         ("corsi.adapters.workers.native.container", "ContainerAHEWorkerClient"),
     )
     if ahe or (module, name) in (

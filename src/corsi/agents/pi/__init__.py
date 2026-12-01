@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Official Pi CLI release and editable perimeter."""
 
@@ -24,7 +23,8 @@ def normalize_options(config, *, base_dir=None):
     if config.get("model_api", "chat_completions") != "chat_completions":
         raise ValueError("Pi uses the trusted Chat Completions route")
     if "max_turns" in config or "llm_max_retries" in config or "enable_file_tools" in config:
-        raise ValueError("Pi uses native tools and turns; bound execution with max_calls and timeout")
+        raise ValueError("Pi uses native tools and turns; bound"
+        " execution with max_calls and timeout")
     config.setdefault("provider", "pi-chat")
     options = shared(dict(config, model_api="chat_completions"), base_dir=base_dir)
     required = (
@@ -45,9 +45,9 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination):
-    from corsi.agents.miniagent import materialize
+    from corsi.agents.assets import copy_seed
 
-    return materialize(destination, SEED)
+    return copy_seed(destination, SEED)
 
 
 def benchmark_files():

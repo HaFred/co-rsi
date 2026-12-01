@@ -1,17 +1,16 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import asyncio
 import json
-import os
 from pathlib import Path
 
 import pytest
 
 from examples.werewolf_arena.task.context.game.conversation import Conversation
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
-@pytest.mark.skipif(not Path('/opt/corsi-backends/jiuwenswarm').is_dir(), reason='Native Linux backend required')
+@pytest.mark.skipif(not Path('/opt/corsi-backends/jiuwenswarm').is_dir(),
+    reason='Native Linux backend required')
 def test_jiuwen_gameplay_native_session_persists_and_isolates(tmp_path, monkeypatch):
     with provider() as (model, requests):
         monkeypatch.setenv('OPENAI_API_KEY', model['api_key'])
@@ -30,7 +29,9 @@ def test_jiuwen_gameplay_native_session_persists_and_isolates(tmp_path, monkeypa
                 _, c = await two.ask('SECRET-TWO', 90)
                 assert a['session_id'] == b['session_id'] != c['session_id']
                 assert b['resumed'] and b['history_evidence']['native_history_persisted']
-                assert b['history_evidence']['message_count'] > b['history_evidence']['prior_message_count']
+                assert b[
+                    'history_evidence'
+                ]['message_count'] > b['history_evidence']['prior_message_count']
                 bodies = [json.dumps(r.get('messages', [])) for r in requests]
                 assert any('CONTINUE-ONE' in r and 'SECRET-ONE' in r for r in bodies)
                 assert all('SECRET-ONE' not in r for r in bodies if 'SECRET-TWO' in r)
@@ -43,7 +44,8 @@ def test_jiuwen_gameplay_native_session_persists_and_isolates(tmp_path, monkeypa
         asyncio.run(scenario())
 
 
-@pytest.mark.skipif(not Path('/opt/corsi-backends/jiuwenswarm').is_dir(), reason='Native Linux backend required')
+@pytest.mark.skipif(not Path('/opt/corsi-backends/jiuwenswarm').is_dir(),
+    reason='Native Linux backend required')
 def test_eight_jiuwen_players_continue_without_reset(tmp_path, monkeypatch):
     # Four concurrent six-player matches can have eight live Jiuwen seats.
     scopes = tmp_path / 'child-scopes'
@@ -62,7 +64,9 @@ def test_eight_jiuwen_players_continue_without_reset(tmp_path, monkeypatch):
                 _, first = await session.ask(f'PRIVATE-{index}', 120)
                 _, second = await session.ask(f'CONTINUE-{index}', 120)
                 assert first['session_id'] == second['session_id']
-                assert second['history_evidence']['message_count'] > first['history_evidence']['message_count']
+                assert second[
+                    'history_evidence'
+                ]['message_count'] > first['history_evidence']['message_count']
                 assert not session.failed
                 return second['session_id']
             finally:
@@ -85,10 +89,12 @@ def test_eight_jiuwen_players_continue_without_reset(tmp_path, monkeypatch):
         assert not list(scopes.glob('pending-*'))
 
 
-@pytest.mark.skipif(not Path('/.dockerenv').is_file(), reason='Isolated native tool fixture required')
+@pytest.mark.skipif(not Path('/.dockerenv').is_file(), reason='Isolated native tool'
+' fixture required')
 def test_codex_optimizer_edits_in_a_separate_native_run(tmp_path, monkeypatch):
-    from tests.support.codex_provider import provider as responses, events
     from corsi.adapters.workers.native_edit import call_backend
+    from tests.support.codex_provider import events
+    from tests.support.codex_provider import provider as responses
     workspace = tmp_path / 'optimizer-workspace'
     workspace.mkdir()
     (workspace / 'harness.json').write_text('{"changed":false}')
@@ -103,6 +109,7 @@ def test_codex_optimizer_edits_in_a_separate_native_run(tmp_path, monkeypatch):
             'Edit only harness.json in the current workspace; deliver complete intermediate files.',
             workspace, tmp_path / 'optimizer-resources', ['harness.json'], 60))
         assert audit['error'] is None, audit
-        assert json.loads((workspace / 'harness.json').read_text()) == dict(changed=True), requests[-1][1].get('input')
+        assert json.loads((workspace / 'harness.json').read_text()) == dict(changed=True), requests[
+            -1][1].get('input')
         assert len(requests) == 2
         assert all('PRIVATE-NATIVE-ID' not in json.dumps(body) for path, body in requests)

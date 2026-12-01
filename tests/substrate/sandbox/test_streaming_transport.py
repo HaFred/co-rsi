@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Stream collection preserves tools, terminal usage, authority and failure visibility."""
 
@@ -6,7 +5,7 @@ import pytest
 
 from corsi.adapters.targets.harness.legacy import SnapshotHarness
 from tests.support.gateway_provider import body, call, server
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def test_target_streaming_cannot_bypass_trusted_gateway():

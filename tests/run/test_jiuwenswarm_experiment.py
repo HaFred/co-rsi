@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Jiuwen baseline YAML and real dataset preparation; no backend/model execution."""
 
@@ -33,7 +32,7 @@ def test_baseline_keeps_the_approved_benchmark_protocol_and_explicit_transport(n
     write_single_config(path, yaml.safe_load(path.read_text()))
     result = load_experiment(path)
     config = result["config"]
-    # D-20261117-1055 fixes the ed983db protocols. The parallel MiniAgent
+    # D-20261117-1055 fixes the ed983db protocols. The parallel LiteAgent
     # alignment may intentionally select a different release and sample plan.
     counts = (
         dict(train=30, val=10, test=20)

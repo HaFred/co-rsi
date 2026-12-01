@@ -30,7 +30,7 @@ files:
 - tests/run/test_experiment_config.py
 - tests/library/operators/rollout/test_epoch_training.py
 - tests/integration/recovery/test_epoch_training.py
-- src/corsi/agents/miniagent/miniagent-runtime.yaml
+- src/corsi/agents/liteagent/liteagent-runtime.yaml
 - src/corsi/run/experiment_composition.py
 - library/orchestrators/recipe.py
 - src/corsi/orchestration/assembly.py
@@ -41,13 +41,12 @@ files:
 - tests/integration/assembly/test_custom_recipe_resume.py
 - src/corsi/run/native_methods.py
 - src/corsi/run/resource_transfer.py
-updated: '2026-11-24'
+updated: '2026-11-30'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
-- D-20261118-1156-jiuwenswarm-prompt-skill
+- D-20261125-1040-official-harness-integration
 - D-20261117-1528-corsi-experiment-composition
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
 - D-20261117-1055-corsi-jiuwenswarm-benchmarks
 - D-20261117-1138-durable-concurrency-events
 - D-20261116-1028-evolution-orchestrator
@@ -244,9 +243,9 @@ JiuwenSwarm 旧 text 基线只接受精确的 `prompt: [prompts/system.md]`，Re
 
 #### 3.7.3 组件授权与策略装配
 
-可选 `evolution` 声明 `strategy`、`editable_components`、`readonly_components`；miniagent省略时保留旧 Prompt 演进。能力准入来自可信Harness及对应实际加载能力，不能由候选或`model_api`开关声明。miniagent组件演进使用隔离的`benchmark-evolution` profile；Jiuwen旧text只允许精确prompt:[prompts/system.md]，当前公开resources按S_15 §13从YAML编译prompt/skill/资源选择范围，不固定两个文件。两类组件列表必须互斥，Editable 非空。
+可选 `evolution` 声明 `strategy`、`editable_components`、`readonly_components`；liteagent省略时保留旧 Prompt 演进。能力准入来自可信Harness及对应实际加载能力，不能由候选或`model_api`开关声明。liteagent组件演进使用隔离的`benchmark-evolution` profile；Jiuwen旧text只允许精确prompt:[prompts/system.md]，当前公开resources按S_15 §13从YAML编译prompt/skill/资源选择范围，不固定两个文件。两类组件列表必须互斥，Editable 非空。
 
-Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.yaml固定；resources以YAML声明的组件/Editable/Readonly/modules编译原Scope，config/config.yaml、components.yaml和未匹配路径不因资源选择扩大可见面。GEPA/ACE/OPRO及component_rca使用无工具AgentClient；前三者保留单指令对象，component/AHE可使用已有多资源加载能力。AHE 诊断和编辑选择 MiniAgent Worker。该 Worker 独立于 JiuwenSwarm Target 的运行环境。Target read_file许可不传给Worker；所有方法复用既有编排和选择，不创建执行循环。
+Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.yaml固定；resources以YAML声明的组件/Editable/Readonly/modules编译原Scope，config/config.yaml、components.yaml和未匹配路径不因资源选择扩大可见面。GEPA/ACE/OPRO及component_rca使用无工具AgentClient；前三者保留单指令对象，component/AHE可使用已有多资源加载能力。AHE 诊断和编辑选择 LiteAgent Worker。该 Worker 独立于 JiuwenSwarm Target 的运行环境。Target read_file许可不传给Worker；所有方法复用既有编排和选择，不创建执行循环。
 
 资源类别默认来自所选 Harness 的 `resources.yaml`。显式声明须采用后端已注册的类别名，各路径必须落在同名类别的范围内。路径可为具体文件、`目录/**` 或一级 Skill 正文模式 `skills/*/SKILL.md`。跨组件路径不得重叠。冻结的 `components.yaml` 始终 NoAccess，供报告和资源迁移读取。后端注册、执行和验证契约见 [S_15](S_15_agent-components.md#接入不变量)。
 
@@ -263,7 +262,7 @@ Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.ya
 **冻结评估。** 资源迁移、`benchmark-initial` 和 [Hello World 自检](../../../../examples/hello_world/README.md) 在范围查询中显示为冻结评估。冻结模板限制为零次演进。RSI Lab 从普通模板生成零次尝试配置时，按生效的评测编排校验 Scope。独立评测的恢复沿用记录的操作。
 
 
-**原生方法装配。** `evolution.strategy` 可选择 GEPA、ACE、OPRO 或 AHE；算法参数放 `orchestrator.config`，由方法校验，不能与 `training` 同用。零尝试不装配搜索；使用全量题池时要求显式尝试上限，其余情况可按方法派生。GEPA、ACE、OPRO 使用登记的单一指令文件，准备核对合法路径、组件归属、非空 UTF-8 及方法声明的一致性。AHE 由资源声明和 Scope 编译编辑对象，省略方法 Recipe 的 AHE Experiment 使用 `AHEMiniAgentMutator`，从 `agent.worker` 取操作能力、模型和各操作预算。命令编辑使用 `AHEAgenticMutator` 的 `optimize.config.agent` 与 `timeout`，切换命令后端时替换整块 `agent`。已冻结实验按归档中的算子绑定和 Worker 选项恢复，裁决与交付见 [S_08](S_08_basic-operators.md) 和 [S_21](S_21_orchestration.md)。外部编辑器可执行性由 [S_20](S_20_doctor.md) 交接。
+**原生方法装配。** `evolution.strategy` 可选择 GEPA、ACE、OPRO 或 AHE；算法参数放 `orchestrator.config`，由方法校验，不能与 `training` 同用。零尝试不装配搜索；使用全量题池时要求显式尝试上限，其余情况可按方法派生。GEPA、ACE、OPRO 使用登记的单一指令文件，准备核对合法路径、组件归属、非空 UTF-8 及方法声明的一致性。AHE 由资源声明和 Scope 编译编辑对象，省略方法 Recipe 的 AHE Experiment 使用 `AHELiteAgentMutator`，从 `agent.worker` 取操作能力、模型和各操作预算。命令编辑使用 `AHEAgenticMutator` 的 `optimize.config.agent` 与 `timeout`，切换命令后端时替换整块 `agent`。已冻结实验按归档中的算子绑定和 Worker 选项恢复，裁决与交付见 [S_08](S_08_basic-operators.md) 和 [S_21](S_21_orchestration.md)。外部编辑器可执行性由 [S_20](S_20_doctor.md) 交接。
 
 原 S_12 的 Train epoch 配置集中于 [§3.8](#38-train-epoch-训练装配)，实际采样见 [S_08](S_08_basic-operators.md#321-train-epoch-采样)。使用共享基线时须核对零候选、无迁移来源、相同初始资源、Task 模型及设置、运行种子、评估协议、题目成员与顺序。优化配置、Worker 和搜索预算可随方法变化；同条件已有结果可复用，冻结输入继续按原身份读取。
 
@@ -319,9 +318,9 @@ AIME、SearchQA 及四种官方上下文 QA 的 Experiment 中，三个 `benchma
 
 群体使用 `orchestrator.use: artifact_group`。当前装配仍要求六个阶段绑定。Select、Rollout、Diagnose 为装配占位，群体编排直接读取任务与父阵容并构造诊断，不派发这三个算子调用。启用 `persistent_sessions` 时 Optimize 必须绑定 `artifact_single_session`。关闭后可使用 `artifact_single_agent` 或 `artifact_single_patch`。装配时并发上限须容纳声明的候选并发，已声明人数时按 `min(num_agents, optimization_workers)` 校验两项额度，省略人数时按 `optimization_workers` 校验。Tetris 的轮数与时限见 [案例 Recipe](../../../../examples/tetris_group/recipe.yaml)，轮内行为见 [S_21 群体产物编排](S_21_orchestration.md#14-群体产物编排)。
 
-GEPA、ACE 和 OPRO 的 Diagnose 与 Optimize 直接绑定具体指令算子。作者或生成的模板写入与 Target 声明一致的优化路径。AHE 直接绑定 AHEDebugger 和选定的 AHEAgenticMutator 或 AHEMiniAgentMutator，Worker 按实际编辑器能力装配。Optimize 绑定可带 `workspace` 文件操作上限和注册资源校验器。绑定的实现、配置、计量声明及工作区政策进入冻结身份。
+GEPA、ACE 和 OPRO 的 Diagnose 与 Optimize 直接绑定具体指令算子。作者或生成的模板写入与 Target 声明一致的优化路径。AHE 直接绑定 AHEDebugger 和选定的 AHEAgenticMutator 或 AHELiteAgentMutator，Worker 按实际编辑器能力装配。Optimize 绑定可带 `workspace` 文件操作上限和注册资源校验器。绑定的实现、配置、计量声明及工作区政策进入冻结身份。
 
-内核按归一化的 Worker 操作和后端解析 `worker_edit`。内置 AHE 编辑要求 MiniAgent Worker。冻结 Experiment 包含所选 Worker 的后端、镜像、启用的操作和编辑预算。操作契约见 [S_15](S_15_agent-components.md)。
+内核按归一化的 Worker 操作和后端解析 `worker_edit`。内置 AHE 编辑要求 LiteAgent Worker。冻结 Experiment 包含所选 Worker 的后端、镜像、启用的操作和编辑预算。操作契约见 [S_15](S_15_agent-components.md)。
 
 零轮配置声明 `orchestrator.use: evaluation` 和空算子表，只准备 Target、Benchmark 与评测资源。声明 `mode` 时，`evolution` 使用 `run`，`baseline` 和 `transfer` 使用 `evaluate`。自动时限读取实际任务数、单题和 Worker 时限以及已校验的算法参数，显式时限优先。
 

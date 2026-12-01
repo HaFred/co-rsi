@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public Experiment CLI over user-owned QA records and a local model substitute."""
 
@@ -7,17 +6,14 @@ import json
 import pytest
 import yaml
 
-from tests.support.experiment_fixture_builder import portable_experiment
-from corsi.run.experiment import load_legacy_experiment
 from tests.integration.experiments.test_experiment_output import cli
-from tests.support.miniagent_http import provider
-from tests.support.paths import PROJECT
+from tests.support.experiment_profiles import write_experiment_profile
+from tests.support.liteagent_http import provider
 
 
 def _config(tmp_path, name, scoring, splits, *, ensure_ascii=True):
-    base = PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml"
-    path = tmp_path / "experiment.yaml"
-    config = portable_experiment(load_legacy_experiment(base), path)
+    path = write_experiment_profile(tmp_path / "experiment.yaml", "searchqa")
+    config = yaml.safe_load(path.read_text())
     config.update(
         orchestrator=dict(use="evaluation", config={}, operators={}),
         training=None,
@@ -78,7 +74,8 @@ def test_musique_test_uses_user_order_and_private_aliases(tmp_path, monkeypatch,
         result = cli("evaluate", "--resume", "--output", output, "--offline")
         assert result["final_complete"]
         prompts = [
-            "\n".join(message["content"] for message in call["messages"] if message["role"] == "user")
+            "\n".join(message["content"] for message in call["messages"] if message["role"]
+                == "user")
             for call in calls
         ]
         assert len(prompts) == 2
@@ -110,7 +107,8 @@ def test_searchqa_train_executes_with_skillopt_scoring(tmp_path, monkeypatch):
     )
     rows = {
         split: [dict(
-            id=f"{split}-id", input=prompt_prefix + f"{split} context.\n\nQuestion:\nWhat is {split}?",
+            id=f"{split}-id", input=prompt_prefix + f"{split} context.\n\nQuestion"
+            f":\nWhat is {split}?",
             answers=["PRIVATE_" + split, "42"],
         )]
         for split in ("train", "val", "test")
@@ -153,8 +151,7 @@ def test_retired_experiment_reports_migration_before_creating_output(tmp_path, s
 def test_duplicate_members_and_replaced_inputs_are_rejected(tmp_path, monkeypatch):
     from hashlib import sha256
 
-    from corsi.run import experiment
-    from corsi.run import experiment_run
+    from corsi.run import experiment, experiment_run
 
     row = dict(qid="first", question="An MRQA question?", context="Some context", answers=["42"])
     config = _config(tmp_path, "nq", "text_em_f1", dict(test=[row, row]))

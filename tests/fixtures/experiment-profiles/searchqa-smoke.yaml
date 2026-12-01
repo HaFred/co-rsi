@@ -1,6 +1,6 @@
 schema_version: 3
 agent:
-  backend: miniagent
+  backend: liteagent
   target:
     max_tokens: 8192
     max_retry_tokens: 32768
@@ -73,4 +73,4 @@ benchmark:
     train: 4
     val: 4
     test: 8
-name: searchqa-miniagent-smoke
+name: searchqa-liteagent-smoke

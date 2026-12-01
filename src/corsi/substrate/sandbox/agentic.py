@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Container payload bridge for one external coding-Agent edit."""
 
@@ -10,13 +9,14 @@ import time
 import uuid
 from pathlib import Path, PurePosixPath
 
-from .miniagent import client_from_environment
+from .client import client_from_environment
 from .payload import MAX_BYTES, decode_files, relative_path
 
 _RUNNER = """import json, pathlib, subprocess, sys
 request=json.loads(pathlib.Path('/tmp/task/command.json').read_text())
 with pathlib.Path('/tmp/task/state/agent.log').open('wb') as log:
- child=subprocess.Popen(request['argv'],cwd=request['cwd'],stdin=subprocess.PIPE if request['stdin'] is not None else subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+ child=subprocess.Popen(request['argv'],cwd=request['cwd'],stdin=subprocess.PIPE if r\
+equest['stdin'] is not None else subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
  child.communicate(None if request['stdin'] is None else request['stdin'].encode())
 sys.exit(child.returncode)
 """
@@ -72,10 +72,10 @@ def execute_edit(config, command, root, context, *, client=None, task=None, reco
     ):
         raise ValueError("Agent result belongs to a different sandbox execution")
     result = observed["result"]
-    context.record(
-        "agentic-sandbox",
-        observed if record_result else {key: value for key, value in observed.items() if key != "result"},
-    )
+    record = observed
+    if not record_result:
+        record = {key: value for key, value in observed.items() if key != "result"}
+    context.record("agentic-sandbox", record)
     audit = json.loads(decode_files(result["audit"])["corsi-gateway-audit.json"])
     context.record("agentic-gateway-usage", audit)
     failed = dict(status="failed", reason="Container Agent failed or violated gateway policy")

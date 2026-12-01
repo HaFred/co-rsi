@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavior evidence for registered Codex resources, subprocess and Responses wire."""
 
@@ -15,7 +14,9 @@ def test_composed_entry_and_old_defaults():
         assert config["loop"]["max_attempts"] == attempts
         assert config["system_prompt"] == ""
         recipe = plan_experiment(path, "/tmp/not-created-codex-test")["recipe"]
-        assert recipe["target"]["adapter"]["config"]["container_image"] == config["agent"]["target"]["container_image"]
+        assert recipe["target"][
+            "adapter"
+        ]["config"]["container_image"] == config["agent"]["target"]["container_image"]
         if attempts:
             worker = recipe["worker"]["client"]["config"]
             assert worker["backend"] == "codex"
@@ -26,7 +27,7 @@ def test_composed_entry_and_old_defaults():
             assert recipe["worker"] is None
     from corsi.agents.registry import harness
 
-    assert harness("miniagent").wire_api == "chat_completions"
+    assert harness("liteagent").wire_api == "chat_completions"
     assert harness("jiuwenswarm").wire_api == "chat_completions"
     assert harness("codex").worker == "corsi.adapters.workers.codex:CodexWorker"
     assert harness("codex").target == "corsi.adapters.targets.harness.agent:AgentTarget"

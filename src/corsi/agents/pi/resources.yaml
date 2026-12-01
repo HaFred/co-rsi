@@ -1,4 +1,7 @@
-prompt:
-  - AGENTS.md
-plugin:
-  - extensions/**
+pi:
+  prompt:
+    - AGENTS.md
+  plugin:
+    - extensions/**
+  code:
+    - pi/**

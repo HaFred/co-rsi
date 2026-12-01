@@ -1,6 +1,5 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""The fixed MiniAgent AHE Worker denies stage-external reads over real HTTP."""
+"""The fixed LiteAgent AHE Worker denies stage-external reads over real HTTP."""
 
 import asyncio
 import json
@@ -9,12 +8,12 @@ import os
 import pytest
 
 from corsi.adapters.workers.client import AgentClient
-from corsi.adapters.workers.miniagent import MiniAgentWorker
+from corsi.adapters.workers.liteagent import LiteAgentWorker
 from corsi.substrate.process.supervision import ProcessRun, process_alive
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
-    os.name != "posix", reason="Real managed MiniAgent process acceptance uses POSIX"
+    os.name != "posix", reason="Real managed LiteAgent process acceptance uses POSIX"
 )
 
 
@@ -26,7 +25,7 @@ def test_ahe_file_tools_reject_absolute_traversal_and_symlink_reads_before_valid
     canary.write_text(secret, encoding="utf-8")
     original_prompt, changed_prompt = "INITIAL_PUBLIC_PROMPT", "BOUNDARY_VERIFIED_PUBLIC_PROMPT"
     paths, processes, calls = {}, [], []
-    invoke, execute = MiniAgentWorker.invoke_record, ProcessRun.execute
+    invoke, execute = LiteAgentWorker.invoke_record, ProcessRun.execute
 
     async def staged(self, prompt, record, stage=None):
         assert stage is not None
@@ -57,7 +56,7 @@ def test_ahe_file_tools_reject_absolute_traversal_and_symlink_reads_before_valid
                 )
             )
 
-    monkeypatch.setattr(MiniAgentWorker, "invoke_record", staged)
+    monkeypatch.setattr(LiteAgentWorker, "invoke_record", staged)
     monkeypatch.setattr(ProcessRun, "execute", observed_process)
 
     def reply(response):
@@ -112,7 +111,7 @@ def test_ahe_file_tools_reject_absolute_traversal_and_symlink_reads_before_valid
         ).items():
             monkeypatch.setenv(key, value)
         client = AgentClient(
-            backend="miniagent",
+            backend="liteagent",
             model_api="chat_completions",
             upstream_stream=True,
             model_env="WORKER_MODEL_NAME",

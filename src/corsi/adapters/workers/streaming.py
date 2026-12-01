@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Trusted loopback transport for native Worker calls; no SDK/algorithm replacement."""
 
@@ -10,7 +9,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import Gateway, handler
+from corsi.substrate.sandbox.gateways.chat import Gateway, handler
 
 
 @contextmanager

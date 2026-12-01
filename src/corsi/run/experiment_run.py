@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Thin preparation/run composition with generated reading views.
 
@@ -18,10 +17,10 @@ from types import SimpleNamespace
 
 import yaml
 
-from corsi.views.publication import LAYOUT, clean, metadata, owner, publish, root_path, summarize
+from corsi.run.command_logging import _Log
 from corsi.run.experiment import effective_experiment_config, prepare_validated_experiment
 from corsi.substrate.storage._archive_storage import checked_path, ensure_directory, read_regular
-from corsi.run.command_logging import _Log
+from corsi.views.publication import LAYOUT, clean, metadata, owner, publish, root_path, summarize
 
 
 def _time():
@@ -29,8 +28,8 @@ def _time():
 
 
 def _harness_identity(resolved):
-    if resolved["config"]["agent"]["backend"] == "miniagent":
-        from corsi.agents.miniagent import IMPLEMENTATION
+    if resolved["config"]["agent"]["backend"] == "liteagent":
+        from corsi.agents.liteagent import IMPLEMENTATION
 
         return {"harness_implementation": IMPLEMENTATION}
     return {}
@@ -163,7 +162,8 @@ def _configuration(root):
     envelope_version = meta["experiment"].get("schema_version")
     if type(envelope_version) is not int or envelope_version != 3:
         raise ValueError(
-            f"reports/experiment.json.experiment.schema_version: expected 3, got {envelope_version!r}"
+            f"reports/experiment.json.experiment.schema"
+            f"_version: expected 3, got {envelope_version!r}"
         )
     from corsi.run.experiment_composition import verify_frozen
 
@@ -190,7 +190,8 @@ def _validate_action(resolved, action):
 
 def _check_prepared_recipe(root):
     recorded = json.loads(read_regular(root, "reports/input.json"))
-    if hashlib.sha256(read_regular(root, "input/recipe.yaml")).hexdigest() != recorded["recipe_sha256"]:
+    if hashlib.sha256(read_regular(root,
+        "input/recipe.yaml")).hexdigest() != recorded["recipe_sha256"]:
         raise ValueError("Prepared Recipe changed; use a new experiment directory")
     if "dataset_manifest_sha256" in recorded and (
         hashlib.sha256(read_regular(root, "input/dataset/manifest.json")).hexdigest()
@@ -220,7 +221,8 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
             "reports/input.json",
             json.dumps(
                 dict(
-                    recipe_sha256=hashlib.sha256(read_regular(temporary, "recipe.yaml")).hexdigest(),
+                    recipe_sha256=hashlib.sha256(read_regular(temporary,
+                        "recipe.yaml")).hexdigest(),
                     **(
                         dict(dataset_manifest_sha256=hashlib.sha256(
                             read_regular(temporary, "dataset/manifest.json")
@@ -323,7 +325,8 @@ def execute(
             receipt = metadata(root, canonical=False)
             expected = _harness_identity(receipt["experiment"])
             if any(receipt.get(key) != value for key, value in expected.items()):
-                raise ValueError("Frozen MiniAgent implementation changed. Resume with the original release.")
+                raise ValueError("Frozen LiteAgent implementation changed"
+                ". Resume with the original release.")
         prepared_input = root / "input/recipe.yaml"
         if prepared_input.is_file():
             _check_prepared_recipe(root)

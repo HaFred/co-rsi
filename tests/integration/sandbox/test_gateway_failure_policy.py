@@ -1,6 +1,5 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Gateway failure policy and native Codex/MiniAgent Broker settlement.
+"""Gateway failure policy and native Codex/LiteAgent Broker settlement.
 
 Real runtime subprocesses and gateways; only models and Docker transport are replaced.
 """
@@ -15,20 +14,25 @@ from http.server import BaseHTTPRequestHandler
 import pytest
 
 from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
-from corsi.adapters.targets.harness import broker as broker_target
+from corsi.adapters.shared import broker_task as broker_target
 from corsi.adapters.targets.harness.agent import AgentTarget
 from corsi.agents.codex import materialize_benchmark as materialize_codex
 from corsi.agents.codex.runner import CodexAdapter
-from corsi.agents.miniagent import materialize_benchmark as materialize_miniagent
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import handler
-from corsi.agents.miniagent.runner import MiniAgentAdapter
+from corsi.agents.liteagent import materialize_benchmark as materialize_liteagent
+from corsi.agents.liteagent.runner import LiteAgentAdapter
 from corsi.substrate.evaluation.evaluator import Evaluator, Task
+from corsi.substrate.sandbox.gateways.chat import handler
+from corsi.substrate.sandbox.gateways.responses import ResponsesGateway
 from corsi.substrate.sandbox.payload import decode_files
-from corsi.substrate.sandbox.responses_gateway import ResponsesGateway
 from corsi.substrate.storage._archive_storage import artifact_digest
-from corsi.substrate.storage.snapshot_store import FileRules, FileState, SnapshotStore, build_snapshot
+from corsi.substrate.storage.snapshot_store import (
+    FileRules,
+    FileState,
+    SnapshotStore,
+    build_snapshot,
+)
 from tests.support.codex_provider import events, serve
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def _local_transport(tmp_path, working, gateway, make_adapter):
@@ -141,7 +145,8 @@ def test_codex_gateway_failure_agrees_with_broker_settlement(tmp_path, monkeypat
             answer, steps, usage, error = adapter.run_task(
                 source,
                 "Context: King John is buried in Worcester Cathedral. "
-                "Question: In which English cathedral is the tomb of King John? Return only the short answer.",
+                "Question: In which English cathedral is the tomb"
+                " of King John? Return only the short answer.",
                 working,
             )
 
@@ -182,8 +187,8 @@ def test_codex_gateway_failure_agrees_with_broker_settlement(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("expected", ["42", "43"])
-def test_miniagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, expected):
-    source = materialize_miniagent(tmp_path / "source")
+def test_liteagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, expected):
+    source = materialize_liteagent(tmp_path / "source")
     original = http.client.HTTPConnection
 
     with provider(editing=True) as (llm, requests):
@@ -205,7 +210,7 @@ def test_miniagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, ex
             monkeypatch.setenv(key, value)
         target = AgentTarget(
             tmp_path, "run",
-            dict(backend="miniagent", model_api="chat_completions", max_turns=2,
+            dict(backend="liteagent", model_api="chat_completions", max_turns=2,
                  timeout=20, llm_max_retries=2, enable_file_tools=True, max_calls=3,
                  trusted_model_gateway=True, upstream_stream=True),
         )
@@ -253,12 +258,12 @@ def test_miniagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, ex
 
 @pytest.mark.parametrize("upstream_stream", [False, True])
 @pytest.mark.parametrize("fail_first", [False, True])
-def test_miniagent_http_502_recovery_boundary(tmp_path, upstream_stream, fail_first):
-    source = materialize_miniagent(tmp_path / "source")
+def test_liteagent_http_502_recovery_boundary(tmp_path, upstream_stream, fail_first):
+    source = materialize_liteagent(tmp_path / "source")
     working = tmp_path / "task"
     working.mkdir()
     with provider(failures=int(fail_first), failure_status=502) as (llm, requests):
-        adapter = MiniAgentAdapter(
+        adapter = LiteAgentAdapter(
             dict(llm, model_api="chat_completions", llm_max_retries=2),
             max_turns=2, max_calls=3, timeout=20,
             trusted_model_gateway=upstream_stream, upstream_stream=upstream_stream,

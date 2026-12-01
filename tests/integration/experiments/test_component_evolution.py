@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """A component algorithm through public YAML, native Worker and Docker tasks."""
 
@@ -14,7 +13,7 @@ from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
 from tests.support.broker_scene import experiment_broker_scene as experiment_broker_scene
 from tests.support.experiment_configs import configuration, write_single_config
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.resource_evolution import install_synthetic_benchmark
 from tests.support.task_container import address, assert_clean
 
@@ -70,7 +69,8 @@ def test_three_attempt_component_algorithm_real_native_protocol_scope_selection_
                                 op="replace",
                                 path="runtime/agent.py",
                                 old_text="if system_prompt_append:",
-                                new_text=f'system_prompt_append += "\\n{marker}"\n    if system_prompt_append:',
+                                new_text=f'system_prompt_append += "\\n{marker}"\n'
+                                f'    if system_prompt_append:',
                             )
                         ]
                     )
@@ -95,7 +95,7 @@ def test_three_attempt_component_algorithm_real_native_protocol_scope_selection_
                 benchmark="searchqa",
                 method="component",
                 mode="evolution",
-                harness="miniagent",
+                harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
                     training=dict(num_epochs=3, batch_size=1),

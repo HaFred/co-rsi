@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """C YAML adapters reuse existing methods without changing A/B."""
 
@@ -41,7 +40,7 @@ def test_native_method_freezes_concrete_bindings_and_attempt_units(method, flow,
     selected = config["orchestrator"]
     expected = {
         "opro": ("OPROHistoryDiagnoser", "OPROInstructionMutator"),
-        "ahe": ("AHEDebugger", "AHEMiniAgentMutator"),
+        "ahe": ("AHEDebugger", "AHELiteAgentMutator"),
     }[method]
     assert (
         tuple(selected["operators"][stage]["name"] for stage in ("diagnose", "optimize"))
@@ -73,7 +72,7 @@ def test_opro_full_search_uses_official_rounds_and_per_call_deadlines(benchmark,
 @pytest.mark.parametrize("method", ["gepa", "ace", "opro"])
 def test_target_instruction_declaration_drives_all_method_bindings(tmp_path, monkeypatch, method):
     monkeypatch.setitem(
-        HARNESSES, "miniagent", replace(harness("miniagent"), instruction_file="prompts/custom.md")
+        HARNESSES, "liteagent", replace(harness("liteagent"), instruction_file="prompts/custom.md")
     )
     path = tmp_path / "custom.yaml"
     write_config(
@@ -84,9 +83,9 @@ def test_target_instruction_declaration_drives_all_method_bindings(tmp_path, mon
     config = load_experiment(path)["config"]
     scope, operators = compile_policy(
         config,
-        harness("miniagent").no_access,
+        harness("liteagent").no_access,
         config["agent"]["components"],
-        instruction_file=harness("miniagent").instruction_file,
+        instruction_file=harness("liteagent").instruction_file,
     )
     assert scope["editable"] == ["prompts/custom.md"]
     for stage in ("diagnose", "optimize"):
@@ -96,7 +95,7 @@ def test_target_instruction_declaration_drives_all_method_bindings(tmp_path, mon
 @pytest.mark.parametrize("instruction", [None, "", "../escape.md", "tools/shell.py", "prompts/**"])
 def test_invalid_target_instruction_is_rejected(tmp_path, monkeypatch, instruction):
     monkeypatch.setitem(
-        HARNESSES, "miniagent", replace(harness("miniagent"), instruction_file=instruction)
+        HARNESSES, "liteagent", replace(harness("liteagent"), instruction_file=instruction)
     )
     with pytest.raises(ValueError):
         load_experiment(write_config(tmp_path / "invalid.yaml", method="gepa"))
@@ -112,13 +111,13 @@ def test_invalid_target_instruction_is_rejected(tmp_path, monkeypatch, instructi
 def test_missing_or_unused_target_instruction_fails_during_offline_preparation(
     tmp_path, monkeypatch, declared, message
 ):
-    from corsi.agents import miniagent
+    from corsi.agents import liteagent
 
-    seed = miniagent.materialize(tmp_path / "seed")
+    seed = liteagent.materialize(tmp_path / "seed")
     (seed / "prompts/alternate.md").write_text("Unused instruction", encoding="utf-8")
-    monkeypatch.setattr(miniagent, "RESOURCES", seed)
+    monkeypatch.setattr(liteagent, "RESOURCES", seed)
     monkeypatch.setitem(
-        HARNESSES, "miniagent", replace(harness("miniagent"), instruction_file=declared)
+        HARNESSES, "liteagent", replace(harness("liteagent"), instruction_file=declared)
     )
     path = tmp_path / "missing.yaml"
     write_config(
@@ -173,8 +172,8 @@ def test_public_method_pair_compiles_existing_mode_and_scope(tmp_path, method, m
             components=config["agent"]["components"],
         )
         recipe = _recipe(
-            "miniagent",
-            harness("miniagent"),
+            "liteagent",
+            harness("liteagent"),
             {},
             profile,
             dict(
@@ -214,7 +213,7 @@ def test_explicit_ahe_recipe_preserves_workswarm_and_configured_command(tmp_path
     config = tmp_path / "experiment.yaml"
 
     implicit = load_experiment(write_config(config, method="ahe"))["config"]
-    assert implicit["orchestrator"]["operators"]["optimize"]["name"] == "AHEMiniAgentMutator"
+    assert implicit["orchestrator"]["operators"]["optimize"]["name"] == "AHELiteAgentMutator"
 
     explicit = load_experiment(
         write_config(config, method="ahe", overrides=dict(recipe=str(recipe)))
@@ -244,7 +243,8 @@ def test_ahe_dependency_missing_and_baseline_needs_no_agent(monkeypatch, tmp_pat
             overrides=dict(
                 orchestrator=dict(operators=dict(optimize=dict(
                     use="ahe_agentic_mutator",
-                    config=dict(agent=dict(backend="workswarm", command="missing-editor"), timeout=40),
+                    config=dict(agent=dict(backend="workswarm", command="missing-editor"),
+                        timeout=40),
                 ))),
             ),
         )
@@ -289,7 +289,7 @@ def test_experiment_rejects_explicit_unused_or_fixed_stage(tmp_path, method, sta
         load_experiment(path)
 
 
-@pytest.mark.parametrize("backend", ["miniagent", "jiuwenswarm"])
+@pytest.mark.parametrize("backend", ["liteagent", "jiuwenswarm"])
 def test_experiment_keeps_explicit_filter_in_resolved_flow(tmp_path, backend):
     import yaml
 

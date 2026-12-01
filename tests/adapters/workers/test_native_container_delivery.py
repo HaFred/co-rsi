@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared Worker request binding, Scope writeback and operation budgets."""
 
@@ -42,18 +41,20 @@ def test_worker_delivers_only_verified_workspace(monkeypatch, defect):
                 del result["files"]["workspace/readonly.txt"]
             return dict(
                 run_id=request["run_id"], task_id=request["task_id"],
-                execution_id="different-parent-binding" if defect == "parent" else request["execution_id"],
+                execution_id="different-parent-binding" if defect == "parent"
+                else request["execution_id"],
                 image_id="image", resources={"task": "task"},
                 cleanup_confirmed=defect != "cleanup",
                 result=result,
             )
 
-    monkeypatch.setattr("corsi.adapters.targets.harness.broker.client_from_environment", Broker)
+    monkeypatch.setattr("corsi.adapters.shared.broker_task.client_from_environment", Broker)
     worker = AgentClient(container_image="worker:test", max_turns=1, edit_max_turns=3)
     before = {"editable.txt": b"before", "readonly.txt": b"kept"}
     result = asyncio.run(worker.invoke(
         operation="edit", instruction="Example", files=before, editable=["editable.txt"],
-        scope=dict(editable_globs=["editable.txt"], readonly_globs=["readonly.txt"], no_access_globs=[]),
+        scope=dict(editable_globs=["editable.txt"], readonly_globs=["readonly.txt"],
+            no_access_globs=[]),
     ))
     assert len(requests) == 1
     if defect is None:
@@ -71,7 +72,7 @@ def test_container_dispatch_and_broker_share_operation_budgets(monkeypatch):
     from corsi.run.broker_environment import requirements
 
     options = dict(
-        backend="miniagent", container_image="worker:test", operations=["ask", "edit"],
+        backend="liteagent", container_image="worker:test", operations=["ask", "edit"],
         max_turns=1, timeout=90, edit_max_turns=30, edit_timeout=1200,
     )
     monkeypatch.setenv("MODEL_NAME", "worker-fixture")
@@ -86,7 +87,8 @@ def test_container_dispatch_and_broker_share_operation_budgets(monkeypatch):
     monkeypatch.setattr("corsi.adapters.workers.container.run_task", run_task)
     client = AgentClient(**options)
     asyncio.run(client.invoke(instruction="Example"))
-    asyncio.run(client.invoke(operation="edit", instruction="Example", files={}, editable=["prompt.md"]))
+    asyncio.run(client.invoke(operation="edit", instruction="Example", files={},
+        editable=["prompt.md"]))
     config = dict(worker=dict(client=dict(
         module=AgentClient.__module__, name=AgentClient.__name__, config=options,
     )))
@@ -123,7 +125,8 @@ def test_jiuwen_worker_reference_uses_same_default_container(tmp_path, monkeypat
     config = ComponentCheck().check(reference, "client", tmp_path)["config"]
     assert config["worker_execution"] == "broker"
     assert config["container_image"] == "corsi-jiuwenswarm:latest"
-    assert [(item["max_turns"], item["container_image"]) for item, _ in requirements(normalized)] == [
+    assert [(item["max_turns"], item["container_image"]) for item, _
+        in requirements(normalized)] == [
         (3, config["container_image"]), (3, config["container_image"]),
     ]
 
@@ -146,7 +149,7 @@ def test_jiuwen_worker_reference_uses_same_default_container(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("module, name", [
-    ("corsi.adapters.workers.miniagent.ahe_client", "AHEMiniAgentClient"),
+    ("corsi.adapters.workers.liteagent.ahe_client", "AHELiteAgentClient"),
     ("corsi.adapters.workers.native.container", "ContainerAHEWorkerClient"),
 ])
 @pytest.mark.parametrize("overrides, expected", [
@@ -171,3 +174,85 @@ def test_legacy_ahe_reference_uses_shared_edit_budgets(tmp_path, module, name, o
     assert operation_config(config, "ask")["timeout"] == 90
     edit = operation_config(config, "edit")
     assert (edit["max_turns"], edit["timeout"]) == expected
+
+
+@pytest.mark.parametrize("limit", [None, "file request", "workspace", "serialized Task"])
+def test_project_worker_scope_and_writeback(tmp_path, monkeypatch, limit):
+    from corsi.adapters.shared import broker_task as bridge
+    from corsi.adapters.shared.task_entry import prepare_task
+    from corsi.substrate.sandbox.payload import decode_files
+
+    monkeypatch.setenv("MODEL_NAME", "worker-fixture")
+    manifest = "project/package-lock.json"
+    neighboring = "project/package.json"
+    added = "project/scripts/new.mjs"
+    parent = {manifest: b"baseline", neighboring: b"fixed", "project/unrelated.txt": b"hidden"}
+    editable = [manifest, added]
+    readonly = [neighboring]
+    if limit == "file request":
+        monkeypatch.setattr(bridge, "MAX_FILES", 2)
+        editable, readonly = ["project/**"], []
+    elif limit == "workspace":
+        monkeypatch.setattr(bridge, "MAX_BYTES", 20)
+        parent[manifest] = b"x" * 21
+    elif limit == "serialized Task":
+        monkeypatch.setattr(bridge, "MAX_BYTES", 1024)
+        parent[manifest] = b"x" * 900
+
+    dispatches = []
+
+    class Broker:
+        @staticmethod
+        def execute(request, *, cancelled):
+            dispatches.append(request)
+            with prepare_task(
+                json.loads(decode_files(request["files"])["corsi-task-request.json"]),
+                export_root=tmp_path,
+            ) as (_, _, _, workspace, _, _):
+                assert not (workspace / "project/unrelated.txt").exists()
+                assert (workspace / neighboring).read_bytes() == b"fixed"
+                assert (workspace / manifest).read_bytes() == b"baseline"
+                (workspace / manifest).write_bytes(b"edited")
+                new_file = workspace / added
+                new_file.parent.mkdir()
+                new_file.write_bytes(b"new")
+                export = {
+                    f"workspace/{path.relative_to(workspace).as_posix()}":
+                    base64.b64encode(path.read_bytes()).decode()
+                    for path in workspace.rglob("*") if path.is_file()
+                }
+            message = json.dumps(dict(output="updated", steps=[], error=None)).encode()
+            result = dict(
+                exit_code=0, timed_out=False, files=export,
+                logs=base64.b64encode(struct.pack(">BxxxI", 1, len(message)) + message).decode(),
+                audit={"corsi-gateway-audit.json": base64.b64encode(
+                    b'{"records":[],"violations":[]}'
+                ).decode()},
+            )
+            return dict(
+                **{key: request[key] for key in ("run_id", "task_id", "execution_id")},
+                image_id="image", resources={"task": "task"}, cleanup_confirmed=True, result=result,
+            )
+
+    monkeypatch.setattr(bridge, "client_from_environment", Broker)
+    visible = parent if limit == "file request" else {
+        name: parent[name] for name in (manifest, neighboring)
+    }
+    result = asyncio.run(AgentClient(container_image="worker:test").invoke(
+        operation="edit", instruction="Edit project manifest", files=visible, editable=editable,
+        scope=dict(editable_globs=editable, readonly_globs=readonly, no_access_globs=[]),
+    ))
+    if limit:
+        assert not dispatches
+        assert result["error"]
+        assert limit in result["records"][0]["error"]
+        assert "Narrow editable and readonly Scope" in result["records"][0]["error"]
+        assert result["files"] == {}
+        assert not result["records"][0]["committed"]
+    else:
+        assert len(dispatches) == 1
+        assert result["error"] is None
+        assert result["files"] == {manifest: b"edited", neighboring: b"fixed", added: b"new"}
+        assert result["records"][0]["written_paths"] == sorted([manifest, added])
+        assert result["records"][0]["committed"]
+        assert parent[manifest] == b"baseline"

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Explicit source preparation and isolated, per-candidate build artifacts."""
 
@@ -12,15 +11,17 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import urlopen
-
-import tomllib
+from tomllib import loads as load_toml
 
 from corsi.agents.codex import release_identity
+from corsi.agents.project_source import apply_project_delta, file_identity, project_delta
+from corsi.contracts.models import validate_relative_path
 from corsi.substrate.evaluation.evaluator import ExecutionUncertain
+from corsi.substrate.json_io import write_json_atomic
 from corsi.substrate.process.command import run_supervised
 from corsi.substrate.process.supervision import ProcessRun
 
@@ -60,7 +61,8 @@ def load_environment(directory):
         or value["profile"] != PROFILE
     ):
         raise ValueError("Codex source environment release or toolchain identity changed")
-    if not all((directory / name).is_dir() for name in ("upstream", "cargo", "base-target", "artifacts")):
+    required_dirs = ("upstream", "cargo", "base-target", "artifacts")
+    if not all((directory / name).is_dir() for name in required_dirs):
         raise ValueError("Codex source environment is incomplete")
     return value
 
@@ -79,18 +81,20 @@ def _verify_source(source, expected):
 def release_lock(source, release):
     """Resolve the release tag's workspace versions without repinning dependencies."""
     workspace = source / "codex-rs"
-    version = tomllib.loads((workspace / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    version = load_toml((
+        workspace / "Cargo.toml"
+    ).read_text())["workspace"]["package"]["version"]
     if version != release["version"]:
         raise ValueError("Codex release workspace version differs from the pinned tag")
     names = set()
     for path in workspace.rglob("Cargo.toml"):
-        package = tomllib.loads(path.read_text()).get("package")
+        package = load_toml(path.read_text()).get("package")
         if package and package.get("version") == {"workspace": True}:
             names.add(package["name"])
     raw = (workspace / "Cargo.lock").read_text()
     blocks = raw.split("[[package]]")
     for index, block in enumerate(blocks[1:], start=1):
-        package, = tomllib.loads("[[package]]" + block)["package"]
+        package, = load_toml("[[package]]" + block)["package"]
         if "source" not in package and package["name"] in names and package["version"] == "0.0.0":
             blocks[index] = block.replace('version = "0.0.0"', f'version = "{version}"', 1)
     return "[[package]]".join(blocks).encode()
@@ -124,7 +128,7 @@ async def _container(
     ]
     proxy = os.environ.get("CORSI_CODEX_BUILD_PROXY", "") if online else ""
     if proxy:
-        url = urlsplit(proxy)
+        url = urllib.parse.urlsplit(proxy)
         if url.scheme not in ("http", "https") or not url.hostname:
             raise ValueError("Codex build proxy must be an HTTP(S) URL without credentials")
         if url.username or url.password:
@@ -179,7 +183,8 @@ async def _container(
             await cleanup.wait()
             raise ExecutionUncertain(f"Codex build container cleanup timed out: {name}") from exc
         if cleanup.returncode and b"No such container" not in error:
-            raise ExecutionUncertain(f"Codex build container cleanup could not be confirmed: {name}")
+            raise ExecutionUncertain(f"Codex build container cleanup"
+            f" could not be confirmed: {name}")
 
 
 def _stage_v8(source, cargo, architecture, cached=None):
@@ -189,7 +194,10 @@ def _stage_v8(source, cargo, architecture, cached=None):
         "_release_manifests.sha256"
     ).replace("_", ".")
     locks = index.with_name(f"rusty_v8_{version.replace('.', '_')}.sha256")
-    checksums = {name: value for value, name in (line.split() for line in locks.read_text().splitlines())}
+    checksums = {}
+    for line in locks.read_text().splitlines():
+        value, name = line.split()
+        checksums[name] = value
     output = cargo / "corsi-v8"
     output.mkdir(exist_ok=True)
     suffix = f"ptrcomp_sandbox_release_{architecture}-unknown-linux-gnu"
@@ -197,7 +205,9 @@ def _stage_v8(source, cargo, architecture, cached=None):
         (f"librusty_v8_{suffix}.a.gz", "archive.a.gz"),
         (f"src_binding_{suffix}.rs", "binding.rs"),
     ):
-        expected = checksums[asset]
+        expected = checksums.get(asset)
+        if expected is None:
+            raise ValueError(f"Missing checksum for {asset} in {locks.name}")
         path = output / local
         if path.is_file() and binary_sha256(path) == expected:
             continue
@@ -205,7 +215,10 @@ def _stage_v8(source, cargo, architecture, cached=None):
             shutil.copyfile(cached / local, path)
         else:
             url = f"https://github.com/openai/codex/releases/download/rusty-v8-v{version}/{asset}"
-            with urlopen(url, timeout=60) as response, path.open("wb") as stream:
+            with (
+                urllib.request.urlopen(url, timeout=60) as response,
+                path.open("wb") as stream,
+            ):
                 while True:
                     chunk = response.read(1024 * 1024)
                     if not chunk:
@@ -244,7 +257,8 @@ def setup_environment(directory, *, source_cache=None, offline=False, cancelled=
     try:
         image = json.loads(_command(docker, "image", "inspect", BUILDER))[0]
     except subprocess.CalledProcessError as exc:
-        raise ValueError("Build the dedicated Codex source builder image before agent setup") from exc
+        raise ValueError("Build the dedicated Codex source"
+        " builder image before agent setup") from exc
     if image["Os"] + "/" + image["Architecture"] != platform:
         raise ValueError("Local Codex builder platform differs from Docker's native platform")
     image = image["Id"]
@@ -324,20 +338,29 @@ def binary_sha256(path):
 
 _COPY_WORKSPACE = """
 import shutil
+import subprocess
 import sys
 
-for origin, destination in zip(sys.argv[1::2], sys.argv[2::2], strict=True):
+if sys.argv[1] == "project":
+    subprocess.run(["git", "clone", "--no-hardlinks", *sys.argv[2:4]], check=True)
+    sys.argv = sys.argv[:2] + sys.argv[4:]
+
+for origin, destination in zip(sys.argv[2::2], sys.argv[3::2], strict=True):
     shutil.copytree(origin, destination, symlinks=True)
 """
 
 
-async def _copy_workspace(directory, stage, deadline):
+async def _copy_workspace(directory, stage, deadline, *, fresh_target=False):
     if deadline <= time.monotonic():
         raise TimeoutError("Codex candidate build deadline expired before staging")
     process = ProcessRun()
-    pairs = (("upstream", "source"), ("cargo", "cargo"), ("base-target", "target"))
+    pairs = (("upstream", "source"), ("cargo", "cargo"))
+    if fresh_target:
+        (stage / "target").mkdir()
+    else:
+        pairs += (("base-target", "target"),)
     copy = asyncio.create_task(process.execute(
-        [sys.executable, "-I", "-c", _COPY_WORKSPACE,
+        [sys.executable, "-I", "-c", _COPY_WORKSPACE, "project" if fresh_target else "legacy",
          *(str(path) for origin, destination in pairs
            for path in (directory / origin, stage / destination))],
         b"", cwd=stage, env=os.environ.copy(), timeout=deadline - time.monotonic(),
@@ -356,19 +379,48 @@ async def _copy_workspace(directory, stage, deadline):
             except asyncio.CancelledError:
                 pass
     if process.process.returncode:
-        raise RuntimeError("Could not stage Codex build workspace: " + error.decode(errors="replace"))
+        raise RuntimeError("Could not stage Codex"
+        " build workspace: " + error.decode(errors="replace"))
 
 
 def _published_artifact(receipt, binary, key):
+    identity = receipt.with_suffix(".identity.json")
     if not receipt.exists():
+        if identity.exists() or receipt.with_suffix(".metrics.json").exists():
+            raise ValueError("Previously published Codex source artifact receipt is missing")
         return None
     recorded = json.loads(receipt.read_bytes())
     if recorded != {"key": key, "sha256": binary_sha256(binary)}:
         raise ValueError("Codex source artifact digest or identity changed")
+    if identity.exists() and json.loads(identity.read_bytes()) != recorded:
+        raise ValueError("Codex source artifact differs from recorded publication identity")
     return recorded
 
 
-async def candidate_artifact(directory, identity, file_path, content, *, timeout):
+async def candidate_artifact(directory, identity, files, content=None, *, timeout, complete=False,
+    project=False):
+    from corsi.agents.codex.source import SESSION_DIR, is_session_source
+
+    if project:
+        build_inputs = dict(build=identity, project_tree=file_identity(files), project_recipe=1)
+    else:
+        if isinstance(files, str):
+            files = {files: content}
+        if not files:
+            raise ValueError("Codex source artifact requires at least one session module")
+        for path in files:
+            validate_relative_path(path)
+            if not is_session_source(path):
+                raise ValueError("Codex source artifact cannot overlay " + path)
+        source_digests = {path: hashlib.sha256(data).hexdigest() for path, data in files.items()}
+        if complete:
+            build_inputs = dict(build=identity, session_tree=source_digests)
+        elif len(source_digests) == 1:
+            # Archived source runs may already have a published single-module artifact.
+            path, digest = next(iter(source_digests.items()))
+            build_inputs = dict(build=identity, path=path, source_sha256=digest)
+        else:
+            build_inputs = dict(build=identity, source_files=source_digests)
     directory = Path(directory)
     if load_environment(directory) != identity:
         raise ValueError("Frozen Codex source environment identity changed")
@@ -377,7 +429,7 @@ async def candidate_artifact(directory, identity, file_path, content, *, timeout
     if lock_digest is not None and binary_sha256(lockfile) != lock_digest:
         raise ValueError("Frozen Codex release lockfile identity changed")
     key = hashlib.sha256(json.dumps(
-        dict(build=identity, path=file_path, source_sha256=hashlib.sha256(content).hexdigest()),
+        build_inputs,
         sort_keys=True,
     ).encode()).hexdigest()
     root = directory / "artifacts"
@@ -410,21 +462,50 @@ async def candidate_artifact(directory, identity, file_path, content, *, timeout
         if binary.exists():
             raise ValueError("Codex source artifact receipt is missing")
         _disk(directory)
-        upstream = directory / "upstream"
+        upstream = (directory / "upstream").resolve()
         _verify_source(upstream, identity["release"]["commit"])
         stage = Path(tempfile.mkdtemp(prefix="build-", dir=directory))
         try:
-            changed = content != (upstream / file_path).read_bytes()
+            removed = []
+            if complete and not project:
+                for path in (upstream / SESSION_DIR).rglob("*.rs"):
+                    if path.is_file() and not path.is_symlink():
+                        relative = path.relative_to(upstream).as_posix()
+                        if relative not in files:
+                            removed.append(relative)
+            if project:
+                removed, overlays = project_delta(upstream, files)
+                changed = bool(removed or overlays)
+            else:
+                changed = bool(removed) or any(
+                    not (upstream / path).is_file() or (upstream / path).read_bytes() != data
+                    for path, data in files.items()
+                )
             build_metrics = None
             if changed:
-                await _copy_workspace(directory, stage, deadline)
+                copy_options = {"fresh_target": True} if project else {}
+                await _copy_workspace(directory, stage, deadline, **copy_options)
                 source, cargo, target = (stage / name for name in ("source", "cargo", "target"))
-                (source / file_path).write_bytes(content)
+                build_lock = lockfile if lock_digest is not None else None
+                if project:
+                    apply_project_delta(source, removed, overlays)
+                    if "codex-rs/Cargo.lock" in overlays or "codex-rs/Cargo.lock" in removed:
+                        build_lock = None
+                else:
+                    for path in removed:
+                        (source / path).unlink()
+                    for path, data in files.items():
+                        destination = source / path
+                        if destination.resolve() != destination:
+                            raise ValueError("Codex source artifact cannot"
+                            " overlay a symbolic link: " + path)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.write_bytes(data)
                 _disk(directory)
                 build_metrics = await _container(
                     identity["builder_image"], identity["platform"], source, cargo, target,
                     online=False, timeout=deadline - time.monotonic(),
-                    cancelled=lambda: False, lockfile=lockfile if lock_digest is not None else None,
+                    cancelled=lambda: False, lockfile=build_lock,
                 )
             else:
                 target = directory / "base-target"
@@ -435,18 +516,20 @@ async def candidate_artifact(directory, identity, file_path, content, *, timeout
             metrics = dict(
                 build=build_metrics, artifact_bytes=result.stat().st_size,
                 preparation_seconds=round(time.monotonic() - started, 3),
-                observed_workspace_disk_delta_bytes=initial_free - shutil.disk_usage(directory).free,
+                observed_workspace_disk_delta_bytes=initial_free
+                - shutil.disk_usage(directory).free,
             )
             (stage / "metrics.json").write_text(json.dumps(metrics))
-            (stage / "metrics.json").replace(root / (key + ".metrics.json"))
             ready = stage / "codex"
             shutil.copyfile(result, ready)
             ready.chmod(0o555)
-            ready.replace(binary)
             recorded = dict(key=key, sha256=digest)
+            write_json_atomic(receipt.with_suffix(".identity.json"), recorded)
+            ready.replace(binary)
             manifest = stage / "receipt.json"
             manifest.write_text(json.dumps(recorded))
             manifest.replace(receipt)
+            (stage / "metrics.json").replace(root / (key + ".metrics.json"))
             return recorded
         except ExecutionUncertain as error:
             uncertain.write_text(str(error))

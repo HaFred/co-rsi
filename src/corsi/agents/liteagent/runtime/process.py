@@ -1,0 +1,164 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
+"""Host supervision for an already materialized LiteAgent candidate."""
+
+import asyncio
+import json
+import os
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from tempfile import TemporaryFile
+from time import perf_counter
+
+from corsi.agents.liteagent import require_chat_completions
+from corsi.agents.liteagent.runtime.audit import TaskAudit, interrupted_delegations
+from corsi.substrate.process.supervision import ProcessRun
+from corsi.substrate.telemetry.log_redaction import redact
+
+
+def _secrets(config):
+    values = []
+
+    def collect(value):
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                if isinstance(item, str) and str(key).upper().endswith(
+                    ("API_KEY", "TOKEN", "SECRET", "PASSWORD", "BASE_URL")
+                ):
+                    values.append(item)
+                else:
+                    collect(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                collect(item)
+
+    collect(config)
+    collect(os.environ)
+    return values
+
+
+def _environment():
+    names = {
+        "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TMP", "TEMP", "TMPDIR",
+        "LANG", "LC_ALL", "LC_CTYPE", "CORSI_EXECUTION_SCOPES",
+    }
+    return {name: value for name, value in os.environ.items() if name.upper() in names}
+
+
+@dataclass
+class AgentResult:
+    status: str = "finished"
+    output: str = ""
+    messages: list = field(default_factory=list)
+    usage: dict = field(default_factory=dict)
+    error_message: str | None = None
+    trace_events: list = field(default_factory=list)
+    audit: dict = field(default_factory=dict)
+
+
+def _terminal(value):
+    invalid = "Invalid LiteAgent result protocol"
+    if not isinstance(value, dict):
+        raise ValueError(invalid)
+    reason, answer, messages = value.get("stop_reason"), value.get("answer"), value.get("messages")
+    if not isinstance(reason, str) or not reason or not isinstance(answer, str):
+        raise ValueError(invalid)
+    if not isinstance(messages, list) or any(not isinstance(message, dict) for message in messages):
+        raise ValueError(invalid)
+    if type(value.get("turns")) is not int or value["turns"] < 0:
+        raise ValueError(invalid)
+    return value
+
+
+async def execute_candidate(
+    source, prompt, working, config, *, system_prompt_append="", enable_file_tools=False,
+    model_address, task_token, session_id=None, history=None, settle_model=None, on_event=None,
+):
+    llm = config.get("llm", {})
+    timeout = config.get("timeout", 300)
+    turns = config.get("max_turns", 10)
+    require_chat_completions(llm)
+    client = {
+        "base_url": model_address,
+        "api_key": task_token,
+        "model_name": llm.get("model_name", "").removeprefix("openai/"),
+        "protocol": "chat_completions",
+        "llm_max_retries": llm.get("llm_max_retries", 1),
+    }
+    web = config.get("web", {})
+    request = {
+        "question": prompt, "workspace_dir": str(source), "working_dir": str(working),
+        "llm_config": client, "web_config": web, "max_turns": turns,
+        "system_prompt_append": system_prompt_append,
+        "enable_file_tools": enable_file_tools, "editable_paths": config.get("editable_paths"),
+        "session_id": session_id, "conversation_history": history,
+    }
+    secrets = _secrets((config, client))
+    process = ProcessRun()
+    started = perf_counter()
+    cancelled = None
+    value = None
+    error = None
+    with TemporaryFile(mode="w+", encoding="utf-8") as stream:
+        events = TaskAudit(stream, secrets, on_event)
+        try:
+            _, stderr = await process.execute(
+                [sys.executable, "-I", "-B",
+                    str(Path(__file__).resolve().with_name("run_agent.py"))],
+                json.dumps(request).encode("utf-8"), cwd=working, env=_environment(),
+                timeout=timeout, output_limit=4 * 1024 * 1024, fail_on_output_limit=True,
+                on_stdout=events.receive,
+            )
+            if process.process.returncode:
+                raise RuntimeError("LiteAgent process failed: " + stderr.decode("utf-8",
+                    errors="replace")[-4000:])
+            value = _terminal(events.result)
+        except asyncio.CancelledError as exc:
+            cancelled = exc
+            error = "CancelledError: caller cancelled LiteAgent"
+        except Exception as exc:
+            from corsi.substrate.evaluation.evaluator import ExecutionUncertain
+
+            if isinstance(exc, ExecutionUncertain):
+                raise
+            error = redact(f"{type(exc).__name__}: {exc}", secrets)
+        finally:
+            audit = {}
+            if settle_model is not None:
+                settled, cleanup_cancelled = await settle_model()
+                audit = redact(settled, secrets)
+                if cleanup_cancelled is not None:
+                    cancelled = cleanup_cancelled
+                    error = "CancelledError: caller cancelled LiteAgent"
+        if value and value["stop_reason"] != "completed":
+            error = error or value["stop_reason"]
+        if value is None:
+            for event in interrupted_delegations(
+                events.events, "cancelled" if cancelled is not None else "interrupted",
+            ):
+                events.record(event)
+        records = audit.get("records", [])
+        recovered = bool(records) and not records[-1].get("error")
+        failures = audit.get("violations", []) + [
+            record["error"] for record in records
+            if record.get("error") and not (recovered and record.get("retryable_timeout"))
+        ]
+        if failures:
+            error = "; ".join(filter(None, (error, "TrustedModelGateway: " + "; ".join(failures))))
+        trace_complete = value is not None and any(e["kind"] == "run_end" for e in events.events)
+        result = AgentResult(
+            status="error" if error else "finished",
+            output=value["answer"] if value else "",
+            messages=value["messages"] if value else events.messages,
+            usage=dict(model_calls=records, turns=value["turns"] if value else 0,
+                       trace_complete=trace_complete,
+                       interrupted=value is None, audit_recovered=value is None
+                       and bool(events.events),
+                       latency_ms=round((perf_counter() - started) * 1000, 3)),
+            error_message=error, trace_events=events.events, audit=audit,
+        )
+    if cancelled is not None:
+        cancelled.agent_result = result
+        raise cancelled
+    return result

@@ -11,17 +11,16 @@ modules:
 - src/corsi/adapters
 - src/corsi/substrate/sandbox
 files:
-- src/corsi/substrate/sandbox/responses_gateway.py
+- src/corsi/substrate/sandbox/gateways/responses.py
 - src/corsi/substrate/sandbox/experiment_broker.py
-- src/corsi/adapters/targets/harness/broker.py
+- src/corsi/adapters/shared/broker_task.py
 - src/corsi/agents/codex/runner.py
-- src/corsi/agents/codex/container_entry.py
 - src/corsi/agents/codex/__init__.py
 - tests/agents/codex/test_codex_harness.py
 - tests/adapters/broker/test_experiment_broker.py
 - tests/integration/sandbox/test_gateway_failure_policy.py
 designs:
-- D-20261119-1107-codex-python-harness
+- D-20261125-1040-official-harness-integration
 ---
 
 # Codex 搜索权限与网关失败策略修复
@@ -30,7 +29,7 @@ designs:
 
 本文合并原 `B_20261124_0932_broker-recovered-http-error` 的复现、后端对照与策略决策，沿用原编号及作者。两类故障不同，但最终由同一 Responses 网关失败策略收口；不另建独立设计。
 
-## 2026-11-19：现象与影响
+## 现象与影响
 
 来源为 MR !3 的两条检视意见，用户授权修复并回归。检视基线 `44921d2`，本次证据对应该提交上的本地修复工作区。
 
@@ -38,9 +37,9 @@ designs:
 
 ## 关联设计与当前契约
 
-沿用 [Codex 接入设计](../../designs/archive/D-20261119-1107-codex-python-harness/design.md)，本次是明确缺陷修复，不另起方向设计。当前约束同步到 [S_15 Codex 小节](../../specs/corsi/S_15_agent-components.md#codex-python-target-与-harness-登记扩展)。原始冒烟事实保留在 [F_20261119_1130_codex-python-harness](../../features/F_20261119_1130_codex-python-harness.md)，不以本次离线结果替代其服务器历史证据。
+当前搜索权限与运行约束见 [S_15 Codex 小节](../../specs/corsi/S_15_agent-components.md#官方-codex-固定内核-target-与通用-worker)。
 
-## 根因与修复决策
+## 根因与修复
 
 1. 固定运行入口没有覆盖上游默认搜索模式，Responses 网关工具白名单又无条件允许搜索。新增实验选项 `agent.target.allow_web_search`，严格布尔、缺省 false，SearchQA 样例显式 false。公共 Target → Broker payload → Task runner 传递权限；Broker 从固定任务配置给网关注入同一策略。关闭时 runner 强制禁用声明，网关拒绝两个搜索类型后才可能发起供应商请求。显式 true 允许候选自身决定是否启用搜索。
 2. 网关将 failed/incomplete 终态改成无 `type` 的错误 JSON，已开启的 HTTP 200 SSE 客户端忽略它，误判断流并重试。现在保留终态事件、失败原因及错误码，审计仍为失败；合法 usage 保留，未知 usage 不虚构。共享 Chat Completions handler 无须修改。
@@ -48,7 +47,7 @@ designs:
 
 拒绝的方案：只改候选 config.toml 会被后续演进覆盖；全局删除搜索能力会妨碍其他实验显式启用；统一禁用客户端重试会改变上游恢复语义。本次不修改 vendored Python core、种子文件或其来源哈希。
 
-## 回归证据与适用范围
+## 回归证据
 
 环境为本地 macOS、项目 `.venv`（Python 3.13）；供应商均为本地 HTTP fixture，不调用真实 API。
 
@@ -72,23 +71,25 @@ designs:
 
 本次未部署服务器、未重跑真实模型或正式实验矩阵，未改变历史结果。真实部署须同步重建控制端/Task/Broker；之前观察到的 observation sink 告警不在本次修复范围。代码、协议或配置传递再次变化时需重跑以上对应测试。
 
-## 2026-11-23 补充：矛盾完成事件导致误报和重复请求
+## 后续诊断与复测
+
+### 2026-11-23 补充：矛盾完成事件导致误报和重复请求
 
 本节续写同一 Responses 终态处理缺陷；上节的未部署说明限定于 2026-11-19 的验证。当次工作区基线为 `c39a792`，正式矩阵冻结在 `d18ac71`，不修改既有候选核心、题目或历史归档。源作者及原设计关联保持不变。
 
-### 现象、证据与根因
+#### 现象、证据与根因
 
 `codex-matrix-20261122-01` 的 SearchQA 两组基线及四种演进方法，最终测试均有同一题 `414b1faf561e44e291e1cba1d53d4e0e` 执行失败，其余 299/300 题正常评分。16K 基线完整补测仍复现。正式失败轨迹显示每题六次物理请求：上游给出拒答类文本和合法用量，事件类型为 `response.completed`，网关却将其作为不完整结果拒绝，核心仅见流提前关闭并重试。拒答原因没有服务端明确错误码，不推断为内容过滤。
 
 独立协议诊断进一步观测到 `response.completed` 的响应体为 `status: incomplete`，`error` 和 `incomplete_details` 均为空。源记录没有保存 `response_status`，且旧网关将状态矛盾与缺失 usage 合并为一条错误；HTTP SSE 已开始后，通用错误 JSON 又没有核心识别的终态类型，造成重复请求。不是模型服务整体不可用，也不是已证明缺失用量。
 
-### 修复决定与边界
+#### 修复决定与边界
 
 - 仅修改 `adapters/responses_gateway.py`：审计补存响应状态与原始错误细节；矛盾完成事件生成明确的网关 `response.failed / upstream_protocol_error`，保留合法供应商用量并停止该题网关。
 - 核心可能因未知错误码进行一次本地重连；网关返回携带同一诊断的 HTTP 400，在派发供应商之前结束重试。每题仍只有一次实际模型请求。未修改 vendored 核心、共享 Chat Completions handler、候选文件和评分规则。
 - 不采用把 `incomplete` 强改为 `completed`、虚构 `invalid_prompt` / 内容过滤原因、仅因存在文本就记成功等做法。有效的原生 failed/incomplete 事件继续原样转发，此阶段暂未改变暂时性传输异常的恢复逻辑；2026-11-24 已按下节统一为失败即停止。
 
-### 回归与真实复测
+#### 回归与真实复测
 
 项目既有 `.venv`，无格式化或静态检查：
 
@@ -101,13 +102,13 @@ designs:
 
 真实证据在服务器 `/home/xhgong/project/CO-RSI-codex-matrix-20261122/batch/control/responses-fix-20261123-01/result.json`，含网关模块 SHA256、时间戳、每例物理请求数及状态。本地副本位于被忽略的 `CO-RSI/v1_mvp/local_runs/codex-matrix-20261122-01/control/responses-fix-20261123-01/`。独立原始协议诊断为相邻 `provider-probe-20261123-01.json`，其请求是题面与参数重建，不能声称逐字节复现原会话。
 
-### 当前未解决范围
+#### 当前未解决范围
 
 供应商对该题的实际响应仍是不完整状态，需服务提供方纠正协议或说明拒答结果；本修复不能使其成为正确答案。六组 SearchQA 原始失败保持不变，不覆盖历史成绩、不重复整套付费补测。另行恢复的八个迁移只依赖已正常完成演进的选定版本，源测试异常仍在其 provenance 中保留；这项队列修正不属于模型协议修复。新镜像尚未替换正式实验使用的 Broker/Task，避免混入不同实现身份；修改版已完成独立真实调用验证，后续正式使用须以新运行身份部署。
 
-## 2026-11-24：HTTP 502 复现与统一失败策略
+### 2026-11-24：HTTP 502 复现与统一失败策略
 
-### 事实来源与根因
+#### 事实来源与根因
 
 正式矩阵冻结版本 `d18ac71` 的 `triviaqa-ahe-transfer` 中，任务 `cfd706e9ff5244478a0320d68d50a75c` 的 `run/agent-outputs/2186576afbbd4c65b33dcbb7dcbaee72.json` 显示：首次请求 53.86 秒后收到 HTTP 502，重试 1.70 秒后成功，Codex 输出 `Worcester Cathedral` 并正常结束，Broker 却返回空答案和 `TrustedModelGateway: Model HTTP 502`。记录位于服务器 `/home/xhgong/project/CO-RSI-codex-matrix-20261122/batch/runs/` 下。未保存足以确定上游 502 根因的服务端证据。
 
@@ -122,7 +123,7 @@ designs:
 
 测试确认两次请求正文相同、原生正常完成、两条真实网关记录、无违规；用量为已知 23 Token、两次请求、一次未知用量。使用 `--runxfail` 得到 1 passed、1 failed，失败精确为 `RecoveredAnswerDiscarded`；与 Codex/Broker 既有回归联合执行为 53 passed、1 xfailed（18.06 秒）。该阶段只复现，精确异常使用 strict xfail，不能把它当修复通过；最终实现已删除 xfail。
 
-### MiniAgent 对照与策略选择
+#### MiniAgent 对照与策略选择
 
 最初的 `test_miniagent_broker_recovery.py` 使用真实 MiniAgent 子进程、本地 Chat Completions 模型及 Docker 传输替身。模型在首次 502 后已准备好返回成功答案，验证结果如下：
 
@@ -136,7 +137,7 @@ designs:
 
 用户明确选择与 MiniAgent/JiuwenSwarm 保持一致，采用“同一任务任一请求审计失败，停止后续派发”，不采用 Broker 接受恢复答案的方案。计量完整性仍是独立要求：首个失败请求缺少用量时，不能假定后续答案成功就满足 S_15 的 `requires_usage`，也不能宣称正式成绩必然增加。
 
-### 最终实现与当前测试入口
+#### 最终实现与当前测试入口
 
 `ResponsesGateway._invoke` 在统一 `finally` 收尾中持锁检查 `record.error`，非空则设置 `audit.stopped=True` 后保存；共享请求锁覆盖整个 invoke，后续请求在派发前被拒绝。覆盖非 200 HTTP、传输/解析异常、failed/incomplete、缺失或无效 usage。普通失败重连在本地返回 403；矛盾完成事件继续返回明确诊断及本地 400。原始 failed/incomplete 事件和合法用量保留。未修改 Broker、原生核心、MiniAgent/JiuwenSwarm 网关或独立 `evaluation.recovery`。
 
@@ -155,7 +156,7 @@ PYTHONPATH=src:. python -m pytest -q --tb=short \
 
 命令在 `CO-RSI/v1_mvp` 运行。覆盖两种协议网关、Broker 装配、真实 Codex/MiniAgent 子进程、正常多轮工具往返、失败后阻止派发、终态及用量保留。模型为本地 mock，Docker 调度为传输替身；JiuwenSwarm 仅覆盖其网关与 Broker 契约，未运行外部原生后端。此次统一策略未部署服务器、未补跑正式矩阵，不改变历史成绩；上节独立真实模型验收只证明当时的矛盾终态修复。当前契约已同步到 S_15，未运行格式化或静态检查。
 
-## 2026-11-24：迁移到 develop 基线
+### 2026-11-24：迁移到 develop 基线
 
 按用户要求，将 `657e52c` 的单个网关修复提交 rebase 到 `develop@5badd47`。新基线已把项目移至仓库根目录，并将 Responses 传输迁为异步 OpenAI SDK；保留新基线的无 SDK 重试、期限、取消与审计结算逻辑，将矛盾终态诊断及失败停止规则迁入 `src/corsi/substrate/sandbox/responses_gateway.py`。Broker 收尾位于 `src/corsi/adapters/targets/harness/broker.py`，本次仍未修改。
 
@@ -179,7 +180,7 @@ python -m pytest -q --tb=short \
 
 2026-11-24 再次对齐 `develop@a4ebb60`：解决 S_15 与生成索引的文档整理冲突，沿用上游分段结构及设计归档链接，保留本修复的失败停止契约。网关实现与两份测试文件相对 `4aae5a2` 内容未变；按上列命令复验 **122 passed、5 skipped（21.51 秒）**，跳过原因仍为缺少 Docker 测试镜像。
 
-## 2026-11-24 16:36（Asia/Singapore）：保留外层输出额度恢复分类
+### 2026-11-24 16:36（Asia/Singapore）：保留外层输出额度恢复分类
 
 PR P2 意见核实成立，复现基线为 `8ba2c9e`。上游 `response.completed` 搭配 `status: incomplete` 且明确报告 `incomplete_details.reason: max_output_tokens` 时，`_protocol_failure` 把审计 `finish_reason` 覆盖为 `upstream_protocol_error`。`adapters/targets/harness/agent.py::classify_failure` 只从最后一条可信 `model_usage.finish_reason` 判断输出上限，因此误归类为 `execution`，`AgentTarget` 不再提供可恢复失败，外层 Evaluator 无法按已有 recovery 配置另起执行。
 

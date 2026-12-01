@@ -1,6 +1,6 @@
 # 安装 CO-RSI
 
-安装完成后，你可以启动 `corsi`，检查 MiniAgent 的本地资源，并展开内置的 SearchQA 配置。
+安装完成后，你可以启动 `corsi`，检查 LiteAgent 的本地资源，并展开内置的 SearchQA 配置。
 
 ## 选择安装方式
 
@@ -11,7 +11,7 @@
 
 ## 环境要求
 
-Windows、macOS 和 Linux 使用 Python 3.11–3.13。Windows 用户在 PowerShell 中执行下列命令。安装、检查 MiniAgent 和预览实验只需要 Python 和安装工具。运行 SearchQA 时需要 Docker 和模型服务。
+Windows、macOS 和 Linux 使用 Python 3.11–3.13。Windows 用户在 PowerShell 中执行下列命令。安装、检查 LiteAgent 和预览实验只需要 Python 和安装工具。运行 SearchQA 时需要 Docker 和模型服务。
 
 Windows 上打开 Docker Desktop。要确认 Docker 已就绪，在 PowerShell 中运行：
 
@@ -80,7 +80,7 @@ pip 用户在已激活的环境执行下表的命令。源码用户把命令开�
 | 命令 | 预期输出 | 这项检查说明什么 |
 | --- | --- | --- |
 | `corsi --help` | 列出 `prepare`、`run`、`evaluate` 和 `report` 等命令 | 当前环境可以启动 CLI |
-| `corsi agent check --backend miniagent --format json` | `ready: true` 和 `model_calls: 0` | MiniAgent 的本地资源可以加载。检查只在本地执行，模型变量可以仍显示为未配置。 |
+| `corsi agent check --backend liteagent --format json` | `ready: true` 和 `model_calls: 0` | LiteAgent 的本地资源可以加载。检查只在本地执行，模型变量可以仍显示为未配置。 |
 | `corsi agent plan --config builtin:searchqa/searchqa.yaml --format json` | 显示展开后的 `searchqa-evolution` 配置、来源及 `status: planned` | 安装环境可以读取官方单文件案例并解析具体算子。 |
 
 要开始答题，请按 [CLI 用户指南](../tutorial/01-first-evolution.md#准备案例和运行环境) 填写模型配置。首次运行会获取题库，已有缓存时会复用。

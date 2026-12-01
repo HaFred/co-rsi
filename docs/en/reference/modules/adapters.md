@@ -113,9 +113,9 @@ allows_incomplete_usage(evidence)
 classify_failure(error, trace)
 ```
 
-## [src/corsi/adapters/workers/miniagent.py](../../../../src/corsi/adapters/workers/miniagent.py)
+## [src/corsi/adapters/workers/liteagent.py](../../../../src/corsi/adapters/workers/liteagent.py)
 
-### MiniAgentWorker
+### LiteAgentWorker
 
 Keep legacy file-only calls and the fixed Broker-only Agent resource mode.
 

@@ -7,5 +7,5 @@ benchmark:
       val: ../experiment-composition/datasets/local/triviaqa/val.jsonl
   scoring: text_em_f1
   source: local
-extends: ../../../src/corsi/agents/miniagent/qa-isolated.yaml
-name: triviaqa-miniagent-flashrsi-native-initial
+extends: ../harness/qa-isolated.yaml
+name: triviaqa-liteagent-flashrsi-native-initial

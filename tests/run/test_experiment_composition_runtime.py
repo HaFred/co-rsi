@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Frozen selection, CLI action and source method proof boundaries."""
 
@@ -10,7 +9,6 @@ import yaml
 
 from corsi.run import experiment_run
 from corsi.run.resource_transfer import source_method
-
 from tests.support.experiment_configs import write_config
 
 
@@ -27,7 +25,8 @@ def managed(root, resolved):
 
 def frozen(config):
     payload = json.dumps(config, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
-    return dict(schema_version=3, config=config, sha256=hashlib.sha256(payload).hexdigest(), sources=[])
+    return dict(schema_version=3, config=config, sha256=hashlib.sha256(payload).hexdigest(),
+        sources=[])
 
 
 @pytest.mark.parametrize("location", ["metadata", "yaml"])
@@ -85,7 +84,7 @@ def recipe(method, *, loop=True):
     else:
         mutate = dict(
             module="corsi.adapters.operators.native_methods",
-            name="MiniAgentHarnessOptimize" if method == "ahe" else "MethodOptimize",
+            name="LiteAgentHarnessOptimize" if method == "ahe" else "MethodOptimize",
             config={} if method == "ahe" else dict(method=method),
         )
     return dict(

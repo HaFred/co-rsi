@@ -4,22 +4,37 @@ title: DeepSeek Harness RC 三类接入与本地验收
 type: F
 author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
-modules: [src/corsi/agents/dsh, src/corsi/adapters, src/corsi/substrate/sandbox, src/corsi/run]
-files: [src/corsi/agents/dsh/container_entry.py, src/corsi/agents/dsh/source/build.py, src/corsi/substrate/sandbox/messages_gateway.py, tests/integration/sandbox/test_dsh_sdk_broker.py]
-designs: [D-20261125-1040-official-harness-integration]
+modules:
+- src/corsi/agents/dsh
+- src/corsi/adapters
+- src/corsi/substrate/sandbox
+- src/corsi/run
+files:
+- src/corsi/adapters/targets/harness/dsh.py
+- src/corsi/agents/dsh/source/build.py
+- src/corsi/substrate/sandbox/messages_gateway.py
+- tests/integration/sandbox/test_dsh_sdk_broker.py
+designs:
+- D-20261125-1040-official-harness-integration
 ---
 
 # DeepSeek Harness RC 三类接入与本地验收
 
-候选基于已提交的 `f58ffd28` 和本 worktree 前两阶段实现。按无稳定版时采用匹配发行物的规则选定官方 `dsh-v0.2.2-rc.2`，完整提交为 `ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c`，PyPI SDK/runtime 都是 `0.2.2rc2`。通过 [Agent 组件规约](../specs/corsi/S_15_agent-components.md#deepseek-harness-rc) 查阅当前接口。
+## 交付范围
 
-## 实施决策
+`dsh-source` 与固定版复用资源清单和后端装配。历史官方固定 TypeScript 源码验收 1 通过、162.57 秒。候选源码的工具标记与 Prompt 进入同次请求，另核对缓存和恢复。使用本地模型替身，报告 `harness-dsh-official-source.xml`。
+
+公共派发和后续验证范围见[公共实施](F_20261130_1232_harness-runtime-liteagent.md)。
+
+## 实现与依据
+
+候选基于已提交的 `f58ffd28` 和本 worktree 前两阶段实现。按无稳定版时采用匹配发行物的规则选定官方 `dsh-v0.2.2-rc.2`，完整提交为 `ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c`，PyPI SDK/runtime 都是 `0.2.2rc2`。通过 [Agent 组件规约](../specs/corsi/S_15_agent-components.md#deepseek-harness-rc) 查阅当前接口。
 
 两种预编译角色使用官方 Python SDK 和 runtime wheel。实验启动时冻结发行身份，Task 核对 SDK/runtime 分发包及实际启动器版本。固定内核 Target 在 Cordis 叠加层加载 `AGENTS.md` 和本地插件，先核对激活回执再发任务。源码 Target 编译官方 RC 的 Node 载体，由 SDK 指定绝对 `dsh_bin`。独立构建机按锁文件装配依赖，候选构建禁网，缓存与输出保存在仓外。发布回执将选定内核文件、构建环境和产物摘要绑定。
 
 DSH 的原生 DeepSeek 适配器使用 Messages。Broker 新路由校验物理调用、模型和输出限制，转发上游原生 SSE，只有终态及用量字段齐全才记录完整 token 用量。RC 的默认 profile 还会发送 session log 与插件包清单，Task 在可信 profile 层关闭这两项附加上报。当前 Broker 收完一条有界 SSE 响应后交付 Task。
 
-## 证据
+## 验证结果
 
 - **代码和装配**。公共注册表、Scope、Benchmark、Worker 和 AgentTarget 贯通三类入口。仓外 wheel 通过 `agent plan` 装配内置 SearchQA。定向回归 43 项通过，含原 Codex 小型 Rust 构建和取消夹具。使用同一 Broker 路由复跑 Codex 原生 8 项通过，另 4 项超出本次选测。
 - **模型替身与原生运行时**。Linux arm64 OrbStack 29.8.2 使用实际 SDK、官方预编译 Task 和 Broker。8 项运行用例通过，另有独立源码构建取消用例通过。Worker 问答、真实 Bash 工具结果往返、无 Rust 和 Scope 写回通过。版本不符时零请求且零写回。取消时保留待结算的未知用量。同一个固定镜像运行两个快照，实际 Messages 请求分别出现各自的 `AGENTS.md` 与插件标记。故障插件零模型请求。
@@ -43,3 +58,18 @@ DSH 的原生 DeepSeek 适配器使用 Messages。Broker 新路由校验物理�
 本阶段缺少独立 DeepSeek Messages 凭据，真实模型验收待执行。已验证 Linux arm64，Linux amd64 未重跑 DSH 原生用例。未找到独立的 `code-quality` Skill，代码检视使用仓库 AGENTS 与 corsi-review。未运行静态检查。
 
 共享构建端的故障与复验见[Node 源码产物恢复记录](../bugfix/corsi/B_20261125_1406_node_source_publication_recovery.md)。
+
+### 2026-11-30 当前任务交接
+
+固定与源码 Task 包装置于适配器。runner 负责私有 DSH_HOME、Cordis 插件回执和选定发行或源码运行态。 共享协议的验证及环境见[公共实施](F_20261130_1232_harness-runtime-liteagent.md#框架任务入口与后端启动交接)。
+
+`CORSI_DSH_TASK_IMAGE=corsi-entry-migration-dsh:local`（`dda92230f5c2`）。`tests/integration/sandbox/test_dsh_sdk_broker.py::test_dsh_worker_ask_edit_and_usage` 使用真实 SDK/CLI 和本地模型替身，通过，6.37 秒。源码构建矩阵未复跑。
+
+### 容器角色交接返修验证
+
+`CORSI_DSH_TASK_IMAGE=corsi-role-boundary-dsh:local` 指向候选镜像 `24fe2dceab76`。宿主 macOS ARM64 / Python 3.13.18，Linux ARM64 容器使用真实 SDK 或 CLI 及本地模型替身。工作树根执行 `PYTHONPATH=src:. ../../.venv/bin/python -m pytest -o addopts='' -q --tb=short --durations=6` 并指定下列节点。
+
+- `tests/integration/sandbox/test_dsh_sdk_broker.py::test_dsh_worker_ask_edit_and_usage` 通过，6.58 秒。
+- `tests/integration/sandbox/test_dsh_sdk_broker.py::test_dsh_fixed_target_reads_each_snapshot_plugin` 通过，4.01 秒。
+
+源码产物交接由公共 F 的注册入口节点核对，原生源码构建和启动本轮未复跑。

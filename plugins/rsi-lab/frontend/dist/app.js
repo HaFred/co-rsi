@@ -782,7 +782,7 @@ function renderHealth(health, payload) {
 
 function renderAgentBackends(backends) {
   const list = backends && backends.length ? backends : [
-    { id: "miniagent", label: "沿用算子配置" },
+    { id: "liteagent", label: "沿用算子配置" },
     { id: "codex", label: "codex" },
     { id: "workswarm", label: "workswarm" },
   ];
@@ -796,7 +796,7 @@ function renderAgentBackends(backends) {
 function updateAgentHint() {
   const backend = $("agentBackend").value;
   const hints = {
-    miniagent: "agentic_mutator 沿用算子配置；其余算子使用各自的配置。",
+    liteagent: "agentic_mutator 沿用算子配置；其余算子使用各自的配置。",
     codex: "仅配置 agentic_mutator。选中该算子时，镜像需提供 codex CLI。",
     workswarm: "仅配置 agentic_mutator。选中该算子时，镜像需提供 jiuwenswarm-process。",
   };
@@ -899,12 +899,12 @@ function renderBaseOptions(preferredPath = "") {
   const backends = [...new Set(artifact ? [] : candidates.map(backendOf))];
   const previousBackend = harness.value;
   const preferredBase = candidates.find((item) => item.path === preferredPath);
-  const labels = { miniagent: "MiniAgent", jiuwenswarm: "JiuwenSwarm" };
+  const labels = { liteagent: "LiteAgent", jiuwenswarm: "JiuwenSwarm" };
   harness.replaceChildren(...backends.map((id) => new Option(labels[id] || id || "由模板决定", id)));
   harness.disabled = backends.length <= 1;
   harness.value = preferredBase && !artifact ? backendOf(preferredBase)
     : previousBackend && backends.includes(previousBackend) ? previousBackend
-      : backends.includes("miniagent") ? "miniagent" : backends.find(Boolean) || "";
+      : backends.includes("liteagent") ? "liteagent" : backends.find(Boolean) || "";
   const entries = new Map(candidates.filter((item) => artifact || backendOf(item) === harness.value)
     .map((item) => [item.path, item]));
   const bundled = [...entries.values()].filter((item) => isFileRecipe(item) || isBundledTemplate(item));

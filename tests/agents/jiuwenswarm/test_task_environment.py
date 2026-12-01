@@ -1,17 +1,15 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Jiuwen Task payload, native entry and trusted Broker policy without models."""
 
 import base64
 import json
-import tempfile
 import time
-from pathlib import Path
 
 import pytest
 import yaml
 
-from corsi.agents.jiuwenswarm import container_entry as entry
+from corsi.adapters.shared import task_entry
+from corsi.adapters.targets.harness import jiuwenswarm as entry
 from corsi.agents.jiuwenswarm import materialize_smoke
 from corsi.agents.jiuwenswarm import runner as native
 from corsi.substrate.metering.external_usage import UsageStats
@@ -26,7 +24,7 @@ def candidate(tmp_path):
 
 
 def test_container_entry_projects_only_native_model_fields_and_fixed_environment(
-    candidate, tmp_path, monkeypatch
+    candidate, tmp_path, monkeypatch, capsys
 ):
     observed = {}
     deadline = time.time() + 30
@@ -46,18 +44,16 @@ def test_container_entry_projects_only_native_model_fields_and_fixed_environment
 
         def run_task(self, source, question, working, ctx):
             observed.update(
-                question=question, ctx=ctx, source=(source / "prompts/system.md").read_bytes()
+                question=question, ctx=ctx, source=(source / "prompts/system.md").read_bytes(),
+                working=working, source_dir=source
             )
             return "42", [], UsageStats(), None
 
-    original_path, original_temporary = Path, tempfile.TemporaryDirectory
     monkeypatch.setattr(entry, "checked_environment", environment)
-    monkeypatch.setattr(
-        entry, "TemporaryDirectory", lambda **kwargs: original_temporary(dir=tmp_path)
-    )
-    monkeypatch.setattr(
-        entry, "Path", lambda value: tmp_path / "work" if value == "/task" else original_path(value)
-    )
+    prepare = task_entry.prepare_task
+    monkeypatch.setattr(task_entry, "prepare_task", lambda payload, **kwargs: prepare(
+        payload, **kwargs, task_root=tmp_path / "work", temporary_root=tmp_path,
+    ))
     monkeypatch.setattr(native, "JiuwenSwarmAdapter", Adapter)
     task = dict(
         task_payload(),
@@ -77,7 +73,15 @@ def test_container_entry_projects_only_native_model_fields_and_fixed_environment
         timeout=30,
         enable_file_tools=False,
     )
-    result = entry.execute(task)
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps(task))
+    monkeypatch.setenv("CORSI_TASK_REQUEST", str(request))
+    entry.main()
+    result = json.loads(capsys.readouterr().out)
+    assert not request.exists() and not observed["source_dir"].exists()
+    assert observed["working"] == tmp_path / "work"
+    assert observed["question"] == "Public context"
+    assert observed["source"] == (candidate / "prompts/system.md").read_bytes()
     assert result["output"] == "42" and result["error"] is None
     assert set(observed["config"]) == {"api_key", "base_url", "model_name", "max_tokens"}
     assert (

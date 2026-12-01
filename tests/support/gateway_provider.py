@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared test components for gateway provider."""
 
@@ -8,16 +7,17 @@ import urllib.request
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import Gateway, handler
+from corsi.substrate.sandbox.gateways.chat import Gateway, handler
 
 
 @contextmanager
-def server(tmp_path, llm, max_calls=1, gateway_class=Gateway):
-    gateway = gateway_class(
+def server(tmp_path, llm, max_calls=1, *, warn_unknown_usage=False):
+    gateway = Gateway(
         dict(
             llm=dict(llm, model_name="fixed-task", max_tokens=512, reasoning_effort="high"),
             max_calls=max_calls,
             timeout=10,
+            warn_unknown_usage=warn_unknown_usage,
         ),
         tmp_path / "audit.json",
     )

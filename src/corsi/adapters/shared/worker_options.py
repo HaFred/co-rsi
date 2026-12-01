@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Resolve native Worker capabilities and operation budgets."""
 
@@ -18,10 +17,10 @@ def jiuwen_worker_execution(execution, *, local=False):
 
 
 def ahe_edit_budgets(options):
-    if options.get("backend", "miniagent") != "miniagent" or "edit" not in options.get(
+    if options.get("backend", "liteagent") != "liteagent" or "edit" not in options.get(
         "operations", OPERATIONS
     ):
-        raise ValueError("AHE built-in editor requires a MiniAgent Worker with edit enabled")
+        raise ValueError("AHE built-in editor requires a LiteAgent Worker with edit enabled")
     return dict(
         edit_max_turns=options.get("edit_max_turns", 30),
         edit_timeout=options.get("edit_timeout", 1200),
@@ -30,14 +29,16 @@ def ahe_edit_budgets(options):
 
 def normalize_worker(config, normalize):
     options = dict(config)
-    supported = OPERATIONS if harness(options.get("backend", "miniagent")).worker else ()
+    supported = OPERATIONS if harness(options.get("backend", "liteagent")).worker else ()
     operations = options.pop("operations", list(supported))
     invalid = "Worker operations must be unique operations supported by its Harness"
     if not isinstance(operations, list) or not operations:
         raise ValueError(invalid)
-    if any(operation not in supported for operation in operations) or len(set(operations)) != len(operations):
+    unsupported = any(operation not in supported for operation in operations)
+    if unsupported or len(set(operations)) != len(operations):
         raise ValueError(invalid)
-    overrides = {key: options.pop(key) for key in ("edit_max_turns", "edit_timeout") if key in options}
+    edit_budget_fields = ("edit_max_turns", "edit_timeout")
+    overrides = {key: options.pop(key) for key in edit_budget_fields if key in options}
     if overrides and "edit" not in operations:
         raise ValueError("Edit budgets require the edit operation")
     if "edit_max_turns" in overrides:
@@ -60,12 +61,3 @@ def operation_config(config, operation):
         **({"max_turns": config["edit_max_turns"]} if "edit_max_turns" in config else {}),
         timeout=config.get("edit_timeout", config["timeout"]),
     )
-
-
-def worker_wire_api(backend, model_api, model_name):
-    if backend == "miniagent":
-        from corsi.adapters.shared.request_options import uses_responses
-
-        if uses_responses(model_api, model_name):
-            return "responses"
-    return harness(backend).wire_api

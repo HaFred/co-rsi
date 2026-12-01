@@ -1,4 +1,4 @@
-# miniagent permissions; not a Recipe implementation registry.
+# liteagent permissions; not a Recipe implementation registry.
 code: [runtime/**, rails/**, sub_agents/**]
 skill: [skills/**]
 prompt: [prompts/**]

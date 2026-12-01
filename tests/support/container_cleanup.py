@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Owned task cleanup after interruption of a supervised worker."""
 
@@ -9,7 +8,7 @@ import time
 class ContainerWorker:
     @staticmethod
     def run(payload):
-        from corsi.substrate.sandbox.miniagent import client_from_environment
+        from corsi.substrate.sandbox.client import client_from_environment
 
         return client_from_environment().execute(payload)
 

@@ -40,10 +40,10 @@ uv run corsi --help
 
 ## 快速开始
 
-检查内置 MiniAgent 的本地资源，输出中的 `ready: true` 表示就绪：
+检查内置 LiteAgent 的本地资源，输出中的 `ready: true` 表示就绪：
 
 ```sh
-uv run corsi agent check --backend miniagent --format json
+uv run corsi agent check --backend liteagent --format json
 ```
 
 安装开发环境并预览实验配置：

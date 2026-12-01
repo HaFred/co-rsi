@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Trusted component declarations, resolved before candidate code is executed."""
 
@@ -10,7 +9,7 @@ import yaml
 from corsi.contracts.models import ScopeSpec, validate_relative_path
 from corsi.substrate.storage.scope_guard import ScopeGuard
 
-DEFAULT_FILE = Path(__file__).parent / "miniagent/resources.yaml"
+DEFAULT_FILE = Path(__file__).parent / "liteagent/resources.yaml"
 
 
 class Loader(yaml.SafeLoader):
@@ -39,7 +38,7 @@ def read_yaml(content):
 
 
 def rules(value=None):
-    value = read_yaml(DEFAULT_FILE.read_bytes()) if value is None else value
+    value = read_yaml(DEFAULT_FILE.read_bytes())["liteagent"] if value is None else value
     if not isinstance(value, dict) or not value:
         raise ValueError("components must be a nonempty mapping")
     result = {}
@@ -53,7 +52,8 @@ def rules(value=None):
             raise ValueError(invalid_component)
         for path in paths:
             validate_relative_path(path)
-            if "*" in path and path != "skills/*/SKILL.md":
+            if "*" in path and path not in ("skills/*/SKILL.md",
+                "codex-rs/core/src/session/**/*.rs"):
                 if not path.endswith("/**") or "*" in path[:-3]:
                     raise ValueError(f"Unsupported resource path: {path}")
             if path == "components.yaml":
@@ -115,7 +115,12 @@ def read_component_file(path):
 def backend_rules(selected, explicit=None):
     """The registered manifest is the upper bound for each experiment category."""
     manifest = Path(__file__).parent / selected.resource_manifest
-    upper = rules(read_yaml(manifest.read_bytes()))
+    declaration = read_yaml(manifest.read_bytes())
+    if selected.resource_key is not None:
+        declaration = declaration[selected.resource_key]
+    upper = rules(declaration)
+    if selected.resource_categories:
+        upper = {name: upper[name] for name in selected.resource_categories}
     if explicit is None:
         return upper
     declared = rules(explicit)
@@ -124,7 +129,8 @@ def backend_rules(selected, explicit=None):
         for path in paths:
             if not any(_covers(allowed, path) for allowed in allowed_paths):
                 raise ValueError(
-                    f"Resource {name}: {path} is outside the registered Harness declaration for this category"
+                    f"Resource {name}: {path} is outside the"
+                    f" registered Harness declaration for this category"
                 )
     return declared
 
@@ -132,6 +138,12 @@ def backend_rules(selected, explicit=None):
 def snapshot_rules(files):
     """Transfers and reports use the declaration frozen in the run's root."""
     return rules(read_yaml(files["components.yaml"].content))
+
+
+def freeze_declaration(source, declaration):
+    path = Path(source) / "components.yaml"
+    if not path.is_file() or read_yaml(path.read_bytes()) != declaration:
+        path.write_text(yaml.safe_dump(declaration, sort_keys=True), encoding="utf-8")
 
 
 def component_for(path, declarations=None):
@@ -178,7 +190,8 @@ def validate_agent(content):
 def component_names(value, label, *, allow_empty=False, declarations=None):
     supported = rules(declarations)
     error = label + " must contain distinct declared resources: " + ", ".join(supported)
-    if not isinstance(value, list) or any(not isinstance(item, str) or item not in supported for item in value):
+    if not isinstance(value, list) or any(not isinstance(item, str) or item not in supported
+        for item in value):
         raise ValueError(error)
     if len(set(value)) != len(value) or (not value and not allow_empty):
         raise ValueError(error)

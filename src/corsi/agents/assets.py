@@ -1,7 +1,7 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Locate the JiuwenSwarm environment inputs and the framework project metadata."""
+"""Locate packaged assets and copy Harness seeds."""
 
+import shutil
 from pathlib import Path
 
 _AGENT = Path(__file__).resolve().parent
@@ -25,3 +25,29 @@ def asset(name):
     if not path.is_file():
         raise FileNotFoundError(f"Missing Agent asset: {name}")
     return path
+
+
+def copy_seed(destination: Path, source: Path) -> Path:
+    """Copy a seed tree without importing a backend or following links."""
+    source = Path(source)
+    if (
+        source.is_symlink()
+        or getattr(source, "is_junction", lambda: False)()
+        or not source.is_dir()
+    ):
+        raise ValueError("Agent source must be an existing directory, not a symlink")
+    for path in source.rglob("*"):
+        if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            raise ValueError("Symlinks are not supported in Agent sources")
+    destination = Path(destination)
+    resolved_source, resolved_dest = source.resolve(), destination.resolve()
+    if (
+        resolved_source == resolved_dest
+        or resolved_source in resolved_dest.parents
+        or resolved_dest in resolved_source.parents
+    ):
+        raise ValueError("Agent source and destination must be separate trees")
+    shutil.copytree(
+        source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
+    )
+    return destination

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Harness capability, actual Worker and frozen native configuration assembly."""
 
@@ -60,7 +59,7 @@ def test_six_benchmarks_four_methods_plan_without_model_calls(
         "gepa": ("GEPAReflectionDiagnoser", "GEPAInstructionMutator"),
         "ace": ("ACEPlaybookReflector", "ACEPlaybookUpdater"),
         "opro": ("OPROHistoryDiagnoser", "OPROInstructionMutator"),
-        "ahe": ("AHEDebugger", "AHEMiniAgentMutator"),
+        "ahe": ("AHEDebugger", "AHELiteAgentMutator"),
     }[method]
     for stage, class_name in zip(("diagnose", "optimize"), expected, strict=True):
         binding = operators[stage]
@@ -88,13 +87,13 @@ def test_six_benchmarks_four_methods_plan_without_model_calls(
     worker = recipe["worker"]["client"]
     if method == "ahe":
         assert "source_dir" not in target
-        assert worker["name"] == "AgentClient" and worker["config"]["backend"] == "miniagent"
+        assert worker["name"] == "AgentClient" and worker["config"]["backend"] == "liteagent"
         assert not {"source_dir", "python_executable", "environment"} & worker["config"].keys()
         normalized = AgentClient.normalize_config(worker["config"], base_dir=destination)
         assert normalized["max_turns"] == 1 and normalized["edit_max_turns"] == 30
         assert normalized["max_calls"] == 30 and normalized["model_api"] == "chat_completions"
         assert normalized["reasoning_effort"] == "high" and normalized["llm_max_retries"] == 1
-        label = "诊断／修改 Worker：miniagent"
+        label = "诊断／修改 Worker：liteagent"
     else:
         normalized = AgentClient.normalize_config(worker["config"], base_dir=destination)
         assert normalized["backend"] == "jiuwenswarm" and normalized["model_api"] == "auto"
@@ -144,7 +143,8 @@ def test_published_component_and_transfer_load_current_operator_classes(tmp_path
     comparison = ROOT / "harness-method-comparison/jiuwenswarm-searchqa-component-prompt.yaml"
     transfer = write_config(
         tmp_path / "transfer.yaml", benchmark="nq", harness="jiuwenswarm", mode="baseline",
-        overrides=dict(transfer_from=str(tmp_path / "source"), transfer_resources=["prompt", "skill", "config"]),
+        overrides=dict(transfer_from=str(tmp_path / "source"), transfer_resources=["prompt",
+            "skill", "config"]),
     )
     import yaml
 

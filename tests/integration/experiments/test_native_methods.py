@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public C YAML and A searches through real native processes and local HTTP."""
 
@@ -18,7 +17,7 @@ from corsi.agents.registry import HARNESSES
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from tests.support.experiment_configs import configuration, write_single_config
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 MARKER = "REUSABLE_METHOD_RULE"
 
@@ -27,8 +26,8 @@ MARKER = "REUSABLE_METHOD_RULE"
 def offline_scene(monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
-        "miniagent",
-        replace(HARNESSES["miniagent"], target="tests.support.native_methods:LocalMethodTarget"),
+        "liteagent",
+        replace(HARNESSES["liteagent"], target="tests.support.native_methods:LocalMethodTarget"),
     )
     from tests.support.native_methods import LocalMethodBenchmark
 
@@ -49,9 +48,9 @@ def test_public_method_modification_final_audit_transfer_and_resume(
 ):
     monkeypatch.setitem(
         HARNESSES,
-        "miniagent",
+        "liteagent",
         replace(
-            HARNESSES["miniagent"],
+            HARNESSES["liteagent"],
             instruction_file="prompts/alternate.md",
             resources="tests.support.native_methods:materialize_alternate",
         ),
@@ -64,7 +63,8 @@ def test_public_method_modification_final_audit_transfer_and_resume(
         text = str(request["messages"])
         if request["model"] == "worker-test":
             workers.append(text)
-            private_markers = ("VAL_QUESTION_", "TEST_QUESTION_", "GATE_QUESTION_", "SEALED_QUESTION_")
+            private_markers = ("VAL_QUESTION_", "TEST_QUESTION_", "GATE_QUESTION_",
+                "SEALED_QUESTION_")
             assert all(marker not in text for marker in private_markers)
             if "[ACE: reflect]" in text:
                 output = dict(
@@ -119,7 +119,7 @@ def test_public_method_modification_final_audit_transfer_and_resume(
                 benchmark=benchmark,
                 method=method,
                 mode="evolution",
-                harness="miniagent",
+                harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
                     benchmark=dict(counts=dict(train=2, gate=1, sealed=1)),
@@ -181,7 +181,7 @@ def test_public_method_modification_final_audit_transfer_and_resume(
                 benchmark=benchmark,
                 method=method,
                 mode="baseline",
-                harness="miniagent",
+                harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
                     benchmark=dict(counts=dict(train=2, gate=1, sealed=1)),
@@ -222,7 +222,6 @@ def test_public_method_modification_final_audit_transfer_and_resume(
                 patch.setattr(PreparedRun, "run", interrupt)
                 with pytest.raises(RuntimeError, match="interrupt after committed reflection"):
                     execute(root, resume=True, audit_final=True)
-            counts = len(requests), len(workers)
             assert len(workers) == 1 and "[ACE: reflect]" in workers[0]
             saved = Path.read_bytes
 
@@ -398,11 +397,13 @@ def test_ahe_external_editor_manifest_resource_guard_final_and_resume(
 from pathlib import Path
 workspace,prompt,log=map(Path,sys.argv[1:])
 text=prompt.read_text()
-assert all(marker not in text for marker in ('VAL_QUESTION_', 'TEST_QUESTION_', 'GATE_QUESTION_', 'SEALED_QUESTION_'))
+assert all(marker not in text for marker in ('VAL_QUESTION_', 'TEST_QUESTION_', 'GATE\
+_QUESTION_', 'SEALED_QUESTION_'))
 with log.open('a') as stream: stream.write('edited\\n')
 (workspace/'prompts/system.md').write_text('Use a reusable strategy. REUSABLE_METHOD_RULE')
 print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='instruction unclear',
- targeted_fix='reusable correction',changes=[dict(path='prompts/system.md',fix_tasks=['train-0'],risk_tasks=[])]))+'</MANIFEST>')
+ targeted_fix='reusable correction',changes=[dict(path='prompts/system.md',fix_tasks=\
+['train-0'],risk_tasks=[])]))+'</MANIFEST>')
 """
     image = os.environ.get("CORSI_SANDBOX_TEST_IMAGE")
     if profile == "container" and not image:
@@ -416,7 +417,7 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
             benchmark="searchqa",
             method="component",
             mode="evolution",
-            harness="miniagent",
+            harness="liteagent",
             dataset="sampled",
             overrides=dict(
                 benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
@@ -429,7 +430,8 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
                     readonly_components=[],
                     modules=dict(instruction=["prompts/system.md"]),
                 ),
-                orchestrator=dict(config=dict(max_steps=1, use_debugger=False), operators=dict(optimize=dict(
+                orchestrator=dict(config=dict(max_steps=1, use_debugger=False),
+                    operators=dict(optimize=dict(
                     use="ahe_agentic_mutator",
                     config=dict(timeout=40, agent=dict(
                         backend="command",
@@ -506,7 +508,8 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
         execute(root, resume=True, audit_final=True)
         assert len(requests) == count
         if profile == "container":
-            assert list((root / "run").glob("executions/*/artifacts/agentic-sandbox.json")) == receipts
+            assert list((root / "run").glob("executions/*/artifacts"
+            "/agentic-sandbox.json")) == receipts
         else:
             assert log.read_text().splitlines() == ["edited"]
             assert "用量记录不完整" in (root / "README.md").read_text()
@@ -522,7 +525,7 @@ def test_ahe_missing_dependency_is_reported_before_model_calls(
             benchmark="searchqa",
             method="component",
             mode="evolution",
-            harness="miniagent",
+            harness="liteagent",
             dataset="sampled",
             overrides=dict(
                 benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
@@ -573,7 +576,8 @@ def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
     if resource == "prompt_skill":
         edits = {
             "prompts/system.md": "Reusable guidance " + MARKER,
-            "skills/main/SKILL.md": "---\nname: main\ndescription: Reusable guidance\n---\n" + MARKER,
+            "skills/main/SKILL.md": "---\nname: main\ndescription"
+            ": Reusable guidance\n---\n" + MARKER,
         }
         categories = ["prompt", "skill"]
     else:
@@ -608,7 +612,8 @@ def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
         choice = response["choices"][0]
         if request["model"] == "worker-test":
             workers.append(request)
-            private_markers = ("VAL_QUESTION_", "TEST_QUESTION_", "GATE_QUESTION_", "SEALED_QUESTION_")
+            private_markers = ("VAL_QUESTION_", "TEST_QUESTION_", "GATE_QUESTION_",
+                "SEALED_QUESTION_")
             assert all(marker not in text for marker in private_markers)
             assert "worker-test" == request["model"]
             if not any(m["role"] == "tool" for m in request["messages"]):
@@ -640,7 +645,7 @@ def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
                 benchmark="searchqa",
                 method="ahe",
                 mode="evolution",
-                harness="miniagent",
+                harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
                     benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
@@ -685,7 +690,7 @@ def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
         assert len(workers) == 2
         recipe = yaml.safe_load((root / "input/recipe.yaml").read_bytes())
         worker = recipe["worker"]["client"]["config"]
-        assert worker["backend"] == "miniagent"
+        assert worker["backend"] == "liteagent"
         assert worker["max_turns"] == 1
         assert (worker["edit_max_turns"], worker["edit_timeout"]) == (
             (4, 80) if resource == "new_rail" else (30, 1200)

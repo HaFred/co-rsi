@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """DeepSeek Harness official release and candidate resource policy."""
 
@@ -24,7 +23,8 @@ def normalize_options(config, *, base_dir=None):
     if config.pop("model_api", "messages") != "messages":
         raise ValueError("DSH requires the Messages API")
     if {"max_turns", "llm_max_retries", "enable_file_tools"} & config.keys():
-        raise ValueError("DSH uses native tools and turns; bound execution with max_calls and timeout")
+        raise ValueError("DSH uses native tools and turns; bound"
+        " execution with max_calls and timeout")
     effort = config.pop("reasoning_effort", None)
     if effort is not None and effort not in ("off", "low", "high", "max"):
         raise ValueError("Unsupported DSH reasoning_effort")
@@ -50,9 +50,9 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination):
-    from corsi.agents.miniagent import materialize
+    from corsi.agents.assets import copy_seed
 
-    return materialize(destination, SEED)
+    return copy_seed(destination, SEED)
 
 
 def benchmark_files():

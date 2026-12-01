@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavior evidence for registered Codex resources, subprocess and Responses wire."""
 
@@ -8,9 +7,9 @@ import pytest
 
 from corsi.agents.codex import materialize_benchmark
 from corsi.agents.codex.runner import CodexAdapter
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import handler
 from corsi.run.experiment import load_experiment
-from corsi.substrate.sandbox.responses_gateway import ResponsesGateway
+from corsi.substrate.sandbox.gateways.chat import handler
+from corsi.substrate.sandbox.gateways.responses import ResponsesGateway
 from tests.support.codex_provider import events, provider, serve
 
 
@@ -32,7 +31,7 @@ def test_public_agent_target_uses_codex_candidates_and_rejects_invalid_resources
     pytest.importorskip("openai_codex")
     from types import SimpleNamespace
 
-    from corsi.adapters.targets.harness import broker as broker_target
+    from corsi.adapters.shared import broker_task as broker_target
     from corsi.adapters.targets.harness.agent import AgentTarget
     from corsi.agents.registry import harness
     from corsi.contracts.models import ScopeSpec
@@ -81,7 +80,8 @@ def test_public_agent_target_uses_codex_candidates_and_rejects_invalid_resources
                     allow_web_search=adapter.allow_web_search,
                     _isolated_task=True,
                 )
-                answer, steps, _, error = await inner.arun_task(resources, question, working, context)
+                answer, steps, _, error = await inner.arun_task(resources, question, working,
+                    context)
                 return answer, steps, collect_usage(gateway.audit["records"]), error
 
         monkeypatch.setattr(broker_target, "run_task", local_broker)

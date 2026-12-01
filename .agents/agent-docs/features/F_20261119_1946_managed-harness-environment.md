@@ -25,15 +25,19 @@ files:
 
 # 按 Harness 后端拆分受管环境实现
 
-公共环境检查继续由 CLI 调用。JiuwenSwarm 自己解释原有环境目录和 `backend.json`。接口与不变量见 [S_15](../specs/corsi/S_15_agent-components.md#5-统一包与可选环境)，运行文件布局见[前次后端迁移](F_20261119_1153_jiuwenswarm-runtime-layout.md)。
+## 交付范围
 
-## 实施决策
+公共环境检查继续由 CLI 调用。JiuwenSwarm 自己解释原有环境目录和 `backend.json`。接口与不变量见 [S_15](../specs/corsi/S_15_agent-components.md#5-统一包与可选环境)，运行文件布局见[前次后端迁移](F_20261125_1745_jiuwenswarm-harness-unification.md#jiuwenswarm-运行文件归入后端包)。
+
+## 实现与依据
 
 实验装配和普通 Doctor 通过注册表读取所选后端的元数据。独立 Worker 查自己的后端。同后端 Worker 只有在声明独立环境时才另行装配。规划复用完整检查会启动解释器，因此读取和探测使用不同注册入口。准备、受管执行和容器内校验沿用完整检查。
 
 JiuwenSwarm 安装与 Docker 深度探测使用同一受管命令函数。保留原有超时、取消、脱敏、进程回收和 Docker 资源清理语义。旧环境的定义摘要和锁文件沿用原格式。
 
-## 验证
+<a id="验证"></a>
+
+## 验证结果
 
 - 基线定向测试 101 项通过、36 项失败。失败用例仍引用已退役的 FlashRSI 注册函数、旧错误消息或旧编排名。本次更新了这些测试中的过期引用和断言。
 - 修改后定向回归 194 项通过，覆盖共享环境、独立 Worker、环境后端不匹配、普通 Doctor、RSI Lab 及容器入口契约。

@@ -22,7 +22,7 @@ tags:
 - evolution
 scope: 内部FlashRSI命名迁移、配置兼容、测试工具与冻结运行边界
 related:
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 - D-20261105-1541-recipe-assembly
 - D-20261105-1420-kernel-runtime
 type: D

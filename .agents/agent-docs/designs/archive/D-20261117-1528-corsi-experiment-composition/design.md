@@ -25,7 +25,7 @@ tags:
 - configuration
 scope: C 侧实验配置组合、公开入口清理与离线验证；不改变 A/B、算法选择语义或既有运行档案
 related:
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 - D-20261117-1055-corsi-jiuwenswarm-benchmarks
 - D-20261105-1541-recipe-assembly
 - D-20261105-1420-kernel-runtime

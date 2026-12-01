@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Trusted downstream SSE and bounded Worker settlement through real local HTTP."""
 
@@ -15,9 +14,9 @@ from io import BytesIO
 import pytest
 
 from corsi.adapters.workers.streaming import worker_gateway
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import read_chat_stream
+from corsi.substrate.sandbox.gateways.chat import read_chat_stream
 from tests.support.gateway_provider import body, server
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 USAGE = dict(prompt_tokens=4, completion_tokens=2, total_tokens=6)
 
@@ -290,7 +289,7 @@ def test_worker_settlement_timeout_freezes_unknown_audit_without_waiting_for_pro
 def test_settlement_between_dispatch_guard_and_post_never_reconnects_or_changes_audit(
     tmp_path, monkeypatch
 ):
-    from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import Gateway
+    from corsi.substrate.sandbox.gateways.chat import Gateway
 
     entered, release = threading.Event(), threading.Event()
     responses, errors = [], []

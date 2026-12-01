@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Only idempotent cleanup/audit requests survive transient transport failure."""
 
@@ -46,7 +45,7 @@ def test_reconcile_real_http_timeout_keeps_cleanup_and_audit_separate(
     with service(broker) as url:
         client = BrokerClient(url, SECRET)
         monkeypatch.setattr(
-            "corsi.substrate.sandbox.miniagent.client_from_environment", lambda: client
+            "corsi.substrate.sandbox.client.client_from_environment", lambda: client
         )
         client.call("create", request())
         client.call("start", dict(run_id="run", execution_id="execution"))
@@ -103,7 +102,7 @@ def test_logs_retry_after_cleanup_does_not_repeat_execution(tmp_path, monkeypatc
             )
         )
         monkeypatch.setattr(
-            "corsi.substrate.sandbox.miniagent.client_from_environment", lambda: client
+            "corsi.substrate.sandbox.client.client_from_environment", lambda: client
         )
         if persistent:
             with pytest.raises(SandboxError, match="HTTP 408"):

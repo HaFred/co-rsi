@@ -23,11 +23,8 @@ tags:
 - miniagent
 - jiuwenswarm
 supersedes:
-- D-20261109-1633-corsi-harness-simplification
-- D-20261117-2059-corsi-jiuwenswarm-text-profile
+- D-20261125-1040-official-harness-integration
 - D-20261117-1055-corsi-jiuwenswarm-benchmarks
-- D-20261118-1156-jiuwenswarm-prompt-skill
-- D-20261119-1107-codex-python-harness
 scope: 共享组件职责、注册、准备与装配；保留初始接入及场景续案的历史依据
 related:
 - D-20261109-0949-corsi-qa-benchmarks
@@ -35,11 +32,7 @@ related:
 - D-20261109-1449-corsi-evaluation-recovery
 - D-20261110-1623-corsi-multi-resource-evolution
 - D-20261117-1055-corsi-jiuwenswarm-benchmarks
-- D-20261117-2059-corsi-jiuwenswarm-text-profile
-- D-20261118-1156-jiuwenswarm-prompt-skill
-- D-20261119-1107-codex-python-harness
-- D-20261109-1633-corsi-harness-simplification
-- D-20261123-1634-miniagent-harness
+- D-20261125-1040-official-harness-integration
 files: []
 ---
 
@@ -51,47 +44,28 @@ Harness 把可版本化资源和后端运行能力交给框架。Target 执行�
 
 ## 发现、准备与资源声明
 
-Harness 注册项声明支持的角色、资源清单、profile、环境与候选校验钩子。Experiment 的 Target 由 agent.backend 选择，Worker 可依据方法和独立配置选择。准备过程检验 profile 是否支持演进，物化种子资源，冻结组件声明和 Scope，再生成 Target/Worker 绑定。Prompt、Skill、工具、运行代码与配置可组成同一快照，编辑范围还须满足后端保护路径和方法的资源需求。隐藏资源随快照恢复，展示资源清单本身不授予写权限。 [Harness 注册](../../../../../src/corsi/agents/registry.py) · [装配](../../../../../src/corsi/run/harness.py) · [资源策略](../../../../../src/corsi/run/evolution.py)
-
-目标资源的校验由 Harness 注册项声明 `resource_validator`。装配将已解析的引用交给编辑算子。组合 Filter 的校验器参与裁决，因此它的实现身份一同冻结，恢复时可识别改动。原生 Worker 交回可核对的回执，适配器检查执行完成、失败和用量，再经候选工作区交付文件。 [Harness 与 Worker 契约](../../../specs/corsi/S_15_agent-components.md#harness-公共注册与资源交接)
+Benchmark 以公开名称或明确类型注册，准备数据、公开任务和评分协议。能注册一个 Harness 与一个 Benchmark 只说明各自具备独立入口；角色、工具、输入、评分和运行环境需在选定组合验证。Benchmark 的数据与评分链见评估设计。 [Benchmark 注册](../../../../../src/corsi/adapters/benchmarks/registry.py) · [评估设计](../../proposals/D-20261105-1420-evaluation-engine/design.md)
 
 Benchmark 以公开名称或明确类型注册，准备数据、公开任务和评分协议。能注册一个 Harness 与一个 Benchmark 只说明各自具备独立入口；角色、工具、输入、评分和运行环境需在选定组合验证。Benchmark 的数据与评分链见评估设计。 [Benchmark 注册](../../../../../src/corsi/adapters/benchmarks/registry.py) · [评估设计](../../proposals/D-20261105-1420-evaluation-engine/design.md)
 
+现行 Harness 方案见[主设计](../D-20261125-1040-official-harness-integration/design.md)。
+
 ## 一次 Target 执行与一次 Worker 编辑
 
-SearchQA 的 MiniAgent Target 从归档取候选、物化到调用目录，由 Broker 或受管任务入口把候选与公开题面交给 MiniAgent。Task 工作目录独立于候选资源。回执中的输出、轨迹、用量和失败事实返回评估器，再由 Benchmark 判分。
-
-Optimize 通过受管上下文取得当前候选的编辑区与允许的训练证据，按绑定选择 Worker。Worker 接管后端启动、会话、工作区和回执，Optimize 解释修改意图并产出候选。框架重算 Diff、校验 Scope 并提交。连续会话中的同一调用重连归 Worker，重新制定修改任务归 Optimize，平台重启后决定是否重派归内核。 [Target 适配](../../../../../src/corsi/adapters/targets/harness/agent.py) · [Worker](../../../../../src/corsi/adapters/workers) · [MiniAgent 专属设计](../../proposals/D-20261123-1634-miniagent-harness/design.md) · [受管底座](../D-20261105-1420-kernel-runtime/design.md)
+现行 Harness 方案见[主设计](../D-20261125-1040-official-harness-integration/design.md)。
 
 ## 后端专有能力
 
-| 后端 | 资源与环境边界 |
-| --- | --- |
-| MiniAgent | 内置种子、资源清单及 profile 驱动物化。文本和工具配置分别绑定；隔离 Worker 使用固定自身资源并编辑受限候选。 |
-| JiuwenSwarm | 注册环境准备及加载检查，Target 走原生 Task 与 SSE。文本 profile 核验有效提示，可信 rail 与 SDK 输入守卫约束注入；资源 profile 允许按 YAML 选择系统指令与原生 Skill，候选加载必须体现有效资源与归档身份。原生轮数、物理请求限制、截止时间、失败和缺计量各按实际后端通路记录。 |
-| Codex | 通过独立 Python Harness Target 注册，使用 Responses API 和受管候选资源。注册项声明指令路径、候选校验和资源守卫；作为候选编辑器的 Codex 调用由独立 Worker 绑定选择。 |
-
-[JiuwenSwarm 实现](../../../../../src/corsi/agents/jiuwenswarm) · [Codex 实现](../../../../../src/corsi/agents/codex) · [Harness 接入规范](../../../../../src/corsi/agents/AGENTS.md)
-
-新增正式 Harness 时同时登记支持角色、依赖与资源检查，更新安装包资源清单，并从公开名称做仓外准备和调用验证。真实组合力求复用基准协议，模型、工具或有效提示变化时记录新运行条件。
-
-采用角色分离可让相同 Task/Benchmark 服务不同后端，也允许同一候选用不同 Worker 修改，代价是每种组合要验证环境和能力。验收从注册入口准备指定 profile，用离线替身各走一次 Target 和已声明的 Worker，检查实际加载资源、作用域、失败分类、计量和结束证据。
+现行 Harness 方案见[主设计](../D-20261125-1040-official-harness-integration/design.md)。
 
 ## 历史决定与评审
 
-各项决定的评审记录见下列原设计。
-
-- 组件资源声明、权限及候选交接。[Benchmark 多资源演进接入方案](../../archive/D-20261110-1623-corsi-multi-resource-evolution/design.md)
-- 原生 Task/SSE、用量、Worker 和输入身份。[JiuwenSwarm 接入统一 Benchmark 实验流程设计方案](../../archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md)
-- 文本 profile、可信 rail、提示词审计。[JiuwenSwarm 文本基准配置对齐与有效提示守卫](../../archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md)
-- 系统指令、原生 Skill 资源与身份。[Jiuwen原生资源的YAML范围配置与演进](../../archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md)
-- Responses、版本化资源及 Target 接入。[Codex Python Harness 扩展接入](../../archive/D-20261119-1107-codex-python-harness/design.md)
-- 保留接入收敛的历史归并。[C 分工 Harness 与 Benchmark 接入收敛](../../archive/D-20261109-1633-corsi-harness-simplification/design.md)
+现行 Harness 方案见[主设计](../D-20261125-1040-official-harness-integration/design.md)。
 
 <details>
 <summary>原方案正文、取舍与历次评审</summary>
 
-**接入层将 Harness 资源、Target 执行、Worker 能力和 Benchmark 评分装配到同一套 Recipe/Runner。** 本文集中说明组件职责、注册、准备与装配，以及能力交接。后续注册收敛的当前结论已并入第 1–4 节；历史原文、清理边界和批准记录归档在 [接入收敛记录](../../archive/D-20261109-1633-corsi-harness-simplification/design.md)。现行组件、校验和命令契约分别见 [S_15](../../../specs/corsi/S_15_agent-components.md)、[S_11](../../../specs/corsi/S_11_recipe-assembly.md) 与 [S_12](../../../specs/corsi/S_12_unified-cli.md)。
+**接入层将 Harness 资源、Target 执行、Worker 能力和 Benchmark 评分装配到同一套 Recipe/Runner。** 本文集中说明组件职责、注册、准备与装配，以及能力交接。本页第 1–4 节保留原方案正文，现行职责见 [角色与资源选择](../D-20261125-1040-official-harness-integration/design.md#1-角色与资源选择)。现行组件、校验和命令契约分别见 [S_15](../../../specs/corsi/S_15_agent-components.md)、[S_11](../../../specs/corsi/S_11_recipe-assembly.md) 与 [S_12](../../../specs/corsi/S_12_unified-cli.md)。
 
 ## 1 范围与维护位置
 
@@ -214,7 +188,7 @@ Diagnose 读取父本可见文件和公开 Train 反馈，返回 DiagnosisReport
 
 ### 5.5 2026-11-09 接入收敛与历史归并
 
-[D-20261109-1633-corsi-harness-simplification](../../archive/D-20261109-1633-corsi-harness-simplification/design.md) 保存当时的完整方案、清理范围、取舍、验收计划与批准信息。其结论是集中 Harness/Benchmark 注册、直接准备正式资源并统一用户入口；公共内核、评分、历史实验及总体规划继续保留。当前方案由第 1–4 节承接，历史清理边界以归档原文为准。
+接入收敛历史（原 `D-20261109-1633-corsi-harness-simplification`）已并入[主设计的角色与资源选择](../D-20261125-1040-official-harness-integration/design.md#1-角色与资源选择)。现行角色与验收见主设计第 1–4 节。
 
 ### 5.6 2026-11-16 文档归并
 

@@ -1,27 +1,26 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Managed group Recipe with real task matches and offline edit Workers."""
 import asyncio
 import json
-from pathlib import Path
 import shutil
 import sys
 from types import SimpleNamespace
 
 import pytest
 
-from examples.werewolf_arena.managed import recipe, TASK, project
-from examples.werewolf_arena.game import LANES
-from corsi.kernel.recipe import normalize_recipe
 from corsi.kernel.assembly import create_run, resume_run
+from corsi.kernel.recipe import normalize_recipe
+from examples.werewolf_arena.game import LANES
+from examples.werewolf_arena.managed import TASK, project, recipe
 
 
 def test_harness_task_declares_two_workers_per_framework_and_only_own_product():
     value = recipe(TASK)
     agents = value['orchestrator']['operators']['optimize']['config']['role_agents']
     assert len(agents) == 6
-    for backend in ('jiuwenswarm', 'miniagent', 'codex'):
-        assert sum(agent['args'][agent['args'].index('--backend') + 1] == backend for agent in agents.values()) == 2
+    for backend in ('jiuwenswarm', 'liteagent', 'codex'):
+        assert sum(agent['args'][agent['args'].index('--backend') + 1] == backend for agent
+            in agents.values()) == 2
     entries = json.loads((TASK / 'context/task.json').read_text())['agents']
     for entry in entries:
         assert entry['editable'] == [f"agents/{entry['id']}/harness.json"]
@@ -41,10 +40,12 @@ def test_real_task_recipe_freezes_opponents_rejects_equal_harness_and_resumes(tm
         script = ("import json,sys; from pathlib import Path; "
             "root=Path(sys.argv[1]); name=sys.argv[3]; p=root/('agents/'+name+'/harness.json'); "
             "v=json.loads(p.read_text()); "
-            + ("v['system']+=' candidate'; p.write_text(json.dumps(v)); " if index in (0, 4) else '')
+            + ("v['system']+=' candidate'; p"
+            ".write_text(json.dumps(v)); " if index in (0, 4) else '')
             + "f=open(sys.argv[4],'a'); f.write(json.dumps({'agent':name})+'\\n'); f.close()")
         agents[name] = dict(backend='command', command=sys.executable,
-            args=['-c', script, '{workspace}', '{prompt_file}', name, str(trace)], env=['PYTHONPATH'])
+            args=['-c', script, '{workspace}', '{prompt_file}', name, str(trace)],
+            env=['PYTHONPATH'])
     config = recipe(source, rounds=1, games=6, optimize_seconds=30, decision_seconds=5,
                     game_seconds=30, mode='preview', role_agents=agents, rollout_workers=4)
     config['target']['adapter']['module'] = 'tests.support.werewolf_batch'
@@ -70,7 +71,8 @@ def test_real_task_recipe_freezes_opponents_rejects_equal_harness_and_resumes(tm
     projected = project(directory)
     assert len(projected['rounds']) == 1
     assert all(not d['promoted'] for d in projected['rounds'][0]['decisions'].values())
-    assert all(0 <= d['baseline']['balanced_win_rate'] <= 1 for d in projected['rounds'][0]['decisions'].values())
+    assert all(0 <= d['baseline']['balanced_win_rate'] <= 1 for d
+        in projected['rounds'][0]['decisions'].values())
     records = list((directory / 'task-evidence').rglob('replay.json'))
     assert len(records) == 18  # Six frozen parents and two one-role candidates.
     assert all(json.loads(path.read_text())['mode'] == 'preview' for path in records)
@@ -97,8 +99,9 @@ def test_real_task_recipe_freezes_opponents_rejects_equal_harness_and_resumes(tm
     } == before
 
 
-@pytest.mark.parametrize('backend', ['miniagent', 'jiuwenswarm', 'codex'])
-def test_native_worker_keeps_complete_intermediate_file_after_model_failure(tmp_path, monkeypatch, backend):
+@pytest.mark.parametrize('backend', ['liteagent', 'jiuwenswarm', 'codex'])
+def test_native_worker_keeps_complete_intermediate_file_after_model_failure(tmp_path, monkeypatch,
+    backend):
     from corsi.adapters.workers import native_edit
     workspace, state = tmp_path / 'workspace', tmp_path / 'state'
     workspace.mkdir()
@@ -113,15 +116,18 @@ def test_native_worker_keeps_complete_intermediate_file_after_model_failure(tmp_
         product.write_text('{"version":1}')
         return '', dict(status='error', error='output limit reached', usage={})
     monkeypatch.setattr(native_edit, 'call_backend', failed_call)
-    asyncio.run(native_edit.edit(SimpleNamespace(workspace=workspace, state_dir=state, prompt_file=prompt,
+    asyncio.run(native_edit.edit(SimpleNamespace(workspace=workspace, state_dir=state,
+        prompt_file=prompt,
         tools_file=None, seconds=30, backend=backend, editable=['harness.json'], agent_id='a')))
     assert json.loads(product.read_text())['version'] == 1
     audit = json.loads((state / 'native-worker.json').read_text())
     assert audit['stopped'] is True and audit['turns'][0]['status'] == 'error'
 
 
-@pytest.mark.parametrize('settings,expected', [({}, 32000), ({'max_tokens': None}, None), ({'max_tokens': 512}, 512)])
-def test_task_file_controls_output_limit_without_changing_worker_default(tmp_path, monkeypatch, settings, expected):
+@pytest.mark.parametrize('settings,expected', [({}, 32000), ({'max_tokens': None}, None),
+    ({'max_tokens': 512}, 512)])
+def test_task_file_controls_output_limit_without_changing_worker_default(tmp_path, monkeypatch,
+    settings, expected):
     from corsi.adapters.workers import native_edit
     workspace, state = tmp_path / 'workspace', tmp_path / 'state'
     workspace.mkdir()
@@ -134,6 +140,8 @@ def test_task_file_controls_output_limit_without_changing_worker_default(tmp_pat
         assert max_tokens == expected
         return '{"done":true}', dict(status='finished', error=None)
     monkeypatch.setattr(native_edit, 'call_backend', call)
-    asyncio.run(native_edit.edit(SimpleNamespace(workspace=workspace, state_dir=state, prompt_file=prompt,
-        tools_file='worker.json', seconds=30, backend='miniagent', editable=['harness.json'], agent_id='a')))
+    asyncio.run(native_edit.edit(SimpleNamespace(workspace=workspace, state_dir=state,
+        prompt_file=prompt,
+        tools_file='worker.json', seconds=30, backend='liteagent', editable=['harness.json'],
+        agent_id='a')))
     assert json.loads((state / 'native-worker.json').read_text())['stopped']

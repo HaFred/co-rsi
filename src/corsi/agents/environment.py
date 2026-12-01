@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Check the framework and the selected Harness environment."""
 
@@ -10,7 +9,7 @@ import tomllib
 from corsi.agents.assets import asset
 
 
-def check(backend="miniagent", *, environment=None, cancelled=lambda: False):
+def check(backend="liteagent", *, environment=None, cancelled=lambda: False):
     from corsi.agents.registry import harness, resolve
     from corsi.doctor import host_checks
 
@@ -61,7 +60,9 @@ def check(backend="miniagent", *, environment=None, cancelled=lambda: False):
             issues.append(f"{backend} requires a prepared source --environment")
         else:
             try:
-                result["source_environment"] = resolve(selected.source_environment_check)(environment)
+                result[
+                    "source_environment"
+                ] = resolve(selected.source_environment_check)(environment)
             except (ValueError, RuntimeError, OSError) as exc:
                 issues.append(str(exc))
     else:

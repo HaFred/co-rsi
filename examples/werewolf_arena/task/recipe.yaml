@@ -5,8 +5,8 @@ target:
   include:
   - agents/jiuwenswarm-evidence/harness.json
   - agents/jiuwenswarm-planning/harness.json
-  - agents/miniagent-evidence/harness.json
-  - agents/miniagent-planning/harness.json
+  - agents/liteagent-evidence/harness.json
+  - agents/liteagent-planning/harness.json
   - agents/codex-evidence/harness.json
   - agents/codex-planning/harness.json
   - context/**
@@ -23,8 +23,8 @@ scope:
   editable:
   - agents/jiuwenswarm-evidence/harness.json
   - agents/jiuwenswarm-planning/harness.json
-  - agents/miniagent-evidence/harness.json
-  - agents/miniagent-planning/harness.json
+  - agents/liteagent-evidence/harness.json
+  - agents/liteagent-planning/harness.json
   - agents/codex-evidence/harness.json
   - agents/codex-planning/harness.json
   readonly:
@@ -115,14 +115,14 @@ orchestrator:
             - OPENAI_BASE_URL
             - MODEL_NAME
             - CORSI_JIUWEN_BACKEND
-          miniagent-evidence:
+          liteagent-evidence:
             backend: command
             command: /opt/corsi-env/bin/python
             args:
             - -m
             - corsi.adapters.workers.native_edit
             - --backend
-            - miniagent
+            - liteagent
             - --workspace
             - '{workspace}'
             - --prompt-file
@@ -130,9 +130,9 @@ orchestrator:
             - --state-dir
             - '{state_dir}'
             - --agent-id
-            - miniagent-evidence
+            - liteagent-evidence
             - --editable
-            - agents/miniagent-evidence/harness.json
+            - agents/liteagent-evidence/harness.json
             - --seconds
             - '1800'
             - --tools-file
@@ -148,14 +148,14 @@ orchestrator:
             - OPENAI_BASE_URL
             - MODEL_NAME
             - CORSI_JIUWEN_BACKEND
-          miniagent-planning:
+          liteagent-planning:
             backend: command
             command: /opt/corsi-env/bin/python
             args:
             - -m
             - corsi.adapters.workers.native_edit
             - --backend
-            - miniagent
+            - liteagent
             - --workspace
             - '{workspace}'
             - --prompt-file
@@ -163,9 +163,9 @@ orchestrator:
             - --state-dir
             - '{state_dir}'
             - --agent-id
-            - miniagent-planning
+            - liteagent-planning
             - --editable
-            - agents/miniagent-planning/harness.json
+            - agents/liteagent-planning/harness.json
             - --seconds
             - '1800'
             - --tools-file

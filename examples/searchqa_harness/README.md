@@ -1,6 +1,6 @@
 # SearchQA Harness 示例
 
-本案例用同一组 Test 题比较初始 MiniAgent Harness 与演进选中的版本。[CLI 用户指南](../../docs/zh/tutorial/01-first-evolution.md) · [WorkSwarm 用户指南](../../docs/zh/how-to/run-in-workswarm.md)
+本案例用同一组 Test 题比较初始 LiteAgent Harness 与演进选中的版本。[CLI 用户指南](../../docs/zh/tutorial/01-first-evolution.md) · [WorkSwarm 用户指南](../../docs/zh/how-to/run-in-workswarm.md)
 
 ## 固定数据和配置
 
@@ -27,6 +27,6 @@ WorkSwarm 从「API 与模型」保存答题配置，单独指定 Worker 时可�
 
 输出目录中的 `input/dataset/manifest.json` 保存固定题目成员和协议，`README.md` 是运行报告，`changes.md` 记录演进产生的资源差异。恢复和报告用法见 [CLI 用户指南](../../docs/zh/tutorial/01-first-evolution.md#恢复或另开一次运行)。
 
-可选的 [RRSI 演进示例](variants/miniagent-rrsi.yaml) 使用自己的任务条件。 [RRSI 运行说明](../../docs/zh/how-to/configure-rrsi.md)
+可选的 [RRSI 演进示例](variants/liteagent-rrsi.yaml) 使用自己的任务条件。 [RRSI 运行说明](../../docs/zh/how-to/configure-rrsi.md)
 
 要验证官方 Codex、DSH、Pi 或 Claude Code 的安装与运行链路，使用[单题自检](../hello_world/README.md)。

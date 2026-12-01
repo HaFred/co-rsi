@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Allowed provider extensions; role-owned request fields cannot be overridden."""
 
@@ -16,14 +15,6 @@ EXTRA_BODY_FIELDS = frozenset(
         "include_stop_str_in_output",
     }
 )
-
-
-def uses_responses(model_api, model_name):
-    """Resolve the MiniAgent protocol once for its model and Broker routes."""
-    return model_api == "responses" or (
-        model_api == "auto"
-        and model_name.removeprefix("openai/").startswith(("gpt-", "o1", "o3", "o4"))
-    )
 
 
 def validate_extra_body(value):

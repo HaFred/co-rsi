@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Native HTTP recovery rules plus representative supervised end-to-end flows."""
 
@@ -11,7 +10,7 @@ from corsi.kernel.assembly import create_run
 from corsi.kernel.recipe import load_recipe
 from corsi.substrate.reporting import read_report
 from tests.support.evaluation_recovery_fixtures import environment, recipe
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def test_transient_retry_keeps_unknown_usage_and_finishes(tmp_path, monkeypatch, direct_evaluation):

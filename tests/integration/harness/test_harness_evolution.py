@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Three actual native Agent attempts: promote, reject, preserve, final audit.
 
@@ -17,7 +16,7 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import load_recipe
 from corsi.substrate.reporting import read_report
 from tests.support.harness import prepare
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def test_three_attempts_preserve_promoted_parent_and_keep_test_out_of_worker(tmp_path, monkeypatch):

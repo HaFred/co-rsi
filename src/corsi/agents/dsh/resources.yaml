@@ -1,4 +1,7 @@
-prompt:
-  - AGENTS.md
-plugin:
-  - plugins/**
+dsh:
+  prompt:
+    - AGENTS.md
+  plugin:
+    - plugins/**
+  code:
+    - dsh/**

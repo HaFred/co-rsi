@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Native baseline configuration, resource selection and transport boundaries."""
 
@@ -7,7 +6,7 @@ import yaml
 
 from corsi.adapters.shared.native_options import native_llm, normalize_native
 from corsi.adapters.workers.client import AgentClient
-from corsi.agents.miniagent import materialize_benchmark
+from corsi.agents.liteagent import materialize_benchmark
 from corsi.run.experiment import ExperimentError
 from corsi.run.experiment import load_legacy_experiment as load_experiment
 from tests.support.paths import PROJECT
@@ -16,7 +15,7 @@ from tests.support.paths import PROJECT
 def test_config_reaches_native_model_and_preserves_default_profile(tmp_path, monkeypatch):
     for name in ("aime", "searchqa", "hotpotqa", "nq", "triviaqa", "musique"):
         config = load_experiment(PROJECT / f"tests/fixtures/native-baseline/{name}.yaml")["config"]
-        target = normalize_native(dict(config["agent"]["target"], backend="miniagent"), PROJECT)
+        target = normalize_native(dict(config["agent"]["target"], backend="liteagent"), PROJECT)
         for key, value in dict(
             OPENAI_API_KEY="local-key",
             OPENAI_BASE_URL="http://local",
@@ -35,7 +34,7 @@ def test_config_reaches_native_model_and_preserves_default_profile(tmp_path, mon
     source = materialize_benchmark(tmp_path / "default")
     assert not yaml.safe_load((source / "agent.yaml").read_text())["tools"]
     with pytest.raises(ValueError, match="Worker"):
-        AgentClient(container_image="example", backend="miniagent", enable_file_tools=True)
+        AgentClient(container_image="example", backend="liteagent", enable_file_tools=True)
 
 
 def test_native_profile_requires_isolation_and_cannot_evolve(tmp_path):

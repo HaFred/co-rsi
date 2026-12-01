@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Select the Broker needed by active Recipe components."""
 
@@ -8,8 +7,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from corsi.agents.registry import HARNESSES
 from corsi.adapters.workers.client import AgentClient
+from corsi.agents.registry import HARNESSES
 from corsi.substrate.configuration import active_reference
 from corsi.substrate.sandbox.payload import TRANSPORT, validate_call_budget
 
@@ -113,20 +112,22 @@ def gateway_policy(selected):
         if endpoint.scheme not in ("http", "https") or not endpoint.hostname:
             raise ValueError("Broker model gateway requires an HTTP(S) base URL")
         if endpoint.hostname in {"localhost", "127.0.0.1", "::1"}:
-            raise ValueError("Set a model base URL reachable from Docker, such as host.docker.internal")
+            raise ValueError("Set a model base URL reachable from"
+            " Docker, such as host.docker.internal")
         llm.update(max_tokens=65536, reasoning_effort=options.get("reasoning_effort"))
         model = llm["model_name"]
         entry = dict(llm=llm, max_calls=cap, timeout=900)
         if model in gateways:
             current = gateways[model]
             if any(current[key] != value for key, value in entry.items()):
-                raise ValueError("One Broker model name cannot select different credential or reasoning policies")
+                raise ValueError("One Broker model name cannot select"
+                " different credential or reasoning policies")
         else:
             current = gateways[model] = entry
-        if options.get("backend") == "miniagent" and not options.get("worker"):
-            from corsi.adapters.shared.native_options import miniagent_web
+        if options.get("backend") == "liteagent" and not options.get("worker"):
+            from corsi.adapters.shared.native_options import liteagent_web
 
-            web = miniagent_web(options)
+            web = liteagent_web(options)
             if web and current.setdefault("web", web) != web:
                 raise ValueError("One Broker model name cannot select different document services")
         if options.get("worker"):
@@ -141,17 +142,12 @@ def required_capabilities(selected):
         if options.get("native_session"):
             capabilities.add("native_session_v1")
         elif options.get("worker"):
-            if options["backend"] == "miniagent":
-                capabilities.update(("native_worker_v1", "miniagent_workspace_worker"))
-                from corsi.adapters.shared.worker_options import worker_wire_api
-
-                model = os.environ.get(options.get("model_env", "MODEL_NAME"), "")
-                if worker_wire_api("miniagent", options.get("model_api", "auto"), model) == "responses":
-                    capabilities.add("native_worker_responses")
+            if options["backend"] == "liteagent":
+                capabilities.update(("native_worker_v1", "liteagent_workspace_worker"))
             elif options["backend"] == "jiuwenswarm":
                 capabilities.add("jiuwenswarm_worker")
-        if options.get("backend") == "miniagent":
-            capabilities.update(("independent_miniagent_call_budget", "miniagent_task_gateway"))
+        if options.get("backend") == "liteagent":
+            capabilities.update(("independent_liteagent_call_budget", "liteagent_task_gateway"))
         if backend is None:
             continue
         if backend.wire_api == "responses":
@@ -204,11 +200,13 @@ def check_external_budgets(client, selected):
     if not required_capabilities(selected) <= set(capabilities):
         raise ValueError(capability_error)
     worker_limits = health.get("gateway_worker_max_calls", {})
-    if any(options.get("worker") for options, _ in selected) and not isinstance(worker_limits, dict):
+    if any(options.get("worker") for options, _ in selected) and not isinstance(worker_limits,
+        dict):
         raise ValueError("External Broker returned invalid Worker call budgets")
     for options, _ in selected:
         model = options.get("model") or os.environ.get(options.get("model_env", "MODEL_NAME"))
-        limit = worker_limits.get(model, limits.get(model)) if options.get("worker") else limits.get(model)
+        limit = worker_limits.get(model,
+            limits.get(model)) if options.get("worker") else limits.get(model)
         if type(limit) is not int or limit <= 0:
             raise ValueError("External Broker has no call budget for the selected model")
         check_task_budget(options, limit)
@@ -219,7 +217,7 @@ def check_task_budget(options, cap):
     if options.get("worker"):
         validate_call_budget(None, options.get("max_calls", turns), cap)
         return
-    logical_steps = turns if options.get("backend") == "miniagent" else None
+    logical_steps = turns if options.get("backend") == "liteagent" else None
     physical_default = cap if logical_steps is not None else turns
     validate_call_budget(logical_steps, options.get("max_calls", physical_default), cap)
 
@@ -246,7 +244,8 @@ def readiness(config, *, offline, cancelled):
     return [check(
         "broker.readiness",
         "pass" if ready else "warn",
-        "Shared Broker is ready" if ready else "CO-RSI will prepare matching images and a Broker on first execution",
+        "Shared Broker is ready" if ready else "CO-RSI will prepare matching images"
+        " and a Broker on first execution",
     )]
 
 
@@ -281,7 +280,7 @@ def connection(config, root, *, offline, cancelled, path="reports/local-broker.j
     )
     if pinned is None:
         publish(root, path, json.dumps(provenance, indent=2))
-    os.environ.update(zip(BROKER_ENV, (url, str(secret))))
+    os.environ.update(zip(BROKER_ENV, (url, str(secret)), strict=True))
     try:
         yield
     finally:

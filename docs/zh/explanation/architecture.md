@@ -57,7 +57,7 @@ CO-RSI 把可替换的演进策略建立在共同的执行底座上。一次运�
 | [`agents/`](../../../src/corsi/agents) · [`adapters/`](../../../src/corsi/adapters) | Harness 的资源和后端环境，以及 Target、Benchmark、Worker 与其他外部接入。 |
 | [`substrate/`](../../../src/corsi/substrate) · [`views/`](../../../src/corsi/views) | 快照、存储、评测、计量、观测和隔离，以及对正式结果的读取、汇总与比较。 |
 
-Harness Target 负责将题目和候选快照提交给 Broker。底座的 Broker 服务管理任务容器，Responses 网关在独立容器内持有上游凭据并回收调用用量。[Target 客户端](../../../src/corsi/adapters/targets/harness/broker.py) · [Broker 服务](../../../src/corsi/substrate/sandbox/experiment_broker.py) · [Responses 网关](../../../src/corsi/substrate/sandbox/responses_gateway.py)
+Harness Target 负责将题目和候选快照提交给 Broker。底座的 Broker 服务管理任务容器，Responses 网关在独立容器内持有上游凭据并回收调用用量。[Broker Task 客户端](../../../src/corsi/adapters/shared/broker_task.py) · [Broker 服务](../../../src/corsi/substrate/sandbox/experiment_broker.py) · [Responses 网关](../../../src/corsi/substrate/sandbox/gateways/responses.py)
 
 Runner、Worker、Benchmark 和 Operator 共用底座的命令执行与进程监督。容器沙箱的命令载荷有自己的入口。[进程管理](../../../src/corsi/substrate/process) · [沙箱命令载荷](../../../src/corsi/substrate/sandbox/process.py)
 

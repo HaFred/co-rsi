@@ -36,7 +36,7 @@ Look up the name bound by a recipe under each stage.
 | optimize | `ace_playbook_updater` | [ACEPlaybookUpdater](../../../library/operators/optimize/ace_playbook_updater.py) |
 | optimize | `agentic_mutator` | [AgenticMutator](../../../library/operators/optimize/agentic_mutator.py) |
 | optimize | `ahe_agentic_mutator` | [AHEAgenticMutator](../../../library/operators/optimize/ahe_agentic_mutator.py) |
-| optimize | `ahe_miniagent_mutator` | [AHEMiniAgentMutator](../../../library/operators/optimize/ahe_miniagent_mutator.py) |
+| optimize | `ahe_liteagent_mutator` | [AHELiteAgentMutator](../../../library/operators/optimize/ahe_liteagent_mutator.py) |
 | optimize | `artifact_agent` | [ArtifactAgent](../../../library/operators/optimize/artifact.py) |
 | optimize | `artifact_patch` | [ArtifactPatch](../../../library/operators/optimize/artifact.py) |
 | optimize | `artifact_single_agent` | [ArtifactSingleAgent](../../../library/operators/optimize/artifact_single.py) |

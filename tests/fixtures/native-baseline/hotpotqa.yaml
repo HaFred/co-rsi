@@ -10,5 +10,5 @@ benchmark:
       val: ../experiment-composition/datasets/local/hotpotqa/val.jsonl
   scoring: hotpot_answer_em_f1
   source: local
-extends: ../../../src/corsi/agents/miniagent/qa-isolated.yaml
-name: hotpotqa-miniagent-flashrsi-native-initial
+extends: ../harness/qa-isolated.yaml
+name: hotpotqa-liteagent-flashrsi-native-initial

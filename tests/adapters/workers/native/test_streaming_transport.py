@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Stream collection preserves tools, terminal usage, authority and failure visibility."""
 
@@ -9,9 +8,9 @@ from io import BytesIO
 import pytest
 
 from corsi.adapters.workers.client import AgentClient
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import read_chat_stream
+from corsi.substrate.sandbox.gateways.chat import read_chat_stream
 from tests.support.gateway_provider import body, call, server
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.streaming_transport_fixtures import stream
 
 
@@ -96,7 +95,7 @@ def test_truncated_stream_keeps_only_observed_usage_and_never_success(
 ):
     import http.client
 
-    from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import Gateway
+    from corsi.substrate.sandbox.gateways.chat import Gateway
 
     usage = dict(prompt_tokens=4, completion_tokens=2, total_tokens=6)
 

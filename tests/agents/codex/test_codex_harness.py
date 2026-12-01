@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavior evidence for registered Codex resources, subprocess and Responses wire."""
 
@@ -8,9 +7,9 @@ import pytest
 
 from corsi.agents.codex import materialize_benchmark, normalize_options
 from corsi.agents.codex.runner import CodexAdapter
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import handler
 from corsi.run.experiment import load_experiment, plan_experiment
-from corsi.substrate.sandbox.responses_gateway import ResponsesGateway, normalized_usage
+from corsi.substrate.sandbox.gateways.chat import handler
+from corsi.substrate.sandbox.gateways.responses import ResponsesGateway, normalized_usage
 from tests.support.codex_provider import events, provider, serve
 
 

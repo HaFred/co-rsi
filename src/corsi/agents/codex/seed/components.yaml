@@ -1,9 +1,0 @@
-prompt:
-  - AGENTS.md
-skill:
-  - skills/**
-plugin:
-  - plugins/**
-  - .agents/plugins/marketplace.json
-config:
-  - config.toml

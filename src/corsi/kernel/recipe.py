@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Detached Recipe loading; no run resources or model clients are created here."""
 
@@ -105,7 +104,8 @@ def load_recipe(
             components=components, cancelled=cancelled
         )
     except RecursionError:
-        raise RecipeError([dict(path="recipe", reason="Recursive YAML aliases are unsupported")]) from None
+        raise RecipeError([dict(path="recipe", reason="Recursive YAML aliases"
+        " are unsupported")]) from None
 
 
 def _resource(value, base, path):
@@ -544,6 +544,9 @@ def _normalize_components(
             parent[key] = checked(path, lambda p=parent, k=key: _reference(p[k]))
     if errors:
         raise RecipeError(errors)
+    from corsi.run.harness import bind_target_scoped_filter
+
+    bind_target_scoped_filter(target, operators)
     if not components:
         config.update(
             target=target,
@@ -636,7 +639,8 @@ def _normalize_components(
                 dict(
                     path="operators.optimize",
                     reason=(
-                        f"The selected Diagnose operator must provide plan format {required!r} for Optimize"
+                        f"The selected Diagnose operator must provide"
+                        f" plan format {required!r} for Optimize"
                     ),
                 )
             )

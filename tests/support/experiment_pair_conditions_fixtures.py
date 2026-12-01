@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared test components for experiment pair conditions fixtures."""
 
@@ -19,7 +18,7 @@ def config(tokens=16384, *, name="example", attempts=0, sealed_only=False):
     return dict(
         name=name,
         agent=dict(
-            backend="miniagent",
+            backend="liteagent",
             resources="fixed",
             target=dict(
                 model_env="MODEL_NAME",
@@ -69,7 +68,7 @@ def prepared(root, value, *, resources=None, legacy_files=False, manifest_key="s
             adapter=dict(
                 module="corsi.adapters.targets.harness.legacy",
                 name="SnapshotHarness",
-                config=dict(value["agent"]["target"], backend="miniagent"),
+                config=dict(value["agent"]["target"], backend="liteagent"),
             ),
         )
     )

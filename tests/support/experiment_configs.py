@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Compose stable fixture selections for tests that exercise flat Recipe wiring."""
 
@@ -12,7 +11,8 @@ ROOT = PROJECT / "tests/fixtures/experiment-composition"
 
 
 def entry(
-    benchmark="searchqa", method="component", mode="evolution", harness="miniagent", dataset="sampled"
+    benchmark="searchqa", method="component", mode="evolution", harness="liteagent",
+    dataset="sampled"
 ):
     if benchmark in ("hotpotqa", "nq", "triviaqa", "musique"):
         dataset = "local"
@@ -21,9 +21,8 @@ def entry(
         name=f"{harness}-{benchmark}-{method}-{mode}",
         harness=str(
             PROJECT
-            / "src/corsi/agents"
-            / harness
-            / ("miniagent-runtime.yaml" if harness == "miniagent" else "jiuwenswarm.yaml")
+            / "config/legacy/harness"
+            / ("liteagent-runtime.yaml" if harness == "liteagent" else "jiuwenswarm.yaml")
         ),
         dataset=str(ROOT / "datasets" / dataset / (benchmark + ".yaml")),
         method=str(ROOT / "methods" / (method + ".yaml")),
@@ -35,7 +34,7 @@ def configuration(
     benchmark="searchqa",
     method="component",
     mode="evolution",
-    harness="miniagent",
+    harness="liteagent",
     dataset="sampled",
     overrides=None,
 ):
@@ -65,7 +64,7 @@ def write_config(
     benchmark="searchqa",
     method="component",
     mode="evolution",
-    harness="miniagent",
+    harness="liteagent",
     dataset="sampled",
     overrides=None,
     legacy=False,
@@ -81,8 +80,8 @@ def write_config(
 
 def write_single_config(path, value):
     """Materialize an old fixture definition before exercising new-run entry points."""
-    from tests.support.experiment_fixture_builder import portable_experiment
     from corsi.run.experiment import load_legacy_experiment
+    from tests.support.experiment_fixture_builder import portable_experiment
 
     path = Path(path)
     if value.get("schema_version") == 3:

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """One formal isolated Task before exercising search, with local HTTP only."""
 
@@ -13,7 +12,7 @@ import yaml
 from corsi.agents.jiuwenswarm import materialize_benchmark
 from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
 from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),

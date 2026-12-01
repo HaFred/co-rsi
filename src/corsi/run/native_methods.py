@@ -1,10 +1,9 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """C-only configuration assembly for the existing A method implementations."""
 
 import shutil
 
-from corsi.substrate.configuration import fields, integer
+from corsi.substrate.configuration import fields
 
 NORMAL_ENDINGS = {
     "gepa": ("epoch_limit", "metric_budget", "attempt_limit"),
@@ -87,9 +86,10 @@ def configure(config, *, sources=None):
     config["orchestrator"] = dict(use=use, config=flow_config, operators=override["operators"])
     optimize_override = override["operators"].get("optimize", {})
     default_ahe = method == "ahe" and recipe_path is None
-    if default_ahe and isinstance(optimize_override, dict) and not optimize_override.keys() & {"use", "module", "name"}:
+    if default_ahe and isinstance(optimize_override,
+        dict) and not optimize_override.keys() & {"use", "module", "name"}:
         optimize = definition["operators"]["optimize"]
-        optimize["use"] = "ahe_miniagent_mutator"
+        optimize["use"] = "ahe_liteagent_mutator"
         del optimize["config"]["agent"], optimize["config"]["timeout"]
     if not isinstance(config.get("loop"), dict):
         raise ValueError("Native methods require a loop mapping")
@@ -113,7 +113,8 @@ def configure(config, *, sources=None):
             steps = flow_config["num_epochs"] * batches
             loop["max_attempts"] = 2 * min(steps, flow_config["max_steps"] or steps)
         else:
-            loop["max_attempts"] = flow_config.get("max_steps", template["loop"].get("max_attempts", 1))
+            loop["max_attempts"] = flow_config.get("max_steps", template["loop"].get("max_attempts",
+                1))
     if loop.get("stage_timeout") is None:
         loop.pop("stage_timeout", None)
     config["loop"] = _merge(template["loop"], loop)
@@ -160,22 +161,22 @@ def harness_adaptations(policy, *, instruction_file):
     return result
 
 
-def is_miniagent_editor(binding):
-    return binding.get("use") == "ahe_miniagent_mutator" or (
+def is_liteagent_editor(binding):
+    return binding.get("use") == "ahe_liteagent_mutator" or (
         binding.get("module"),
         binding.get("name"),
-    ) == ("library.operators.optimize.ahe_miniagent_mutator", "AHEMiniAgentMutator")
+    ) == ("library.operators.optimize.ahe_liteagent_mutator", "AHELiteAgentMutator")
 
 
 def preflight(config):
     if not config["loop"]["max_attempts"]:
         return
     optimize = config.get("orchestrator", {}).get("operators", {}).get("optimize", {})
-    if is_miniagent_editor(optimize):
-        from corsi.agents.miniagent import check_resources
+    if is_liteagent_editor(optimize):
+        from corsi.agents.liteagent import check_resources
 
         if check_resources():
-            raise ValueError("Built-in MiniAgent resources are unavailable")
+            raise ValueError("Built-in LiteAgent resources are unavailable")
         return
     if optimize.get("use") != "ahe_agentic_mutator" and optimize.get("name") != "AHEAgenticMutator":
         return

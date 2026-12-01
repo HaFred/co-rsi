@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Composed selectors freeze a complete, validated V1 execution configuration."""
 
@@ -28,21 +27,21 @@ def assets(tmp_path):
     comparison = PROJECT / "tests/fixtures/experiment-composition"
     for folder in ("datasets", "methods"):
         shutil.copytree(comparison / folder, root / folder)
-    agents = EXPERIMENTS.parent / "src/corsi/agents"
+    agents = PROJECT / "config/legacy/harness"
     local = root / "_base"
     local.mkdir()
-    for backend in ("miniagent", "jiuwenswarm"):
+    for backend in ("liteagent", "jiuwenswarm"):
         (root / backend).mkdir()
-        shutil.copy(agents / backend / f"components-{backend}.yaml", local)
-        source = "miniagent-runtime.yaml" if backend == "miniagent" else "jiuwenswarm.yaml"
-        shutil.copy(agents / backend / source, local / f"{backend}.yaml")
+        shutil.copy(agents / f"components-{backend}.yaml", local)
+        source = "liteagent-runtime.yaml" if backend == "liteagent" else "jiuwenswarm.yaml"
+        shutil.copy(agents / source, local / f"{backend}.yaml")
     return root
 
 
 def select(
     root,
     *,
-    backend="miniagent",
+    backend="liteagent",
     name="searchqa",
     method="component",
     source="local",
@@ -72,7 +71,7 @@ def update(path, edit):
     path.write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
 
 
-@pytest.mark.parametrize("backend", ["miniagent", "jiuwenswarm"])
+@pytest.mark.parametrize("backend", ["liteagent", "jiuwenswarm"])
 @pytest.mark.parametrize("method", ["component", "gepa", "ace", "opro", "ahe"])
 def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, backend, method):
     fixed = load_experiment(select(assets, backend=backend, method=method))
@@ -114,7 +113,7 @@ def test_both_harnesses_use_the_complete_shared_algorithm_parameters(assets, met
         load_experiment(select(assets, backend=backend, name=name, method=method, source=source))[
             "config"
         ]
-        for backend in ("miniagent", "jiuwenswarm")
+        for backend in ("liteagent", "jiuwenswarm")
     ]
     assert configs[0]["training"] == configs[1]["training"] == definition["training"]
     parameters = []
@@ -229,7 +228,7 @@ def test_method_cannot_reintroduce_harness_specific_algorithm_variants(assets, v
         load_experiment(path)
 
 
-@pytest.mark.parametrize("backend", ["miniagent", "jiuwenswarm"])
+@pytest.mark.parametrize("backend", ["liteagent", "jiuwenswarm"])
 def test_harness_method_adapters_do_not_redefine_shared_algorithm_parameters(assets, backend):
     harness = yaml.safe_load((assets / "_base" / (backend + ".yaml")).read_text(encoding="utf-8"))
     for patch in harness["methods"].values():
@@ -267,12 +266,12 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
         update(assets / "methods/component.yaml", lambda value: value.update(benchmark={}))
     elif case == "harness_search":
         update(
-            assets / "_base/miniagent.yaml",
+            assets / "_base/liteagent.yaml",
             lambda value: value["methods"]["component"].update(evolution=dict(search={})),
         )
     elif case == "benchmark_surface":
         update(
-            assets / "_base/miniagent.yaml",
+            assets / "_base/liteagent.yaml",
             lambda value: value["benchmarks"].update(searchqa=dict(agent=dict(components={}))),
         )
     elif case == "unknown_mode":
@@ -312,7 +311,7 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
 def test_harness_baseline_cannot_reintroduce_algorithm_parameters(assets, field, value):
     path = select(assets, mode="baseline")
     update(
-        assets / "_base/miniagent.yaml",
+        assets / "_base/liteagent.yaml",
         lambda runtime: runtime["config"]["evolution"].update({field: value}),
     )
     with pytest.raises(

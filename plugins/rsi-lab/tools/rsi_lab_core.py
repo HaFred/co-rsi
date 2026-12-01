@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Read-only adapters and run control for the CO-RSI evaluation platform.
 
@@ -17,7 +16,6 @@ import inspect
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -432,7 +430,8 @@ def _selectable_configs(root: Path):
 
 
 def _within_config_area(root: Path, path: Path) -> bool:
-    scopes = ("examples", WORKSPACE_CONFIGS, "experiments", "src/corsi/agents")
+    scopes = ("examples", WORKSPACE_CONFIGS, "experiments", "src/corsi/agents",
+        "config/legacy/harness")
     return any(path.is_relative_to(root / scope) for scope in scopes)
 
 
@@ -445,7 +444,8 @@ def _official_cases(root: Path) -> dict:
 
 def _builtin_config(root: Path, name: str) -> Path:
     catalog = _official_cases(root)
-    relative = catalog["configurations"].get(catalog.get("configuration_aliases", {}).get(name, name))
+    relative = catalog["configurations"].get(catalog.get("configuration_aliases", {}).get(name,
+        name))
     if relative is None:
         raise LabError("EXPERIMENT_OUTSIDE", f"无效的内置配置：{name}")
     return root / relative
@@ -570,7 +570,9 @@ def _resolved_config(parent: dict[str, Any], child: dict[str, Any]) -> dict[str,
     parent_policy = parent.get("evolution") or {}
     child_policy = child.get("evolution") or {}
     both_policies = isinstance(parent_policy, dict) and isinstance(child_policy, dict)
-    if both_policies and "strategy" in child_policy and child_policy["strategy"] != parent_policy.get("strategy"):
+    if both_policies and "strategy" in child_policy and child_policy[
+        "strategy"
+    ] != parent_policy.get("strategy"):
         merged["evolution"] = dict(child_policy)
     parent_operators = parent.get("operators")
     child_operators = child.get("operators")
@@ -1138,7 +1140,8 @@ def _artifact_operator_options(root: Path, recipe: dict[str, Any]) -> dict[str, 
     """Use the registry of the checkout that will execute the Recipe."""
     registered = _registry_entries(root)
     group = recipe.get("orchestrator", {}).get("use") == "artifact_group"
-    group_only = {"artifact_single_patch", "artifact_single_agent", "artifact_single_session", "group_lexicographic"}
+    group_only = {"artifact_single_patch", "artifact_single_agent", "artifact_single_session",
+        "group_lexicographic"}
     choices = {stage: set() for stage in STAGES}
     for entry in registered:
         stage, name = entry["stage"], entry["name"]
@@ -1298,7 +1301,9 @@ def _artifact_recipe(
         if runtime is not None:
             if not resolved.is_relative_to(runtime):
                 raise LabError("ARTIFACT_RESOURCE", f"资源须位于运行时目录内：{field}")
-            section[key] = (PurePosixPath("/rsi-platform") / resolved.relative_to(runtime).as_posix()).as_posix()
+            section[key] = (PurePosixPath(
+                "/rsi-platform"
+            ) / resolved.relative_to(runtime).as_posix()).as_posix()
         else:
             section[key] = str(resolved)
     for field, relative in (manifest.get("run_paths") or {}).items():
@@ -1576,7 +1581,8 @@ def _artifact_docker_bind_root(path: Path) -> str:
 
 
 def _artifact_pipeline(root: Path, run_root: Path, experiment: str, env_file: Path | None,
-                       dry_run: bool) -> tuple[list[dict[str, Any]], dict[str, Any] | None, dict[str, str]]:
+                       dry_run: bool) -> tuple[list[dict[str, Any]], dict[str, Any] | None,
+                           dict[str, str]]:
     descriptor = _read_json(_artifact_descriptor(root, experiment.removeprefix(ARTIFACT_PREFIX)))
     recipe_path = run_root / "input" / "recipe.yaml"
     running_input = _read_json(run_root / "input" / "artifact.json")
@@ -1599,7 +1605,8 @@ def _artifact_pipeline(root: Path, run_root: Path, experiment: str, env_file: Pa
     commands = []
     for step in steps:
         container = f"rsi-artifact-{hashlib.sha256(str(run_root).encode()).hexdigest()[:16]}-{step}"
-        argv = _artifact_container(run_root, runtime, image, container, docker_images=docker_images, keys=tuple(keys),
+        argv = _artifact_container(run_root, runtime, image, container, docker_images=docker_images,
+            keys=tuple(keys),
                                    python=manifest.get("runtime_python") or ARTIFACT_PYTHON)
         command = "prepare" if step == "init" else "run"
         argv += ["-m", "corsi", command, "--output", "/work/run", "--format", "json"]
@@ -1713,7 +1720,8 @@ def export_artifact(root: Path, raw_name: str) -> dict[str, Any]:
         raise LabError("ARTIFACT_RUN", "该运行没有已记录的产物配置")
     if descriptor.get("runner") == "cannbench-product":
         runtime, _, _ = _artifact_template(root, descriptor["template"])
-        return _cannbench_runner().export(sys.modules[__name__], runtime, run_root, name, descriptor)
+        return _cannbench_runner().export(sys.modules[__name__], runtime, run_root, name,
+            descriptor)
     result = _read_json(run_root / "result.json") or {}
     selected = result.get("selected_version")
     if not selected or not re.fullmatch(r"[a-f0-9]{64}", selected):
@@ -1722,11 +1730,16 @@ def export_artifact(root: Path, raw_name: str) -> dict[str, Any]:
     target = run_root / "exports" / f"{name}-{selected[:12]}.zip"
     script = Path(__file__).with_name("rsi_lab_snapshot_export.py")
     image = manifest.get("runtime_image") or ARTIFACT_IMAGE
-    argv = _artifact_container(run_root, runtime, image, python=manifest.get("runtime_python") or ARTIFACT_PYTHON)
-    argv[-1:-1] = ["--network", "none", "--mount", docker_mount(script, "/rsi-export.py", readonly=True)]
+    argv = _artifact_container(run_root, runtime, image, python=manifest.get("runtime_python")
+        or ARTIFACT_PYTHON)
+    argv[-1:-1] = ["--network", "none", "--mount", docker_mount(script, "/rsi-export.py",
+        readonly=True)]
     exported = subprocess.run([*argv, "/rsi-export.py", "/work/run", selected,
-                               (PurePosixPath("/work") / target.relative_to(run_root).as_posix()).as_posix()],
-                              capture_output=True, encoding="utf-8", errors="replace", timeout=120, check=False)
+                               (PurePosixPath(
+                                   "/work"
+                               ) / target.relative_to(run_root).as_posix()).as_posix()],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=120,
+                              check=False)
     if exported.returncode:
         raise LabError("ARTIFACT_EXPORT", f"快照导出失败：{exported.stderr.strip()[-500:]}")
     return {"success": True, "path": str(target), "selected_version": selected}
@@ -1825,7 +1838,8 @@ def _build_catalog(root: Path) -> dict[str, Any]:
     for row in artifacts:
         scenario = scenarios.setdefault(row["benchmark"], {"id": row["benchmark"], "entries": []})
         scenario.update(
-            title=row["scenario_label"], has_recipe=True, optimization_objects=row["optimization_objects"]
+            title=row["scenario_label"], has_recipe=True,
+            optimization_objects=row["optimization_objects"]
         )
     return {
         "success": True,
@@ -1856,10 +1870,14 @@ def list_recent_templates(root: Path) -> list[str]:
 
 
 METHOD_DESCRIPTIONS = {
-    "gepa": "适合问答、检索或代码生成等有逐题反馈的任务。通过反思与 Pareto 候选选择优化系统提示词，按评测调用预算停止。",
-    "opro": "适合能够重复打分的问答、推理或代码生成任务。利用候选提示词的历史成绩，批量搜索更好的系统提示词。",
-    "ace": "适合反复遇到类似失败模式的问答、推理或工具任务。把成功策略和失败教训积累到系统提示词中的经验手册。",
-    "ahe": "适合工具调用、代码等 Agent 任务。优化 Harness 的运行流程、工具、配置和提示词，需要场景开放这些资源供编辑。",
+    "gepa": "适合问答、检索或代码生成等有逐题反馈的任务。通过反思与"
+    " Pareto 候选选择优化系统提示词，按评测调用预算停止。",
+    "opro": "适合能够重复打分的问答、推理或代码生成任务"
+    "。利用候选提示词的历史成绩，批量搜索更好的系统提示词。",
+    "ace": "适合反复遇到类似失败模式的问答、推理或工具任务"
+    "。把成功策略和失败教训积累到系统提示词中的经验手册。",
+    "ahe": "适合工具调用、代码等 Agent 任务。优化 Harness"
+    " 的运行流程、工具、配置和提示词，需要场景开放这些资源供编辑。",
 }
 
 
@@ -1899,10 +1917,11 @@ print(json.dumps({key: operator_slots(use)[1] for key, use in json.load(sys.stdi
             continue
         preset = artifact_method(root, method)
         bindings = _operator_bindings(preset)
+        operator_configs = {stage: binding.get("config", {}) for stage, binding in bindings.items()}
         templates.append(dict(id=method, label=preset["label"], description=preset["description"],
             optimization_objects=list(dict.fromkeys([*preset["optimization_objects"], "harness"])),
             orchestrator_config=preset["orchestrator"]["config"],
-            operator_configs={stage: binding.get("config", {}) for stage, binding in bindings.items()},
+            operator_configs=operator_configs,
             operator_choices=_artifact_operator_options(root, preset),
             operators={stage: _describe_operator(binding) for stage, binding in bindings.items()}))
     templates.append(_cannbench_runner().parallel_method())
@@ -2274,22 +2293,29 @@ def _copy_native_usage(container: dict[str, Any], target: Path) -> None:
 
 
 def _summary_copy_program():
-    return "import sys,json,tarfile\nfrom pathlib import Path\n" + inspect.getsource(records.summary_runtime_key) + r"""
+    return "import sys,json,tarfile\nfrom pathlib import Path\n" + inspect.getsource(
+        records.summary_runtime_key
+    ) + r"""
 r = Path(sys.argv[1])
 names = {'archive.jsonl', 'run-format.json', 'logs/native-usage.json', 'logs/runtime.log'}
 for line in (r/'archive.jsonl').open():
  try:
   row=json.loads(line)['event']; key=(row.get('metadata') or {}).get('key','')
   if (row['kind']=='usage_recorded' or row['kind']=='runtime_recorded' and summary_runtime_key(key)
-      or row['kind']=='checkpoint_imported' and row.get('metadata',{}).get('method')=='tree_exploration'):
+      or row['kind']=='checkpoint_imported'
+      and row.get('metadata',{}).get('method')=='tree_exploration'):
    names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path'))
-  names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path','').endswith('/native-usage.json'))
+  names.update(
+   a['path'] for a in row.get('artifacts',[])
+   if a.get('path','').endswith('/native-usage.json')
+  )
  except (ValueError,KeyError,TypeError): pass
 names.update(str(p.relative_to(r)) for p in (r/'observability').glob('*.jsonl'))
 with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as out:
  for name in sorted(names):
   p=r/name
-  if not Path(name).is_absolute() and '..' not in Path(name).parts and p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(r.resolve()):
+  if (not Path(name).is_absolute() and '..' not in Path(name).parts and p.is_file()
+      and not p.is_symlink() and p.resolve().is_relative_to(r.resolve())):
    out.add(p,arcname=name,recursive=False)
 """
 
@@ -2326,11 +2352,14 @@ def _copy_container_run(
         command = [docker, "exec", str(container["container"]), "python", "-c", program, *arguments]
     elif volume and (not full or not Path(volume).is_absolute()):
         command = [docker, "run", "--rm", "--network", "none", "--memory", "256m", "--cpus", "1",
-            "--mount", f"type=volume,source={volume},target={container.get('volume_target', '/work')},readonly",
-            "--entrypoint", "python", container.get("image") or _volume_reader_image(), "-c", program, *arguments]
+            "--mount", f"type=volume,source={volume},target="
+            f"{container.get('volume_target', '/work')},readonly",
+            "--entrypoint", "python", container.get("image") or _volume_reader_image(), "-c",
+            program, *arguments]
     if command is not None:
         try:
-            done = subprocess.run(command, capture_output=True, timeout=180 if full else 45, check=False)
+            done = subprocess.run(command, capture_output=True, timeout=180 if full else 45,
+                check=False)
         except (OSError, subprocess.SubprocessError) as error:
             return {"success": False, "error": str(error)}
         written = _extract_tar(done.stdout, target) if done.returncode == 0 else 0
@@ -2392,9 +2421,11 @@ def _container_revision(container):
     program = (
         "from pathlib import Path;import json,sys;r=Path(sys.argv[1]);"
         "ps=[r/'archive.jsonl',r/'logs/native-usage.json',*sorted((r/'observability').glob('*.jsonl'))];"
-        "print(json.dumps([(str(p.relative_to(r)),p.stat().st_size,p.stat().st_mtime_ns) for p in ps if p.is_file()]))"
+        "print(json.dumps([(str(p.relative_to(r)),p.stat().st"
+        "_size,p.stat().st_mtime_ns) for p in ps if p.is_file()]))"
     )
-    return docker_text(["exec", container["container"], "python", "-c", program, container["run_dir"]], timeout=5)
+    return docker_text(["exec", container["container"], "python", "-c", program,
+        container["run_dir"]], timeout=5)
 
 
 def sync_container_run(
@@ -2459,7 +2490,8 @@ def sync_container_run(
                             volume=container.get("volume"),
                             run_name=run_name,
                             mode=outcome.get("mode"),
-                            stopped_identity=stopped_identity, summary_version=1, remote_revision=revision,
+                            stopped_identity=stopped_identity, summary_version=1,
+                            remote_revision=revision,
                             sync_error=None,
                         ),
                     )
@@ -2895,7 +2927,8 @@ def _merge_container_rows(
         # Listing is a metadata read. Full Docker copies belong to detail refresh:
         # adopted stopped runs can take minutes to copy and serialize all readers.
         meta = _read_mirror_meta(container_mirror_root(root) / name)
-        sync: dict[str, Any] = {"success": not meta.get("sync_error"), "error": meta.get("sync_error")}
+        sync: dict[str, Any] = {"success": not meta.get("sync_error"),
+            "error": meta.get("sync_error")}
         has_archive = (run_dir / "archive.jsonl").is_file()
         tail = (
             _scan_runtime_log(run_dir) if has_archive else {"status": "no_log", "updated_at": None}
@@ -3064,9 +3097,9 @@ def _read_archive(run_dir: Path) -> dict[str, Any]:
     return records.cached_summary(run_dir)
 
 
-AGENT_BACKENDS = ("miniagent", "codex", "workswarm")
+AGENT_BACKENDS = ("liteagent", "codex", "workswarm")
 AGENT_BACKEND_LABELS = {
-    "miniagent": "沿用算子配置",
+    "liteagent": "沿用算子配置",
     "codex": "codex（CLI，agentic_mutator）",
     "workswarm": "workswarm（CLI，agentic_mutator）",
 }
@@ -3075,7 +3108,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "image": DEFAULT_IMAGE,
     "base_url": "",
     "model": "",
-    "agent_backend": "miniagent",
+    "agent_backend": "liteagent",
     "agent_model": "",
     "env_names": {
         "api_key": "OPENAI_API_KEY",
@@ -3426,7 +3459,8 @@ def _overview_trend(
 _OVERVIEW_LOCK = threading.RLock()
 _OVERVIEW_LOADING = {}
 _OVERVIEW_GENERATION = {}
-_OVERVIEW_VERSION = hashlib.sha256(Path(__file__).read_bytes() + Path(records.__file__).read_bytes()).hexdigest()
+_OVERVIEW_VERSION = hashlib.sha256(Path(__file__).read_bytes()
+    + Path(records.__file__).read_bytes()).hexdigest()
 
 
 def _invalidate_overview(root):
@@ -3452,17 +3486,21 @@ def overview(root: Path, limit: int = 8) -> dict[str, Any]:
         if cached is None:
             disk = _read_json(cache_file) or {}
             if isinstance(disk, dict):
-                matches_checkout = disk.get("version") == _OVERVIEW_VERSION and disk.get("root") == str(root)
+                matches_checkout = disk.get(
+                    "version"
+                ) == _OVERVIEW_VERSION and disk.get("root") == str(root)
                 payload = disk.get("payload")
                 saved_at = disk.get("saved_at")
-                if matches_checkout and isinstance(payload, dict) and type(saved_at) in (int, float):
+                if matches_checkout and isinstance(payload, dict) and type(saved_at) in (int,
+                    float):
                     cached = (time.monotonic() - max(0, time.time() - saved_at), payload)
                     _OVERVIEW_CACHE[key] = cached
         refresh_result = _OVERVIEW_LOADING.get(key)
         if cached:
             result = deepcopy(cached[1])
             stale = time.monotonic() - cached[0] >= OVERVIEW_TTL
-            result.update(overview_cached=True, overview_refreshing=stale or refresh_result is not None)
+            result.update(overview_cached=True, overview_refreshing=stale
+                or refresh_result is not None)
             if not stale or refresh_result is not None:
                 return result
         else:
@@ -3639,16 +3677,21 @@ def compare_runs(root: Path, names: list[str]) -> dict[str, Any]:
         evaluations = detail.get("evaluations") or []
         config = _overview_config(root, detail, detail.get("job") or {}, {})
         usage = detail.get("usage") or {}
-        if detail.get("status_detail") or usage.get("errors") or (detail.get("sync") or {}).get("sync_error"):
+        if detail.get("status_detail") or usage.get("errors") or (detail.get("sync")
+            or {}).get("sync_error"):
             cacheable = False
         test = None
         for item in reversed(evaluations):
-            if item.get("split") == "test" and item.get("complete") is True and item.get("coverage") in (1, None):
+            if item.get(
+                "split"
+            ) == "test" and item.get("complete") is True and item.get("coverage") in (1, None):
                 test = item["metrics"]
                 break
         val_series = []
         for item in evaluations:
-            if item.get("split") != "val" or item.get("complete") is False or not item.get("metrics"):
+            if item.get(
+                "split"
+            ) != "val" or item.get("complete") is False or not item.get("metrics"):
                 continue
             evaluation_id = item.get("evaluation_id")
             if not str(evaluation_id).endswith((":parent-val", ":parent-gate")):
@@ -3748,7 +3791,9 @@ def adopt_run(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         raise LabError("CONTAINER_REQUIRED", "需要提供容器名或 ID")
     directory = str(payload.get("run_dir") or "")
     path = PurePosixPath(directory)
-    absolute_nonroot = directory.startswith("/") and not directory.startswith("//") and str(path) != "/"
+    absolute_nonroot = directory.startswith(
+        "/"
+    ) and not directory.startswith("//") and str(path) != "/"
     forbidden_character = "\x00" in directory or "\\" in directory
     if not absolute_nonroot or ".." in path.parts or forbidden_character:
         raise LabError("RUN_DIR_INVALID", "run_dir 必须是容器内非根目录的 POSIX 绝对路径")
@@ -3969,8 +4014,12 @@ def _phase(
         elif step == "init":
             label = "运行中 · 初始化"
         elif attempts:
-            label = f"运行中 · 第 {attempts} 轮并行探索" if parallel else f"运行中 · 第 {attempts} 次尝试"
-            unfinished = (row for row in reversed(archive.get('calls') or []) if not row.get('finished_at'))
+            label = (
+                f"运行中 · 第 {attempts} 轮并行探索"
+                if parallel else f"运行中 · 第 {attempts} 次尝试"
+            )
+            unfinished = (row for row in reversed(archive.get('calls') or [])
+                if not row.get('finished_at'))
             active = next((row.get('stage') for row in unfinished), None)
             if parallel and active:
                 label += " · " + STAGE_LABELS.get(active, active)
@@ -3978,7 +4027,8 @@ def _phase(
         "label": label,
         "attempts_started": attempts,
         "max_attempts": limits["max_attempts"],
-        "current_calls": [row["call_id"] for row in archive.get("calls") or [] if not row.get("finished_at")],
+        "current_calls": [row["call_id"] for row in archive.get("calls") or []
+            if not row.get("finished_at")],
         "concurrency": _effective_concurrency(archive),
         "has_preparation": any((run_root / folder / "recipe.yaml").is_file()
                                for folder in ("input", "experiment/input")),
@@ -3999,11 +4049,12 @@ def call_record(root, name, call_id, part="input", offset=0, max_bytes=65536):
     wanted = f"call:{call_id}:" + ("identity" if part == "input" else "terminal")
     for event in records.events(run_dir):
         if part == "logs":
-            if event.get("call_id") == call_id:
-                reference = next(
-                    (a for a in event.get("artifacts", []) if a.get("path", "").endswith("/agentic-session.json")),
-                    reference,
-                )
+            if event.get("call_id") != call_id:
+                continue
+            for artifact in event.get("artifacts", []):
+                if artifact.get("path", "").endswith("/agentic-session.json"):
+                    reference = artifact
+                    break
         elif (event.get("metadata") or {}).get("key") == wanted:
             reference = next(iter(event.get("artifacts") or []), None)
     if reference is None:
@@ -4025,9 +4076,13 @@ def call_record(root, name, call_id, part="input", offset=0, max_bytes=65536):
             path.parent.mkdir(parents=True, exist_ok=True)
             temporary = path.with_suffix(".partial-" + str(threading.get_ident()))
             try:
-                remote = f"{container['container']}:{container['run_dir'].rstrip('/')}/{relative.as_posix()}"
+                remote = (
+                    f"{container['container']}"
+                    f":{container['run_dir'].rstrip('/')}/{relative.as_posix()}"
+                )
                 done = subprocess.run(
-                    [_docker_bin(), "cp", remote, str(temporary)], capture_output=True, timeout=45, check=False,
+                    [_docker_bin(), "cp", remote, str(temporary)], capture_output=True, timeout=45,
+                    check=False,
                 )
                 if done.returncode:
                     raise LabError("CALL_RECORD_UNAVAILABLE", "暂时无法读取调用产物")
@@ -4455,7 +4510,8 @@ try:
 except Exception as error:
     print(json.dumps({"error": str(error)}, ensure_ascii=True))
 else:
-    effective = {key: selection[key] for key in ("operators", "fixed_operator_stages", "orchestrator_use", "orchestrator_config")}
+    effective = {key: selection[key] for key in ("operators", "fixed_operator_stages"\
+, "orchestrator_use", "orchestrator_config")}
     print(json.dumps({"ok": True, "surface": scope, "effective": effective}, ensure_ascii=True))
 """
 
@@ -4702,7 +4758,8 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     except ValueError as exc:
         raise LabError("NAME_CONFLICT", str(exc)) from None
     action = payload.get("action")
-    if payload.get("optimization_object") == "artifact" or str(payload.get("base", "")).startswith(ARTIFACT_PREFIX):
+    if payload.get("optimization_object") == "artifact" or str(payload.get("base",
+        "")).startswith(ARTIFACT_PREFIX):
         if payload.get("base") == PAPER_TEMPLATE.as_posix():
             return _create_paper_experiment(root, payload)
         return create_artifact_experiment(root, payload)
@@ -4828,7 +4885,8 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         backend = (inherited.get("agent") or {}).get("backend")
         has_native_strategy = backend == "jiuwenswarm" and inherited.get("evolution")
         method_file = root / "src/corsi/run/jiuwenswarm_methods.py"
-        if has_native_strategy and method_file.is_file() and bindings.keys() & {"diagnose", "optimize"}:
+        if has_native_strategy and method_file.is_file() and bindings.keys() & {"diagnose",
+            "optimize"}:
             raise LabError("OPERATOR_LOCKED", "该 JiuwenSwarm 模板的诊断和优化由演进策略绑定")
         inherited_rollout = _describe_operator(inherited_operators.get("rollout")) or ""
         if explicit_attempts and inherited_rollout.endswith(".EpochBatchSampler"):
@@ -5010,7 +5068,8 @@ def build_pipeline(
     ):
         if (root / name).exists():
             inputs.extend(
-                ("--mount", docker_mount((root / name).resolve(), f"/opt/corsi/{name}", readonly=True))
+                ("--mount", docker_mount((root / name).resolve(), f"/opt/corsi/{name}",
+                    readonly=True))
             )
     source_mount = []
     if config_id and transfer_from:
@@ -6188,7 +6247,8 @@ def execution_state(root: Path, name: str, job=None, container=None, *, inspecti
                     code = state["ExitCode"]
                     failed = code != 0 or state["Status"] == "dead"
                     return dict(status="failed" if failed else "exited", source="container",
-                                error=f"容器状态 {state['Status']}，退出码 {code}" if failed else None)
+                                error=f"容器状态 {state['Status']}"
+                                f"，退出码 {code}" if failed else None)
                 if status == "running":
                     return dict(status="interrupted", source="container")
         except (OSError, ValueError, subprocess.SubprocessError, LabError) as exc:
@@ -6285,7 +6345,8 @@ def _run_display_state(root, name, job, archive, execution, *, sync_error=None):
                 if generation is not None:
                     try:
                         _write_json(
-                            path, dict(generation=generation, status=status, usage=usage, finalized=True)
+                            path, dict(generation=generation, status=status, usage=usage,
+                                finalized=True)
                         )
                     except OSError:
                         pass
@@ -6399,7 +6460,8 @@ def _resume_branch(root, name, run_root, payload, job):
         if uv is None:
             raise LabError("CHECKPOINT_ENV", "加载凭证文件需要 uv")
         argv += [uv, "run", "--no-project", "--python", python, "--env-file", str(env_file)]
-    argv += [python, "-m", "corsi", "run", "--resume", "--output", str(run_root), "--format", "json"]
+    argv += [python, "-m", "corsi", "run", "--resume", "--output", str(run_root), "--format",
+        "json"]
     command = dict(step="run", argv=argv, host=True, managed=True,
                    log=str(run_root / "logs" / "lab-run.log"))
     if payload.get("dry_run", True):

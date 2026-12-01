@@ -1,6 +1,5 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Published Jiuwen studies preserve their paired MiniAgent method conditions."""
+"""Published Jiuwen studies preserve their paired LiteAgent method conditions."""
 import pytest
 import yaml
 
@@ -35,7 +34,7 @@ def test_published_conditions_preserve_algorithm_and_paired_baseline(benchmark, 
     actual = configuration(benchmark, method)
     reference = (PROJECT / 'examples/searchqa_harness/searchqa.yaml'
                  if (benchmark, method) == ('searchqa', 'component')
-                 else STUDY / f'miniagent-{benchmark}-{method}.yaml')
+                 else STUDY / f'liteagent-{benchmark}-{method}.yaml')
     mini = load_experiment(reference)['config']
     baseline = configuration(benchmark, 'baseline')
     for key in ('benchmark', 'evaluation', 'system_prompt'):
@@ -64,7 +63,8 @@ def test_published_conditions_preserve_algorithm_and_paired_baseline(benchmark, 
     ('component', 'default'), ('gepa', 'population'), ('ace', 'ace'),
     ('opro', 'batch'), ('ahe', 'ahe'),
 ])
-def test_published_conditions_compile_with_native_worker_roles(benchmark, method, orchestrator, tmp_path, monkeypatch):
+def test_published_conditions_compile_with_native_worker_roles(benchmark, method, orchestrator,
+    tmp_path, monkeypatch):
     _native(tmp_path, monkeypatch)
     destination = tmp_path / 'not-created'
     result = plan_experiment(STUDY / f'jiuwenswarm-{benchmark}-{method}.yaml', destination)
@@ -73,7 +73,7 @@ def test_published_conditions_compile_with_native_worker_roles(benchmark, method
     assert recipe['orchestrator']['use'] == orchestrator
     assert recipe['target']['adapter']['config']['backend'] == 'jiuwenswarm'
     worker = recipe['worker']['client']
-    assert worker['config']['backend'] == ('miniagent' if method == 'ahe' else 'jiuwenswarm')
+    assert worker['config']['backend'] == ('liteagent' if method == 'ahe' else 'jiuwenswarm')
     if method == 'opro':
         assert recipe['orchestrator']['config']['candidate_count'] == 4
         assert recipe['orchestrator']['operators']['score'] == dict(use='full_train_batch_scorer')
@@ -88,6 +88,7 @@ def test_prompt_only_control_preserves_task_and_readonly_resources(tmp_path, mon
     for key in ('agent', 'benchmark', 'evaluation', 'training', 'loop', 'system_prompt'):
         assert full[key] == prompt[key]
     _native(tmp_path, monkeypatch)
-    recipe = plan_experiment(STUDY / 'jiuwenswarm-searchqa-component-prompt.yaml', tmp_path / 'unused')['recipe']
+    recipe = plan_experiment(STUDY / 'jiuwenswarm-searchqa-component-prompt'
+    '.yaml', tmp_path / 'unused')['recipe']
     assert recipe['scope']['editable'] == ['prompts/system.md']
     assert set(recipe['scope']['readonly']) == {'skills/**', 'agent.yaml'}

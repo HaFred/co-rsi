@@ -43,7 +43,7 @@ ENV PYTHONPYCACHEPREFIX=/opt/corsi-python-cache
 RUN /opt/corsi-backends/jiuwenswarm/venv/bin/python -c \
     'import compileall, pathlib, py_compile, re, site; roots = [*map(pathlib.Path, site.getsitepackages()), pathlib.Path("/opt/corsi-backends/jiuwenswarm/sources")]; excluded = re.compile(r"/(?:tests|examples|docs|\.git)/"); assert all(compileall.compile_dir(str(root), quiet=1, rx=excluded, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH) for root in roots)'
 
-# Optional Codex dependencies do not change the framework/MiniAgent image.
+# Optional Codex dependencies do not change the framework/LiteAgent image.
 FROM framework AS codex
 ARG UV_HTTP_TIMEOUT=120
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --project /opt/corsi-build --locked --inexact --no-dev --no-install-project --extra codex
