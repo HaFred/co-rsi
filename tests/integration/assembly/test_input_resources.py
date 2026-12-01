@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Declared input preflight through real component workers and preparation."""
 
@@ -128,7 +127,7 @@ def test_experiment_checks_real_temporary_outputs(tmp_path, monkeypatch):
     from corsi.run import experiment, harness
 
     final = tmp_path / "input"
-    config = dict(name="test", agent=dict(backend="miniagent"), benchmark=dict(name="aime"))
+    config = dict(name="test", agent=dict(backend="liteagent"), benchmark=dict(name="aime"))
     raw_recipe = dict(name="test")
     checked = ResolvedRecipe(
         dict(target=dict(source=str(final / "source"))),
@@ -211,7 +210,7 @@ def test_native_backend_still_checks_its_declared_runtime_fields(tmp_path):
             adapter=dict(
                 module="corsi.adapters.targets.harness.legacy",
                 name="SnapshotHarness",
-                config=dict(backend="miniagent", python_executable=str(tmp_path / "missing")),
+                config=dict(backend="liteagent", python_executable=str(tmp_path / "missing")),
             )
         )
     )

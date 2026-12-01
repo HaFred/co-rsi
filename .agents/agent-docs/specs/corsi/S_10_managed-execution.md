@@ -6,12 +6,12 @@ author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
 modules:
 - src/corsi/substrate
-- src/corsi/agents/miniagent
+- src/corsi/agents/liteagent
 - src/corsi/kernel
 - src/corsi/adapters
 files:
-- src/corsi/agents/miniagent/_container.py
-- src/corsi/agents/miniagent/profiles/benchmark_runtime/model_gateway.py
+- src/corsi/adapters/shared/task_entry.py
+- src/corsi/substrate/sandbox/gateways/chat.py
 - src/corsi/adapters/workers/agentic/workspace.py
 - compose.yaml
 - src/corsi/kernel/execution/supervisor.py
@@ -24,10 +24,10 @@ files:
 - tests/kernel/test_worker_events.py
 - src/corsi/adapters/workers/agentic/cli.py
 - src/corsi/substrate/sandbox/experiment_broker.py
-- src/corsi/adapters/targets/harness/broker.py
+- src/corsi/adapters/shared/broker_task.py
 - config/broker.yaml
 - tests/integration/sandbox/test_experiment_broker.py
-updated: '2026-11-26'
+updated: '2026-11-30'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261117-1138-durable-concurrency-events
@@ -193,7 +193,7 @@ fail closed 表示无法建立所选档位保证时不继续任务，不抹去�
 
 公共入口为 `corsi.substrate.sandbox.execute(request, *, directory=None, client=None, cancelled=...)`。container 使用有限 HTTP Broker 协议，HMAC 绑定 run/execution；仅可信调度网络可访问控制端口。Broker 在 Linux 容器内运行，只有 Broker 挂载 socket。各平台的实测环境记录在对应 Feature。Docker、Broker 和宿主内核属于可信基础，不承诺虚拟机级隔离。restricted 尚未开放，显式选择立即失败，无隐式回退。第一批 S_20 准入与主动检查范围不扩展，不新增 Broker 预检项。
 
-保留 `_container.py` 兼容入口/包装与原 MiniAgent 输入输出结构；先回归原输入、输出、usage、取消和清理，再迁移到公共桥。旧直连 socket 路径不代表满足 Broker 契约，新沙箱路径不得回落旧路径。旧运行缺少新归属证据时不伪造标签或清理确认，保留产物，使用旧入口读取或明确报告不支持继续。
+LiteAgent 的框架侧任务入口沿用原输入输出结构；先回归原输入、输出、usage、取消和清理，再迁移到公共桥。旧直连 socket 路径不代表满足 Broker 契约，新沙箱路径不得回落旧路径。旧运行缺少新归属证据时不伪造标签或清理确认，保留产物，使用旧入口读取或明确报告不支持继续。
 
 ## 6. 关联与验证索引
 
@@ -215,7 +215,7 @@ BrokerClient仅对幂等logs/delete的暂时HTTP408/429/500/502/503/504及连接
 - **SB-06** 正常、超时、取消、启动中断、响应丢失及清理失败均按标签对账；无重复任务，成功时全部专属资源销毁，失败时残留可见。
 - **SB-07** 缺镜像、Docker/网关不可用时不非法启动、不下载、不注入 Key、不降到 process，保留证据。
 - **SB-08** restricted 只读资源、写工作区、仅网关可达均通过才允许该平台启用；失败只允许显式 container 兜底。
-- **SB-09** MiniAgent 兼容入口与公共入口的输入输出、文件、usage 归属、取消及清理一致，迁移后 profile 不自行控制 Docker。
+- **SB-09** LiteAgent 兼容入口与公共入口的输入输出、文件、usage 归属、取消及清理一致，迁移后 profile 不自行控制 Docker。
 - **SB-10** 归档失败、审计丢失及 Kernel 重启不补造用量、不重发已完成请求；unknown 明示，未确认执行不替代，时限遵循 S_07。
 
 ## 8. 并发执行额度与关联上下文
@@ -258,13 +258,13 @@ AgenticMutator.session_service(workspace, state, candidate, ctx) 默认返回 No
 
 ## Experiment Broker 传输与收尾
 
-原 S_12 的容器传输在此维护。MiniAgent Experiment 的客户端、服务端使用公共 Broker 执行和生命周期，并要求 `corsi-stream-settlement-v1` 能力。能力不足时在 Task 启动前拒绝并清理。传输配置放入身份固定的载荷，`config/broker.yaml` 定义可信镜像和模型许可；实际请求仍用自身的轮数与输出上限。候选不得选择服务脚本、凭据或出口。
+原 S_12 的容器传输在此维护。LiteAgent Experiment 的客户端、服务端使用公共 Broker 执行和生命周期，并要求 `corsi-stream-settlement-v1` 能力。能力不足时在 Task 启动前拒绝并清理。传输配置放入身份固定的载荷，`config/broker.yaml` 定义可信镜像和模型许可；实际请求仍用自身的轮数与输出上限。候选不得选择服务脚本、凭据或出口。
 
 客户端在同一个 execute 生命周期内短轮询至可信终态。Task 结束后的有界结算最多等待 30 秒，不延长原回答 deadline、不新增请求、不接纳迟到答案；短轮询不重置原结算期限。取消或到期未结算时标注 `unsettled/target_exit`，保留原失败、持久身份与清理义务。旧运行按原实现身份恢复。流协议及传输审核见 [模型流传输](#可信模型流传输)，用量完整性见 [S_06](S_06_call-metering.md)。
 
 ### 可信模型流传输
 
-`upstream_stream` 是 Task/Worker 的 Chat Completions 可选布尔项，公共 Experiment 可显式启用；Task 使用它必须启用可信模型网关。上游请求 `stream_options.include_usage`，网关将文本、reasoning 和工具调用聚合为下游约定的回执。验证合法 `finish_reason` 和 DONE，终止用量须完整、非负且总和一致。缺失、HTTP 错误或协议截断保留失败回执，不自动重发或填零。传输异常的诊断仅保留安全枚举 `error_kind/error_stage`、已获得的状态码、响应字节及耗时，端点、凭据和原响应正文不进入诊断。 [客户端](../../../../src/corsi/adapters/targets/harness/broker.py) · [服务端](../../../../src/corsi/substrate/sandbox/experiment_broker.py)
+`upstream_stream` 是 Task/Worker 的 Chat Completions 可选布尔项，公共 Experiment 可显式启用；Task 使用它必须启用可信模型网关。上游请求 `stream_options.include_usage`，网关将文本、reasoning 和工具调用聚合为下游约定的回执。验证合法 `finish_reason` 和 DONE，终止用量须完整、非负且总和一致。缺失、HTTP 错误或协议截断保留失败回执，不自动重发或填零。传输异常的诊断仅保留安全枚举 `error_kind/error_stage`、已获得的状态码、响应字节及耗时，端点、凭据和原响应正文不进入诊断。 [客户端](../../../../src/corsi/adapters/shared/broker_task.py) · [服务端](../../../../src/corsi/substrate/sandbox/experiment_broker.py)
 
 
 ## 大型不可变字节输入

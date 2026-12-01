@@ -1,14 +1,13 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Native Broker Worker and source A/B/A proof using a local model service."""
 
 import asyncio
+import hashlib
 import json
 import os
-import threading
 import subprocess
 import sys
-import hashlib
+import threading
 from pathlib import Path
 
 import pytest
@@ -17,11 +16,11 @@ import yaml
 from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmBrokerWorker
 from corsi.adapters.workers.workspace.staging import ScopeSpec
 from corsi.agents.jiuwenswarm import release_identity
+from corsi.agents.jiuwenswarm.runner import JiuwenSwarmSourceAdapter
 from corsi.agents.jiuwenswarm.source import CORE_FILE, load_environment
-from corsi.agents.jiuwenswarm.source.runner import JiuwenSwarmSourceAdapter
 from corsi.substrate.metering.external_agent_meter import external_agent_call
 from tests.support.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
@@ -66,7 +65,8 @@ def test_real_broker_worker_edits_native_files_and_cleans_up(tmp_path, monkeypat
                     dict(file_path="new.txt", content="native-created")))
             response["choices"][0].update(
                 message=dict(role="assistant", content=None,
-                             tool_calls=[dict(id=f"tool-{index}", type="function", function=function)]),
+                             tool_calls=[dict(id=f"tool-{index}", type="function",
+                                 function=function)]),
                 finish_reason="tool_calls",
             )
 
@@ -77,7 +77,8 @@ def test_real_broker_worker_edits_native_files_and_cleans_up(tmp_path, monkeypat
             try:
                 changed = asyncio.run(worker.aedit(root, "Read editable.txt and update it.",
                                                   ScopeSpec(["editable.txt", "new.txt"],
-                                                      ["readonly.txt", "CLAUDE.md", "agent.yaml"], [])))
+                                                      ["readonly.txt", "CLAUDE.md", "agent.yaml"],
+                                                      [])))
             finally:
                 external_agent_call.reset(token)
             assert changed == ["editable.txt", "new.txt"]
@@ -104,9 +105,13 @@ def test_real_source_candidate_a_b_a_is_loaded_without_polluting_baseline(tmp_pa
         pytest.skip("Requires an explicitly prepared JiuwenSwarm source environment")
     identity = load_environment(directory)
     baseline = (Path(directory) / "upstream" / CORE_FILE).read_bytes()
-    candidate = tmp_path / "candidate"
-    selected = candidate / CORE_FILE
-    selected.parent.mkdir(parents=True)
+    from corsi.agents.jiuwenswarm.source import materialize_benchmark
+
+    candidate = materialize_benchmark(tmp_path / "candidate", source_environment=directory)
+    selected = candidate / CORE_FILE.removeprefix("sources/")
+    prompt = candidate / "prompts/system.md"
+    base_prompt = prompt.read_text()
+    prompt_marker = "JIUWEN_SOURCE_PROMPT_MARKER"
     marker = "CORSI_SOURCE_ENTRY_MARKER_74fa"
     patch = ("\n_corsi_original_read = read_run_input\n"
              "def read_run_input(*args, **kwargs):\n"
@@ -117,21 +122,26 @@ def test_real_source_candidate_a_b_a_is_loaded_without_polluting_baseline(tmp_pa
     with provider(host="0.0.0.0") as (llm, calls):
         with jiuwenswarm_broker(tmp_path, monkeypatch, llm, timeout=180) as scene:
             target = JiuwenSwarmSourceAdapter(scene.llm, source_environment=directory,
-                                              source_build_identity=dict(identity, task_image=scene.image),
+                                              source_build_identity=dict(identity,
+                                                  task_image=scene.image),
                                                   **options(scene))
             for label, content, expected in (("a", baseline, False), ("b", baseline + patch, True),
                                              ("a-again", baseline, False)):
                 selected.write_bytes(content)
+                prompt.write_text(base_prompt + ("\n" + prompt_marker if expected else ""))
                 start = len(calls)
-                output, trace, usage, error = target.run_task(candidate, "Answer exactly 42.", tmp_path,
+                output, trace, usage, error = target.run_task(candidate, "Answer exactly 42.",
+                    tmp_path,
                     ctx=dict(run_id="source-native", task_id=label, execution_id=label))
                 assert error is None and output.strip() == "42", error
                 assert calls[start:] and (marker in json.dumps(calls[start:])) is expected
+                assert (prompt_marker in json.dumps(calls[start:])) is expected
                 assert not usage.usage_unknown
                 _, record = scene.broker._load("source-native", label)
                 assert record["cleanup_confirmed"]
                 assert_removed(record["resources"])
-                proof.append(dict(candidate=label, marker_seen=expected, model_calls=len(calls) - start,
+                proof.append(dict(candidate=label, marker_seen=expected, model_calls=len(calls)
+                    - start,
                                   cleanup_confirmed=True))
     assert (Path(directory) / "upstream" / CORE_FILE).read_bytes() == baseline
     save_evidence("source-loading.json", dict(sequence=proof, baseline_unchanged=True,
@@ -188,7 +198,8 @@ def test_real_broker_worker_cancellation_keeps_checkout_and_cleans(tmp_path, mon
     ("corsi.adapters.workers.native.client", "NativeAgentClient"),
     ("corsi.adapters.workers.client", "AgentClient"),
 ], ids=["migrated", "canonical"])
-def test_native_client_dispatches_broker_worker_without_host_backend(tmp_path, monkeypatch, module, name):
+def test_native_client_dispatches_broker_worker_without_host_backend(tmp_path, monkeypatch, module,
+    name):
     from corsi.adapters.workers.client import AgentClient
     from corsi.compatibility import recipe
 
@@ -198,17 +209,21 @@ def test_native_client_dispatches_broker_worker_without_host_backend(tmp_path, m
             config = dict(backend="jiuwenswarm", container_image=scene.image,
                 upstream_stream=True, reasoning_effort="high", max_turns=3, max_calls=5,
                 max_tokens=128, timeout=120)
-            binding = recipe(dict(worker=dict(client=dict(module=module, name=name, config=config))))
+            binding = recipe(dict(worker=dict(client=dict(module=module, name=name,
+                config=config))))
             reference = binding["worker"]["client"]
-            assert (reference["module"], reference["name"]) == (AgentClient.__module__, "AgentClient")
+            assert (reference["module"], reference["name"]) == (AgentClient.__module__,
+                "AgentClient")
             client = AgentClient(**reference["config"])
             assert client.config["worker_execution"] == "broker"
-            result = asyncio.run(client.invoke(messages=[dict(role="user", content="Reply exactly 42.")]))
+            result = asyncio.run(client.invoke(messages=[dict(role="user",
+                content="Reply exactly 42.")]))
             assert result["error"] is None and result["output"].strip() == "42"
             assert result["agent_usage"]["complete"]
             assert result["agent_usage"]["call_count"] == len(calls)
             assert result["records"][0]["supported_file_operations"] == ["read", "create", "modify"]
-            task = next(row for row in result["records"][0]["trace_events"] if row["type"] == "task_container")
+            task = next(row for row in result["records"][0]["trace_events"] if row["type"]
+                == "task_container")
             assert task["removed"]
             assert_removed(task["resources"])
             save_evidence("worker-client.json", dict(model_calls=len(calls), metering_complete=True,
@@ -236,13 +251,15 @@ def test_installed_public_experiment_scores_and_resumes(tmp_path, monkeypatch, s
                 example["agent"]["backend"] = "jiuwenswarm-source"
                 example["agent"].pop("environment")
                 example["agent"]["target"]["source_environment"] = source_environment
-                monkeypatch.setenv("CORSI_JIUWENSWARM_SOURCE_ARTIFACTS", str(Path(source_environment) / "artifacts"))
+                monkeypatch.setenv("CORSI_JIUWENSWARM"
+                "_SOURCE_ARTIFACTS", str(Path(source_environment) / "artifacts"))
             path = tmp_path / "experiment.yaml"
             path.write_text(yaml.safe_dump(example))
 
             def cli(*args):
                 environment = dict(os.environ, PYTHONPATH="")
-                completed = subprocess.run([sys.executable, "-m", "corsi", *map(str, args), "--format", "json"],
+                completed = subprocess.run([sys.executable, "-m", "corsi", *map(str, args),
+                    "--format", "json"],
                     cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=240)
                 assert completed.returncode == 0, (completed.stdout, completed.stderr)
                 return json.loads(completed.stdout)

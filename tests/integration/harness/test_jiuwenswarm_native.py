@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Optional real JiuwenSwarm processes; local HTTP only, never paid providers."""
 
@@ -18,7 +17,7 @@ from corsi.agents.jiuwenswarm import materialize_benchmark, materialize_smoke
 from corsi.agents.jiuwenswarm.environment import check_environment
 from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
 from corsi.substrate.process.supervision import process_alive
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 
 
@@ -252,7 +251,8 @@ class FaultEndpoint:
                     }
                 ).encode()
                 writer.write(
-                    b"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: "
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Type"
+                    b": application/json\r\nContent-Length: "
                     + str(len(body)).encode()
                     + b"\r\nConnection: close\r\n\r\n"
                     + body
@@ -354,7 +354,8 @@ def test_public_experiment_recipe_eval_and_resume(native, tmp_path, monkeypatch)
     experiment = tmp_path / "experiment.yaml"
     config = yaml.safe_load(base.read_text())
     config.update(mode="baseline", orchestrator=dict(use="evaluation", operators={}),
-                  training=None, system_prompt="Use the exact answer format. CORSI_EXPERIMENT_PROMPT")
+                  training=None, system_prompt="Use the exact answer format"
+                  ". CORSI_EXPERIMENT_PROMPT")
     config.pop("evolution", None)
     config["benchmark"]["counts"] = dict(train=1, val=1, test=1)
     config["loop"]["max_attempts"] = 0
@@ -408,11 +409,10 @@ def test_legacy_zero_skills_keeps_explicit_selection(native, tmp_path):
 
 
 def test_continuous_session_starts_runtime_and_resumes_history(native, tmp_path, monkeypatch):
-    from corsi.adapters.workers.continuous_session.manager import SessionManager
-
     from corsi.adapters.workers.continuous_session.drivers.jiuwenswarm import (
         JiuwenSwarmSessionDriver,
     )
+    from corsi.adapters.workers.continuous_session.manager import SessionManager
 
     driver = JiuwenSwarmSessionDriver()
     source = Path(native["source_dir"])

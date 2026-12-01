@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Task/Worker dual-resource edits and frozen transfer; local HTTP only."""
 
@@ -16,7 +15,7 @@ from corsi.run.resource_transfer import selected_resources
 from tests.support.experiment_configs import configuration, write_single_config
 from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
 from tests.support.jiuwenswarm_methods import PRIVATE, TARGET_MODEL, WORKER_MODEL, _synthetic_source
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tools.verify_experiment_pair import verify
 
 pytestmark = pytest.mark.skipif(
@@ -51,7 +50,8 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
     skill_marker = "PUBLIC_SKILL_EDIT_285a1"
     replacements = {
         "prompts/system.md": "Use reusable supplied-context reasoning. " + prompt_marker,
-        SKILL_PATH: "---\nname: strict_output\ndescription: Read the answer format Skill.\n---\nUse "
+        SKILL_PATH: "---\nname: strict_output\ndescription:"
+        " Read the answer format Skill.\n---\nUse "
         + skill_marker
         + " reusable formatting.\n",
         "agent.yaml": yaml.safe_dump(
@@ -89,7 +89,8 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
     if method == "component":
         config["training"] = dict(num_epochs=1, batch_size=1)
     else:
-        config["orchestrator"]["config"].update(max_steps=1, use_debugger=True, debugger_max_tasks=1)
+        config["orchestrator"]["config"].update(max_steps=1, use_debugger=True,
+            debugger_max_tasks=1)
         config["agent"]["worker"].update(edit_max_turns=10, edit_timeout=120)
     _bind_evolution(config, {})
     path = tmp_path / "source.yaml"

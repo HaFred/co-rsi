@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Migrated experiments prepare and resume without access to their input YAML graph."""
 
@@ -13,10 +12,10 @@ import yaml
 
 from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.agents.registry import HARNESSES
-from tests.support.experiment_fixture_builder import write_fixture
 from corsi.run.experiment_run import execute
 from tests.support.experiment_configs import entry
-from tests.support.miniagent_http import provider
+from tests.support.experiment_fixture_builder import write_fixture
+from tests.support.liteagent_http import provider
 from tests.support.native_methods import LocalMethodBenchmark
 from tests.support.resource_evolution import synthetic_source_plan
 
@@ -24,8 +23,8 @@ from tests.support.resource_evolution import synthetic_source_plan
 def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_path, monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
-        "miniagent",
-        replace(HARNESSES["miniagent"], target="tests.support.native_methods:LocalMethodTarget"),
+        "liteagent",
+        replace(HARNESSES["liteagent"], target="tests.support.native_methods:LocalMethodTarget"),
     )
     monkeypatch.setitem(
         BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))
@@ -76,8 +75,8 @@ def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_pat
 def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp_path, monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
-        "miniagent",
-        replace(HARNESSES["miniagent"], target="tests.support.native_methods:LocalMethodTarget"),
+        "liteagent",
+        replace(HARNESSES["liteagent"], target="tests.support.native_methods:LocalMethodTarget"),
     )
     monkeypatch.setitem(
         BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))

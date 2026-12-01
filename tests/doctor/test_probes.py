@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public doctor behavior, side-effect boundaries and shared validation."""
 
@@ -137,7 +136,7 @@ def test_missing_model_price_warns_and_allows_cost_policy_downgrade(tmp_path, ca
     assert usage["cost_limit_ignored_reason"] == policy["cost_limit_ignored_reason"]
 
 
-def test_broker_miniagent_does_not_require_provider_secrets_on_scheduler(monkeypatch):
+def test_broker_liteagent_does_not_require_provider_secrets_on_scheduler(monkeypatch):
     from corsi.doctor import environment_checks
 
     monkeypatch.delenv("CORSI_TEST_BROKER_KEY", raising=False)
@@ -149,7 +148,7 @@ def test_broker_miniagent_does_not_require_provider_secrets_on_scheduler(monkeyp
                 module="corsi.adapters.targets.harness.legacy",
                 name="SnapshotHarness",
                 config=dict(
-                    backend="miniagent",
+                    backend="liteagent",
                     container_image="local:test",
                     api_key_env="CORSI_TEST_BROKER_KEY",
                     base_url_env="CORSI_TEST_BROKER_BASE",

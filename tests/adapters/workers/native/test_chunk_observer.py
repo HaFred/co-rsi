@@ -1,11 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Trusted downstream SSE and bounded Worker settlement through real local HTTP."""
 
 import json
 from io import BytesIO
 
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import read_chat_stream
+from corsi.substrate.sandbox.gateways.chat import read_chat_stream
 
 USAGE = dict(prompt_tokens=4, completion_tokens=2, total_tokens=6)
 

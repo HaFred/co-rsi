@@ -1,8 +1,10 @@
-# 测试组织与运行
+# 测试导航与运行
 
 模块测试跟随源码职责，跨模块测试跟随最终验证的运行场景。目录用来找维护对象，文件名用来找具体行为。
 
-## 按职责找测试
+确定本次改动应运行哪些用例，见[选测规则](AGENTS.md)。
+
+## 按模块查找
 
 | 维护对象 | 测试入口 |
 | --- | --- |
@@ -10,66 +12,64 @@
 | Recipe、注册、候选与执行器 | [kernel/](kernel) |
 | 编排运行时的调用、状态与证据 | [orchestration/](orchestration) |
 | 快照、Scope、计量、归档、日志与沙箱 | [substrate/](substrate) |
-| 历史配置、记录格式和旧运行恢复 | [compatibility/](compatibility) 和 [migration/](migration) |
-| 数据准备与评分 | [adapters/benchmarks/](adapters/benchmarks)，例如 [Paper Judge](adapters/benchmarks/paper/judge) |
+| 历史配置、记录格式和旧运行恢复 | [compatibility/](compatibility) |
+| 数据准备与评分 | [adapters/benchmarks/](adapters/benchmarks) |
 | 候选执行 | [adapters/targets/](adapters/targets) |
-| Worker 派发、回收与工作区写回 | [adapters/workers/](adapters/workers)，例如 [连续会话回执](adapters/workers/continuous_session/test_continuous_session_manager.py) |
+| Worker 派发、回收与工作区写回 | [adapters/workers/](adapters/workers) |
 | Broker、进程监督和共享选项 | [adapters/broker/](adapters/broker)、[adapters/process/](adapters/process) 和 [adapters/shared/](adapters/shared) |
-| Harness 的种子、runner、profile 和资源 | [agents/](agents)，按后端查找 |
+| Harness 的种子、runner、profile 和资源 | [agents/](agents)，具体用例见 [Harness 专项验证](#harness-专项验证) |
 | 算子与编排器策略 | [library/operators/](library/operators) 按阶段查找，[library/orchestrators/](library/orchestrators) 按策略查找 |
 | 运行准备、预检与归档读取 | [run/](run)、[doctor/](doctor) 和 [reports/](reports) |
 | 官方配方、研究对照与 RSI Lab | [examples/](examples)、[experiments/](experiments) 和 [plugins/rsi_lab/](plugins/rsi_lab) |
+| 测试支持 | [共享组件](support)、[测试材料](fixtures)、[公共 fixture](conftest.py)（配置校验、主机自检、直接评估） |
 
-例如，回执身份不一致时拒收属于 Worker。按诊断构造修改指令属于 Optimize。进程中断后是否复用已提交的模型结果和费用属于恢复场景。同一套输入可以支撑这三个断言。
+单文件 fixture 就近定义，同目录共享时放入该目录的 `conftest.py`，保留原有作用域。部分恢复样本固定了支持模块的源码摘要，新增场景使用独立模块。受管组件使用完整模块名，仓库资源通过 `tests.support.paths.PROJECT` 定位。
 
-## 按运行场景找集成测试
+## 按场景查找
 
 | 验证场景 | 测试入口 |
 | --- | --- |
 | 算法闭环、候选提交、准入和预算终止 | [integration/pipelines/](integration/pipelines) |
-| 中断、续跑、结果复用和计量恢复 | [integration/recovery/](integration/recovery)，例如 [内核提交窗口](integration/recovery/test_kernel_runtime.py) |
-| 运行中的受管执行、并发和日志传播 | [integration/runtime/](integration/runtime) |
+| Paper 配方单轮端到端执行 | [test_paper_recipe.py](integration/pipelines/test_paper_recipe.py) |
+| 成对评估结果传入 Gate 并参与准入裁决 | [test_pairwise_hook.py](integration/pipelines/test_pairwise_hook.py) |
+| 中断、续跑、结果复用和计量恢复 | [integration/recovery/](integration/recovery) |
+| 运行中的受管执行、并发和日志传播 | [integration/runtime/](integration/runtime)。使用真实子进程的用例需 POSIX 环境、回环网络和进程查询权限。 |
 | Recipe、注册组件及声明的资源 | [integration/assembly/](integration/assembly) |
 | 命令入口与产物 | [integration/cli/](integration/cli) |
-| 独立安装后的加载、执行与恢复 | [integration/packaging/](integration/packaging) |
-| 试验配置到基线、演进或冻结评估 | [integration/experiments/](integration/experiments) |
+| 独立安装后的加载、执行与恢复 | [integration/packaging/](integration/packaging)。按[安装指南](../docs/zh/how-to/install.md#使用-pip-安装)在仓外安装 wheel，将 `CORSI_INSTALLED_PYTHON` 指向安装环境的 Python，再运行 [test_agent_package.py](integration/packaging/test_agent_package.py)。 |
+| 试验配置到基线、演进或冻结评估 | [integration/experiments/](integration/experiments)。从 schema 3 配置起步，错误用例只改变目标字段并核对失败原因。 |
 | Harness 从公开入口运行 | [integration/harness/](integration/harness) |
 | 容器、代理和 Broker 的交互 | [integration/sandbox/](integration/sandbox) |
-| 由插件配置发起运行和导出 | [integration/rsi_lab/](integration/rsi_lab) |
+| 由插件配置发起运行和导出 | [integration/rsi_lab/](integration/rsi_lab)。前端用例用 `node --test tests/plugins/rsi_lab/rsi_lab_frontend.cjs` 运行。 |
 
-### Paper 验证入口
+### Harness 专项验证
 
-材料解析与评分在 [Benchmark](adapters/benchmarks/paper)，快照交付在 [Target](adapters/targets/paper)。过滤、诊断、修改与准入在各自的 [算子阶段](library/operators)。完整配方和成对评估调用由 [Paper Recipe](integration/pipelines/test_paper_recipe.py) 与 [pairwise 流程](integration/pipelines/test_pairwise_hook.py) 验证。
+从公开注册入口选择候选，通过后端请求、工具回执或任务产物检查资源是否实际生效。 复现后端结果时，记录候选版本、使用的镜像和模型来源。
 
-## 共享组件和 fixture
+| 改动 | 入口 | 可观测断言 |
+| --- | --- | --- |
+| 注册、资源清单、种子 | [run/test_harness_selection.py](run/test_harness_selection.py)、[agents/](agents) | 正式注册名能准备种子和冻结声明，固定版与源码版选择各自的类别，跨类别路径在准备时被拒绝，支持的 Target 和 Worker 矩阵与声明相符。 |
+| 框架派发、任务包、结果、清理 | [adapters/targets/harness/](adapters/targets/harness)、[adapters/broker/](adapters/broker)、[adapters/process/](adapters/process) | 用一个替身覆盖共享路径。核对入口交给后端的题目、候选文件、截止时间及返回的答案和用量。取消后核对进程、容器和网络的回收结果。 |
+| 后端启动与资源装配 | [agents/](agents)、[integration/sandbox/](integration/sandbox) | 用公开注册入口执行默认种子，再执行修改后快照。固定题目和模型替身，用不同标记确认实际加载的快照。分别观察 system prompt、Skill 正文或工具结果、插件注册和实际调用、配置开关的效果。 |
+| 源码构建与发布 | [agents/test_node_source_publication.py](agents/test_node_source_publication.py)、[agents/codex/test_source_target.py](agents/codex/test_source_target.py)、[agents/jiuwenswarm/test_source_target.py](agents/jiuwenswarm/test_source_target.py) | 同一输入复用产物，源码变化改变产物身份，损坏或缺失回执失败。原生执行从同一候选读取源码和外围资源，用独立标记核对实际请求。共享 Node 发布机制在公共用例验证，各后端验证自己的编译产物、加载和运行。 |
+| 工具服务与模型出口 | [LiteAgent 进程用例](agents/liteagent/test_builtin_liteagent.py)、[模型出口审计](substrate/sandbox/test_model_gateway_prompt_audit.py) | 从实际运行进程触发工具，确认服务替身收到调用、工具失败进入轨迹，模型调用数和计量不包含工具 HTTP 请求。取消用例检查隔离进程退出及保留的事件。 |
+| Worker、会话与文件写回 | [adapters/workers/](adapters/workers)、[integration/sandbox/](integration/sandbox) | 从公开 Worker 入口验证 ask/edit、写回范围、计量及取消。多轮用例检查同一原生线程的历史、隔离和关闭后的行为。 |
+| Scope 资源校验 | [Codex Filter 用例](library/operators/filter/test_codex_resources.py) | 直接 Recipe 与实验装配都按所选 Target 派发专属规则。Scope 可见文件与启动完整性各自验证。 |
+| 狼人杀会话 | [游戏会话用例](examples/werewolf_arena/test_liteagent_conversation.py) | 从游戏会话进入，核对玩家历史接续、跨玩家隔离、回执落盘、关闭和取消后的派发行为。 |
+| 子进程启动 | [Codex runner](agents/codex)、[JiuwenSwarm Target](agents/jiuwenswarm)、[连续会话 Worker](adapters/workers/continuous_session/test_continuous_session_jiuwenswarm.py) | 从实际调用方启动脚本。Codex 核对隔离参数、标准输入输出、退出状态和所选二进制。JiuwenSwarm 核对部署路径、运行与查询操作。 |
+| 容器入口与角色交接 | [角色交接](adapters/targets/harness/test_native_role_handoff.py)、[Broker](adapters/broker) | 执行 Broker 生成的命令，核对 Target、Worker ask/edit 的工作区、工具权限、拒绝回执及源码产物。历史镜像验证入口回退。 |
+| 冻结身份与恢复 | [JiuwenSwarm 源码 Target](agents/jiuwenswarm/test_source_target.py)、[镜像身份](agents/jiuwenswarm/test_task_profile_identity.py) | 旧记录按原路径和摘要恢复同一产物键，新准备登记 `runtime/run_agent.py`。镜像身份不匹配时在调用模型前失败。 |
 
-测试文件保存场景、行为与断言。普通共享工厂及子进程加载的组件放入 [support/](support)，材料放入 [fixtures/](fixtures)。给受管组件使用完整模块名，例如 `tests.support.kernel_runtime`。需要定位仓库资源时使用 `tests.support.paths.PROJECT`。
+## 运行测试
 
-单文件 fixture 留在文件中，同目录共享的 pytest fixture 放入该目录的 `conftest.py`。显式请求根 `conftest.py` 中的公共 fixture。保持自动 fixture 的作用范围，例如计量测试自己的工作目录和价格配置。
+在仓库根目录运行。首次使用时，按[从源码安装](../docs/zh/how-to/install.md#从源码安装)准备开发环境。运行原生后端或容器用例前，先核对对应的[环境要求](../docs/zh/reference/supported-components.md)。
 
-历史迁移样本固定了部分支持模块的源码摘要。新增场景组件放入独立模块。已有组件需要改变时按迁移契约处理。
-
-## 运行与验证范围
-
-在仓库根目录使用既有框架环境。若独立框架环境尚未创建，可先运行 `UV_PROJECT_ENVIRONMENT=.venvs/framework uv sync --locked`。真实进程与恢复用例需要 POSIX、回环网络和 `ps` 查询；模型使用确定性的本地替身。原生后端和容器的可选环境见[支持清单](../docs/zh/reference/supported-components.md)。
-
-```bash
-export PYTHONPATH="$PWD/src:$PWD"
-python -m pytest -q -m unit
-python -m pytest -q tests/adapters/workers/continuous_session/
-python -m pytest -q tests/adapters/benchmarks/paper/
-python -m pytest -q tests/integration/recovery/
-python -m pytest -q
-node --test tests/plugins/rsi_lab/rsi_lab_frontend.cjs
-```
-
-`unit` 由测试显式声明。迁移测试位置时保留 marker、参数 ID、fixture 作用域和原有故障注入。交付回归还要执行受影响的装配、恢复和可选环境检查，并更新现行 Spec、命令和链接。历史记录保留当时的路径与结果。
-
-`configuration_checks` 用于配置语义，执行组件检查并略过重复主机自检。`local_component_checks` 保留主机自检，将组件检查放入当前进程。`direct_evaluation` 使用真实 Evaluator 的直接调用路径，保留评分、HTTP、计量与持久化。进程死亡、取消和 supervisor 错误传输由真实受管执行用例验证。
-
-按[安装指南](../docs/zh/how-to/install.md#使用-pip-安装)在仓外安装 wheel，再从源码根目录验证已安装的 CLI、资源加载、运行和恢复。
+从上表找到目标用例后，用 pytest 的节点名运行它。
 
 ```bash
-CORSI_INSTALLED_PYTHON=/absolute/path/to/installed/bin/python \
-  python -m pytest -q tests/integration/packaging/test_agent_package.py
+uv run pytest -q tests/agents/codex/test_codex_harness.py::test_pinned_resources_match_inventory
 ```
+
+要运行整个文件或目录，将命令末尾的节点名换成对应路径。传入 `tests` 会运行全部 Python 测试。追加 `-m unit` 只运行所选范围中显式标记为 `unit` 的用例。
+
+记录运行命令、结果和耗时。若有计划内用例未运行，注明原因。

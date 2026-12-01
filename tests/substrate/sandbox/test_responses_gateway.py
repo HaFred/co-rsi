@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavior evidence for registered Codex resources, subprocess and Responses wire."""
 
@@ -11,8 +10,8 @@ import pytest
 
 from corsi.agents.codex import materialize_benchmark
 from corsi.agents.codex.runner import CodexAdapter
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import handler
-from corsi.substrate.sandbox.responses_gateway import ResponsesGateway
+from corsi.substrate.sandbox.gateways.chat import handler
+from corsi.substrate.sandbox.gateways.responses import ResponsesGateway
 from tests.support.codex_provider import events, provider, serve, wire_events
 
 
@@ -305,7 +304,7 @@ def test_gateway_total_deadline_even_when_bytes_keep_arriving(tmp_path):
 
 @pytest.mark.parametrize("raw", [b": " + b"x" * 128 + b"\n", b": keepalive\n" * 80])
 def test_gateway_enforces_sse_line_and_total_bounds(tmp_path, monkeypatch, raw):
-    monkeypatch.setattr("corsi.substrate.sandbox.responses_gateway.LIMIT", 96)
+    monkeypatch.setattr("corsi.substrate.sandbox.gateways.responses.LIMIT", 96)
     with provider([raw]) as (url, requests):
         gateway = ResponsesGateway(
             dict(

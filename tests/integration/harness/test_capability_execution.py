@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Portable component checks; no POSIX durability or Runner claim is made."""
 
@@ -62,8 +61,8 @@ class FormalAgentComponents(unittest.TestCase):
         return Worker()
 
     def test_real_worker_process_edits_through_candidate_capability(self):
-        from corsi.adapters.workers.miniagent import MiniAgentWorker
-        from tests.support.miniagent_http import provider
+        from corsi.adapters.workers.liteagent import LiteAgentWorker
+        from tests.support.liteagent_http import provider
 
         def transform(response):
             message = response["choices"][0]["message"]
@@ -74,7 +73,7 @@ class FormalAgentComponents(unittest.TestCase):
 
         candidate = self.candidate()
         with provider(editing=True, transform=transform) as (llm, requests):
-            worker = MiniAgentWorker(llm, max_turns=3, timeout=30)
+            worker = LiteAgentWorker(llm, max_turns=3, timeout=30)
             changed = edit_candidate(candidate, worker, "Update the system prompt")
         self.assertEqual(changed, ("prompts/system.md",))
         self.assertEqual(candidate.read_bytes("prompts/system.md"), b"updated")
@@ -82,8 +81,8 @@ class FormalAgentComponents(unittest.TestCase):
         self.assertFalse(worker.records[-1]["usage"].usage_unknown)
 
     def test_real_target_process_uses_snapshot_prompt(self):
-        from corsi.agents.miniagent import materialize
-        from tests.support.miniagent_http import provider
+        from corsi.agents.liteagent import materialize
+        from tests.support.liteagent_http import provider
 
         source = materialize(self.root / "source")
         (source / "prompts/system.md").write_text("SNAPSHOT_PROMPT_MARKER")
@@ -161,7 +160,7 @@ class FormalAgentComponents(unittest.TestCase):
                 ),
             ),
             patch("corsi.adapters.targets.harness.agent.Archive", ArtifactSink),
-            patch("corsi.agents.miniagent.runner.MiniAgentAdapter.run_task", run),
+            patch("corsi.agents.liteagent.runner.LiteAgentAdapter.run_task", run),
         ):
             try:
                 value = target.execute(child.snapshot_id, task, timeout=2)

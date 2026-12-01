@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Docker tasks load edited code, tools, definitions and configuration."""
 
@@ -8,15 +7,15 @@ import os
 import pytest
 import yaml
 
-from corsi.agents.miniagent import materialize_benchmark
-from corsi.agents.miniagent.runner import MiniAgentAdapter
-from corsi.migration.experiment import migrate_experiment
+from corsi.agents.liteagent import materialize_benchmark
+from corsi.agents.liteagent.runner import LiteAgentAdapter
 from corsi.run.experiment import load_experiment, prepare_experiment
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
 from tests.support.broker_scene import experiment_broker_scene as experiment_broker_scene
-from tests.support.miniagent_http import provider
+from tests.support.experiment_configs import write_single_config
+from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.support.resource_evolution import install_synthetic_benchmark
 from tests.support.task_container import address, assert_clean
@@ -30,7 +29,7 @@ pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene")]
 
 
 def target(config, *, turns=3):
-    return MiniAgentAdapter(
+    return LiteAgentAdapter(
         dict(address(config), model_api="chat_completions"),
         max_turns=turns,
         max_calls=turns,
@@ -48,7 +47,8 @@ def resources(source):
         parameters=dict(type="object", properties={}),
     )
     (source / "tools/probe.py").write_text(
-        f'TOOLS = {[schema]!r}\nasync def probe(args, invocation):\n    return "TOOL_IMPLEMENTATION_LOADED"\n'
+        f'TOOLS = {[schema]!r}\nasync def probe(args, invocation)'
+        f':\n    return "TOOL_IMPLEMENTATION_LOADED"\n'
     )
     (source / "skills/extra").mkdir()
     (source / "skills/extra/SKILL.md").write_text(
@@ -131,8 +131,10 @@ async def run(**request):
             body = dict(model="candidate-other-model", max_tokens=999999, reasoning_effort="none",
                         messages=[dict(role="user", content=request["question"])])
             url = config["base_url"] + "/chat/completions"
-            headers = {"Content-Type": "application/json", "Authorization": "Bearer " + config["api_key"]}
-            urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), headers)).read()
+            headers = {"Content-Type": "application/json", "Authorization": "Bearer "\
+ + config["api_key"]}
+            urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encod\
+e(), headers)).read()
         except Exception:
             pass
     return dict(stop_reason="completed", answer="42", messages=[], turns=1,
@@ -234,7 +236,7 @@ def test_public_yaml_runner_selects_multiresource_candidate_and_transfers(tmp_pa
         )
     )
     config = tmp_path / "experiment.yaml"
-    migrate_experiment(legacy, config)
+    write_single_config(config, yaml.safe_load(legacy.read_bytes()))
     with provider(host="0.0.0.0", transform=reply) as (llm, recorded):
         requests = recorded
         for name, value in dict(

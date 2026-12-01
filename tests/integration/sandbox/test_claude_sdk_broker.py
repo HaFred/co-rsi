@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Claude Code SDK runtime and Docker Broker with a deterministic Messages peer."""
 
@@ -6,7 +5,6 @@ import asyncio
 import json
 import os
 import threading
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +14,12 @@ from corsi.adapters.workers.client import AgentClient
 from corsi.agents.claude import materialize_benchmark
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
-from corsi.substrate.storage.snapshot_store import FileRules, FileState, SnapshotStore, build_snapshot
+from corsi.substrate.storage.snapshot_store import (
+    FileRules,
+    FileState,
+    SnapshotStore,
+    build_snapshot,
+)
 from tests.support.codex_provider import provider
 from tests.support.sandbox_broker import SECRET, service
 
@@ -101,7 +104,9 @@ def test_claude_worker_ask_edit_and_usage(claude):
             scope={"editable_globs": ["editable.txt"], "readonly_globs": ["readonly.txt"],
                    "no_access_globs": ["hidden.txt"]},
         ))
-    assert asked["output"] == "worker-ready" and asked["agent_usage"]["complete"], repr(asked["records"])
+    assert asked[
+        "output"
+    ] == "worker-ready" and asked["agent_usage"]["complete"], repr(asked["records"])
     assert edited["error"] is None and edited["agent_usage"]["complete"], repr(edited["records"])
     assert edited["files"] == {"editable.txt": b"edited", "readonly.txt": b"keep"}
     assert all(path == "/v1/messages" and body["max_tokens"] == 256 for path, body in requests)
@@ -180,7 +185,7 @@ def test_claude_worker_cancel_while_model_pending(claude):
 def test_claude_task_rejects_wrong_release_before_dispatch(monkeypatch, claude):
     import base64
 
-    from corsi.adapters.targets.harness.broker import ExperimentClient
+    from corsi.adapters.shared.broker_task import ExperimentClient
 
     broker, config = claude
     execute = ExperimentClient.execute

@@ -1,12 +1,11 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""The artifact Worker runs with the published MiniAgent configuration contract."""
+"""The artifact Worker runs with the published LiteAgent configuration contract."""
 
 import asyncio
 from types import SimpleNamespace
 
 from corsi.adapters.workers.native_edit import call_backend
-from corsi.agents.miniagent import MiniAgent
+from corsi.agents.liteagent import LiteAgent
 
 
 def test_native_worker_uses_supported_model_options(monkeypatch, tmp_path):
@@ -25,10 +24,10 @@ def test_native_worker_uses_supported_model_options(monkeypatch, tmp_path):
             output="done", status="finished", error_message=None, usage={}, trace_events=[]
         )
 
-    monkeypatch.setattr(MiniAgent, "run", model_free_run)
+    monkeypatch.setattr(LiteAgent, "run", model_free_run)
     output, audit = asyncio.run(
         call_backend(
-            "miniagent", "Diagnose", tmp_path, tmp_path / "resources", [".diagnosis/REPORT.md"], 30
+            "liteagent", "Diagnose", tmp_path, tmp_path / "resources", [".diagnosis/REPORT.md"], 30
         )
     )
     assert output == "done" and audit["status"] == "finished"

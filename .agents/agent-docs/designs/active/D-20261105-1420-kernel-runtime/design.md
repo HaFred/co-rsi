@@ -37,7 +37,7 @@ related:
 - D-20261105-1938-runtime-logging
 - D-20261114-1532-corsi-sandbox
 - D-20261116-1950-run-record-migration
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 - D-20261117-1528-corsi-experiment-composition
 - D-20261119-1507-neutral-runtime-names
 - D-20261117-1138-durable-concurrency-events
@@ -96,7 +96,6 @@ Scope 贯穿视图和提交。进程档使用受管进程和限定载荷，容�
 - 正式事实、诊断日志、脱敏及恢复边界。[运行日志与执行事实补齐设计方案](../../archive/D-20261105-1938-runtime-logging/design.md)
 - Scope、受管进程、可信 Broker 与模型网关。[CO-RSI 沙箱隔离设计方案](../../archive/D-20261114-1532-corsi-sandbox/design.md)
 - 旧归档格式识别、验证后发布、独立恢复。[运行记录版本迁移设计](../../archive/D-20261116-1950-run-record-migration/design.md)
-- 提交复用与恢复。[FlashRSI 主表 MiniAgent 的 C 侧适配](../../archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md)
 - 冻结兼容与恢复。[实验方法与数据配置分离](../../archive/D-20261117-1528-corsi-experiment-composition/design.md)
 - 旧运行身份与恢复义务。[实验运行代码按职责命名并兼容历史配置](../../archive/D-20261119-1507-neutral-runtime-names/design.md)
 - 并发、资源结束、统一事件与恢复；并发调度与调用身份；执行结束与公共预算。[Durable 运行、并发调度与统一事件体系设计](../../archive/D-20261117-1138-durable-concurrency-events/design.md)

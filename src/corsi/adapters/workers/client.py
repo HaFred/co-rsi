@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Dispatch Agent Worker calls and return checked workspace and usage records."""
 
@@ -35,7 +34,7 @@ class AgentClient:
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
-        backend = config.get("backend", "miniagent")
+        backend = config.get("backend", "liteagent")
         selected = harness(backend)
         broker_worker = bool(config.get("container_image")) and selected.broker_worker
         if backend == "jiuwenswarm":
@@ -59,9 +58,10 @@ class AgentClient:
             if broker_worker and "prompt_profile_identity" in config:
                 raise ValueError("Target prompt_profile_identity is not a Worker option")
         if broker_worker:
-            if any(config.get(key) is not None for key in ("environment", "source_dir", "python_executable")):
+            host_paths = ("environment", "source_dir", "python_executable")
+            if any(config.get(key) is not None for key in host_paths):
                 raise ValueError("Container Worker cannot use host runtime paths")
-            if backend != "miniagent":
+            if backend != "liteagent":
                 config = dict(config, model_only_network=True, trusted_model_gateway=True)
         task_isolation = (
             "container_image", "enable_file_tools", "model_only_network",
@@ -104,7 +104,7 @@ class AgentClient:
         scope_options = dict(scope=scope) if scope is not None else {}
         if (
             config.get("upstream_stream") and not config.get("container_image")
-            and config["backend"] != "miniagent"
+            and config["backend"] != "liteagent"
         ):
             from corsi.adapters.workers.streaming import worker_gateway
 
@@ -175,10 +175,10 @@ class AgentClient:
     async def _invoke_worker(self, llm, operation, instruction, files, editable, scope=None):
         config = operation_config(self.config, operation)
         backend = config["backend"]
-        if backend == "miniagent" and config.get("container_image"):
+        if backend == "liteagent" and config.get("container_image"):
             from corsi.adapters.workers.container import ContainerWorker
 
-            worker = ContainerWorker.miniagent(dict(llm, model_api=config["model_api"]), config)
+            worker = ContainerWorker.liteagent(dict(llm, model_api=config["model_api"]), config)
         else:
             options = native_options(config)
             if "worker_execution" in config:
@@ -192,7 +192,8 @@ class AgentClient:
                 invalid = "Invalid Agent edit scope"
                 if not isinstance(files, dict) or not isinstance(editable, list) or not editable:
                     raise ValueError(invalid)
-                if any(not isinstance(path, str) for path in editable) or len(set(editable)) != len(editable):
+                invalid_paths = any(not isinstance(path, str) for path in editable)
+                if invalid_paths or len(set(editable)) != len(editable):
                     raise ValueError(invalid)
                 for path in editable:
                     validate_relative_path(path)

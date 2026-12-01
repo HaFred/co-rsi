@@ -1,6 +1,6 @@
 # 在 WorkSwarm 中完成 SearchQA 实验
 
-在 CO-RSI 页面先运行初始 MiniAgent Harness，再运行一次候选演进。最后将两条记录放在一起，确认选中了哪个版本，以及它在相同 Test 条件下的成绩。
+在 CO-RSI 页面先运行初始 LiteAgent Harness，再运行一次候选演进。最后将两条记录放在一起，确认选中了哪个版本，以及它在相同 Test 条件下的成绩。
 
 下面的截图来自当前 RSI Lab 页面。用于演示结果的归档由离线小样本和本地模型替身生成。官方 SearchQA 运行以实际报告中的 Hard 和 F1 为准。
 
@@ -18,7 +18,7 @@ docker buildx build --platform linux/amd64 --target framework -f containers/agen
 
 ## 选择 SearchQA 模板
 
-在「场景与模板」选择 **searchqa → Harness → MiniAgent**，再选「任务模板」。模板带入初始 Harness、数据来源、题目划分和评分协议。在「方法模板」选「沿用任务模板 / 手动配置」，阶段算子与可编辑范围也沿用模板。
+在「场景与模板」选择 **searchqa → Harness → LiteAgent**，再选「任务模板」。模板带入初始 Harness、数据来源、题目划分和评分协议。在「方法模板」选「沿用任务模板 / 手动配置」，阶段算子与可编辑范围也沿用模板。
 
 | 运行 | 任务模板 | 本例设置 |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ docker buildx build --platform linux/amd64 --target framework -f containers/agen
 
 ![任务模板选择页面](../images/workswarm/workswarm-template.png)
 
-在右侧「任务模板」确认选中了 `searchqa.yaml`，并核对上方的 `agent:miniagent` 和 `scoring:skillopt_hard_f1`。
+在右侧「任务模板」确认选中了 `searchqa.yaml`，并核对上方的 `agent:liteagent` 和 `scoring:skillopt_hard_f1`。
 
 ## 启动两次运行并跟踪进度
 

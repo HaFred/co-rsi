@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Synthetic algorithm evidence with real Jiuwen Tasks, native Workers and Broker.
 
@@ -20,7 +19,7 @@ from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from tests.support.experiment_configs import configuration, write_single_config
 from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.resource_evolution import SyntheticBenchmark
 
 PROJECT = Path(__file__).parents[2]
@@ -116,7 +115,7 @@ def _reply(method, marker, calls, workers):
         workers.append(request)
         if not (not any(canary in text for canary in PRIVATE)):
             raise AssertionError("Private Gate/Sealed data reached the Worker")
-        # MiniAgent removes tool schemas for its last budgeted final-answer
+        # LiteAgent removes tool schemas for its last budgeted final-answer
         # pass, while retaining the actual tool transcript in messages.
         editing = request.get("tools") or any(
             message["role"] == "tool" for message in request["messages"]
@@ -215,7 +214,7 @@ def run_method_source(
     )
     worker_image = os.environ.get(
         "CORSI_MINI_CONTAINER_WORKER_IMAGE"
-        if method == "ahe" or target_backend == "miniagent"
+        if method == "ahe" or target_backend == "liteagent"
         else "CORSI_JIUWEN_CONTAINER_WORKER_IMAGE"
     )
     key = (image, environment, benchmark, method, worker_image, target_backend)
@@ -303,7 +302,8 @@ def run_method_source(
             before = len(calls)
             broker_records = set(scene.state.glob("*.json"))
             restored, code = execute(root, resume=True, offline=True, audit_final=True)
-            if not (code == 0 and restored["metrics"] == result["metrics"] and len(calls) == before):
+            if not (code == 0 and restored["metrics"] == result["metrics"] and len(calls)
+                == before):
                 raise AssertionError
             if not (restored["usage"] == result["usage"]):
                 raise AssertionError
@@ -311,11 +311,13 @@ def run_method_source(
                 raise AssertionError
             if worker_image:
                 receipts = [json.loads(path.read_bytes()) for path in scene.state.glob("*.json")]
-                worker_receipts = [receipt for receipt in receipts if ":worker:" in receipt["execution_id"]]
+                worker_receipts = [receipt for receipt in receipts if ":worker:"
+                    in receipt["execution_id"]]
                 if not (worker_receipts):
                     raise AssertionError
                 if method == "ahe":
-                    if not (sum(receipt["result_paths"] == ["workspace"] for receipt in worker_receipts) == 1):
+                    if not (sum(receipt["result_paths"] == ["workspace"] for receipt
+                        in worker_receipts) == 1):
                         raise AssertionError
     _, files, _ = selected_resources(root / "run", ["prompt"])
     selected = SimpleNamespace(

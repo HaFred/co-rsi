@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Supervised native file-editing Worker; task rules and probes are file inputs.
 
@@ -8,29 +7,31 @@ complete files. Scope validation and quality admission remain with CO-RSI.
 """
 import argparse
 import asyncio
-from dataclasses import asdict
 import json
 import math
 import os
-from pathlib import Path
 import sys
 import tempfile
 import time
+from dataclasses import asdict
+from pathlib import Path
 
+from corsi.contracts.models import validate_relative_path
 from corsi.substrate.json_io import write_json_record
+from corsi.substrate.process.slots import resource_slot
 from corsi.substrate.process.supervision import ProcessRun
 from corsi.substrate.telemetry.log_redaction import redact
-from corsi.contracts.models import validate_relative_path
-from corsi.substrate.process.slots import resource_slot
 
 
-async def call_backend(backend, prompt, workspace, resources, editable, seconds, *, max_tokens=32000):
+async def call_backend(backend, prompt, workspace, resources, editable, seconds, *,
+    max_tokens=32000):
     model = dict(api_key=os.environ['OPENAI_API_KEY'], base_url=os.environ['OPENAI_BASE_URL'],
                  model_name=os.environ['MODEL_NAME'], max_tokens=max_tokens)
-    if backend == 'miniagent':
-        from corsi.agents.miniagent import MiniAgent, materialize_benchmark
+    if backend == 'liteagent':
+        from corsi.agents.liteagent import LiteAgent, materialize_benchmark
         root = materialize_benchmark(resources / 'mini', profile='text')
-        result = await MiniAgent(dict(source_dir=str(root), llm=dict(model, model_api='chat_completions'),
+        result = await LiteAgent(dict(source_dir=str(root), llm=dict(model,
+            model_api='chat_completions'),
             editable_paths=editable, timeout=seconds, max_turns=1000000)).run(prompt,
                 working_dir=workspace, enable_file_tools=True)
         if result.error_message and 'cleanup' in result.error_message.lower():
@@ -40,7 +41,7 @@ async def call_backend(backend, prompt, workspace, resources, editable, seconds,
     if backend == 'codex':
         from corsi.agents.codex import SEED
         from corsi.agents.codex.runner import CodexAdapter
-        from corsi.agents.miniagent import materialize
+        from corsi.agents.liteagent import materialize
         root = materialize(resources / 'codex', SEED)
         (root / 'AGENTS.md').write_text('Edit only the explicitly authorized files in WORKSPACE. '
             'This is an optimization role. Never access other agents session storage.\n')
@@ -52,8 +53,9 @@ async def call_backend(backend, prompt, workspace, resources, editable, seconds,
                              usage=asdict(usage), steps=steps)
     if backend != 'jiuwenswarm':
         raise ValueError('Unknown native Worker backend')
-    from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
     import yaml
+
+    from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
     root = resources / 'jiuwen'
     (root / 'config').mkdir(parents=True)
     (root / 'prompts').mkdir()
@@ -74,7 +76,8 @@ async def call_backend(backend, prompt, workspace, resources, editable, seconds,
     lifecycle = [step['lifecycle'] for step in steps if step.get('type') == 'process_lifecycle']
     if (error and 'cleanup' in error.lower()) or any(not r.get('scope_closed') for r in lifecycle):
         raise RuntimeError('Native Worker cleanup unconfirmed')
-    return answer, dict(status='error' if error else 'finished', error=error, steps=steps, usage=asdict(usage))
+    return answer, dict(status='error' if error else 'finished', error=error, steps=steps,
+        usage=asdict(usage))
 
 
 async def edit(args):
@@ -95,13 +98,17 @@ async def edit(args):
         raise ValueError('Worker max_tokens must be null or a positive integer')
     command = options.get('probe_command')
     if command is not None:
-        if not isinstance(command, list) or not command or any(not isinstance(v, str) or not v for v in command):
+        if not isinstance(command, list) or not command or any(not isinstance(v, str) or not v
+            for v in command):
             raise ValueError('probe_command must be an argument list')
     deadline, turns = time.monotonic() + args.seconds, []
     feedback = None
-    prompt += ('\nWrite complete intermediate versions early and repeatedly; later writes replace earlier ones. '
-        'After verified shutdown the platform collects current files even on ordinary model failure or deadline. '
-        'You do not need to finish a conversation to submit files. To request the task-owned local probe, '
+    prompt += ('\nWrite complete intermediate versions early and'
+    ' repeatedly; later writes replace earlier ones. '
+        'After verified shutdown the platform collects current'
+        ' files even on ordinary model failure or deadline. '
+        'You do not need to finish a conversation to submit'
+        ' files. To request the task-owned local probe, '
         'return only {"probe":true}; to finish return {"done":true}. Probing is optional. '
         'Mini file tools use relative path/content; Jiuwen uses absolute file_path/content. '
         'Never invoke a formal grader or access other agents session storage.\n')
@@ -109,7 +116,8 @@ async def edit(args):
                if args.backend == 'codex' else 'Never call tool_search or shell.\n')
     while deadline > time.monotonic():
         with tempfile.TemporaryDirectory(prefix='corsi-native-edit-') as temporary:
-            answer, audit = await call_backend(args.backend, prompt + '\nLOCAL FEEDBACK:\n' + json.dumps(feedback),
+            answer, audit = await call_backend(args.backend, prompt + '\nLOCAL FEEDBACK:\n'
+                + json.dumps(feedback),
                 workspace, Path(temporary), args.editable, deadline - time.monotonic(),
                 **({'max_tokens': cap} if 'max_tokens' in options else {}))
         turns.append(audit)
@@ -132,20 +140,23 @@ async def edit(args):
             with resource_slot(getattr(args, 'resource_directory', None),
                                getattr(args, 'resource_slots', 1), deadline=deadline):
                 remaining = deadline - time.monotonic()
-                stdout, _ = await run.execute([sys.executable if v == '{python}' else v for v in command], b'',
+                argv = [sys.executable if arg == '{python}' else arg for arg in command]
+                stdout, _ = await run.execute(argv, b'',
                     cwd=workspace, env=dict(os.environ, CORSI_ACTIVE_AGENT=args.agent_id),
                     timeout=remaining, output_limit=2 * 1024 * 1024, merge_stderr=True)
-            feedback = dict(exit_code=run.process.returncode, output=stdout.decode(errors='replace'))
+            feedback = dict(exit_code=run.process.returncode,
+                output=stdout.decode(errors='replace'))
         except TimeoutError as exc:
             if run.cleanup_error:
                 raise RuntimeError('Task probe cleanup unconfirmed') from exc
             break
-    write_json_record(sys.stdout, dict(delivery='current_files', backend=args.backend, turns=len(turns)))
+    write_json_record(sys.stdout, dict(delivery='current_files', backend=args.backend,
+        turns=len(turns)))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--backend', required=True, choices=['miniagent', 'jiuwenswarm', 'codex'])
+    parser.add_argument('--backend', required=True, choices=['liteagent', 'jiuwenswarm', 'codex'])
     parser.add_argument('--workspace', required=True, type=Path)
     parser.add_argument('--prompt-file', required=True, type=Path)
     parser.add_argument('--state-dir', required=True, type=Path)

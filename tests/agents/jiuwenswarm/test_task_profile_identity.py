@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Frozen C profile identity is enforced across public Target boundaries."""
 
@@ -6,7 +5,7 @@ import time
 
 import pytest
 
-from corsi.agents.jiuwenswarm import container_entry as task_entry
+from corsi.adapters.targets.harness import jiuwenswarm as task_entry
 
 pytestmark = pytest.mark.unit
 
@@ -19,8 +18,6 @@ def test_task_rejects_a_different_image_profile_before_environment_or_model(monk
     monkeypatch.setattr(task_entry, "checked_environment", unexpected)
     payload = dict(
         backend="jiuwenswarm",
-        files={},
-        question="Public neutral task",
         config={},
         max_turns=10,
         max_calls=11,
@@ -33,4 +30,4 @@ def test_task_rejects_a_different_image_profile_before_environment_or_model(monk
     if identity is not None:
         payload["prompt_profile_identity"] = identity
     with pytest.raises(ValueError, match="identity differs"):
-        task_entry.execute(payload)
+        task_entry.preflight(payload)

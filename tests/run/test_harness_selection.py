@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Resource scope and the public snapshot bridge at the subprocess boundary."""
 
@@ -10,30 +9,31 @@ import yaml
 from corsi.agents.components import backend_rules, component_for
 from corsi.agents.registry import harness
 from corsi.contracts.models import ScopeSpec
-from corsi.run.experiment import ExperimentError, load_legacy_experiment, plan_experiment
+from corsi.run.experiment import ExperimentError, load_experiment, plan_experiment
 from corsi.run.harness import _recipe
 from corsi.substrate.storage.scope_guard import ScopeGuard
+from tests.support.experiment_profiles import write_experiment_profile
 from tests.support.paths import PROJECT
 
 
 def test_experiment_uses_selected_manifest_and_independent_worker(tmp_path):
-    path = tmp_path / "experiment.yaml"
-    value = dict(
-        extends=str(PROJECT / "tests/fixtures/legacy-config/searchqa-pilot.yaml"),
+    path = write_experiment_profile(tmp_path / "experiment.yaml", "searchqa-pilot")
+    value = yaml.safe_load(path.read_text())
+    value.update(
         agent=dict(
             backend="jiuwenswarm",
             resources="resources",
             environment="runtime",
             target=dict(prompt_profile="qa_skill_v1"),
             components={"skill": ["skills/*/SKILL.md"], "prompt": ["prompts/system.md"]},
-            worker=dict(backend="miniagent", max_turns=1),
+            worker=dict(backend="liteagent", max_turns=1),
         ),
         evolution=dict(
             strategy="bounded_patch", editable_components=["skill"], readonly_components=["prompt"]
         ),
     )
     path.write_text(yaml.safe_dump(value))
-    config = load_legacy_experiment(path)["config"]
+    config = load_experiment(path)["config"]
     agent = config["agent"]
     profile = dict(
         config,
@@ -46,7 +46,7 @@ def test_experiment_uses_selected_manifest_and_independent_worker(tmp_path):
     native = dict(source_dir=str(tmp_path), python_executable=sys.executable)
     recipe = _recipe("jiuwenswarm", selected, native, profile, {})
     assert recipe["target"]["adapter"]["name"] == "AgentTarget"
-    assert recipe["worker"]["client"]["config"]["backend"] == "miniagent"
+    assert recipe["worker"]["client"]["config"]["backend"] == "liteagent"
     assert "source_dir" not in recipe["worker"]["client"]["config"]
 
     def scope(recipe):
@@ -60,11 +60,11 @@ def test_experiment_uses_selected_manifest_and_independent_worker(tmp_path):
     value["agent"]["components"] = {"prompt": ["agent.yaml"], "skill": ["skills/*/SKILL.md"]}
     path.write_text(yaml.safe_dump(value))
     with pytest.raises(ValueError, match=r"agent.yaml"):
-        load_legacy_experiment(path)
+        load_experiment(path)
     value["agent"]["components"] = {"skill": ["skills/*/SKILL.md"], "prompt": ["prompts/system.md"]}
     value["evolution"]["modules"] = {"one": ["skills/strict_output/SKILL.md"]}
     path.write_text(yaml.safe_dump(value))
-    config = load_legacy_experiment(path)["config"]
+    config = load_experiment(path)["config"]
     profile["evolution"] = config["evolution"]
     narrowed = scope(_recipe("jiuwenswarm", selected, native, profile, {}))
     assert narrowed.resolve("skills/strict_output/SKILL.md") == "editable"

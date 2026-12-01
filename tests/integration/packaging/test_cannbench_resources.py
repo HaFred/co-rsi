@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Production reading scope, public evidence and resource identity boundaries."""
 
@@ -38,7 +37,8 @@ def test_bundle_filters_platform_status_backend_and_adapts_skills(tmp_path):
         path = knowledge / "knowledge" / branch / f"{name}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            f"---\ntitle: {name}\nstatus: {status}\nplatforms: [{platform}]\n---\nDataCopyPad signature",
+            f"---\ntitle: {name}\nstatus: {status}\nplatforms"
+            f": [{platform}]\n---\nDataCopyPad signature",
             encoding="utf-8",
         )
     output = tmp_path / "bundle"
@@ -72,7 +72,8 @@ def test_bundle_filters_platform_status_backend_and_adapts_skills(tmp_path):
         )
 
 
-@pytest.mark.skipif(not os.environ.get("CORSI_INSTALLED_PYTHON"), reason="installed-wheel interpreter not selected")
+@pytest.mark.skipif(not os.environ.get("CORSI_INSTALLED_PYTHON"), reason="installed-wheel"
+" interpreter not selected")
 def test_installed_cannbench_exposes_official_entry_and_knowledge(tmp_path):
     python = os.environ["CORSI_INSTALLED_PYTHON"]
     environment = dict(os.environ, PYTHONPATH="")
@@ -85,14 +86,15 @@ def test_installed_cannbench_exposes_official_entry_and_knowledge(tmp_path):
     subprocess.run([python, "-c", """
 from examples.cannbench_operator.knowledge.build_bundle import ASSETS
 from corsi.adapters.benchmarks.cannbench.probe_service import measurement_sources
-from corsi.agents.miniagent import RESOURCES
+from corsi.agents.liteagent import RESOURCES
 from examples.cannbench_operator import cannbench_product, checks, gate
 from pathlib import Path
 task = Path(cannbench_product.__file__).with_name('task')
-assert all((task / name).is_file() for name in ('operators.yaml', 'task.json', 'DIAGNOSIS.md', 'IMPLEMENT.md', 'KNOWLEDGE.md'))
+assert all((task / name).is_file() for name in ('operators.yaml', 'task.json', 'DIAGN\
+OSIS.md', 'IMPLEMENT.md', 'KNOWLEDGE.md'))
 assert callable(checks.check_artifact) and callable(gate.admit)
-from corsi.agents.miniagent.runner import validate_directory
-from corsi.agents.miniagent.resources.runtime.workspace import selected_tools
+from corsi.agents.liteagent.runner import validate_directory
+from corsi.agents.liteagent.resources.runtime.workspace import selected_tools
 assert 'site-packages' in str(ASSETS)
 assert (ASSETS / 'ROUTING.md').is_file()
 assert (ASSETS / 'skills/ascendc-perf-optimize/SKILL.md').is_file()

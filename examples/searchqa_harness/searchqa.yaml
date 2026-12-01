@@ -10,7 +10,7 @@ benchmark:
     val: 16
     test: 32
 agent:
-  backend: miniagent
+  backend: liteagent
   resources: benchmark-evolution
   target:
     max_tokens: 16384

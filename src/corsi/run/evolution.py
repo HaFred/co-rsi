@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Experiment policies compiled into the existing Scope and operator contracts."""
 
@@ -94,7 +93,7 @@ def compile_policy(
         declarations = trusted
 
     def scope(editable, readonly, fixed):
-        if skill_profile:
+        if skill_profile or (backend and backend.endswith("-source")):
             fixed = list(dict.fromkeys([*no_access, *fixed]))
         if evolution_paths is not None:
             if (readonly and not skill_profile) or any(
@@ -160,7 +159,7 @@ def compile_policy(
         ), operators
     declarations = rules(declarations)
     policy = normalize(policy, declarations)
-    from corsi.run.native_methods import METHODS, harness_adaptations, is_miniagent_editor
+    from corsi.run.native_methods import METHODS, harness_adaptations, is_liteagent_editor
 
     if policy["strategy"] in METHODS:
         paths = sorted({p for values in policy["modules"].values() for p in values})
@@ -217,7 +216,7 @@ def compile_policy(
         registry = builtin_registry()
 
         def uses_standard(stage, binding):
-            if method == "ahe" and stage == "optimize" and is_miniagent_editor(binding):
+            if method == "ahe" and stage == "optimize" and is_liteagent_editor(binding):
                 return True
             if binding.get("use") == standard[stage]:
                 return True
@@ -246,7 +245,7 @@ def compile_policy(
             same_editor = (
                 method != "ahe"
                 or stage != "optimize"
-                or is_miniagent_editor(selected) == is_miniagent_editor(original)
+                or is_liteagent_editor(selected) == is_liteagent_editor(original)
             )
             inherited = original if uses_standard(stage, original) and same_editor else {}
             if stage in ("diagnose", "optimize"):
@@ -307,7 +306,7 @@ def compile_policy(
             binding["config"] = _merge(
                 _merge(native, options), override, ("orchestrator", "operators", stage, "config")
             )
-            if method == "ahe" and stage == "optimize" and not is_miniagent_editor(binding):
+            if method == "ahe" and stage == "optimize" and not is_liteagent_editor(binding):
                 for key in ("agent", "timeout"):
                     if key not in binding["config"]:
                         raise ConfigurationError(
@@ -315,7 +314,7 @@ def compile_policy(
                             "Required for AHE command editing",
                         )
             if stage == "optimize":
-                registered = harness(backend or "miniagent")
+                registered = harness(backend or "liteagent")
                 workspace = dict(
                     max_operations=policy["edit_budget"],
                     resource_validator=registered.resource_validator,

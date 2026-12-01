@@ -2,7 +2,7 @@
 extends: joint.yaml
 name: searchqa-yaml-resources-smoke
 agent:
-  components_file: ../experiment-composition/miniagent-components.yaml
+  components_file: ../experiment-composition/liteagent-components.yaml
   target:
     trusted_model_gateway: true
 benchmark:

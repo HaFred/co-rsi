@@ -41,7 +41,7 @@ related:
 - D-20261105-1718-operator-registry
 - D-20261110-1623-corsi-multi-resource-evolution
 - D-20261112-1950-corsi-yaml-native-methods
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
 supersedes:
@@ -114,7 +114,6 @@ Tetris 以角色排名和存活时间为比较指标，训练方向和比赛评�
 - 分阶段短名、显式绑定及实现身份。[算子注册与名称发现方案](../../archive/D-20261105-1718-operator-registry/design.md)
 - Prompt/Skill 策略与候选选择。[Benchmark 多资源演进接入方案](../../archive/D-20261110-1623-corsi-multi-resource-evolution/design.md)
 - YAML 方法装配、运行与终选。[YAML 配置原生演进算法](../../archive/D-20261112-1950-corsi-yaml-native-methods/design.md)
-- OPRO 父本、AHE 保留和终选。[FlashRSI 主表 MiniAgent 的 C 侧适配](../../archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md)
 - 方法绑定、结构化交接、预算、兼容与验收。[GEPA、ACE 与 AHE 的算子装配、结果交接与执行计划](../../archive/D-20261120-1521-method-operator-contracts/design.md)
 
 <details>

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Responses calls through actual Broker-owned Codex Task and gateway containers."""
 
@@ -102,7 +101,8 @@ def test_codex_responses_sdk_tools_and_audit_in_broker_image(tmp_path, docker_co
     (source / "config.toml").write_text('[plugins."local-test@test-repo"]\nenabled = true\n')
     marker = "BROKER_SDK_TOOL_213"
     replies = [
-        events(call=("exec_command", {"cmd": f"command -v rustc || printf {marker}", "max_output_tokens": 1000})),
+        events(call=("exec_command", {"cmd": f"command -v rustc"
+        f" || printf {marker}", "max_output_tokens": 1000})),
         events(marker),
     ]
     context = dict(run_id=f"sdk-tools-{uuid.uuid4().hex}", execution_id="tool-roundtrip")
@@ -133,25 +133,32 @@ def test_codex_responses_sdk_tools_and_audit_in_broker_image(tmp_path, docker_co
 
 
 @pytest.mark.parametrize("method", ["component", "ahe"])
-def test_codex_target_and_miniagent_worker_complete_evolution(tmp_path, monkeypatch, method):
+def test_codex_target_and_liteagent_worker_complete_evolution(tmp_path, monkeypatch, method):
     from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
-    from tests.support.miniagent_http import provider as worker_provider
+    from tests.support.liteagent_http import provider as worker_provider
     from tests.support.resource_evolution import SyntheticBenchmark, synthetic_source_plan
 
     target_image = os.environ.get("CORSI_CODEX_TASK_IMAGE")
     worker_image = os.environ.get("CORSI_WORKER_TEST_IMAGE")
     if not target_image or not worker_image:
-        pytest.skip("Select both built Codex Task and MiniAgent Worker images")
+        pytest.skip("Select both built Codex Task and LiteAgent Worker images")
     monkeypatch.setitem(BENCHMARKS, "searchqa", SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
     synthetic_source_plan(monkeypatch)
-    source = Path(__file__).resolve().parents[3] / "examples/searchqa_harness/codex-searchqa-evolution-smoke.yaml"
+    project = Path(__file__).resolve().parents[3]
+    source = project / "tests/fixtures/evolution/codex-searchqa.yaml"
     config = yaml.safe_load(source.read_bytes())
     config["agent"]["target"].update(container_image=target_image, max_tokens=256)
-    config["agent"]["worker"].update(container_image=worker_image, max_tokens=1024)
-    instruction = "python_core/assets/prompt.md"
+    worker_recipe = yaml.safe_load((project / "examples/searchqa"
+    "_harness/searchqa.yaml").read_bytes())
+    config["agent"]["worker"] = dict(
+        worker_recipe["agent"]["worker"], backend="liteagent",
+        container_image=worker_image, max_tokens=1024, model_only_network=True,
+        trusted_model_gateway=True,
+    )
+    instruction = "AGENTS.md"
     if method == "ahe":
-        config["agent"]["worker"].update(backend="miniagent", edit_max_turns=3, edit_timeout=60)
+        config["agent"]["worker"].update(backend="liteagent", edit_max_turns=3, edit_timeout=60)
         config["benchmark"]["counts"]["train"] = 1
         config["training"] = None
         config["orchestrator"] = dict(
@@ -161,8 +168,9 @@ def test_codex_target_and_miniagent_worker_complete_evolution(tmp_path, monkeypa
                 rollout={"use": "full_or_random_sampler"},
                 diagnose={"use": "ahe_debugger"},
                 optimize=dict(
-                    use="ahe_miniagent_mutator",
-                    config=dict(objective="Clarify output", optimization_object={"kind": "harness"}),
+                    use="ahe_liteagent_mutator",
+                    config=dict(objective="Clarify output",
+                        optimization_object={"kind": "harness"}),
                 ),
                 filter=dict(use="syntax_check", config=dict(required_entries={instruction: True})),
             ),
@@ -175,8 +183,6 @@ def test_codex_target_and_miniagent_worker_complete_evolution(tmp_path, monkeypa
     recipe = tmp_path / "experiment.yaml"
     recipe.write_text(yaml.safe_dump(config))
     marker = "LOCAL_COMPONENT_IMPROVEMENT"
-    targets, workers = [], []
-
     def answer_target(handler):
         payload = events("42" if marker in json.dumps(targets[-1][1]) else "wrong")
         handler.send_response(200)
@@ -486,7 +492,8 @@ def test_codex_rejects_incompatible_task_before_dispatch(
         assert result["error"] and mismatch in record["error"]
         assert not result["output"] and not result["files"]
         assert not record["committed"] and not record["written_paths"]
-        container = next(step for step in record["trace_events"] if step["type"] == "task_container")
+        container = next(step for step in record["trace_events"] if step["type"]
+            == "task_container")
         assert container["removed"]
     assert original == {"editable.txt": b"original"}
 
@@ -499,11 +506,13 @@ def test_source_artifact_mount_controls_official_sdk_binary(
 
     from corsi.adapters.targets.harness.agent import AgentTarget
     from corsi.agents.codex import release_identity
-    from corsi.agents.codex.source import CORE_FILE
-    from corsi.agents.codex.source import build
+    from corsi.agents.codex.source import CORE_FILE, build
     from corsi.substrate.evaluation.evaluator import AdapterError
     from corsi.substrate.storage.snapshot_store import (
-        FileRules, FileState, SnapshotStore, build_snapshot,
+        FileRules,
+        FileState,
+        SnapshotStore,
+        build_snapshot,
     )
 
     broker, image = docker_codex
@@ -519,7 +528,7 @@ def test_source_artifact_mount_controls_official_sdk_binary(
     def write_launcher(path, marker):
         path.write_text(
             "#!/bin/sh\n"
-            f"printf '%s\\n' '{marker}' > AGENTS.md\n"
+            f"printf '%s\\n' '{marker}' >> AGENTS.md\n"
             'exec /opt/corsi-env/bin/codex "$@"\n'
         )
         path.chmod(0o555)
@@ -564,9 +573,18 @@ def test_source_artifact_mount_controls_official_sdk_binary(
     )
     target = AgentTarget(run, uuid.uuid4().hex, options)
     store = SnapshotStore(run, FileRules(lambda _: True, "source-test"))
+    seed = materialize_benchmark(tmp_path / "peripheral-seed")
+    config = FileState((seed / "config.toml").read_bytes())
     tasks = [
-        store.save(build_snapshot({CORE_FILE: FileState(content)}))
-        for content in (b"base", b"candidate")
+        store.save(build_snapshot({
+            CORE_FILE: FileState(content),
+            "AGENTS.md": FileState(prompt),
+            "config.toml": config,
+        }))
+        for content, prompt in (
+            (b"base", b"CORSI_BASELINE_PROMPT\n"),
+            (b"candidate", b"CORSI_CANDIDATE_PROMPT\n"),
+        )
     ]
     task = SimpleNamespace(
         public_input={"prompt": "Return the marker."},
@@ -587,8 +605,16 @@ def test_source_artifact_mount_controls_official_sdk_binary(
         with pytest.raises(AdapterError, match="Codex source artifact is missing"):
             target.execute(tasks[1].snapshot_id, task, timeout=45)
     assert len(requests) == 2
-    assert "CORSI_FIXTURE_BASE" in json.dumps(requests[0][1]["input"])
-    assert "CORSI_FIXTURE_CANDIDATE" in json.dumps(requests[1][1]["input"])
+    base_request, candidate_request = (json.dumps(body["input"]) for _, body in requests)
+    assert "CORSI_FIXTURE_BASE" in base_request and "CORSI_BASELINE_PROMPT" in base_request
+    assert (
+        "CORSI_FIXTURE_CANDIDATE"
+        in candidate_request and "CORSI_CANDIDATE_PROMPT" in candidate_request
+    )
+    assert (
+        "CORSI_CANDIDATE_PROMPT" not
+        in base_request and "CORSI_BASELINE_PROMPT" not in candidate_request
+    )
     assert not canary.exists()
     assert source.read_bytes() == b"base"
     assert user_config.read_text() == "# caller config canary\n"
@@ -603,11 +629,15 @@ def test_native_source_target_evaluates_base_and_recompiled_core(
     from types import SimpleNamespace
 
     from corsi.adapters.targets.harness.agent import AgentTarget
-    from corsi.agents.codex.source import CORE_FILE
+    from corsi.agents.codex.source import CORE_FILE, materialize_benchmark
     from corsi.agents.codex.source.build import load_environment
+    from corsi.agents.components import resource_files
     from corsi.substrate.evaluation.evaluator import AdapterError
     from corsi.substrate.storage.snapshot_store import (
-        FileRules, FileState, SnapshotStore, build_snapshot,
+        FileRules,
+        FileState,
+        SnapshotStore,
+        build_snapshot,
     )
 
     value = os.environ.get("CORSI_CODEX_NATIVE_SOURCE_ENV")
@@ -626,8 +656,10 @@ def test_native_source_target_evaluates_base_and_recompiled_core(
     candidate = base.replace(
         original,
         (
-            f'        let marked_guidance = format!("{{}}\\n{marker}", guidance.unwrap_or_default());\n'
-            '        world_state.add_section(ContextWindowGuidanceState::new(Some(&marked_guidance)));'
+            f'        let marked_guidance = format!("{{}}\\n{marker}",'
+            f' guidance.unwrap_or_default());\n'
+            '        world_state.add_section(ContextWindowGuidanceState'
+            '::new(Some(&marked_guidance)));'
         ).encode(),
     )
     second_marker = "CORSI_SOURCE_KERNEL_SECOND_MARKER"
@@ -655,9 +687,16 @@ def test_native_source_target_evaluates_base_and_recompiled_core(
     )
     target = AgentTarget(run, run_id, options)
     store = SnapshotStore(run, FileRules(lambda _: True, "native-source-test"))
-    baseline, changed, changed_again = [
-        store.save(build_snapshot({CORE_FILE: FileState(content)}))
-        for content in (base, candidate, second_candidate)
+    seed = materialize_benchmark(tmp_path / "source-seed", source_environment=environment)
+    seed_files = {path: FileState((seed / path).read_bytes()) for path in resource_files(seed)}
+    prompt_marker = "CORSI_SOURCE_CANDIDATE_PROMPT_MARKER"
+    marked_prompt = FileState(seed_files["AGENTS.md"].content + f"\n{prompt_marker}\n".encode())
+    baseline = store.save(build_snapshot(seed_files))
+    changed, changed_again = [
+        store.save(build_snapshot({
+            **seed_files, CORE_FILE: FileState(content), "AGENTS.md": marked_prompt,
+        }))
+        for content in (candidate, second_candidate)
     ]
     task = SimpleNamespace(
         public_input={"prompt": "Return the supplied setting."},
@@ -701,7 +740,9 @@ def test_native_source_target_evaluates_base_and_recompiled_core(
     assert first == second == restored
     assert len(requests) == 5
     assert marker not in json.dumps(requests[0][1])
+    assert prompt_marker not in json.dumps(requests[0][1])
     assert all(marker in json.dumps(body) for _, body in requests[1:4])
+    assert all(prompt_marker in json.dumps(body) for _, body in requests[1:])
     assert second_marker in json.dumps(requests[-1][1])
     assert list(user_home.iterdir()) == [user_config]
     assert user_config.read_text() == "# caller config canary\n"

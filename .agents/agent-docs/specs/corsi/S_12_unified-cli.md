@@ -17,9 +17,9 @@ files:
 - src/corsi/views/comparison.py
 - tests/integration/experiments/test_experiment_output.py
 - tests/integration/cli/test_cli.py
-updated: '2026-11-25'
+updated: '2026-11-30'
 designs:
-- D-20261125-1721-jiuwenswarm-harness-unification
+- D-20261125-1040-official-harness-integration
 - D-20261125-1923-corsi-run-views
 - D-20261117-1528-corsi-experiment-composition
 - D-20261114-1123-corsi-doctor
@@ -101,13 +101,13 @@ Experiment 在内存中生成派生 Recipe，通过校验后才冻结 YAML、创
 
 执行入口按启用的 Target 和 Worker 配置选择外部 Broker 或准备本机 Broker。宿主执行数据、调度、评分和归档。已有本机 Broker 归档固定 Engine、端点、镜像 ID 和模型策略身份。恢复和手工快照评估沿用该身份。已记录本机 Broker 的归档应清除外部 Broker 环境变量后继续执行。已有运行恢复时先核对冻结 Recipe 和实现身份，再进入 Broker 准备。帮助、配置预览、本地后端检查及报告可在无 Docker 环境运行。自动 Broker 的 Target 调用服务限额由宿主 `CORSI_BROKER_MAX_CALLS` 指定，缺省 11，属于服务策略身份。外部 Broker 的部署限额通过认证就绪接口读取。CLI 在派发前拒绝已发现的超限配置，显示申请值和允许值。无法提供派发前限额或所需能力的旧外部 Broker 须升级，CLI 在派发前退出。各角色预算含义见 [S_15](S_15_agent-components.md)。
 
-标准官方镜像配方分别装配 Target 与已注册 Worker。AHE 使用 MiniAgent Worker 镜像。基线只准备 Target。容器 Worker 不加载宿主后端目录，显式本机 Worker 可通过 `agent.worker.container_image: null` 或独立的 `agent.worker.environment` 选择。冻结资源迁移沿用来源 Target 的执行契约。容器 Worker 要求 Broker 声明 `native_worker_v1`。容器连续会话要求 `native_session_v1`。
+标准官方镜像配方分别装配 Target 与已注册 Worker。AHE 使用 LiteAgent Worker 镜像。基线只准备 Target。容器 Worker 不加载宿主后端目录，显式本机 Worker 可通过 `agent.worker.container_image: null` 或独立的 `agent.worker.environment` 选择。冻结资源迁移沿用来源 Target 的执行契约。容器 Worker 要求 Broker 声明 `native_worker_v1`。容器连续会话要求 `native_session_v1`。
 
 旧 JiuwenSwarm SearchQA 和 HotpotQA Experiment 将空参数 `EpochBatchSampler` 占位按方法模板装配。GEPA 使用反思 minibatch，ACE 使用方法的任务流，OPRO 与 AHE 使用完整 Train，保留 Train 原顺序。旧 AHE 的等价固定 Gate 由编排器提供。已冻结 Recipe 继续使用归档身份检查。
 
 ### 3.7 Agent 环境命令
 
-`agent check --backend miniagent|jiuwenswarm [--environment DIR]` 无模型检查主环境、平台和后端依赖；ready=false 返回 1。主依赖以随包的 A 项目声明为准。检查不等于模型服务认证。
+`agent check --backend liteagent|jiuwenswarm [--environment DIR]` 无模型检查主环境、平台和后端依赖；ready=false 返回 1。主依赖以随包的 A 项目声明为准。检查不等于模型服务认证。
 
 `agent setup --directory DIR [--source-cache DIR] [--offline]` 仅安装可选 JiuwenSwarm，限定 Linux x86_64 / Python 3.12；固定哈希依赖与六个上游源码提交。专用目录具有定义摘要、非阻塞安装锁和最终检查通过后的 backend.json。非受管目录拒绝，相同定义复用时重新核验，不重新安装；改变定义使用新目录。超时、取消、输出上限与进程清理沿用 ProcessRun。
 

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Command-line entry points for Recipe runs and committed reports."""
 
@@ -63,9 +62,12 @@ def _parser():
     }
     descriptions = {
         "prepare": "Prepare an Experiment or Recipe without running evolution or evaluation.",
-        "run": "Start from an Experiment YAML or Recipe, or resume from saved inputs in the original directory.",
-        "evaluate": "Evaluate the initial snapshot of an Experiment or a snapshot already recorded in a run.",
-        "report": "Read committed results by default. Use one of the report modes to publish or compare results.",
+        "run": "Start from an Experiment YAML or Recipe, or resume"
+        " from saved inputs in the original directory.",
+        "evaluate": "Evaluate the initial snapshot of an Experiment"
+        " or a snapshot already recorded in a run.",
+        "report": "Read committed results by default. Use one of"
+        " the report modes to publish or compare results.",
     }
     examples = {
         "prepare": (
@@ -88,7 +90,8 @@ def _parser():
         "evaluate": (
             "Examples:\n"
             "  corsi evaluate --config builtin:searchqa/searchqa.yaml --output baseline-dir\n"
-            "  corsi evaluate --output run-dir --snapshot SNAPSHOT_ID --split val --evaluation-id check-1\n\n"
+            "  corsi evaluate --output run-dir --snapshot"
+            " SNAPSHOT_ID --split val --evaluation-id check-1\n\n"
             "For a recorded snapshot, omit --config and --resume.\n"
             "Use the same evaluation ID, snapshot, and split to continue or reuse\n"
             "results under saved run conditions. Use a new ID for an independent repeat.\n"
@@ -105,7 +108,8 @@ def _parser():
         ),
     }
     output_help = {
-        "prepare": "Directory for prepared inputs. Use a new or empty directory, or the original path with --resume.",
+        "prepare": "Directory for prepared inputs. Use a new or empty"
+        " directory, or the original path with --resume.",
         "run": (
             "Experiment output or direct Recipe run directory. "
             "With --resume, reuse the exact original --output path."
@@ -144,7 +148,8 @@ def _parser():
                 "--config",
                 type=Path,
                 help=(
-                    config_help + " Evaluates the initial snapshot on Test, including for evolution YAML."
+                    config_help + " Evaluates the initial snapshot on"
+                    " Test, including for evolution YAML."
                     if name == "evaluate"
                     else config_help
                 ),
@@ -178,7 +183,8 @@ def _parser():
             command.add_argument(
                 "--audit-final",
                 action="store_true",
-                help="Evaluate the selected final version on Test when the run is eligible. On resume, "
+                help="Evaluate the selected final version on"
+                " Test when the run is eligible. On resume, "
                 "reuse a complete Test audit already recorded for the same selected snapshot.",
             )
         if name == "report":
@@ -203,7 +209,8 @@ def _parser():
     doctor = commands.add_parser(
         "doctor",
         help="Inspect configuration and run selected diagnostics.",
-        description="Inspect host and configuration without launching probes by default. Select checks explicitly "
+        description="Inspect host and configuration without launching"
+        " probes by default. Select checks explicitly "
         "to validate components, test Docker, or contact a model service.",
     )
     inputs = doctor.add_mutually_exclusive_group()
@@ -215,7 +222,8 @@ def _parser():
     doctor.add_argument(
         "--components",
         action="store_true",
-        help="Run the local self-check and validate components selected by the input configuration.",
+        help="Run the local self-check and validate"
+        " components selected by the input configuration.",
     )
     doctor.add_argument(
         "--deep",
@@ -234,7 +242,8 @@ def _parser():
     doctor.add_argument(
         "--offline",
         action="store_true",
-        help="Require Experiment dataset files to be available locally. Does not disable --probe-model.",
+        help="Require Experiment dataset files to be available"
+        " locally. Does not disable --probe-model.",
     )
     doctor.add_argument(
         "--image", help="Existing local image required by --deep. The probe does not pull images."
@@ -260,8 +269,10 @@ def _parser():
         "setup": "Prepare a managed environment for a supported backend.",
     }
     agent_descriptions = {
-        "check": "Check the framework and selected backend. ready: true means local checks passed. No model is called.",
-        "plan": "Print the resolved Experiment configuration and source digests. No data is downloaded "
+        "check": "Check the framework and selected backend. ready:"
+        " true means local checks passed. No model is called.",
+        "plan": "Print the resolved Experiment configuration"
+        " and source digests. No data is downloaded "
         "and no model is called.",
         "setup": "Prepare or verify the selected backend's managed runtime or build environment.",
     }
@@ -274,7 +285,7 @@ def _parser():
         backends = tuple(
             key for key, value in HARNESSES.items() if name != "setup" or value.environment_setup
         )
-        backend_default = backends[0] if name == "setup" and backends else "miniagent"
+        backend_default = backends[0] if name == "setup" and backends else "liteagent"
         action.add_argument(
             "--backend",
             choices=backends + (CLOSED_SOURCE_HARNESSES if name == "setup" else ()),
@@ -292,7 +303,8 @@ def _parser():
                 "--directory",
                 required=True,
                 type=Path,
-                help="Destination for the backend environment. An existing matching setup is verified.",
+                help="Destination for the backend environment."
+                " An existing matching setup is verified.",
             )
             action.add_argument(
                 "--source-cache",
@@ -327,7 +339,8 @@ def _model_environment(command):
     from dotenv import dotenv_values
 
     path = os.environ.get("CORSI_MODEL_ENV_FILE")
-    values = dotenv_values(path or ".env", interpolate=False) if path or Path(".env").is_file() else {}
+    values = dotenv_values(path or ".env",
+        interpolate=False) if path or Path(".env").is_file() else {}
     added = {}
     for key, value in values.items():
         if value is None or key in os.environ:
@@ -376,7 +389,8 @@ def _print_plan(result):
     if effective.get("orchestrator_use"):
         _write_line("Orchestrator: " + effective["orchestrator_use"])
     for stage, operator in effective.get("operators", {}).items():
-        label = (operator.get("use") or operator.get("name")) if isinstance(operator, dict) else operator
+        label = (operator.get("use") or operator.get("name")) if isinstance(operator,
+            dict) else operator
         _write_line(f"  {stage}: {label}")
     _write_line("Model calls: 0")
     _write_line("Use --format json for the resolved configuration and source digests.")
@@ -414,9 +428,9 @@ def doctor_exit_code(result, *, strict=False):
 
 def _execute(args, cancelled):
     if args.command == "checkpoint":
-        from corsi.checkpoint import branch, catalog
         import yaml
 
+        from corsi.checkpoint import branch, catalog
         from corsi.substrate.yaml_config import ConfigurationLoader
 
         try:
@@ -645,7 +659,8 @@ def main(argv=None):
     if args.command == "doctor" and args.format == "text":
         for item in result["checks"]:
             _write_line(
-                f"{item['status'].upper():7} {item['id']} [{item.get('mode', 'static')}]: {item['reason']}"
+                f"{item['status'].upper():7} {item['id']}"
+                f" [{item.get('mode', 'static')}]: {item['reason']}"
             )
             if item.get("remediation") and item["status"] in ("fail", "warn", "blocked"):
                 _write_line("        " + item["remediation"])

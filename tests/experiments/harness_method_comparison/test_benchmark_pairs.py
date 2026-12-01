@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Data and method selection share matching baseline Task conditions."""
 
@@ -42,7 +41,7 @@ def test_public_research_recipes_load_and_freeze_without_references(tmp_path):
 @pytest.mark.parametrize("method", ["gepa", "opro", "ace", "ahe"])
 def test_searchqa_full_pool_method_defaults(method):
     config = load_experiment(
-        ROOT / "harness-method-comparison" / f"miniagent-searchqa-{method}-full.yaml"
+        ROOT / "harness-method-comparison" / f"liteagent-searchqa-{method}-full.yaml"
     )["config"]
     assert config["benchmark"]["counts"] == dict(train="all", val="all", test="all")
     assert config["loop"]["max_attempts"] == 3
@@ -57,7 +56,7 @@ def test_searchqa_full_pool_method_defaults(method):
 
 def test_rrsi_entry_loads_canonical_counts_and_stages_without_a_run():
     config = load_experiment(
-        ROOT.parent / "examples/searchqa_harness/variants/miniagent-rrsi.yaml"
+        ROOT.parent / "examples/searchqa_harness/variants/liteagent-rrsi.yaml"
     )["config"]
     assert config["benchmark"]["counts"] == dict(train=40, val=40, test=100)
     assert config["orchestrator"]["use"] == "rrsi"

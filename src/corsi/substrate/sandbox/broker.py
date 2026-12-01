@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Finite Docker lifecycle operations with persistent execution ownership.
 
@@ -195,7 +194,8 @@ class Broker:
                 "corsi.execution": request["execution_id"],
                 "corsi.task": request["task_id"],
             }
-            fields = ("run_id", "execution_id", "task_id", "profile", "deadline", "result_paths", "gateway_ref")
+            fields = ("run_id", "execution_id", "task_id", "profile", "deadline", "result_paths",
+                "gateway_ref")
             record = {key: request[key] for key in fields}
             record.update(
                 digest=digest,
@@ -225,10 +225,10 @@ class Broker:
                         Labels=dict(labels, **{"corsi.role": "network"}),
                     ),
                 )
-                from . import model_gateway
+                from .gateways import chat
 
-                code = Path(model_gateway.__file__).read_text()
-                gateway = self.gateways[request["gateway_ref"]]
+                code = Path(chat.__file__).read_text()
+                gateway = dict(self.gateways[request["gateway_ref"]], warn_unknown_usage=True)
                 base = dict(
                     Image=image,
                     Cmd=[],
@@ -265,7 +265,8 @@ class Broker:
                                 "CMD",
                                 "/opt/corsi-env/bin/python",
                                 "-c",
-                                "import socket; socket.create_connection(('model-egress',8080),1).close()",
+                                "import socket; socket.create"
+                                "_connection(('model-egress',8080),1).close()",
                             ],
                             Interval=200000000,
                             Timeout=1000000000,
@@ -400,7 +401,8 @@ class Broker:
 
             files = {}
             for path in record["result_paths"]:
-                archive_path = quote(PurePosixPath("/tmp/task", relative_path(path)).as_posix(), safe="")
+                archive_path = quote(PurePosixPath("/tmp/task", relative_path(path)).as_posix(),
+                    safe="")
                 raw = self.engine.request(
                     "GET",
                     f"/containers/{record['resources']['task']}/archive?path={archive_path}",

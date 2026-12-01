@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Portable, model-free public CLI and packaged scenario behavior."""
 
@@ -27,7 +26,7 @@ class AgentDeliveryTests(unittest.TestCase):
             root = Path(temporary)
             scene = root / "package"
             shutil.copytree(FIXTURES, scene)
-            seed = scene / "seed_miniagent/prompts/system.md"
+            seed = scene / "seed_liteagent/prompts/system.md"
             before = seed.read_bytes()
             os.link(seed, root / "cache-object")
             with patch("tests.support.harness.FIXTURES", scene):

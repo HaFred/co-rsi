@@ -1,6 +1,6 @@
 # Run in workswarm
 
-Open CO-RSI in WorkSwarm and connect the source checkout. Save the answering model settings. Select SearchQA, Harness and MiniAgent. Run a baseline with zero attempts, then an evolution with one attempt and the same task splits. Compare the completed Test scores and inspect the selected version.
+Open CO-RSI in WorkSwarm and connect the source checkout. Save the answering model settings. Select SearchQA, Harness and LiteAgent. Run a baseline with zero attempts, then an evolution with one attempt and the same task splits. Compare the completed Test scores and inspect the selected version.
 
 ## Prepare the runtime
 

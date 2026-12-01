@@ -212,7 +212,7 @@ test('launching an unchanged research preset uses its original YAML', async () =
   const { element, run } = app();
   run(`state.root = "/platform";
     state.catalog = {scale_defaults:{max_attempts:3}, experiments:[{
-      path:"experiments/harness-method-comparison/miniagent-searchqa-ace-full.yaml",
+      path:"experiments/harness-method-comparison/liteagent-searchqa-ace-full.yaml",
       benchmark:"searchqa", research_group:"harness-method-comparison", method:"ace",
       counts:{train:"all",val:"all",test:"all"}, max_attempts:3, token_limit:null,
     }]};
@@ -221,10 +221,10 @@ test('launching an unchanged research preset uses its original YAML', async () =
     requests = [];
     post = async (route, payload) => { requests.push({route, payload}); return {commands:[]}; };
   `);
-  element('baseSelect').value = 'experiments/harness-method-comparison/miniagent-searchqa-ace-full.yaml';
+  element('baseSelect').value = 'experiments/harness-method-comparison/liteagent-searchqa-ace-full.yaml';
   element('expName').value = 'research';
   element('maxAttempts').value = '3';
-  element('agentBackend').value = 'miniagent';
+  element('agentBackend').value = 'liteagent';
   await run('createAndRun()');
   assert.equal(run('requests.length'), 1);
   assert.equal(run('requests[0].route'), '/api/start');

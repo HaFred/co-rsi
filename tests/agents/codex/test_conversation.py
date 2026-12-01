@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import asyncio
 import json
@@ -6,14 +5,15 @@ import threading
 
 import pytest
 
-from corsi.agents.codex.conversation import CodexConversation
+from examples.werewolf_arena.task.context.game.codex_conversation import CodexConversation
 from tests.support.codex_provider import events, provider
 
 
 def test_official_codex_thread_continues_history_without_player_tools(tmp_path):
     async def scenario(url, requests):
         model = dict(api_key='fixture', base_url=url, model_name='gpt-5.1', max_tokens=None)
-        one = CodexConversation(model, 'You are a game player, not a code editor.', tmp_path / 'one')
+        one = CodexConversation(model, 'You are a game player,'
+        ' not a code editor.', tmp_path / 'one')
         two = CodexConversation(model, 'You are another game player.', tmp_path / 'two')
         try:
             await one.ask('PRIVATE-SEAT-ONE', 30)
@@ -37,7 +37,8 @@ def test_official_codex_thread_continues_history_without_player_tools(tmp_path):
         assert process.poll() is not None
         with pytest.raises(RuntimeError, match='closed'):
             await one.ask('NO-MORE', 30)
-    with provider([events('FIRST-ANSWER'), events('SECOND-ANSWER'), events('OTHER-ANSWER')]) as (url, requests):
+    with provider([events('FIRST-ANSWER'), events('SECOND-ANSWER'),
+        events('OTHER-ANSWER')]) as (url, requests):
         asyncio.run(scenario(url, requests))
 
 
@@ -56,7 +57,8 @@ def test_official_codex_blocks_unsolicited_model_tools_and_never_resets(tmp_path
             assert len(requests) == 1
         finally:
             await session.close()
-    with provider([events(call=('exec_command', dict(cmd='touch forbidden.txt')))]) as (url, requests):
+    with provider([events(call=('exec_command', dict(cmd='touch forbidden.txt')))]) as (url,
+        requests):
         asyncio.run(scenario(url, requests))
 
 

@@ -4,22 +4,37 @@ title: Pi Coding Agent 三类接入与本地验收
 type: F
 author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
-modules: [src/corsi/agents/pi, src/corsi/agents, src/corsi/adapters, src/corsi/substrate/sandbox]
-files: [src/corsi/agents/pi/container_entry.py, src/corsi/agents/pi/source/build.sh, src/corsi/agents/node_source.py, tests/integration/sandbox/test_pi_cli_broker.py]
-designs: [D-20261125-1040-official-harness-integration]
+modules:
+- src/corsi/agents/pi
+- src/corsi/agents
+- src/corsi/adapters
+- src/corsi/substrate/sandbox
+files:
+- src/corsi/adapters/targets/harness/pi.py
+- src/corsi/agents/pi/source/build.sh
+- src/corsi/agents/node_source.py
+- tests/integration/sandbox/test_pi_cli_broker.py
+designs:
+- D-20261125-1040-official-harness-integration
 ---
 
 # Pi Coding Agent 三类接入与本地验收
 
-候选基于已提交的 `f58ffd28` 和当前 worktree 的前序阶段。pi.dev、npm 和 GitHub `stable` 均对应官方 `v1.6.0`，标签提交为 `faac585884ae2c013a6b1400f3e9e77f10b34bac`。[发行来源](https://pi.dev/changelog) · [当前规约](../specs/corsi/S_15_agent-components.md#pi-coding-agent)
+## 交付范围
 
-## 实施
+`pi-source` 与固定版复用资源清单和后端装配。历史官方 TypeScript 源码验收 1 通过、28.45 秒，事件轨迹与模型请求确认源码和 Prompt，基线与候选摘要不同。使用本地模型替身，报告 `harness-pi-official-source.xml`。较早容器矩阵的失败来自镜像缺少探针 `/usr/bin/pi`，后续更换含探针的镜像复测。
+
+公共派发和后续验证范围见[公共实施](F_20261130_1232_harness-runtime-liteagent.md)。
+
+## 实现与依据
+
+候选基于已提交的 `f58ffd28` 和当前 worktree 的前序阶段。pi.dev、npm 和 GitHub `stable` 均对应官方 `v1.6.0`，标签提交为 `faac585884ae2c013a6b1400f3e9e77f10b34bac`。[发行来源](https://pi.dev/changelog) · [当前规约](../specs/corsi/S_15_agent-components.md#pi-coding-agent)
 
 Worker 复用 `agentic_mutator` 的 CLI 参数与 JSON 终态判定，使用 Broker Task 和 Scope 写回。固定 Target 使用相同的预编译 npm 包。安装读取官方锁定清单的两个文件，并按 npm 发布摘要补齐清单中官方 Pi 包未填写的 integrity。Task 以固定绝对路径运行 Node 24.22.3 和 CLI，独立保存临时状态，通过可信 Chat Completions 网关取模型结果。
 
 源码 Target 使用官方源仓的编译和 bundling 入口，从新快照构建 CLI，并与固定运行时共用已核验的外部 npm 依赖。显式源码准备运行官方模型数据生成和产物编译。直接执行编译和资源复制入口，避免上游聚合脚本额外执行静态检查。Pi 与 DSH 共享 Node 构建生命周期、产物校验挂载和适配器执行管理。各后端保留独立的构建脚本、发行身份及启动协议。
 
-## 实测
+## 验证结果
 
 - **配置和兼容**。定向回归 68 项通过，包含原 `agentic_mutator` CLI 行为和 Codex Rust 小型构建夹具。DSH 原生回归 6 项、Codex 原生回归 8 项通过。
 - **原生运行时配合模型替身**。真实 Docker、Broker、Node 和官方 Pi CLI 的 Pi 用例 9 项通过。Worker 完成问答、Bash 往返、Scope 写回和取消审计。固定 Target 的两个快照使用同一镜像，实际模型输入分别出现对应指令与扩展标记。版本错误和扩展激活失败均未发出模型请求。
@@ -37,3 +52,21 @@ Worker 复用 `agentic_mutator` 的 CLI 参数与 JSON 终态判定，使用 Bro
 ## 返修
 
 首次安装和 Node 源码产物恢复的修复及复验见 [首次安装与源码产物恢复](../bugfix/corsi/B_20261125_1406_node_source_publication_recovery.md)。
+
+### 2026-11-30 当前任务交接
+
+固定与源码 Task 包装置于适配器。runner 负责私有 PI_CODING_AGENT_DIR、扩展加载和固定 Node 对选中 CLI 的启动。 共享协议的验证及环境见[公共实施](F_20261130_1232_harness-runtime-liteagent.md#框架任务入口与后端启动交接)。
+
+`CORSI_PI_TASK_IMAGE=corsi-entry-migration-pi:local`（`d0bfe817d195`）。`tests/integration/sandbox/test_pi_cli_broker.py::test_pi_fixed_target_reads_each_snapshot_extension` 使用真实 CLI 和本地模型替身，两个快照选中各自扩展，通过，3.31 秒。源码构建矩阵未复跑。
+
+### 容器角色交接返修验证
+
+`CORSI_PI_TASK_IMAGE=corsi-role-boundary-pi:local` 指向候选镜像 `b66479456efb`。宿主 macOS ARM64 / Python 3.13.18，Linux ARM64 容器使用真实 SDK 或 CLI 及本地模型替身。工作树根执行 `PYTHONPATH=src:. ../../.venv/bin/python -m pytest -o addopts='' -q --tb=short --durations=6` 并指定下列节点。
+
+- `tests/integration/sandbox/test_pi_cli_broker.py::test_pi_worker_ask_edit_and_usage` 通过，3.19 秒。
+- `tests/integration/sandbox/test_pi_cli_broker.py::test_pi_fixed_target_reads_each_snapshot_extension` 通过，3.02 秒。
+
+
+Worker 首轮失败（3.40 秒），返修前镜像用同一节点复现（3.16 秒）。两镜像均从 `/opt/corsi-pi-node` 启动，测试命令里不存在的 `/usr/bin/pi` 导致检查失败并短路后续写入。修正路径断言后，以同一节点加 `--tb=short` 分别验证返修前镜像和候选镜像，均通过，分别为 3.15 秒和 3.19 秒。保留原工具调用、文件写回和计量断言。
+
+源码产物交接由公共 F 的注册入口节点核对，原生源码构建和启动本轮未复跑。

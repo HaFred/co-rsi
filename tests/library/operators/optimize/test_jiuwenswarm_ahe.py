@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Harness capability, actual Worker and frozen native configuration assembly."""
 
@@ -46,5 +45,5 @@ def test_jiuwen_ahe_accepts_shared_nullable_budget_without_expanding_permissions
         no_access=list(harness("jiuwenswarm").no_access),
     )
     worker = recipe["worker"]["client"]
-    assert worker["name"] == "AgentClient" and worker["config"]["backend"] == "miniagent"
+    assert worker["name"] == "AgentClient" and worker["config"]["backend"] == "liteagent"
     assert worker["config"]["edit_max_turns"] == 30 and worker["config"]["edit_timeout"] == 1200

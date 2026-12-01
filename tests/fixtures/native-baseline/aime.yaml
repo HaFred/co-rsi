@@ -1,5 +1,5 @@
-extends: ../../../src/corsi/agents/miniagent/qa-isolated.yaml
-name: aime-miniagent-flashrsi-native-initial
+extends: ../harness/qa-isolated.yaml
+name: aime-liteagent-flashrsi-native-initial
 benchmark:
   name: aime
   counts:

@@ -1,10 +1,9 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Lab management contracts, independently authored committed-record fixtures."""
 
 import hashlib
-import io
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -91,7 +90,8 @@ def capture_threads(monkeypatch, core):
         threads.append(thread)
         return thread
 
-    monkeypatch.setattr(core, "threading", SimpleNamespace(**(vars(threading) | {"Thread": build_thread})))
+    monkeypatch.setattr(core, "threading", SimpleNamespace(**(vars(threading)
+        | {"Thread": build_thread})))
     return threads
 
 
@@ -108,7 +108,8 @@ def summary_copy_names(core, root, run, monkeypatch):
         captured.append(result.stdout)
         return result
 
-    monkeypatch.setattr(core, "subprocess", SimpleNamespace(**(vars(subprocess) | {"run": docker_run})))
+    monkeypatch.setattr(core, "subprocess", SimpleNamespace(**(vars(subprocess)
+        | {"run": docker_run})))
     copied = core.sync_container_run(
         root, dict(run_name="copied", container="fixture", running=True, run_dir=str(run.directory))
     )
@@ -702,7 +703,8 @@ def test_lab_catalog_import_and_method_configs_use_user_workspace(lab):
     examples = [row for row in core.list_experiments(root) if row["origin"] == "example"]
     assert {row["path"] for row in examples} == {
         base,
-        *(f"examples/hello_world/{name}.yaml" for name in ("codex", "dsh", "pi", "claude", "jiuwenswarm")),
+        *(f"examples/hello_world/{name}.yaml" for name in ("codex", "dsh", "pi", "claude",
+            "jiuwenswarm")),
     }
     assert all(row["origin"] == "example" for row in examples)
     for alias in (
@@ -777,7 +779,7 @@ def test_import_v2_template_with_local_fragments_rejects_unsupported_schema_vers
     shutil.copy2(fixtures / "datasets/sampled/searchqa.yaml", fragments / "dataset.yaml")
     shutil.copy2(fixtures / "methods/component.yaml", fragments / "method.yaml")
     imports = root / core.WORKSPACE_CONFIGS / "imports"
-    harness = root / "src/corsi/agents/miniagent/miniagent-runtime.yaml"
+    harness = root / "config/legacy/harness/liteagent-runtime.yaml"
     config = dict(
         schema_version=2,
         name="imported-v2",
@@ -843,7 +845,9 @@ def test_paper_recipe_from_workspace_launches_host_cli_and_rejects_binding_chang
     assert core.create_experiment(root, options)["path"] == generated["path"]
     config_path = root / generated["path"]
     value, _ = core.load_mapping(config_path)
-    assert (config_path.parent / value["target"]["source"]).resolve() == root / template.parent / "case-0"
+    assert (config_path.parent / value[
+        "target"
+    ]["source"]).resolve() == root / template.parent / "case-0"
     assert value["scope"]["editable"] == ["main.tex", "sections/*.tex"]
     start = dict(experiment=generated["path"], run_name="paper", dry_run=True)
     steps = core.start_run(root, start)["commands"]
@@ -902,7 +906,7 @@ def _dataset_import_workspace(root, mapping_fallback):
         shutil.copy2(PROJECT / reference, path)
 
     if mapping_fallback:
-        runtime = root / "src/corsi/agents/miniagent/miniagent-runtime.yaml"
+        runtime = root / "config/legacy/harness/liteagent-runtime.yaml"
         runtime.parent.mkdir(parents=True)
         runtime.write_text("{}")
         local = root / "questions.json"
@@ -1157,9 +1161,11 @@ for row in prepared["tasks"]:
     assert "expected" not in task.public_input
     output = dict(task_id=task.task_id, content_id=task.content_id, repetition=task.repetition,
                   answer=answer, external_usage_complete=True, usage={"total_tokens": 0})
-    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["scores"]["correct"] == 1
+    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["sco\
+res"]["correct"] == 1
     output["answer"] = "wrong"
-    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["scores"]["correct"] == 0
+    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["sco\
+res"]["correct"] == 0
 """,
         str(root / "prepared"),
         str(Path(relative).parent),
@@ -1242,7 +1248,8 @@ def test_stop_waits_for_docker_exit_before_publishing_stopped(lab, monkeypatch):
         (["sh", "-c"], ["corsi run --run-dir /work/run"], False),
     ],
 )
-def test_external_resume_requires_a_known_framework_run_entry(lab, monkeypatch, entrypoint, command, expected):
+def test_external_resume_requires_a_known_framework_run_entry(lab, monkeypatch, entrypoint, command,
+    expected):
     _, core, root = lab
     descriptor = dict(container="fixture-container", run_name="external")
     monkeypatch.setattr(core, "_container_index", lambda root: {"external": descriptor})
@@ -1274,6 +1281,11 @@ def scope_project(lab):
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
 
+    fixture_dir = root / "tests/fixtures/harness"
+    fixture_dir.mkdir(parents=True)
+    for filename in ("qa.yaml", "qa-isolated.yaml"):
+        shutil.copy2(project / "tests/fixtures/harness" / filename, fixture_dir / filename)
+
     agents = root / "src/corsi/agents"
     with (agents / "registry.py").open("a") as stream:
         stream.write("""
@@ -1281,15 +1293,16 @@ from dataclasses import replace
 
 def _test_scope_inventory(profile):
     import os
-    from corsi.agents.miniagent import benchmark_files
+    from corsi.agents.liteagent import benchmark_files
     assert not os.environ.get("CORSI_TEST_SCOPE_CATALOG"), "Catalog scanned the seed"
     return benchmark_files("benchmark-evolution")
 
 HARNESSES["scope-fixture"] = replace(
-    HARNESSES["miniagent"],
+    HARNESSES["liteagent"],
     instruction_file="prompts/lesson.md",
     evolution_profiles=("text",),
     resource_manifest="scope-fixture.yaml",
+    resource_key=None,
     resource_inventory="corsi.agents.registry:_test_scope_inventory",
 )
 
@@ -1299,11 +1312,12 @@ def _test_scope_incomplete_inventory(profile):
     return [path for path in _test_scope_inventory(profile) if path != "prompts/lesson.md"]
 
 HARNESSES["scope-incomplete"] = replace(
-    HARNESSES["scope-fixture"], resource_inventory="corsi.agents.registry:_test_scope_incomplete_inventory"
+    HARNESSES["scope-fixture"], resource_inventory="corsi.agents.registry:_test_scope\
+_incomplete_inventory"
 )
 """)
     (agents / "scope-fixture.yaml").write_text("prompt: [prompts/lesson.md]\nskill: [skills/**]\n")
-    resources = agents / "miniagent/resources"
+    resources = agents / "liteagent/resources"
     (resources / "prompts/lesson.md").write_text("Fixture instruction\n")
     for name in ("brief", "rank"):
         skill = resources / "skills/team" / name / "SKILL.md"
@@ -1319,7 +1333,7 @@ HARNESSES["scope-incomplete"] = replace(
     (scene / "_scope-components.yaml").write_text(
         "prompt: [prompts/lesson.md]\nskill: [skills/team/**]\n"
     )
-    (scene / "scope-fixture.yaml").write_text("""extends: ../../src/corsi/agents/miniagent/qa.yaml
+    (scene / "scope-fixture.yaml").write_text("""extends: ../../tests/fixtures/harness/qa.yaml
 name: scope-fixture
 agent:
   backend: scope-fixture
@@ -1393,7 +1407,7 @@ evolution:
     (initial / "searchqa.yaml").write_text(
         yaml.safe_dump(
             dict(
-                extends="../../src/corsi/agents/miniagent/qa-isolated.yaml",
+                extends="../../tests/fixtures/harness/qa-isolated.yaml",
                 name="initial-baseline",
                 benchmark=benchmark,
             )
@@ -1406,7 +1420,7 @@ evolution:
         name="transfer",
         mode="transfer",
         transfer_method="component",
-        transfer_from="/work/miniagent/searchqa/component/run",
+        transfer_from="/work/liteagent/searchqa/component/run",
         transfer_resources=["prompt", "skill", "tool", "code", "config"],
     )
     (transfer / "test-searchqa-to-nq.yaml").write_text(yaml.safe_dump(value))
@@ -1524,7 +1538,7 @@ def test_scope_catalog_does_not_expand_seeds_and_preserves_jiuwen_task_owner(
     ]
 
 
-def test_lab_generates_miniagent_editor_for_jiuwen_target(scope_project):
+def test_lab_generates_liteagent_editor_for_jiuwen_target(scope_project):
     api, core, root = scope_project
     base = "experiments/harness-method-comparison/jiuwenswarm-searchqa-component-prompt.yaml"
     args = dict(max_attempts=1, training_mode="attempts")
@@ -1536,7 +1550,7 @@ def test_lab_generates_miniagent_editor_for_jiuwen_target(scope_project):
     recipe = _planned_recipe(root, ahe["path"])
     assert recipe["target"]["adapter"]["config"]["backend"] == "jiuwenswarm"
     worker = recipe["worker"]["client"]["config"]
-    assert worker["backend"] == "miniagent" and worker["operations"] == ["ask", "edit"]
+    assert worker["backend"] == "liteagent" and worker["operations"] == ["ask", "edit"]
     assert worker["container_image"] == "corsi-corsi:latest"
     assert (worker["edit_max_turns"], worker["edit_timeout"]) == (30, 1200)
 
@@ -1617,7 +1631,7 @@ def _record_frozen_transfer_source(root):
 
     directory = root / "source-run"
     store = SnapshotStore(directory, FileRules(lambda _: True, "transfer-test"))
-    resources = backend_rules(harness("miniagent"))
+    resources = backend_rules(harness("liteagent"))
     initial = store.save(
         build_snapshot(
             {
@@ -1662,13 +1676,13 @@ def test_lab_flat_transfer_preserves_source_method_when_saved(scope_project, mon
     assert config["transfer_method"] == "component"
     assert _scope_call(api, root, saved["path"])["selection"]["scope"] == preview["surface"]
     monkeypatch.setattr(core, "_image_python", lambda _: "python")
-    source = core.local_runs_dir(root) / "miniagent/searchqa/component/experiment"
+    source = core.local_runs_dir(root) / "liteagent/searchqa/component/experiment"
     (source / "run").mkdir(parents=True)
     (source / "run/archive.jsonl").touch()
     run = core.start_run(root, {"run_name": "mount-source", "experiment": saved["path"]})
     prepare = run["commands"][0]["argv"]
     assert (
-        f"type=bind,source={source},target=/work/miniagent/searchqa/component,readonly" in prepare
+        f"type=bind,source={source},target=/work/liteagent/searchqa/component,readonly" in prepare
     )
 
 
@@ -1686,7 +1700,7 @@ def test_lab_saves_and_launches_migrated_baseline_in_evaluation_mode(scope_proje
     )
     assert saved["success"], saved
     assert yaml.safe_load(saved["content"])["mode"] == "baseline"
-    assert not (root / "experiments/harness-method-comparison/harnesses/miniagent/nq.yaml").exists()
+    assert not (root / "experiments/harness-method-comparison/harnesses/liteagent/nq.yaml").exists()
     launch = api.dispatch(
         "POST",
         "/api/start",
@@ -1706,7 +1720,7 @@ def test_lab_saves_and_launches_migrated_baseline_in_evaluation_mode(scope_proje
 def test_research_ace_uses_its_own_policy_and_launched_config(scope_project, monkeypatch):
     api, core, root = scope_project
     monkeypatch.setattr(core, "_image_python", lambda _: "python")
-    reference = "experiments/harness-method-comparison/miniagent-searchqa-ace-full.yaml"
+    reference = "experiments/harness-method-comparison/liteagent-searchqa-ace-full.yaml"
     path = root / reference
     config = yaml.safe_load(path.read_text())
     config["orchestrator"]["config"]["batch_size"] = 13
@@ -1845,7 +1859,8 @@ def test_catalog_cache_persists_and_force_refreshes(lab, monkeypatch):
 
 def test_stale_catalog_returns_while_single_refresh_runs(lab, monkeypatch):
     _, core, root = lab
-    monkeypatch.setattr(core, "_build_catalog", lambda root: dict(success=True, experiments=["old"]))
+    monkeypatch.setattr(core, "_build_catalog", lambda root: dict(success=True,
+        experiments=["old"]))
     assert core.build_catalog(root)["experiments"] == ["old"]
     now = time.monotonic() + core.CATALOG_TTL + 1
     monkeypatch.setattr(core, "time", SimpleNamespace(**(vars(time) | {"monotonic": lambda: now})))
@@ -1876,7 +1891,8 @@ def test_stale_catalog_returns_while_single_refresh_runs(lab, monkeypatch):
 
 def test_catalog_refresh_failure_preserves_last_success(lab, monkeypatch):
     _, core, root = lab
-    monkeypatch.setattr(core, "_build_catalog", lambda root: dict(success=True, experiments=["old"]))
+    monkeypatch.setattr(core, "_build_catalog", lambda root: dict(success=True,
+        experiments=["old"]))
     assert core.build_catalog(root)["experiments"] == ["old"]
 
     def fail(root):
@@ -1920,7 +1936,8 @@ def test_unchanged_container_detail_does_not_recopy(lab, monkeypatch, running):
         core, "_inspect_containers",
         lambda names: [dict(State=dict(Running=running, FinishedAt="finished-1"))],
     )
-    monkeypatch.setattr(core, "_container_revision", lambda container: "same-revision" if running else None)
+    monkeypatch.setattr(core, "_container_revision", lambda container: "same-revision" if running
+        else None)
     copied = []
 
     def copy(container, target):
@@ -1946,7 +1963,8 @@ def test_call_record_is_lazy_bounded_and_checks_archive_digest(lab):
     event = run.runtime("call:A:identity", dict(input="x" * 100000))
     core.records.cached_summary(run.directory)  # no input in summary
     response = api.dispatch(
-        "GET", "/api/call-record", query=dict(root=str(root), name="example", call_id="A", max_bytes=100)
+        "GET", "/api/call-record", query=dict(root=str(root), name="example", call_id="A",
+            max_bytes=100)
     )
     assert response["success"] and response["has_more"]
     assert len(response["text"]) == 100 and response["next_offset"] == 100
@@ -1973,7 +1991,8 @@ def test_summary_transfer_excludes_large_inputs_and_agent_logs(lab, monkeypatch)
         "executions/a/artifacts/native-usage.json",
     )
     log = run.reference(dict(files=["large logs"]), "executions/a/artifacts/agentic-session.json")
-    run.fact("runtime_recorded", call_id="A", metadata=dict(execution_id="a"), artifacts=[native, log])
+    run.fact("runtime_recorded", call_id="A", metadata=dict(execution_id="a"), artifacts=[native,
+        log])
     names = summary_copy_names(core, root, run, monkeypatch)
     assert "archive.jsonl" in names and native["path"] in names
     assert big["artifacts"][0]["path"] not in names and log["path"] not in names
@@ -2050,7 +2069,8 @@ def test_overview_cache_survives_reload_and_returns_isolated_payload(lab, monkey
 
 def test_stale_overview_refreshes_once_and_cannot_restore_deleted_cache(lab, monkeypatch):
     _, core, root = lab
-    monkeypatch.setattr(core, "_build_overview", lambda *args: dict(success=True, board=["old"], total=1))
+    monkeypatch.setattr(core, "_build_overview", lambda *args: dict(success=True, board=["old"],
+        total=1))
     assert core.overview(root, 5)["board"] == ["old"]
     now = time.monotonic() + core.OVERVIEW_TTL + 1
     monkeypatch.setattr(core, "time", SimpleNamespace(**(vars(time) | {"monotonic": lambda: now})))
@@ -2078,7 +2098,8 @@ def test_stale_overview_refreshes_once_and_cannot_restore_deleted_cache(lab, mon
     assert not thread.is_alive()
     assert len(calls) == 1
     assert not (core.lab_state_dir(root) / "overview-cache-5.json").exists()
-    monkeypatch.setattr(core, "_build_overview", lambda *args: dict(success=True, board=["rebuilt"], total=1))
+    monkeypatch.setattr(core, "_build_overview", lambda *args: dict(success=True, board=["rebuilt"],
+        total=1))
     assert core.overview(root, 5)["board"] == ["rebuilt"]
 
 
@@ -2102,7 +2123,8 @@ def test_overview_config_reuses_unchanged_inputs_and_invalidates_edit(lab, monke
     recipe = host / "input/recipe.yaml"
     recipe.write_text("first")
     calls = []
-    monkeypatch.setattr(core, "_build_overview_config", lambda *a: calls.append(1) or dict(primary_metric="score"))
+    monkeypatch.setattr(core, "_build_overview_config", lambda *a: calls.append(1)
+        or dict(primary_metric="score"))
     row = dict(name="one", run_root=str(host), status="running")
     assert core._overview_config(root, row, {}, {})["primary_metric"] == "score"
     core._overview_config(root, dict(row, status="completed"), {}, {})
@@ -2120,7 +2142,8 @@ def test_overview_build_uses_light_state_without_copying_or_full_detail(lab, mon
         metrics=dict(score=42), metadata=dict(complete=True),
     )
     rows = [dict(
-        name="one", run_root=str(run.directory.parent), run_dir=str(run.directory), status="completed"
+        name="one", run_root=str(run.directory.parent), run_dir=str(run.directory),
+        status="completed"
     )]
     monkeypatch.setattr(core, "discover_runs", lambda *args, **kwargs: rows)
     monkeypatch.setattr(core, "_overview_config", lambda *a: dict(primary_metric="score"))
@@ -2139,8 +2162,10 @@ def test_agent_native_usage_deduplicates_sessions_and_includes_separate_framewor
     _, core, root = lab
     run = RecordBuilder(root / "run")
     run.fact("usage_recorded", artifacts=[run.reference(dict(context=dict(run_id="experiment"),
-        call_id="framework-call", call_count=1, metering="provider", usage=dict(known_tokens=7, complete=True)))])
-    value = dict(native_session_id="session-A", sequence=0, call_id="agent-call", source="agentic_session_sqlite",
+        call_id="framework-call", call_count=1, metering="provider", usage=dict(known_tokens=7,
+            complete=True)))])
+    value = dict(native_session_id="session-A", sequence=0, call_id="agent-call",
+        source="agentic_session_sqlite",
         input_tokens=100, output_tokens=20, total_tokens=120, calls=2, complete=True)
     reference = run.reference(value, "executions/a/artifacts/native-usage.json")
     for _ in range(2):
@@ -2185,7 +2210,8 @@ def test_tree_branch_summary_connects_new_attempt_to_inherited_parent(lab, monke
                                complete=True, metrics={"score": 2})]),
     ]
     reference = run.reference(nodes, "checkpoints/imported-candidates.json")
-    run.fact("checkpoint_imported", metadata=dict(method="tree_exploration", current_version="parent"),
+    run.fact("checkpoint_imported", metadata=dict(method="tree_exploration",
+        current_version="parent"),
              artifacts=[reference])
     run.fact("attempt_started", attempt_id="attempt-1-branch-0",
              metadata={"evolution_round": "round-1"}, parent={"snapshot_id": "parent"})

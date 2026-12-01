@@ -37,6 +37,8 @@ description: 为 CO-RSI 接入或修改 Target、Benchmark、Worker 适配器；
 
 记录接口测试、公共装配与真实后端分别取得的证据。冒烟通过只证明接入可用，不证明算法收益。发生 ExecutionUncertain 时保留现场，不能删除目录或启动替代执行。
 
-components_min.yaml 展示 miniagent 的组件权限分类，与 Recipe 的实现引用分开使用。新增文件或工具权限按共享规则及实际组件能力核对，不用模板扩大授权。更换实现后新建运行目录；已有运行按原身份恢复，不复用跨运行评估分数。
+components_min.yaml 展示 liteagent 的组件权限分类，与 Recipe 的实现引用分开使用。新增文件或工具权限按共享规则及实际组件能力核对，不用模板扩大授权。更换实现后新建运行目录；已有运行按原身份恢复，不复用跨运行评估分数。
 
 安装时将整个 corsi-adapter 目录与 corsi-experiment 放在同一 skills 根目录。复制后的模板独立使用；常规规则随 Skill 分发；扩展框架或遇到契约冲突时，按共享规则末尾的场景表从 CORSI_ROOT 查阅源码与规约。
+
+Harness 用例入口与证据要求见 [Harness 测试规范](../../../tests/AGENTS.md)。

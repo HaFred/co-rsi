@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Three frozen Jiuwen routes: synthetic source search, real release target graders.
 
@@ -22,7 +21,7 @@ from corsi.substrate.reporting import read_report
 from tests.support.experiment_configs import configuration, write_single_config
 from tests.support.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 from tests.support.jiuwenswarm_methods import run_method_source
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tools.verify_experiment_pair import verify
 
 pytestmark = pytest.mark.skipif(

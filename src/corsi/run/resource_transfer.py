@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Selected snapshot resource export, with fixed-harness compatibility checks."""
 
@@ -9,10 +8,10 @@ from pathlib import Path
 import yaml
 
 from corsi.agents.components import component_for, component_names, read_yaml, snapshot_rules
-from corsi.views.reading_view import read_report, reading_directory, scoped_reading
 from corsi.substrate.storage._archive_storage import read_regular
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
+from corsi.views.reading_view import read_report, reading_directory, scoped_reading
 
 
 def _method_id(strategy):
@@ -47,7 +46,7 @@ def _recipe_method(recipe):
             ):
                 if config.get("method") in ("gepa", "ace", "opro", "ahe"):
                     methods.add(config["method"])
-            elif name in ("MiniAgentHarnessOptimize", "HarnessOptimize"):
+            elif name in ("LiteAgentHarnessOptimize", "HarnessOptimize"):
                 methods.add("ahe")
         elif module in (
             "library.operators.diagnose.component_rca",
@@ -80,7 +79,7 @@ def _recipe_method(recipe):
                 ),
                 "library.operators.diagnose.ahe_debugger": ("AHEDebugger", "ahe"),
                 "library.operators.optimize.ahe_agentic_mutator": ("AHEAgenticMutator", "ahe"),
-                "library.operators.optimize.ahe_miniagent_mutator": ("AHEMiniAgentMutator", "ahe"),
+                "library.operators.optimize.ahe_liteagent_mutator": ("AHELiteAgentMutator", "ahe"),
             }
             if module in known and name == known[module][0]:
                 methods.add(known[module][1])
@@ -226,6 +225,38 @@ def selected_resources(directory, requested, *, expected_method=None):
     if method is not None:
         provenance["source_method"] = method
     return provenance, files, dict(root.files)
+
+
+def rebase_source_export(files, source_root, removed, backend):
+    """Translate a frozen source export without changing archived provenance."""
+    from corsi.agents.project_source import SOURCE_BACKENDS, current_source_path
+    from corsi.contracts.models import FileState
+
+    if backend not in SOURCE_BACKENDS or "components.yaml" not in source_root:
+        return files, source_root, removed
+    rules = snapshot_rules(source_root)
+    old_code = rules.get("code", [])
+    new_code = [current_source_path(path, backend) for path in old_code]
+    if old_code == new_code:
+        return files, source_root, removed
+
+    def rebase(tree):
+        mapped = {current_source_path(path, backend): state for path, state in tree.items()}
+        if len(mapped) != len(tree):
+            raise ValueError("Archived source paths collide with destination source paths")
+        return mapped
+
+    rebased_root = rebase(source_root)
+    rebased_root["components.yaml"] = FileState(
+        yaml.safe_dump(dict(rules, code=new_code), sort_keys=True).encode(),
+        source_root["components.yaml"].executable,
+    )
+    rebased_files = rebase(files)
+    if "components.yaml" in rebased_files:
+        if rebased_files["components.yaml"] != source_root["components.yaml"]:
+            raise ValueError("Archived candidate changed its fixed component declaration")
+        rebased_files["components.yaml"] = rebased_root["components.yaml"]
+    return rebased_files, rebased_root, [current_source_path(path, backend) for path in removed]
 
 
 def install_resources(destination, files, source_root, requested):

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real DSH SDK runtime and Docker Broker with a deterministic Messages peer."""
 
@@ -16,7 +15,12 @@ from corsi.adapters.workers.client import AgentClient
 from corsi.agents.dsh import materialize_benchmark
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
-from corsi.substrate.storage.snapshot_store import FileRules, FileState, SnapshotStore, build_snapshot
+from corsi.substrate.storage.snapshot_store import (
+    FileRules,
+    FileState,
+    SnapshotStore,
+    build_snapshot,
+)
 from tests.support.codex_provider import provider, wire_events
 from tests.support.node_source import check_source_publication_recovery
 from tests.support.sandbox_broker import SECRET, service
@@ -94,7 +98,9 @@ def test_dsh_worker_ask_edit_and_usage(dsh):
             scope={"editable_globs": ["editable.txt"], "readonly_globs": ["readonly.txt"],
                    "no_access_globs": ["hidden.txt"]},
         ))
-    assert asked["output"] == "worker-ready" and asked["agent_usage"]["complete"], repr(asked["records"])
+    assert asked[
+        "output"
+    ] == "worker-ready" and asked["agent_usage"]["complete"], repr(asked["records"])
     assert edited["error"] is None and edited["agent_usage"]["complete"], repr(edited["records"])
     assert edited["files"] == {"editable.txt": b"edited", "readonly.txt": b"keep"}
     assert all(path == "/v1/messages" and body["max_tokens"] == 256 for path, body in requests)
@@ -120,8 +126,10 @@ def test_dsh_fixed_target_reads_each_snapshot_plugin(tmp_path, dsh):
     seed = materialize_benchmark(tmp_path / "seed")
     plugin = (seed / "plugins/context.mjs").read_bytes()
     target, task, snapshots = _target(tmp_path, config, [
-        {"AGENTS.md": b"DSH_AGENT_A", "plugins/context.mjs": plugin.replace(b"active.", b"A_ONLY.")},
-        {"AGENTS.md": b"DSH_AGENT_B", "plugins/context.mjs": plugin.replace(b"active.", b"B_ONLY.")},
+        {"AGENTS.md": b"DSH_AGENT_A", "plugins/context.mjs": plugin.replace(b"active.",
+            b"A_ONLY.")},
+        {"AGENTS.md": b"DSH_AGENT_B", "plugins/context.mjs": plugin.replace(b"active.",
+            b"B_ONLY.")},
     ])
     with provider([messages_reply("a"), messages_reply("b")], host="0.0.0.0") as (url, requests):
         gateway(broker, url)
@@ -195,14 +203,21 @@ def test_dsh_source_target_builds_dispatcher_and_reuses_candidate(tmp_path, monk
         + marker + b"')\n      const callbacks = ctx.events.dispatch('emit', args)",
         1,
     )
-    target, task, snapshots = _target(tmp_path, config, [{CORE_FILE: baseline}, {CORE_FILE: changed}])
+    prompt_marker = "DSH_SOURCE_PROMPT_MARKER"
+    target, task, snapshots = _target(tmp_path, config, [
+        {CORE_FILE: baseline, "AGENTS.md": b"Baseline instructions"},
+        {CORE_FILE: changed, "AGENTS.md": prompt_marker.encode()},
+    ])
     probe = messages_reply(command=("if test -e dispatch-marker.txt; then cat dispatch-marker.txt; "
         "else printf baseline; fi"))
     with provider([probe, messages_reply("base"), probe, messages_reply("changed")],
                   host="0.0.0.0") as (url, requests):
         gateway(broker, url)
-        outcomes = [target.execute(snapshot.snapshot_id, task, timeout=900) for snapshot in snapshots]
+        outcomes = [target.execute(snapshot.snapshot_id, task, timeout=900) for snapshot
+            in snapshots]
     assert len(requests) == 4, outcomes
+    assert prompt_marker not in json.dumps(requests[0][1])
+    assert prompt_marker in json.dumps(requests[2][1])
     assert "baseline" in json.dumps(requests[1][1])
     assert marker.decode() in json.dumps(requests[3][1])
     assert marker.decode() not in json.dumps(requests[1][1])
@@ -247,7 +262,7 @@ def test_dsh_source_target_builds_dispatcher_and_reuses_candidate(tmp_path, monk
 def test_dsh_task_rejects_wrong_release_before_dispatch(monkeypatch, dsh):
     import base64
 
-    from corsi.adapters.targets.harness.broker import ExperimentClient
+    from corsi.adapters.shared.broker_task import ExperimentClient
 
     broker, config = dsh
     execute = ExperimentClient.execute
@@ -291,7 +306,8 @@ def test_dsh_installed_source_hello_world_evaluate_and_resume(
 
     def cli(*args):
         run = subprocess.run([python, "-m", "corsi", *map(str, args), "--format", "json"],
-                             cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=120)
+                             cwd=tmp_path, env=environment, capture_output=True, text=True,
+                             timeout=120)
         assert run.returncode == 0, run.stderr or run.stdout
         return json.loads(run.stdout)
 
@@ -318,7 +334,8 @@ def test_dsh_installed_source_hello_world_evaluate_and_resume(
     assert len(requests) == 1
     traces = [json.loads(p.read_bytes()) for p in run_root.rglob("agent-outputs/*.json")]
     assert any(
-        step.get("release") == target["runtime_identity"] and len(step.get("launcher_sha256", "")) == 64
+        step.get("release") == target["runtime_identity"] and len(step.get("launcher_sha256", ""))
+        == 64
         for trace in traces for step in trace["trace"]
     )
 

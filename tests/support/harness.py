@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Assemble synthetic Harness exercises used by integration tests."""
 
@@ -17,7 +16,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/harness"
 def prepare(
     destination,
     *,
-    backend="miniagent",
+    backend="liteagent",
     source_dir=None,
     python_executable=None,
     environment=None,
@@ -25,7 +24,7 @@ def prepare(
 ):
     """Internal synthetic fixture; public experiments are prepared from YAML."""
     selected, native = _runtime(backend, source_dir, python_executable, environment, cancelled)
-    if backend not in ("miniagent", "jiuwenswarm"):
+    if backend not in ("liteagent", "jiuwenswarm"):
         raise ValueError("Selected harness has no synthetic smoke fixture; use a benchmark YAML")
     root = Path(destination).resolve()
     root.mkdir(parents=True, exist_ok=False)
@@ -36,8 +35,8 @@ def prepare(
         )
         (source / "components.yaml").write_text(yaml.safe_dump(declaration), encoding="utf-8")
     scene = FIXTURES
-    seed = scene / "seed_miniagent"
-    for file in seed.rglob("*") if backend == "miniagent" else ():
+    seed = scene / "seed_liteagent"
+    for file in seed.rglob("*") if backend == "liteagent" else ():
         if file.is_file():
             target = source / file.relative_to(seed)
             target.parent.mkdir(parents=True, exist_ok=True)

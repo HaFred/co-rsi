@@ -1,12 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Fixed official Codex and its versioned peripheral resources."""
 
 import json
 from importlib.metadata import version
 from pathlib import Path
-
-import tomllib
+from tomllib import loads as load_toml
 
 SEED = Path(__file__).with_name("seed")
 RESOURCES = SEED  # Compatibility for callers of the initial integration.
@@ -68,9 +66,13 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination):
-    from corsi.agents.miniagent import materialize
+    from corsi.agents.assets import copy_seed
+    from corsi.agents.components import backend_rules, freeze_declaration
+    from corsi.agents.registry import harness
 
-    return materialize(destination, RESOURCES)
+    root = copy_seed(destination, RESOURCES)
+    freeze_declaration(root, backend_rules(harness("codex")))
+    return root
 
 
 def validate_resources(root):
@@ -83,7 +85,7 @@ def validate_resources(root):
 
 
 def validate_config(content):
-    config = tomllib.loads(content)
+    config = load_toml(content)
     if config.keys() - {"plugins"}:
         raise ValueError("Codex candidate config may only activate local plugins")
     plugins = config.get("plugins", {})
@@ -106,7 +108,8 @@ def check_resources():
         from codex_cli_bin import bundled_codex_path
 
         expected = release_identity()["version"]
-        if any(version(package) != expected for package in ("openai-codex", "openai-codex-cli-bin")):
+        packages = ("openai-codex", "openai-codex-cli-bin")
+        if any(version(package) != expected for package in packages):
             raise ValueError("Codex SDK/runtime differs from the pinned release")
         bundled_codex_path()
     except (ValueError, ImportError, FileNotFoundError) as error:
@@ -119,4 +122,10 @@ def benchmark_files(profile="text"):
         raise ValueError("Unknown Codex resource profile: " + profile)
     from corsi.agents.components import resource_files
 
-    return sorted(resource_files(SEED))
+    return sorted([*resource_files(SEED), "components.yaml"])
+
+
+def validate_scoped_resources(files, changed, *, parent=None, editable=None):
+    validate_layout(files)
+    if "config.toml" in files:
+        validate_config(files["config.toml"].decode("utf-8"))

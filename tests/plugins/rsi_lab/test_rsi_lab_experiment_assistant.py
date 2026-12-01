@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Exercise the experiment assistant through the same API as the plugin page."""
 
@@ -27,7 +26,7 @@ def lab(tmp_path, monkeypatch):
             {
                 "schema_version": 1,
                 "name": "searchqa-pilot",
-                "agent": {"backend": "miniagent"},
+                "agent": {"backend": "liteagent"},
                 "benchmark": {"name": "searchqa", "counts": {"train": 8, "gate": 4, "sealed": 4}},
                 "loop": {"max_attempts": 3, "budget": {"token_limit": 10000}},
             }

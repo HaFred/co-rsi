@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Explicit observation sources and durable cost-budget degradation."""
 
@@ -101,7 +100,8 @@ def test_snapshot_harness_usage_requirement_is_independent(tmp_path, required):
     harness = object.__new__(SnapshotHarness)
     harness.requires_usage = required
     harness.config = dict(
-        backend="miniagent", provider="fixture", failure_policy="stop", max_tokens=16, max_retry_tokens=16
+        backend="liteagent", provider="fixture", failure_policy="stop", max_tokens=16,
+        max_retry_tokens=16
     )
     harness.run_id = "run"
     adapter = SimpleNamespace(

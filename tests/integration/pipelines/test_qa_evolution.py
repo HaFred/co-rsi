@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real public QA assembly with a local HTTP model and frozen Prompt transfer.
 
@@ -12,16 +11,27 @@ import yaml
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import load_recipe
-from tests.support.experiment_fixture_builder import write_fixture
 from corsi.run.experiment import prepare_experiment
 from corsi.substrate.reporting import read_report
-from tests.support.miniagent_http import provider
+from tests.support.experiment_profiles import write_experiment_profile
+from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
+
+
+def _local_profile(path, benchmark):
+    write_experiment_profile(path, benchmark)
+    document = yaml.safe_load(path.read_text())
+    local = PROJECT / "tests/fixtures/experiment-composition/datasets/local"
+    document["benchmark"] = yaml.safe_load((local / f"{benchmark}.yaml").read_text())["benchmark"]
+    splits = document["benchmark"]["options"]["splits"]
+    for split, source in splits.items():
+        splits[split] = str(local / source)
+    return document
 
 
 def test_private_qa_worker_and_frozen_transfer(tmp_path, monkeypatch):
     source_config = tmp_path / "source.yaml"
-    write_fixture(PROJECT / "tests/fixtures/legacy-config/hotpotqa.yaml", source_config)
+    source_config.write_text(yaml.safe_dump(_local_profile(source_config, "hotpotqa")))
     requests = []
 
     def transform(response):
@@ -44,7 +54,8 @@ def test_private_qa_worker_and_frozen_transfer(tmp_path, monkeypatch):
                                 arguments=json.dumps(
                                     dict(
                                         path="prompts/system.md",
-                                        content="Use the supplied context and return a concise answer.",
+                                        content="Use the supplied context and"
+                                        " return a concise answer.",
                                     )
                                 ),
                             ),
@@ -75,7 +86,8 @@ def test_private_qa_worker_and_frozen_transfer(tmp_path, monkeypatch):
         workers = []
         for request in requests:
             diagnosis = "Analyze Train feedback" in str(request["messages"])
-            if diagnosis or any(tool["function"]["name"] == "write_file" for tool in request.get("tools", [])):
+            if diagnosis or any(tool["function"]["name"] == "write_file" for tool
+                in request.get("tools", [])):
                 workers.append(request)
         assert workers
         for split in ("val", "test"):
@@ -87,18 +99,12 @@ def test_private_qa_worker_and_frozen_transfer(tmp_path, monkeypatch):
                 row["task_id"] not in str(workers) and row["prompt"] not in str(workers)
                 for row in rows
             )
-        legacy = tmp_path / "legacy.yaml"
-        legacy.write_text(
-            yaml.safe_dump(
-                dict(
-                    extends=str((PROJECT / "tests") / "fixtures/legacy-config/musique.yaml"),
-                    transfer_from=str(tmp_path / "source-run"),
-                    loop=dict(max_attempts=0),
-                )
-            )
-        )
         config = tmp_path / "transfer.yaml"
-        write_fixture(legacy, config)
+        document = _local_profile(config, "musique")
+        document["transfer_from"] = str(tmp_path / "source-run")
+        document["loop"]["max_attempts"] = 0
+        document["orchestrator"] = dict(use="evaluation", config={}, operators={})
+        config.write_text(yaml.safe_dump(document))
         target = prepare_experiment(config, tmp_path / "target-input", offline=True)
         provenance = json.loads((target.parent / "transfer-provenance.json").read_text())
         assert provenance["selected_version"] == result["selected_version"]

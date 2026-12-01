@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline native-protocol coverage; no model endpoint is contacted."""
 
@@ -65,7 +64,7 @@ def runtime(tmp_path, monkeypatch):
         async def execute(self, command, payload, **kwargs):
             entry = Path(command[2])
             assert entry.is_file()
-            assert entry.parent.name == "runtime" and entry.name == "entry.py"
+            assert entry.parent.name == "runtime" and entry.name == "run_agent.py"
             assert entry in native.JiuwenSwarmSessionDriver().implementation_files()
             request = json.loads(payload)
             record.calls.append((copy.deepcopy(request), kwargs))

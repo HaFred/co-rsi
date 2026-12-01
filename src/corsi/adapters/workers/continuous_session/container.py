@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Checkpoint an existing native conversation between owned Broker turns."""
 
@@ -16,7 +15,7 @@ from filelock import FileLock
 
 from corsi.adapters.workers.continuous_session.manager import read_json, write_json
 from corsi.substrate.sandbox.agentic import execute_edit
-from corsi.substrate.sandbox.miniagent import client_from_environment
+from corsi.substrate.sandbox.client import client_from_environment
 
 
 def validate_container_session(normalized):
@@ -163,7 +162,8 @@ class ContainerSession:
     def prepare_delivery(self, lease, state):
         turn = lease.turn
         receipt = read_json(state / "broker-session-receipt.json")
-        for key in ("schema", "scope_id", "binding", "backend", "attempt_id", "sequence", "parent_snapshot"):
+        for key in ("schema", "scope_id", "binding", "backend", "attempt_id", "sequence",
+            "parent_snapshot"):
             if receipt.get(key) != turn[key]:
                 raise ValueError("Container session receipt does not match the leased turn")
         session = receipt.get("native_session_id")
@@ -177,7 +177,8 @@ class ContainerSession:
         invalid = "Container turn did not return a verified native checkpoint"
         if receipt.get("status") != "completed" or receipt.get("safe_to_resume") is not True:
             raise ValueError(invalid)
-        if not isinstance(session, str) or not session or turn["previous_session_id"] not in (None, session):
+        if not isinstance(session, str) or not session or turn["previous_session_id"] not in (None,
+            session):
             raise ValueError(invalid)
         root = self.checkpoint_root
         with TemporaryDirectory(dir=root, prefix=".staging-") as staging:

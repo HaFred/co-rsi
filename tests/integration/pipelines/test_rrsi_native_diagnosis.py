@@ -1,13 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Actual native miniagent client, with every model response served on localhost."""
+"""Actual native liteagent client, with every model response served on localhost."""
 
 import json
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.orchestration.runtime import OrchestrationRuntime
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.rrsi import recipe
 
 
@@ -77,7 +76,7 @@ def test_native_client_structured_diagnosis_and_rrsi_proposal(tmp_path, monkeypa
             module="corsi.adapters.workers.client",
             name="AgentClient",
             config=dict(
-                backend="miniagent",
+                backend="liteagent",
                 api_key_env="CORSI_TEST_API_KEY",
                 base_url_env="CORSI_TEST_BASE_URL",
                 model_env="CORSI_TEST_MODEL",

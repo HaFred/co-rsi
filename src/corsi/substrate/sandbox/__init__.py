@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared execution entry; process is trusted execution, not a security boundary."""
 
@@ -15,7 +14,7 @@ def execute(request, *, directory=None, client=None, cancelled=lambda: False):
         raise SandboxError("restricted is unavailable until platform isolation acceptance passes")
     if request.get("profile") == "container":
         if client is None:
-            from .miniagent import client_from_environment
+            from .client import client_from_environment
 
             client = client_from_environment()
         return client.execute(request, cancelled=cancelled)

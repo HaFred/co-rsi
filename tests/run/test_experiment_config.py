@@ -1,11 +1,11 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Strict, source-tracked YAML composition independent of model credentials."""
 
 import pytest
+import yaml
 
-from corsi.run.experiment import ExperimentError, load_experiment, load_legacy_experiment
-from tests.support.paths import PROJECT
+from corsi.run.experiment import ExperimentError, load_experiment
+from tests.support.experiment_profiles import write_experiment_profile
 
 pytestmark = pytest.mark.unit
 
@@ -57,79 +57,58 @@ def test_prompt_transfer_reuses_validated_export_without_reopening_archive(
     assert calls == [(directory, ["prompt"])]
 
 
-def test_builtin_profiles_compose_agent_benchmark_policy_and_budget():
-    root = PROJECT / "tests/fixtures/legacy-config"
-    smoke = load_legacy_experiment(root / "searchqa-smoke.yaml")
-    pilot = load_legacy_experiment(root / "searchqa-pilot.yaml")
-    assert smoke["config"]["benchmark"]["counts"] == dict(train=4, val=4, test=8)
-    assert pilot["config"]["benchmark"]["counts"] == dict(train=40, val=40, test=100)
-    assert smoke["sha256"] != pilot["sha256"]
-    assert len(smoke["sources"]) == 3
-    assert smoke["config"]["orchestrator"]["operators"]["rollout"]["config"]["sample_size"] == 8
-    assert smoke["config"]["agent"]["target"]["model_env"] == "MODEL_NAME"
-    aime = load_legacy_experiment(root / "aime.yaml")["config"]
-    assert aime["benchmark"]["name"] == "aime" and aime["agent"]["target"]["max_tokens"] == 32768
-    assert aime["orchestrator"]["operators"]["rollout"] == dict(use="full_or_random_sampler")
-
-
 @pytest.mark.parametrize(
-    "body",
+    ("section", "field", "value", "reason"),
     [
-        "name: one\nname: two\n",
-        "extends: self.yaml\n",
-        "agent: {api_key: secret}\n",
-        "loop: {budget: {tokens: 4}}\n",
-        "benchmark: {scoring: unknown}\n",
-        "agent: {target: {max_tokens: true}}\n",
-        "typo_field: 4\n",
-        "operators: {gate: {use: 7}}\n",
-        "operators: {gate: {use: ''}}\n",
+        ((), "name", "duplicate", "YAML mapping keys must be unique strings"),
+        (("agent",), "api_key", "fixture", "Use credential environment references"),
+        (("loop", "budget"), "tokens", 4, r"budget\.tokens=4"),
+        (("benchmark",), "scoring", "unknown", "Benchmark source or scoring"
+        " protocol differs from registration"),
+        (("agent", "target"), "max_tokens", True, "max_tokens: Invalid integer or range"),
+        ((), "typo_field", 4, r"experiment\.typo_field=4"),
+        (("orchestrator", "operators", "gate"), "use", 7, r"orchestrator\.operators\.gate\.use"
+        r": Expected nonempty text"),
+        (("orchestrator", "operators", "gate"), "use", "", r"orchestrator\.operators\.gate\.use"
+        r": Expected nonempty text"),
     ],
 )
-def test_invalid_yaml_is_rejected_before_data_or_models(tmp_path, body):
-    path = tmp_path / "self.yaml"
-    base = PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml"
-    prefix = f"extends: {base.as_posix()}\n" if not body.startswith("extends") else ""
-    path.write_text(prefix + body)
-    with pytest.raises((ValueError, TypeError)):
+def test_invalid_yaml_is_rejected_before_data_or_models(tmp_path, section, field, value, reason):
+    path = write_experiment_profile(tmp_path / "invalid.yaml", "searchqa")
+    document = yaml.safe_load(path.read_text())
+    if field == "use":
+        gate = document["orchestrator"]["operators"]["gate"]
+        gate.clear()
+        gate["use"] = "simple_hillclimb_gate"
+        path.write_text(yaml.safe_dump(document))
+    assert load_experiment(path)["config"]["schema_version"] == 3
+    if value == "duplicate":
+        path.write_text(path.read_text() + "name: duplicate\n")
+    else:
+        owner = document
+        for key in section:
+            owner = owner[key]
+        owner[field] = value
+        path.write_text(yaml.safe_dump(document))
+    with pytest.raises(ExperimentError, match=reason):
         load_experiment(path)
 
 
-def test_operator_selector_replaces_binding_while_config_only_merges(tmp_path):
-    path = tmp_path / "custom.yaml"
-    base = PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml"
-    path.write_text(
-        f"extends: {base.as_posix()}\norchestrator:\n  operators:\n"
-        f"    optimize: {{use: other_method}}\n    gate: {{config: {{maximum_token_ratio: 1.0}}}}\n"
-    )
-    config = load_legacy_experiment(path)["config"]
-    assert config["orchestrator"]["operators"]["optimize"] == dict(use="other_method")
-    assert config["orchestrator"]["operators"]["gate"]["name"] == "AgentGate"
-    assert config["orchestrator"]["operators"]["gate"]["config"]["minimum_retention"] == 1
-
-
 def test_source_hash_detects_semantically_equal_file_changes(tmp_path):
-    p = tmp_path / "config.yaml"
-    base = PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml"
-    p.write_text(f"extends: {base.as_posix()}\n")
-    before = load_legacy_experiment(p)
-    p.write_text(p.read_text() + "# comment\n")
-    after = load_legacy_experiment(p)
+    path = write_experiment_profile(tmp_path / "config.yaml", "searchqa")
+    before = load_experiment(path)
+    path.write_text(path.read_text() + "# comment\n")
+    after = load_experiment(path)
     assert before["sha256"] == after["sha256"]
     assert before["sources"] != after["sources"]
 
 
 def test_standalone_configuration_requires_all_six_operator_bindings(tmp_path):
-    import yaml
-
-    config = load_legacy_experiment(PROJECT / "tests/fixtures/legacy-config/searchqa-smoke.yaml")[
-        "config"
-    ]
-    config["schema_version"] = 3
+    path = write_experiment_profile(tmp_path / "missing-gate.yaml", "searchqa")
+    config = yaml.safe_load(path.read_text())
     del config["orchestrator"]["operators"]["gate"]
-    path = tmp_path / "missing-gate.yaml"
     path.write_text(yaml.safe_dump(config))
-    with pytest.raises(ExperimentError, match=r"orchestrator.operators.gate: Required"):
+    with pytest.raises(ExperimentError, match=r"orchestrator\.operators\.gate: Required"):
         load_experiment(path)
 
 

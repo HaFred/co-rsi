@@ -1,31 +1,30 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Run a peripheral snapshot with the fixed official Codex runtime."""
 
 import asyncio
 import json
-import os
-import re
-import shutil
 import sys
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-import tomllib
-
-from corsi.agents.codex import release_identity, validate_resources
+from corsi.adapters.targets.harness.dispatch import HarnessTaskRunner
+from corsi.adapters.targets.harness.source import SourceArtifactTarget
+from corsi.agents.codex import materialize_benchmark, release_identity, validate_resources
+from corsi.agents.codex.runtime.assembly import local_plugins, sdk_request, stage_resources
+from corsi.agents.codex.source import CORE_FILE, SESSION_DIR
+from corsi.agents.codex.source.build import candidate_artifact
 from corsi.substrate.json_io import load_json_strict
 from corsi.substrate.metering.external_usage import UsageStats
 from corsi.substrate.process.supervision import ProcessRun
 from corsi.substrate.telemetry.log_redaction import redact
 
-
 _DEFAULT_IDENTITY = object()
 
 
-class CodexAdapter:
+class CodexAdapter(HarnessTaskRunner):
     name = "codex"
 
     def __init__(
@@ -63,18 +62,12 @@ class CodexAdapter:
         )
         self.upstream_stream, self.max_calls = upstream_stream, max_calls
         self.runtime_identity = (
-            release_identity() if runtime_identity is _DEFAULT_IDENTITY else deepcopy(runtime_identity)
+            release_identity() if runtime_identity is _DEFAULT_IDENTITY
+            else deepcopy(runtime_identity)
         )
         self._isolated_task = _isolated_task
 
-    def run_task(self, materialized_dir, task_prompt, working_dir, ctx=None):
-        return asyncio.run(self.arun_task(materialized_dir, task_prompt, working_dir, ctx))
-
-    async def arun_task(self, materialized_dir, task_prompt, working_dir, ctx=None):
-        if self.container_image:
-            from corsi.adapters.targets.harness.broker import run_task
-
-            return await run_task(self, materialized_dir, task_prompt, ctx)
+    async def run_host(self, materialized_dir, task_prompt, working_dir, ctx):
         return await self.arun_sdk(materialized_dir, task_prompt, working_dir)
 
     async def arun_sdk(self, materialized_dir, task_prompt, working_dir, *, source_artifact=None):
@@ -105,7 +98,8 @@ class CodexAdapter:
                     request["local_plugins"] = local_plugins(home, working)
                 process = ProcessRun()
                 stdout, stderr = await process.execute(
-                    [sys.executable, "-I", "-B", str(Path(__file__).parent / "runtime/entry.py")],
+                    [sys.executable, "-I", "-B",
+                        str(Path(__file__).parent / "runtime/run_agent.py")],
                     json.dumps(request).encode(),
                     cwd=working,
                     env=env,
@@ -160,78 +154,46 @@ def validate_candidate(files, config):
     validate_config(files["config.toml"].content.decode("utf-8"))
 
 
-def stage_resources(source, working, home):
-    shutil.copyfile(source / "config.toml", home / "config.toml")
-    for name in ("AGENTS.md", ".agents", "plugins", "skills"):
-        resource = source / name
-        if resource.is_dir():
-            destination = working / (".agents/skills" if name == "skills" else name)
-            shutil.copytree(resource, destination, dirs_exist_ok=True)
-        elif resource.is_file():
-            shutil.copyfile(resource, working / name)
+class CodexSourceAdapter(SourceArtifactTarget, CodexAdapter):
+    name = "codex-source"
+    materialize_peripherals = staticmethod(materialize_benchmark)
+
+    def __init__(self, llm_config, **options):
+        super().__init__(llm_config, **options)
+        if not self.container_image:
+            raise ValueError("Codex source Target requires a Broker Task image")
+
+    async def build_project(self, files, timeout):
+        return await candidate_artifact(
+            self.source_environment, self.source_build_identity, files, timeout=timeout,
+            project=True,
+        )
+
+    async def build_legacy_candidate(self, root, timeout):
+        sources = {
+            path.relative_to(root).as_posix(): path.read_bytes()
+            for path in (root / SESSION_DIR).rglob("*.rs")
+            if path.is_file()
+        }
+        if CORE_FILE not in sources:
+            raise ValueError("Codex source candidate must contain " + CORE_FILE)
+        artifact = await candidate_artifact(
+            self.source_environment, self.source_build_identity, sources,
+            timeout=timeout, complete=(root / "AGENTS.md").is_file(),
+        )
+        return artifact, sources
 
 
-def local_plugins(home, working):
-    config = tomllib.loads((home / "config.toml").read_text())
-    enabled = [name for name, entry in config.get("plugins", {}).items() if entry["enabled"]]
-    if not enabled:
-        return []
-    marketplace = load_json_strict((working / ".agents/plugins/marketplace.json").read_bytes())
-    name = marketplace["name"]
-    plugin_id = r"[a-z0-9]+(?:-[a-z0-9]+)*"
-    if not re.fullmatch(plugin_id, name):
-        raise ValueError("Invalid local Codex marketplace name")
-    available = set()
-    for plugin in marketplace["plugins"]:
-        source = plugin["source"]
-        path = source.get("path", "")
-        directory = (working / path).resolve()
-        invalid_plugin = "Codex marketplace entries require local snapshot plugins"
-        if not re.fullmatch(plugin_id, plugin["name"]) or source.get("source") != "local":
-            raise ValueError(invalid_plugin)
-        if not path.startswith("./plugins/") or working / "plugins" not in directory.parents or not directory.is_dir():
-            raise ValueError(invalid_plugin)
-        available.add(f'{plugin["name"]}@{name}')
-    if set(enabled) - available:
-        raise ValueError("Enabled Codex plugins must be declared in the snapshot marketplace")
-    return enabled
-
-
-def sdk_request(private, working, prompt, llm, *, broker_owned, allow_web_search=False,
-                trust_project=False):
-    """Keep environment and model controls outside candidate resources."""
-    home = private / "codex"
-    env = {
-        "HOME": str(private),
-        "CODEX_HOME": str(home),
-        "XDG_CONFIG_HOME": str(private / "config"),
-        "XDG_DATA_HOME": str(private / "data"),
-        "XDG_CACHE_HOME": str(private / "cache"),
-        "PATH": os.defpath,
-        "CORSI_CODEX_TOKEN": llm["api_key"],
-    }
-    settings = {
-        "model_provider": "corsi",
-        "model_providers.corsi.name": "CO-RSI",
-        "model_providers.corsi.base_url": llm["base_url"],
-        "model_providers.corsi.env_key": "CORSI_CODEX_TOKEN",
-        "model_providers.corsi.wire_api": "responses",
-        "model_providers.corsi.request_max_retries": 0,
-        "model_providers.corsi.stream_max_retries": 0,
-        "model_providers.corsi.supports_websockets": False,
-        "cli_auth_credentials_store": "file",
-        "web_search": "live" if allow_web_search else "disabled",
-        "shell_environment_policy.inherit": "none",
-        "shell_environment_policy.set.PATH": env["PATH"],
-        "features.remote_plugin": False,
-        "features.apps": False,
-        f"projects.{json.dumps(str(working))}.trust_level": "trusted" if trust_project else "untrusted",
-    }
-    if not broker_owned:
-        settings["sandbox_mode"] = "read-only"
-    if llm.get("reasoning_effort"):
-        settings["model_reasoning_effort"] = llm["reasoning_effort"]
-    return dict(
-        cwd=str(working), prompt=prompt, model=llm["model_name"], broker_owned=broker_owned,
-        overrides=[f"{key}={json.dumps(value)}" for key, value in settings.items()],
-    ), env
+def execute_sdk_task(options, question, source, working, artifact):
+    adapter = CodexAdapter(
+        options["config"],
+        timeout=options["timeout"],
+        max_calls=options["max_calls"],
+        allow_web_search=options.get("allow_web_search", False),
+        runtime_identity=options["runtime_identity"],
+        _isolated_task=True,
+    )
+    answer, steps, usage, error = asyncio.run(adapter.arun_sdk(
+        source, question, working, source_artifact=artifact,
+    ))
+    return dict(output=answer, steps=steps, usage=asdict(usage), error=error)

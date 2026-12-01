@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Fixed official Claude Code CLI, controlled by its official Python SDK."""
 
@@ -39,7 +38,8 @@ def normalize_options(config, *, base_dir=None):
         raise ValueError("Unsupported trusted Claude reasoning effort")
     config.setdefault("provider", "anthropic-messages")
     options = shared(dict(config, model_api="chat_completions"), base_dir=base_dir)
-    gateway_options = ("container_image", "model_only_network", "trusted_model_gateway", "upstream_stream")
+    gateway_options = ("container_image", "model_only_network", "trusted_model_gateway",
+        "upstream_stream")
     if not all(options.get(key) for key in gateway_options):
         raise ValueError("Claude Code requires the trusted streaming Messages gateway")
     integer(options.get("max_calls"), "max_calls", 1)
@@ -53,9 +53,9 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination):
-    from corsi.agents.miniagent import materialize
+    from corsi.agents.assets import copy_seed
 
-    return materialize(destination, SEED)
+    return copy_seed(destination, SEED)
 
 
 def benchmark_files():
@@ -77,7 +77,8 @@ def _plugins(files):
                 key not in ("name", "version", "description") or not isinstance(item, str)
                 for key, item in value.items()
             ):
-                raise ValueError("Claude plugin manifest may only declare its local name and metadata")
+                raise ValueError("Claude plugin manifest may only"
+                " declare its local name and metadata")
             manifests.add(plugin)
         elif skill and content.decode("utf-8").strip():
             skills.setdefault(skill[1], []).append(f"{skill[1]}:{skill[2]}")

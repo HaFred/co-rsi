@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Budget validation, key redaction and interrupted native-run audit recovery."""
 
@@ -6,8 +5,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from corsi.agents.miniagent import MiniAgent, materialize
-from tests.support.miniagent_http import provider
+from corsi.agents.liteagent import LiteAgent, materialize
+from tests.support.liteagent_http import provider
 
 _RUNTIME = """import asyncio
 import json
@@ -44,7 +43,7 @@ class AuditTests(unittest.IsolatedAsyncioTestCase):
             root = Path(temporary)
             source = self.source(root)
             with provider() as (llm, requests):
-                result = await MiniAgent(
+                result = await LiteAgent(
                     {"source_dir": str(source), "timeout": 10, "llm": llm}
                 ).run("audit")
             self.assertEqual(len(requests), 1)

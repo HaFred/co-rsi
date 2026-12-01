@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Prepare harness resources and one Recipe; production never goes through smoke."""
 
@@ -18,7 +17,8 @@ from corsi.agents.components import backend_rules
 from corsi.agents.registry import component, harness, load_managed_environment, resolve
 
 
-def _runtime(backend, source_dir, python_executable, environment, cancelled, *, container_only=False):
+def _runtime(backend, source_dir, python_executable, environment, cancelled, *,
+    container_only=False):
     selected = harness(backend)
     if container_only and selected.external:
         return selected, {}
@@ -52,12 +52,13 @@ def effective_worker(backend, options=None, *, operators=None):
     options = options or {}
     if "type" in options:
         raise ValueError(
-            "agent.worker.type refers to the retired FlashRSI Worker; select a Harness with agent.worker.backend"
+            "agent.worker.type refers to the retired FlashRSI"
+            " Worker; select a Harness with agent.worker.backend"
         )
-    from corsi.run.native_methods import is_miniagent_editor
+    from corsi.run.native_methods import is_liteagent_editor
 
-    builtin = is_miniagent_editor((operators or {}).get("optimize", {}))
-    name = options.get("backend", "miniagent" if builtin else backend)
+    builtin = is_liteagent_editor((operators or {}).get("optimize", {}))
+    name = options.get("backend", "liteagent" if builtin else backend)
     budgets = ahe_edit_budgets(dict(options, backend=name)) if builtin else {}
     return dict(
         backend=name,
@@ -120,21 +121,22 @@ def worker_image(agent, backend):
             return None
     if backend == target:
         return target_image if harness(backend).worker else None
-    return {"miniagent": "corsi-corsi:latest", "jiuwenswarm": JIUWEN_WORKER_IMAGE}.get(backend)
+    return {"liteagent": "corsi-corsi:latest", "jiuwenswarm": JIUWEN_WORKER_IMAGE}.get(backend)
 
 
 def configure_recipe_editor(recipe, operators):
     """Apply the built-in editor's Worker defaults to a direct Recipe."""
-    from corsi.run.native_methods import is_miniagent_editor
+    from corsi.run.native_methods import is_liteagent_editor
 
     worker = recipe.get("worker")
     client = worker.get("client") if isinstance(worker, dict) else None
     optimize = operators.get("optimize")
     if not isinstance(client, dict):
         return
-    if (client.get("module"), client.get("name")) != ("corsi.adapters.workers.client", "AgentClient"):
+    if (client.get("module"), client.get("name")) != ("corsi.adapters.workers.client",
+        "AgentClient"):
         return
-    if not isinstance(optimize, dict) or not is_miniagent_editor(optimize):
+    if not isinstance(optimize, dict) or not is_liteagent_editor(optimize):
         return
     options = client.get("config", {})
     if isinstance(options, dict):
@@ -153,7 +155,8 @@ def worker_selection(agent, operators):
         options["execution"] = jiuwen_worker_execution(options.get("execution"), local=local)
         if options["execution"] == "broker":
             if options.get("environment") is not None:
-                raise ValueError("JiuwenSwarm Broker Worker uses its Task image, not a host environment")
+                raise ValueError("JiuwenSwarm Broker Worker uses its"
+                " Task image, not a host environment")
             image = image or JIUWEN_WORKER_IMAGE
     if options.get("execution") in ("broker", "container") and not image:
         raise ValueError("Container Worker requires a container image")
@@ -177,7 +180,8 @@ def worker_configuration(backend, native, options, *, cancelled=None, operators=
         options["worker_execution"] = execution
         if execution == "broker":
             if options.get("environment") is not None:
-                raise ValueError("JiuwenSwarm Broker Worker uses its Task image, not a host environment")
+                raise ValueError("JiuwenSwarm Broker Worker uses its"
+                " Task image, not a host environment")
             options["container_image"] = options.get("container_image") or JIUWEN_WORKER_IMAGE
             return worker, dict(options, backend=actual_backend, **worker["options"])
     if "container_image" in options and options["container_image"] is None:
@@ -227,7 +231,39 @@ def validate_evolution_profile(agent, policy, *, operators=None):
     strategy = policy["strategy"]
     if agent["backend"] == "jiuwenswarm" and strategy == "ahe" and operators is not None:
         if not effective_worker(agent["backend"], worker, operators=operators)["builtin_editor"]:
-            raise ValueError("JiuwenSwarm AHE requires the built-in MiniAgent editor")
+            raise ValueError("JiuwenSwarm AHE requires the built-in LiteAgent editor")
+
+
+def bind_scoped_filter(operators, backend):
+    """Freeze the selected Harness into built-in resource Filter options."""
+    from corsi.compatibility import operator_module
+
+    filter_binding = operators.get("filter", {})
+    module = operator_module(filter_binding.get("module"), filter_binding.get("name"))
+    defaults = {
+        "library.operators.filter.resource_guard": "liteagent",
+        "library.operators.filter.harness_guard": "liteagent",
+        "library.operators.filter.codex": "codex",
+        "library.operators.filter.jiuwenswarm_guard": "jiuwenswarm",
+    }
+    default = defaults.get(module)
+    if filter_binding.get("use") == "resource_guard":
+        default = "liteagent"
+    if default is not None:
+        options = filter_binding.get("config", {})
+        if "backend" in options or backend != default:
+            filter_binding["config"] = dict(options, backend=backend)
+
+
+def bind_target_scoped_filter(target, operators):
+    """Derive the resource Filter backend from an AgentTarget binding."""
+    from corsi.compatibility import reference
+
+    adapter = reference(target["adapter"])
+    if (adapter["module"], adapter["name"]) == (
+        "corsi.adapters.targets.harness.agent", "AgentTarget",
+    ):
+        bind_scoped_filter(operators, adapter["config"].get("backend", "liteagent"))
 
 
 def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
@@ -246,6 +282,7 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
         backend=backend,
         explicit_bindings=profile.get("explicit_bindings", False),
     )
+    bind_scoped_filter(operators, backend)
     policy = profile.get("evolution") or {}
     if policy.get("strategy") == "ace" and profile["loop"]["max_attempts"]:
         grading = deepcopy(grading)
@@ -286,7 +323,7 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
 
 
 def resource_declaration(selected, explicit=None, *, profile="text"):
-    if selected.resource_manifest == "jiuwenswarm/resources.yaml":
+    if selected.resource_key == "jiuwenswarm" and selected.resource_categories:
         from corsi.agents.jiuwenswarm import resource_components, validate_components
 
         explicit = validate_components(
@@ -319,7 +356,8 @@ def prepare_profile(
     container_only=False,
 ):
     selected, native = _runtime(
-        backend, source_dir, python_executable, environment, cancelled, container_only=container_only
+        backend, source_dir, python_executable, environment, cancelled,
+        container_only=container_only
     )
     data = benchmark(scenario)
     if data.task_kind not in selected.task_kinds:
@@ -351,7 +389,7 @@ def prepare_profile(
             raise ValueError("Target instruction_file is missing from prepared resources")
         if not (source / instruction).read_text(encoding="utf-8").strip():
             raise ValueError("Target instruction_file must be nonempty UTF-8 text")
-        if backend == "miniagent":
+        if backend == "liteagent":
             from corsi.agents.components import validate_agent
 
             selections = validate_agent((source / "agent.yaml").read_bytes())

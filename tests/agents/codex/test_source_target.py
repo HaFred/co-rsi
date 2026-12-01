@@ -1,15 +1,14 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import asyncio
 import hashlib
 import json
+import subprocess
 import sys
 
 import pytest
 
 from corsi.agents.codex import release_identity
-from corsi.agents.codex.source import CORE_FILE, materialize_benchmark
-from corsi.agents.codex.source import build
+from corsi.agents.codex.source import CORE_FILE, build, materialize_benchmark
 from corsi.agents.registry import harness, resolve
 
 
@@ -19,6 +18,8 @@ def source_environment(tmp_path, monkeypatch):
     source = root / "upstream" / CORE_FILE
     source.parent.mkdir(parents=True)
     source.write_bytes(b"base")
+    subprocess.run(["git", "init", "-q", root / "upstream"], check=True)
+    subprocess.run(["git", "-C", root / "upstream", "add", "."], check=True)
     baseline = root / "base-target" / build.PROFILE / "codex"
     baseline.parent.mkdir(parents=True)
     baseline.write_bytes(b"baseline binary fixture")
@@ -48,18 +49,24 @@ def test_source_target_reads_external_seed_and_freezes_prepared_identity(source_
     with pytest.raises(ValueError, match="Frozen Codex source build identity"):
         resolve(selected.normalize)(dict(target_options, source_build_identity=other))
     seed = materialize_benchmark(root / "seed", source_environment=root)
-    assert (seed / CORE_FILE).read_bytes() == source.read_bytes()
+    assert (seed / "codex" / CORE_FILE).read_bytes() == source.read_bytes()
 
 
 def test_candidate_artifact_reuses_one_build_and_rejects_missing_bytes(
     source_environment, monkeypatch,
 ):
     root, identity, source = source_environment
+    sibling = source.parent / "nested" / "candidate.rs"
+    sibling.parent.mkdir()
+    sibling.write_bytes(b"original sibling")
+    sibling_file = sibling.relative_to(root / "upstream").as_posix()
+    files = {CORE_FILE: b"candidate", sibling_file: b"candidate sibling"}
     builds = []
 
     async def compile_fixture(image, platform, checkout, cargo, target, **options):
         assert not options["online"]
         payload = (checkout / CORE_FILE).read_bytes()
+        assert (checkout / sibling_file).read_bytes() == files[sibling_file]
         builds.append(payload)
         await asyncio.sleep(0.02)
         (target / build.PROFILE / "codex").write_bytes(payload)
@@ -69,21 +76,22 @@ def test_candidate_artifact_reuses_one_build_and_rejects_missing_bytes(
 
     async def run():
         first, second = await asyncio.gather(*(
-            build.candidate_artifact(root, identity, CORE_FILE, b"candidate", timeout=5)
-            for _ in range(2)
+            build.candidate_artifact(root, identity, sources, timeout=5)
+            for sources in (files, dict(reversed(list(files.items()))))
         ))
         assert first == second
         assert builds == [b"candidate"]
         assert first["sha256"] == hashlib.sha256(b"candidate").hexdigest()
         assert source.read_bytes() == b"base"
+        assert sibling.read_bytes() == b"original sibling"
         binary = root / "artifacts" / (first["key"] + ".codex")
         binary.chmod(0o755)
         binary.write_bytes(b"corrupted fixture binary")
         with pytest.raises(ValueError, match="artifact digest or identity changed"):
-            await build.candidate_artifact(root, identity, CORE_FILE, b"candidate", timeout=5)
+            await build.candidate_artifact(root, identity, files, timeout=5)
         binary.unlink()
         with pytest.raises(ValueError, match="artifact is missing"):
-            await build.candidate_artifact(root, identity, CORE_FILE, b"candidate", timeout=5)
+            await build.candidate_artifact(root, identity, files, timeout=5)
         assert builds == [b"candidate"]
 
     asyncio.run(run())
@@ -123,6 +131,7 @@ def test_source_experiment_plans_public_target_with_managed_build_identity(
     root, identity, _ = source_environment
     config = load_experiment("builtin:hello_world/codex.yaml")["config"]
     config["agent"]["backend"] = "codex-source"
+    config["system_prompt"] = "Configured Codex source prompt"
     config["agent"].pop("components", None)
     config["agent"]["target"]["source_environment"] = str(root)
     path = tmp_path / "experiment.yaml"
@@ -134,14 +143,25 @@ def test_source_experiment_plans_public_target_with_managed_build_identity(
     prepared = tmp_path / "prepared-experiment"
     monkeypatch.setenv("MODEL_NAME", "codex-test")
     prepare_experiment(path, prepared, offline=True)
-    assert (prepared / "source" / CORE_FILE).read_bytes() == b"base"
+    assert (prepared / "source" / "codex" / CORE_FILE).read_bytes() == b"base"
+    assert (prepared / "source/AGENTS.md").read_text().strip() == config["system_prompt"]
+
+    frozen = plan["resolved"]
+    archived = f"project/{CORE_FILE}"
+    frozen["config"]["agent"]["components"] = {"code": [archived]}
+    restored = plan_experiment(path, tmp_path / "restore", frozen=frozen)
+    assert restored["profile"]["components"] == {"code": [f"codex/{CORE_FILE}"]}
+    assert frozen["config"]["agent"]["components"] == {"code": [archived]}
+
 
 
 def test_source_target_dispatches_resolved_artifact_only(source_environment, monkeypatch):
-    from corsi.agents.codex.source import runner
+    from corsi.adapters.targets.harness import source as bridge
+    from corsi.agents.codex import runner
 
     root, identity, _ = source_environment
     stage = materialize_benchmark(root / "snapshot", source_environment=root)
+    (stage / "AGENTS.md").write_text("candidate prompt marker")
     adapter = runner.CodexSourceAdapter(
         {"model_name": "fixture"}, source_environment=str(root), source_build_identity=identity,
         container_image="fixture", model_only_network=True,
@@ -149,14 +169,15 @@ def test_source_target_dispatches_resolved_artifact_only(source_environment, mon
     )
     dispatches = []
 
-    async def dispatch(adapter, peripherals, prompt, context, *, source_artifact, remaining_timeout):
-        assert (peripherals / "AGENTS.md").is_file()
-        assert not (peripherals / CORE_FILE).exists()
+    async def dispatch(adapter, peripherals, prompt, context, *, source_artifact,
+        remaining_timeout):
+        assert (peripherals / "AGENTS.md").read_text() == "candidate prompt marker"
+        assert not (peripherals / "codex").exists()
         assert 0 < remaining_timeout <= adapter.timeout
         dispatches.append(source_artifact)
         return "evaluated", [], None, None
 
-    monkeypatch.setattr(runner, "run_task", dispatch)
+    monkeypatch.setattr(bridge, "run_task", dispatch)
     assert adapter.run_task(stage, "fixture", root)[0] == "evaluated"
     assert adapter.run_task(stage, "fixture", root)[0] == "evaluated"
     first, second = dispatches
@@ -385,3 +406,50 @@ def test_release_lock_updates_only_local_workspace_package_versions(tmp_path):
     assert tomllib.loads(resolved)["package"][1] == tomllib.loads(original)["package"][1]
     assert tomllib.loads(resolved)["package"][0] == {"name": "core", "version": "0.172.0"}
     assert (workspace / "Cargo.lock").read_text() == original
+
+
+@pytest.mark.parametrize("source_build", [False, True], ids=["fixed", "source"])
+def test_container_source_runner_uses_framework_prepared_task(tmp_path, monkeypatch, capsys,
+    source_build):
+    import base64
+    import json
+
+    from corsi.agents.codex import runner
+    from corsi.substrate.metering.external_usage import UsageStats
+
+    task = tmp_path / "request.json"
+    monkeypatch.setenv("CORSI_TASK_REQUEST", str(task))
+    from corsi.adapters.shared import task_entry
+
+    prepare = task_entry.prepare_task
+
+    def temporary_layout(payload, *, preflight):
+        return prepare(payload, preflight=preflight, task_root=tmp_path / "working",
+                       temporary_root=tmp_path)
+
+    monkeypatch.setattr(task_entry, "prepare_task", temporary_layout)
+    artifact = {"key": "fixture"} if source_build else None
+
+    class Adapter:
+        def __init__(self, config, **options):
+            assert options["_isolated_task"] is True
+
+        async def arun_sdk(self, source, question, working, *, source_artifact):
+            assert not task.exists()
+            assert (source / "AGENTS.md").read_text() == "candidate instructions"
+            assert question == "question" and working == tmp_path / "working"
+            assert working.is_dir() and source_artifact == artifact
+            return "answer", [], UsageStats(), None
+
+    monkeypatch.setattr(runner, "CodexAdapter", Adapter)
+    task.write_text(json.dumps(dict(
+        question="question",
+        files={"AGENTS.md": base64.b64encode(b"candidate instructions").decode()},
+        config={}, timeout=1, max_calls=1, runtime_identity={}, source_artifact=artifact,
+    )))
+    from corsi.adapters.targets.harness import codex
+
+    entry = codex.run_source_task if source_build else codex.run_pinned_task
+    entry()
+    assert json.loads(capsys.readouterr().out)["output"] == "answer"
+    assert not list(tmp_path.glob("corsi-harness-task-*"))

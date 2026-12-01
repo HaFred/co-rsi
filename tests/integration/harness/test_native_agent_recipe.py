@@ -1,6 +1,5 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Real POSIX Kernel + native miniagent processes, local HTTP only."""
+"""Real POSIX Kernel + native liteagent processes, local HTTP only."""
 
 import json
 
@@ -13,7 +12,7 @@ from corsi.substrate.metering.llm_meter import UsageRecorder
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.harness import prepare
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def test_native_agent_formal_promotion_and_resume(tmp_path, monkeypatch):
@@ -43,7 +42,8 @@ def test_native_agent_formal_promotion_and_resume(tmp_path, monkeypatch):
                                 arguments=json.dumps(
                                     dict(
                                         path="prompts/system.md",
-                                        content="FORMAL_MARKER: follow the task's exact output format.",
+                                        content="FORMAL_MARKER: follow the"
+                                        " task's exact output format.",
                                     )
                                 ),
                             ),

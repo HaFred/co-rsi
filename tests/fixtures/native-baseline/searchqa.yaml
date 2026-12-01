@@ -1,5 +1,5 @@
-extends: ../../../src/corsi/agents/miniagent/qa-isolated.yaml
-name: searchqa-miniagent-flashrsi-native-initial
+extends: ../harness/qa-isolated.yaml
+name: searchqa-liteagent-flashrsi-native-initial
 benchmark:
   name: searchqa
   source: skillopt2000

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Interrupted container bills survive cleanup and repeated recovery."""
 
@@ -46,7 +45,7 @@ def test_interrupted_bill_and_idempotent_worker_collection(tmp_path, monkeypatch
     with service(broker) as url:
         client = BrokerClient(url, SECRET)
         monkeypatch.setattr(
-            "corsi.substrate.sandbox.miniagent.client_from_environment", lambda: client
+            "corsi.substrate.sandbox.client.client_from_environment", lambda: client
         )
         if interruption in ("crash", "legacy-cleaned"):
             client.call("create", request())
@@ -126,7 +125,7 @@ def test_cleanup_success_does_not_hide_failed_audit_fetch(tmp_path, monkeypatch)
         return dict(audit_missing=True)
 
     client = SimpleNamespace(url=SimpleNamespace(geturl=lambda: "http://local"), call=call)
-    monkeypatch.setattr("corsi.substrate.sandbox.miniagent.client_from_environment", lambda: client)
+    monkeypatch.setattr("corsi.substrate.sandbox.client.client_from_environment", lambda: client)
     with pytest.raises(SandboxError, match="logs unavailable"):
         reconcile_scopes(tmp_path)
     assert json.loads(path.read_text())["cleanup_confirmed"]

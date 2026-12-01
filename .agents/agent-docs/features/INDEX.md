@@ -51,7 +51,6 @@ generated: true
 | [src/corsi/agents](#module-src-corsi-agents) |
 | [src/corsi/agents/claude](#module-src-corsi-agents-claude) |
 | [src/corsi/agents/codex](#module-src-corsi-agents-codex) |
-| [src/corsi/agents/codex/source](#module-src-corsi-agents-codex-source) |
 | [src/corsi/agents/dsh](#module-src-corsi-agents-dsh) |
 | [src/corsi/agents/jiuwenswarm](#module-src-corsi-agents-jiuwenswarm) |
 | [src/corsi/agents/miniagent](#module-src-corsi-agents-miniagent) |
@@ -209,9 +208,8 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261111_1739_rrsi-platform](F_20261111_1739_rrsi-platform.md) | F | 平台可选 RRSI 接入与验证记录 | yumotu | 无独立 D：设计草稿不纳入本次 PR；实现与验证以本文及相关规约为准。 |
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261117_1647_corsi-experiment-composition](F_20261117_1647_corsi-experiment-composition.md) | F | 实验方法与数据配置分离实施 | longyongliu | [D-20261117-1528-corsi-experiment-composition](../designs/archive/D-20261117-1528-corsi-experiment-composition/design.md) |
-| [F_20261117_2150_jiuwenswarm-text-profile](F_20261117_2150_jiuwenswarm-text-profile.md) | F | JiuwenSwarm 文本提示策略、基础配置与最终输入核验 | longyongliu | [D-20261117-2059-corsi-jiuwenswarm-text-profile](../designs/archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) |
 | [F_20261118_1718_open-source-layout](F_20261118_1718_open-source-layout.md) | F | CO-RSI 开源目录与发行资源整理 | zhangzhongteng | 无独立 D：用户在聊天中确认目录职责、迁移顺序与验收条件。 |
 | [F_20261119_1618_first-open-source-release-layout](F_20261119_1618_first-open-source-release-layout.md) | F | CO-RSI 首版开源目录与发行入口 | zhangzhongteng | 无独立 D：用户在会话中明确了首版目录、退役范围、实施批次和验收条件。 |
 | [F_20261120_1138_research-recipe-layout](F_20261120_1138_research-recipe-layout.md) | F | 研究配方平铺与正式示例入口 | zhangzhongteng | 无独立 D：用户在会话中给出并授权五阶段迁移方案。 |
@@ -272,7 +270,6 @@ generated: true
 |---|---|---|---|---|
 | [F_20261115_1702_continuous-session-mutator](F_20261115_1702_continuous-session-mutator.md) | F | 连续会话 Mutate 迁入与 Jiuwen 原生恢复适配 | yumotu | 无独立 D：用户已明确授权迁入既有连续会话算子、仅适配 Jiuwen 并保留通用逻辑；按该范围直接实施，未新建或虚构独立设计审批。 |
 | [F_20261123_1655_werewolf-harness-arena](F_20261123_1655_werewolf-harness-arena.md) | F | 八席双后端狼人杀前端与 Harness 优化 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
-| [F_20261125_1513_official_harness_role_isolation](F_20261125_1513_official_harness_role_isolation.md) | F | 官方 Harness 的角色装配与原生容器 Worker | zhangzhongteng | [D-20261125-1522-official-harness-execution](../designs/active/D-20261125-1522-official-harness-execution/design.md) |
 
 <a id="module-library-orchestrators"></a>
 
@@ -369,18 +366,14 @@ generated: true
 | [F_20261114_1737_broker-sandbox](F_20261114_1737_broker-sandbox.md) | F | Broker 沙箱隔离与 Agent 接入实施 | zhangzhongteng | [D-20261114-1532-corsi-sandbox](../designs/archive/D-20261114-1532-corsi-sandbox/design.md) |
 | [F_20261114_1737_usage-budgets](F_20261114_1737_usage-budgets.md) | F | 用量来源与预算降级实施 | zhangzhongteng | [D-20261105-1420-call-metering](../designs/archive/D-20261105-1420-call-metering/design.md) |
 | [F_20261117_1111_jiuwenswarm-benchmarks](F_20261117_1111_jiuwenswarm-benchmarks.md) | F | JiuwenSwarm 统一 Benchmark 接入实施 | longyongliu | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](../designs/archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) |
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
-| [F_20261117_2150_jiuwenswarm-text-profile](F_20261117_2150_jiuwenswarm-text-profile.md) | F | JiuwenSwarm 文本提示策略、基础配置与最终输入核验 | longyongliu | [D-20261117-2059-corsi-jiuwenswarm-text-profile](../designs/archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) |
-| [F_20261118_1336_jiuwenswarm-prompt-skill](F_20261118_1336_jiuwenswarm-prompt-skill.md) | F | Jiuwen原生资源YAML范围适配及离线验收 | longyongliu | [D-20261118-1156-jiuwenswarm-prompt-skill](../designs/archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) |
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
-| [F_20261119_1130_codex-python-harness](F_20261119_1130_codex-python-harness.md) | F | Codex Python Target 接入与冒烟 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
-| [F_20261119_1153_jiuwenswarm-runtime-layout](F_20261119_1153_jiuwenswarm-runtime-layout.md) | F | JiuwenSwarm 运行文件归入后端包 | zhangzhongteng | 无独立 D：按任务对话中确认的后端布局和五步验收方案执行。 |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261119_1639_neutral-runtime-names](F_20261119_1639_neutral-runtime-names.md) | F | 演进Worker与基线支持代码职责化命名 | longyongliu | [D-20261119-1507-neutral-runtime-names](../designs/archive/D-20261119-1507-neutral-runtime-names/design.md) |
 | [F_20261119_1733_adapter-roles-and-release-root](F_20261119_1733_adapter-roles-and-release-root.md) | F | 适配器按角色组织与发布根迁移 | zhangzhongteng | 无独立 D：用户在会话中确认适配器归属、公共参考答案评测、文档收敛与发布根迁移的验收顺序。 |
 | [F_20261119_2112_retire-algotune-example](F_20261119_2112_retire-algotune-example.md) | F | 退役 AlgoTune 案例与适配器 | zhangzhongteng | 无独立 D：用户在会话中确认了案例退出、SearchQA 文档主线、通用测试保留和发行验收范围。 |
 | [F_20261125_1329_official_dsh_harness](F_20261125_1329_official_dsh_harness.md) | F | DeepSeek Harness RC 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1356_official_pi_harness](F_20261125_1356_official_pi_harness.md) | F | Pi Coding Agent 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1424_official_claude_harness](F_20261125_1424_official_claude_harness.md) | F | Claude Code Worker、固定内核 Target 与源码拒绝 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-adapters-benchmarks"></a>
 
@@ -417,7 +410,7 @@ generated: true
 
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-adapters-benchmarks-paper"></a>
 
@@ -434,10 +427,9 @@ generated: true
 
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
 | [F_20261120_1107_substrate-broker-and-process-ownership](F_20261120_1107_substrate-broker-and-process-ownership.md) | F | Harness Broker 与进程管理归属 | zhangzhongteng | 无独立 D：用户在对话中确认两项迁移、旧容器兼容范围与验收顺序。 |
 | [F_20261124_2216_corsi-host-runtime](F_20261124_2216_corsi-host-runtime.md) | F | CO-RSI 宿主机入口与共享 Broker | zhangzhongteng | [D-20261124-2216-corsi-host-runtime](../designs/active/D-20261124-2216-corsi-host-runtime/design.md) |
-| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1721-jiuwenswarm-harness-unification](../designs/active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) |
+| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-adapters-workers"></a>
 
@@ -450,9 +442,8 @@ generated: true
 | [F_20261123_1655_werewolf-harness-arena](F_20261123_1655_werewolf-harness-arena.md) | F | 八席双后端狼人杀前端与 Harness 优化 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
 | [F_20261125_0943_werewolf-six-player-sessions](F_20261125_0943_werewolf-six-player-sessions.md) | F | 狼人杀六人守卫局与三框架玩家连续会话 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
 | [F_20261125_1040_official-codex-harness](F_20261125_1040_official-codex-harness.md) | F | 官方 Codex Worker 与固定内核 Target 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-| [F_20261125_1513_official_harness_role_isolation](F_20261125_1513_official_harness_role_isolation.md) | F | 官方 Harness 的角色装配与原生容器 Worker | zhangzhongteng | [D-20261125-1522-official-harness-execution](../designs/active/D-20261125-1522-official-harness-execution/design.md) |
-| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1721-jiuwenswarm-harness-unification](../designs/active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) |
-| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | MiniAgent 候选内核、Rail 与子 Agent 实施记录 | zhangzhongteng | [D-20261126-1638-miniagent-baseagent](../designs/active/D-20261126-1638-miniagent-baseagent/design.md) |
+| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | LiteAgent 接入与候选 BaseAgent 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-adapters-workers-continuous_session"></a>
 
@@ -470,19 +461,16 @@ generated: true
 |---|---|---|---|---|
 | [F_20261110_1655_corsi-multi-resource-evolution](F_20261110_1655_corsi-multi-resource-evolution.md) | F | Benchmark 多资源演进接入实施 | longyongliu | [D-20261112-1950-corsi-yaml-native-methods](../designs/archive/D-20261112-1950-corsi-yaml-native-methods/design.md)<br>[D-20261110-1623-corsi-multi-resource-evolution](../designs/archive/D-20261110-1623-corsi-multi-resource-evolution/design.md)<br>[D-20261109-1053-corsi-readable-experiments](../designs/active/D-20261109-1053-corsi-readable-experiments/design.md) |
 | [F_20261117_1111_jiuwenswarm-benchmarks](F_20261117_1111_jiuwenswarm-benchmarks.md) | F | JiuwenSwarm 统一 Benchmark 接入实施 | longyongliu | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](../designs/archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) |
-| [F_20261117_2150_jiuwenswarm-text-profile](F_20261117_2150_jiuwenswarm-text-profile.md) | F | JiuwenSwarm 文本提示策略、基础配置与最终输入核验 | longyongliu | [D-20261117-2059-corsi-jiuwenswarm-text-profile](../designs/archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) |
-| [F_20261118_1336_jiuwenswarm-prompt-skill](F_20261118_1336_jiuwenswarm-prompt-skill.md) | F | Jiuwen原生资源YAML范围适配及离线验收 | longyongliu | [D-20261118-1156-jiuwenswarm-prompt-skill](../designs/archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) |
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
 | [F_20261119_1028_release-run-layout](F_20261119_1028_release-run-layout.md) | F | CO-RSI 运行入口与发行目录拆分 | zhangzhongteng | 无独立 D：用户在聊天中确认目标目录、公开命令、发行边界和验收计划。 |
 | [F_20261119_1119_rsi-lab-harness-scope](F_20261119_1119_rsi-lab-harness-scope.md) | F | RSI Lab 使用框架编辑范围查询 | zhangzhongteng | 无独立 D：按用户在任务对话中确认的四步实施方案执行。 |
-| [F_20261119_1130_codex-python-harness](F_20261119_1130_codex-python-harness.md) | F | Codex Python Target 接入与冒烟 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
 | [F_20261119_1639_neutral-runtime-names](F_20261119_1639_neutral-runtime-names.md) | F | 演进Worker与基线支持代码职责化命名 | longyongliu | [D-20261119-1507-neutral-runtime-names](../designs/archive/D-20261119-1507-neutral-runtime-names/design.md) |
 | [F_20261119_1946_managed-harness-environment](F_20261119_1946_managed-harness-environment.md) | F | 按 Harness 后端拆分受管环境实现 | zhangzhongteng | 无独立 D：用户在会话中确认模块职责、三个注册入口、环境兼容性和验收顺序。 |
 | [F_20261119_1959_release-closure](F_20261119_1959_release-closure.md) | F | 生成 Benchmark、配方与发行验收收尾 | zhangzhongteng | 无独立 D：用户在会话中明确生成路径、正式配方、研究归档与发行范围、协议重写及验收步骤。 |
 | [F_20261120_1608_method_operator_contracts](F_20261120_1608_method_operator_contracts.md) | F | GEPA、ACE、AHE 的阶段装配与证据交接实施记录 | zhangzhongteng | [D-20261120-1521-method-operator-contracts](../designs/archive/D-20261120-1521-method-operator-contracts/design.md) |
 | [F_20261125_0943_werewolf-six-player-sessions](F_20261125_0943_werewolf-six-player-sessions.md) | F | 狼人杀六人守卫局与三框架玩家连续会话 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
 | [F_20261125_1356_official_pi_harness](F_20261125_1356_official_pi_harness.md) | F | Pi Coding Agent 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1721-jiuwenswarm-harness-unification](../designs/active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) |
+| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-agents-claude"></a>
 
@@ -500,14 +488,6 @@ generated: true
 |---|---|---|---|---|
 | [F_20261125_1040_official-codex-harness](F_20261125_1040_official-codex-harness.md) | F | 官方 Codex Worker 与固定内核 Target 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
-<a id="module-src-corsi-agents-codex-source"></a>
-
-## src/corsi/agents/codex/source
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [F_20261125_1223_codex-native-source-target](F_20261125_1223_codex-native-source-target.md) | F | Codex 内核源码 Target 实施与验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-
 <a id="module-src-corsi-agents-dsh"></a>
 
 ## src/corsi/agents/dsh
@@ -523,8 +503,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261117_1111_jiuwenswarm-benchmarks](F_20261117_1111_jiuwenswarm-benchmarks.md) | F | JiuwenSwarm 统一 Benchmark 接入实施 | longyongliu | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](../designs/archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) |
-| [F_20261118_1336_jiuwenswarm-prompt-skill](F_20261118_1336_jiuwenswarm-prompt-skill.md) | F | Jiuwen原生资源YAML范围适配及离线验收 | longyongliu | [D-20261118-1156-jiuwenswarm-prompt-skill](../designs/archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) |
-| [F_20261119_1153_jiuwenswarm-runtime-layout](F_20261119_1153_jiuwenswarm-runtime-layout.md) | F | JiuwenSwarm 运行文件归入后端包 | zhangzhongteng | 无独立 D：按任务对话中确认的后端布局和五步验收方案执行。 |
 
 <a id="module-src-corsi-agents-miniagent"></a>
 
@@ -533,8 +511,8 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261114_1737_broker-sandbox](F_20261114_1737_broker-sandbox.md) | F | Broker 沙箱隔离与 Agent 接入实施 | zhangzhongteng | [D-20261114-1532-corsi-sandbox](../designs/archive/D-20261114-1532-corsi-sandbox/design.md) |
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
-| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | MiniAgent 候选内核、Rail 与子 Agent 实施记录 | zhangzhongteng | [D-20261126-1638-miniagent-baseagent](../designs/active/D-20261126-1638-miniagent-baseagent/design.md) |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | LiteAgent 接入与候选 BaseAgent 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-agents-pi"></a>
 
@@ -587,9 +565,8 @@ generated: true
 | [F_20261114_1737_usage-budgets](F_20261114_1737_usage-budgets.md) | F | 用量来源与预算降级实施 | zhangzhongteng | [D-20261105-1420-call-metering](../designs/archive/D-20261105-1420-call-metering/design.md) |
 | [F_20261116_1431_evolution-orchestrator](F_20261116_1431_evolution-orchestrator.md) | F | 演进编排层实施记录 | zhangzhongteng | [D-20261116-1950-run-record-migration](../designs/archive/D-20261116-1950-run-record-migration/design.md)<br>[D-20261116-1028-evolution-orchestrator](../designs/active/D-20261116-1028-evolution-orchestrator/design.md) |
 | [F_20261117_1149_durable-concurrency-events](F_20261117_1149_durable-concurrency-events.md) | F | Durable 并发与事件体系实施记录 | zhangzhongteng | [D-20261117-1138-durable-concurrency-events](../designs/archive/D-20261117-1138-durable-concurrency-events/design.md) |
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261117_1642_paper-artifact-refinement](F_20261117_1642_paper-artifact-refinement.md) | F | 论文文档优化场景与可选成对评测端口 | sun_yuqi | [D-20261112-2041-paper-artifact-refinement](../designs/proposals/D-20261112-2041-paper-artifact-refinement/design.md) |
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
 | [F_20261119_1648_open-source-review-followup](F_20261119_1648_open-source-review-followup.md) | F | CO-RSI 开源布局审查整改 | zhangzhongteng | 无独立 D：用户确认继续保留 Git 根位置，并在现有产品目录完成其余整改。 |
 | [F_20261120_1441_cannbench_diagnosis_plan](F_20261120_1441_cannbench_diagnosis_plan.md) | F | CANNBench 诊断计划交接 | zhangzhongteng | 无独立 D：会话确认公共报告迁移及 CANNBench 双 Agent 方案，未单独建立 D 文档。 |
 | [F_20261120_1608_method_operator_contracts](F_20261120_1608_method_operator_contracts.md) | F | GEPA、ACE、AHE 的阶段装配与证据交接实施记录 | zhangzhongteng | [D-20261120-1521-method-operator-contracts](../designs/archive/D-20261120-1521-method-operator-contracts/design.md) |
@@ -647,32 +624,28 @@ generated: true
 | [F_20261116_1431_evolution-orchestrator](F_20261116_1431_evolution-orchestrator.md) | F | 演进编排层实施记录 | zhangzhongteng | [D-20261116-1950-run-record-migration](../designs/archive/D-20261116-1950-run-record-migration/design.md)<br>[D-20261116-1028-evolution-orchestrator](../designs/active/D-20261116-1028-evolution-orchestrator/design.md) |
 | [F_20261116_2144_orchestrator-test-efficiency](F_20261116_2144_orchestrator-test-efficiency.md) | F | 演进编排测试分层与耗时优化 | zhangzhongteng | 无独立 D：用户确认五阶段测试优化计划并直接授权执行；沿用已实现的编排与 Runtime 契约，不建立独立设计。 |
 | [F_20261117_1111_jiuwenswarm-benchmarks](F_20261117_1111_jiuwenswarm-benchmarks.md) | F | JiuwenSwarm 统一 Benchmark 接入实施 | longyongliu | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](../designs/archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) |
-| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
+| [F_20261117_1252_corsi-flashrsi-miniagent-alignment](F_20261117_1252_corsi-flashrsi-miniagent-alignment.md) | F | FlashRSI MiniAgent 主表条件与固定集适配 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261117_1647_corsi-experiment-composition](F_20261117_1647_corsi-experiment-composition.md) | F | 实验方法与数据配置分离实施 | longyongliu | [D-20261117-1528-corsi-experiment-composition](../designs/archive/D-20261117-1528-corsi-experiment-composition/design.md) |
 | [F_20261117_1739_rsi-lab-package](F_20261117_1739_rsi-lab-package.md) | F | CO-RSI 仓库内的 RSI Lab 插件 | guoyork | [D-20261116-1028-evolution-orchestrator](../designs/active/D-20261116-1028-evolution-orchestrator/design.md) |
 | [F_20261117_2201_terminology-migration](F_20261117_2201_terminology-migration.md) | F | Scope、Optimize、Filter 与评估命名迁移 | zhangzhongteng | 无独立 D：按用户本次明确给出的术语、权限规则、兼容策略与六阶段执行计划实施；没有另建独立 D。 |
-| [F_20261118_1336_jiuwenswarm-prompt-skill](F_20261118_1336_jiuwenswarm-prompt-skill.md) | F | Jiuwen原生资源YAML范围适配及离线验收 | longyongliu | [D-20261118-1156-jiuwenswarm-prompt-skill](../designs/archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) |
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
 | [F_20261119_1028_release-run-layout](F_20261119_1028_release-run-layout.md) | F | CO-RSI 运行入口与发行目录拆分 | zhangzhongteng | 无独立 D：用户在聊天中确认目标目录、公开命令、发行边界和验收计划。 |
 | [F_20261119_1119_rsi-lab-harness-scope](F_20261119_1119_rsi-lab-harness-scope.md) | F | RSI Lab 使用框架编辑范围查询 | zhangzhongteng | 无独立 D：按用户在任务对话中确认的四步实施方案执行。 |
-| [F_20261119_1130_codex-python-harness](F_20261119_1130_codex-python-harness.md) | F | Codex Python Target 接入与冒烟 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
 | [F_20261119_1639_neutral-runtime-names](F_20261119_1639_neutral-runtime-names.md) | F | 演进Worker与基线支持代码职责化命名 | longyongliu | [D-20261119-1507-neutral-runtime-names](../designs/archive/D-20261119-1507-neutral-runtime-names/design.md) |
 | [F_20261119_1946_managed-harness-environment](F_20261119_1946_managed-harness-environment.md) | F | 按 Harness 后端拆分受管环境实现 | zhangzhongteng | 无独立 D：用户在会话中确认模块职责、三个注册入口、环境兼容性和验收顺序。 |
 | [F_20261120_1138_research-recipe-layout](F_20261120_1138_research-recipe-layout.md) | F | 研究配方平铺与正式示例入口 | zhangzhongteng | 无独立 D：用户在会话中给出并授权五阶段迁移方案。 |
 | [F_20261120_1608_method_operator_contracts](F_20261120_1608_method_operator_contracts.md) | F | GEPA、ACE、AHE 的阶段装配与证据交接实施记录 | zhangzhongteng | [D-20261120-1521-method-operator-contracts](../designs/archive/D-20261120-1521-method-operator-contracts/design.md) |
 | [F_20261124_2216_corsi-host-runtime](F_20261124_2216_corsi-host-runtime.md) | F | CO-RSI 宿主机入口与共享 Broker | zhangzhongteng | [D-20261124-2216-corsi-host-runtime](../designs/active/D-20261124-2216-corsi-host-runtime/design.md) |
 | [F_20261125_1040_official-codex-harness](F_20261125_1040_official-codex-harness.md) | F | 官方 Codex Worker 与固定内核 Target 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-| [F_20261125_1223_codex-native-source-target](F_20261125_1223_codex-native-source-target.md) | F | Codex 内核源码 Target 实施与验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1329_official_dsh_harness](F_20261125_1329_official_dsh_harness.md) | F | DeepSeek Harness RC 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1424_official_claude_harness](F_20261125_1424_official_claude_harness.md) | F | Claude Code Worker、固定内核 Target 与源码拒绝 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-| [F_20261125_1513_official_harness_role_isolation](F_20261125_1513_official_harness_role_isolation.md) | F | 官方 Harness 的角色装配与原生容器 Worker | zhangzhongteng | [D-20261125-1522-official-harness-execution](../designs/active/D-20261125-1522-official-harness-execution/design.md) |
 | [F_20261125_1552_searchqa_initial_evaluation](F_20261125_1552_searchqa_initial_evaluation.md) | F | 从同一 SearchQA 配方评估初始快照和演进结果 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1621_official_examples_consolidation](F_20261125_1621_official_examples_consolidation.md) | F | 收敛 SearchQA 配方并迁移官方 Harness 自检 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1634_workswarm-resume](F_20261125_1634_workswarm-resume.md) | F | WorkSwarm 执行状态与归档恢复 | zhangzhongteng | 无独立 D：用户在任务对话中确认五项实施范围。 |
-| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1721-jiuwenswarm-harness-unification](../designs/active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) |
+| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1939_corsi_run_views](F_20261125_1939_corsi_run_views.md) | F | CO-RSI 运行视图与终端进度实施 | zhangzhongteng | [D-20261125-1923-corsi-run-views](../designs/active/D-20261125-1923-corsi-run-views/design.md) |
-| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | MiniAgent 候选内核、Rail 与子 Agent 实施记录 | zhangzhongteng | [D-20261126-1638-miniagent-baseagent](../designs/active/D-20261126-1638-miniagent-baseagent/design.md) |
+| [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | LiteAgent 接入与候选 BaseAgent 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261126_1815_benchmark_dataset_layout](F_20261126_1815_benchmark_dataset_layout.md) | F | 独立问答数据集适配与用户切分 | zhangzhongteng | 无独立 D：设计在对话中确认。最终修订将 context_qa 的 FlashRSI 发布题池和历史切分交还实验作者。 |
+| [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-substrate"></a>
 
@@ -689,7 +662,6 @@ generated: true
 | [F_20261114_1737_stage-timeouts-retries](F_20261114_1737_stage-timeouts-retries.md) | F | 阶段超时与安全重试实施 | zhangzhongteng | [D-20261105-1420-kernel-runtime](../designs/active/D-20261105-1420-kernel-runtime/design.md) |
 | [F_20261114_1737_usage-budgets](F_20261114_1737_usage-budgets.md) | F | 用量来源与预算降级实施 | zhangzhongteng | [D-20261105-1420-call-metering](../designs/archive/D-20261105-1420-call-metering/design.md) |
 | [F_20261117_1149_durable-concurrency-events](F_20261117_1149_durable-concurrency-events.md) | F | Durable 并发与事件体系实施记录 | zhangzhongteng | [D-20261117-1138-durable-concurrency-events](../designs/archive/D-20261117-1138-durable-concurrency-events/design.md) |
-| [F_20261119_0936_harness-agent-target](F_20261119_0936_harness-agent-target.md) | F | Harness 资源声明与统一 AgentTarget | zhangzhongteng | 无独立 D：按用户确认的 Harness 后端目录、统一入口与五阶段方案执行，设计保存在任务对话。 |
 | [F_20261119_1733_adapter-roles-and-release-root](F_20261119_1733_adapter-roles-and-release-root.md) | F | 适配器按角色组织与发布根迁移 | zhangzhongteng | 无独立 D：用户在会话中确认适配器归属、公共参考答案评测、文档收敛与发布根迁移的验收顺序。 |
 | [F_20261124_2216_corsi-host-runtime](F_20261124_2216_corsi-host-runtime.md) | F | CO-RSI 宿主机入口与共享 Broker | zhangzhongteng | [D-20261124-2216-corsi-host-runtime](../designs/active/D-20261124-2216-corsi-host-runtime/design.md) |
 | [F_20261125_1031_shared-rollouts-incremental-context](F_20261125_1031_shared-rollouts-incremental-context.md) | F | 候选共享rollout容量与狼人杀连续会话增量观察 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
@@ -722,12 +694,11 @@ generated: true
 | [F_20261119_2049_responses-sdk-transport](F_20261119_2049_responses-sdk-transport.md) | F | Responses 网关的 SDK 传输与取消 | zhangzhongteng | 无独立 D：按会话中用户确认的 Responses 网关 SDK 迁移、取消及验收计划实施。 |
 | [F_20261120_1107_substrate-broker-and-process-ownership](F_20261120_1107_substrate-broker-and-process-ownership.md) | F | Harness Broker 与进程管理归属 | zhangzhongteng | 无独立 D：用户在对话中确认两项迁移、旧容器兼容范围与验收顺序。 |
 | [F_20261124_2216_corsi-host-runtime](F_20261124_2216_corsi-host-runtime.md) | F | CO-RSI 宿主机入口与共享 Broker | zhangzhongteng | [D-20261124-2216-corsi-host-runtime](../designs/active/D-20261124-2216-corsi-host-runtime/design.md) |
-| [F_20261125_1223_codex-native-source-target](F_20261125_1223_codex-native-source-target.md) | F | Codex 内核源码 Target 实施与验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1329_official_dsh_harness](F_20261125_1329_official_dsh_harness.md) | F | DeepSeek Harness RC 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1356_official_pi_harness](F_20261125_1356_official_pi_harness.md) | F | Pi Coding Agent 三类接入与本地验收 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261125_1424_official_claude_harness](F_20261125_1424_official_claude_harness.md) | F | Claude Code Worker、固定内核 Target 与源码拒绝 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
-| [F_20261125_1513_official_harness_role_isolation](F_20261125_1513_official_harness_role_isolation.md) | F | 官方 Harness 的角色装配与原生容器 Worker | zhangzhongteng | [D-20261125-1522-official-harness-execution](../designs/active/D-20261125-1522-official-harness-execution/design.md) |
-| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1721-jiuwenswarm-harness-unification](../designs/active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) |
+| [F_20261125_1745_jiuwenswarm-harness-unification](F_20261125_1745_jiuwenswarm-harness-unification.md) | F | JiuwenSwarm 统一 Harness 接入实施与验证 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-src-corsi-substrate-telemetry"></a>
 
@@ -756,6 +727,7 @@ generated: true
 | [F_20261117_2201_terminology-migration](F_20261117_2201_terminology-migration.md) | F | Scope、Optimize、Filter 与评估命名迁移 | zhangzhongteng | 无独立 D：按用户本次明确给出的术语、权限规则、兼容策略与六阶段执行计划实施；没有另建独立 D。 |
 | [F_20261119_2112_retire-algotune-example](F_20261119_2112_retire-algotune-example.md) | F | 退役 AlgoTune 案例与适配器 | zhangzhongteng | 无独立 D：用户在会话中确认了案例退出、SearchQA 文档主线、通用测试保留和发行验收范围。 |
 | [F_20261127_1053_skill-governance-and-unit-ci](F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
+| [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-tests-experiments-harness_method_comparison"></a>
 

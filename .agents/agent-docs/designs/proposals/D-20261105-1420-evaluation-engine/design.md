@@ -27,7 +27,7 @@ related:
 - D-20261105-1721-unified-cli
 - D-20261109-0949-corsi-qa-benchmarks
 - D-20261109-1449-corsi-evaluation-recovery
-- D-20261117-1140-corsi-flashrsi-miniagent-alignment
+- D-20261125-1040-official-harness-integration
 supersedes:
 - D-20261109-1449-corsi-evaluation-recovery
 - D-20261109-0949-corsi-qa-benchmarks
@@ -65,7 +65,6 @@ supersedes:
 - 显式评估用途。[统一命令行与显式评估设计](../../archive/D-20261105-1721-unified-cli/design.md)
 - QA 任务身份、上下文及基准专用评分。[CO-RSI 主实验表问答基准扩展](../../archive/D-20261109-0949-corsi-qa-benchmarks/design.md)
 - 按题分阶段恢复与独立 evaluate。[CO-RSI 单题恢复与独立基准评测](../../archive/D-20261109-1449-corsi-evaluation-recovery/design.md)
-- 固定包、公开输入与私有判分。[FlashRSI 主表 MiniAgent 的 C 侧适配](../../archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md)
 
 <details>
 <summary>原方案正文、取舍与历次评审</summary>

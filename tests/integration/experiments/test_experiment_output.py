@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public CLI output generation using real Runner/native processes and HTTP stub."""
 
@@ -15,7 +14,7 @@ from corsi.cli import main
 from corsi.run import experiment_run as workflow
 from corsi.run.experiment import load_experiment
 from tests.support.harness import prepare
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
 def cli(*args, code=0):

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """New registered names execute through unchanged public CLI/Runner wiring."""
 
@@ -19,7 +18,7 @@ from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment import load_experiment
 from corsi.substrate.reporting import read_report
 from tests.support.experiment_profiles import write_experiment_profile
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 
 
@@ -33,16 +32,17 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
     shutil.copytree(PROJECT / "config", tmp_path / "config")
     catalog = package / "agents/registry.py"
     with catalog.open("a") as stream:
-        stream.write('\nHARNESSES["fixture_harness"] = HARNESSES["miniagent"]\n')
+        stream.write('\nHARNESSES["fixture_harness"] = HARNESSES["liteagent"]\n')
     catalog = package / "adapters/benchmarks/registry.py"
     with catalog.open("a") as stream:
         stream.write(
-            ('\nBENCHMARKS["fixture_math"] = Benchmark("corsi.adapters.benchmarks.fixture_math",'
-                ' "corsi.adapters.benchmarks.aime.benchmark", {None: "AIME"})\n')
+            '\nBENCHMARKS["fixture_math"] = Benchmark("corsi.adapters.benchmarks.fixture_math",'
+                ' "corsi.adapters.benchmarks.aime.benchmark", {None: "AIME"})\n'
         )
     (package / "adapters/benchmarks/fixture_math.py").write_text(
         "from corsi.adapters.benchmarks.aime.data import definition, write_dataset\n"
-        'def sources(cache, **options):\n    assert options["offline"]\n    return cache/"fixture"\n'
+        'def sources(cache, **options):\n    assert'
+        ' options["offline"]\n    return cache/"fixture"\n'
     )
     raw = tmp_path / "fixture"
     raw.mkdir()

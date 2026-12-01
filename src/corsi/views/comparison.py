@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared read-only checks for paired experiment inputs."""
 
@@ -6,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from corsi.views.reading_view import scoped_reading
 from corsi.substrate.storage._archive_storage import read_regular
+from corsi.views.reading_view import scoped_reading
 
 
 def require(condition, message):
@@ -137,7 +136,7 @@ def transfer_inputs(candidate, config, *, source_run=None):
 
     from corsi.adapters.shared.native_options import normalize_native
     from corsi.run.experiment import _target_reference
-    from corsi.run.resource_transfer import selected_resources
+    from corsi.run.resource_transfer import rebase_source_export, selected_resources
 
     require(
         config.get("transfer_from") and config["loop"]["max_attempts"] == 0,
@@ -157,8 +156,14 @@ def transfer_inputs(candidate, config, *, source_run=None):
         "Target adapter/model/budget differs from source",
     )
     chosen = snapshot(source, provenance["selected_version"])
+    actual = tree(Path(candidate) / "input/source")
+    selected = chosen.files
+    if actual != states(selected):
+        selected, initial, _ = rebase_source_export(
+            selected, initial, (), adapter["config"].get("backend"),
+        )
     require(
-        tree(Path(candidate) / "input/source") == states(chosen.files),
+        actual == states(selected),
         "Transferred resources differ from source selected snapshot",
     )
     recorded = json.loads(read_regular(candidate, "input/transfer-provenance.json"))

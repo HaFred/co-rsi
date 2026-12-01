@@ -1,6 +1,9 @@
-prompt:
-  - prompts/**
-skill:
-  - skills/**
-config:
-  - agent.yaml
+jiuwenswarm:
+  prompt:
+    - prompts/**
+  skill:
+    - skills/**
+  config:
+    - agent.yaml
+  code:
+    - jiuwenswarm/**

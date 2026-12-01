@@ -1,15 +1,16 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Source Target overlays one versioned core module on an immutable upstream tree."""
+"""Source Target overlays versioned session modules on an immutable upstream tree."""
 
-import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from corsi.agents.codex import execution_options as fixed_execution_options
+from corsi.agents.codex import materialize_benchmark as materialize_peripherals
 from corsi.agents.codex import normalize_options as normalize_fixed
 from corsi.agents.codex.source.build import load_environment
+from corsi.agents.project_source import materialize_project, project_files, snapshot_source_root
 
-CORE_FILE = "codex-rs/core/src/session/world_state.rs"
+SESSION_DIR = "codex-rs/core/src/session"
+CORE_FILE = (PurePosixPath(SESSION_DIR) / "world_state.rs").as_posix()
 
 
 def normalize_options(config, *, base_dir=None):
@@ -17,7 +18,8 @@ def normalize_options(config, *, base_dir=None):
     directory = config.pop("source_environment", None)
     expected = config.pop("source_build_identity", None)
     if not isinstance(directory, str) or not directory:
-        raise ValueError("codex-source requires an explicit source_environment from corsi agent setup")
+        raise ValueError("codex-source requires an explicit source"
+        "_environment from corsi agent setup")
     directory = Path(directory)
     if not directory.is_absolute():
         directory = Path(base_dir or Path.cwd()) / directory
@@ -41,17 +43,47 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination, *, source_environment):
+    from corsi.agents.components import backend_rules, freeze_declaration
+    from corsi.agents.registry import harness
+
     directory = Path(source_environment)
     load_environment(directory)
-    destination = Path(destination)
-    path = destination / CORE_FILE
-    path.parent.mkdir(parents=True)
-    shutil.copyfile(directory / "upstream" / CORE_FILE, path)
+    destination = materialize_peripherals(destination)
+    materialize_project(destination, Path(source_environment) / "upstream", "codex")
+    freeze_declaration(destination, backend_rules(harness("codex-source")))
     return destination
 
 
+def is_session_source(path):
+    return path.startswith(SESSION_DIR + "/") and path.endswith(".rs")
+
+
+def validate_scoped_resources(files, changed, *, parent=None, editable=None):
+    from corsi.agents.codex import validate_scoped_resources as validate_peripherals
+
+    source_prefix = snapshot_source_root(files, "codex") + "/"
+    project_files(files, "codex")
+    peripherals = {}
+    for name, content in files.items():
+        if not is_session_source(name) and not name.startswith(source_prefix):
+            peripherals[name] = content
+    validate_peripherals(peripherals, changed)
+
+
 def validate_candidate(files, config):
-    if set(files) - {CORE_FILE, "components.yaml"} or CORE_FILE not in files:
-        raise ValueError("Codex source candidate must contain the registered core module")
-    if not files[CORE_FILE].content.decode("utf-8").strip():
-        raise ValueError("Codex source candidate module must be nonempty")
+    from corsi.agents.codex.runner import validate_candidate as validate_peripherals
+
+    project = project_files(files, "codex")
+    source_prefix = snapshot_source_root(files, "codex") + "/"
+    if project:
+        peripherals = {name: state for name, state in files.items()
+            if not name.startswith(source_prefix)}
+    else:
+        sources = {name: state for name, state in files.items() if is_session_source(name)}
+        if CORE_FILE not in sources:
+            raise ValueError("Codex source candidate must contain " + CORE_FILE)
+        if any(not state.content.decode("utf-8").strip() for state in sources.values()):
+            raise ValueError("Codex source candidate modules must be nonempty")
+        peripherals = {name: state for name, state in files.items() if name not in sources}
+    if set(peripherals) - {"components.yaml"}:
+        validate_peripherals(peripherals, config)

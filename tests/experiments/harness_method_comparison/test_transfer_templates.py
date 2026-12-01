@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Strict, source-tracked YAML composition independent of model credentials."""
 
@@ -18,7 +17,7 @@ pytestmark = pytest.mark.unit
 )
 def test_method_transfer_templates_are_frozen_target_evaluations(tmp_path, method, source, target):
     document = entry(target, method, "transfer")
-    document["transfer_from"] = f"/work/miniagent/{source}/{method}/run"
+    document["transfer_from"] = f"/work/liteagent/{source}/{method}/run"
     path = tmp_path / "transfer.yaml"
     write_single_config(path, document)
     config = load_experiment(path)["config"]

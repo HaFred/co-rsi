@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Harness capability, actual Worker and frozen native configuration assembly."""
 
@@ -124,7 +123,7 @@ def test_baseline_mode_cannot_enable_evolution_through_attempt_override(tmp_path
         load_experiment(path)
 
 
-def test_jiuwen_and_current_miniagent_method_assembly_coexist(tmp_path, monkeypatch):
+def test_jiuwen_and_current_liteagent_method_assembly_coexist(tmp_path, monkeypatch):
     metadata = dict(
         backend="jiuwenswarm",
         source_dir=str(tmp_path / "native/sources/jiuwenswarm"),
@@ -165,7 +164,7 @@ def test_jiuwen_container_target_with_ahe_editor_needs_no_host_environment(tmp_p
     assert target["container_image"] == "corsi-jiuwenswarm:latest"
     assert {"environment", "source_dir", "python_executable"}.isdisjoint(target)
     assert worker["name"] == "AgentClient"
-    assert worker["config"]["backend"] == "miniagent"
+    assert worker["config"]["backend"] == "liteagent"
     assert worker["config"]["container_image"] == "corsi-corsi:latest"
     assert worker["config"]["edit_max_turns"] == 30
     assert worker["config"]["edit_timeout"] == 1200
@@ -192,9 +191,10 @@ def test_jiuwen_container_target_with_ahe_editor_needs_no_host_environment(tmp_p
     ("ace", "ACETaskStreamSampler"),
     ("opro", "FullOrRandomSampler"),
 ])
-def test_official_jiuwen_methods_prepare_container_worker_without_host_paths(tmp_path, method, sampler):
+def test_official_jiuwen_methods_prepare_container_worker_without_host_paths(tmp_path, method,
+    sampler):
     from corsi.kernel.recipe import normalize_recipe
-    from corsi.run.broker_environment import requirements, required_capabilities
+    from corsi.run.broker_environment import required_capabilities, requirements
 
     path = ROOT / "harness-method-comparison" / f"jiuwenswarm-searchqa-{method}.yaml"
     config = yaml.safe_load(path.read_bytes())
@@ -356,7 +356,7 @@ def test_transfer_compares_the_complete_target_after_metadata_resolution(
     [
         ("jiuwenswarm", "jiuwenswarm", False),
         ("jiuwenswarm", "jiuwenswarm", True),
-        ("miniagent", "jiuwenswarm", True),
+        ("liteagent", "jiuwenswarm", True),
     ],
 )
 def test_plan_and_doctor_read_the_selected_runtime_metadata(
@@ -424,7 +424,7 @@ def test_plan_and_doctor_read_the_selected_runtime_metadata(
         "managed backend metadata"
         not in next(row for row in checks if row["id"] == "agent.backend")["evidence"]["missing"]
     )
-    selected_backend = "miniagent"
+    selected_backend = "liteagent"
     with pytest.raises(ValueError, match="Backend differs from managed environment"):
         plan_experiment(path, tmp_path / "planned")
     checks = environment_checks(recipe, include_host=False)
@@ -452,7 +452,7 @@ def test_builtin_ahe_preview_and_frozen_recipe_share_edit_selection(tmp_path):
     authored.unlink()
     plan = plan_experiment(authored, tmp_path / "input", frozen=resolved)
     options = plan["recipe"]["worker"]["client"]["config"]
-    assert options["backend"] == "miniagent"
+    assert options["backend"] == "liteagent"
     assert options["container_image"] == resolved["roles"]["worker"]["image"]
     assert options["edit_max_turns"] == 9 and options["edit_timeout"] == 321
     assert not (tmp_path / "input").exists()

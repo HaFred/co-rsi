@@ -1,15 +1,13 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Source-only Target for DSH's agent event dispatcher."""
 
 import os
-import shutil
 from pathlib import Path
 
 from corsi.agents.dsh import execution_options as fixed_execution_options
 from corsi.agents.dsh import normalize_options as normalize_fixed
 from corsi.agents.dsh import release_identity
-
+from corsi.agents.project_source import materialize_project, project_files, snapshot_source_root
 from corsi.agents.source_artifact import (
     artifact_mounts,
     load_build_environment,
@@ -30,7 +28,8 @@ def load_environment(directory):
 
 def normalize_options(config, *, base_dir=None):
     config = dict(config)
-    source = source_options(config, base_dir, backend="dsh-source", load_environment=load_environment)
+    source = source_options(config, base_dir, backend="dsh-source",
+        load_environment=load_environment)
     return dict(normalize_fixed(config, base_dir=base_dir), **source)
 
 
@@ -40,19 +39,33 @@ def execution_options(config):
 
 
 def materialize_benchmark(destination, *, source_environment):
+    from corsi.agents.components import backend_rules, freeze_declaration
+    from corsi.agents.dsh import materialize_benchmark as materialize_peripherals
+    from corsi.agents.registry import harness
+
     load_environment(source_environment)
-    destination = Path(destination)
-    path = destination / CORE_FILE
-    path.parent.mkdir(parents=True, exist_ok=False)
-    shutil.copyfile(Path(source_environment) / "upstream" / CORE_FILE, path)
+    destination = materialize_peripherals(destination)
+    materialize_project(destination, Path(source_environment) / "upstream", "dsh")
+    freeze_declaration(destination, backend_rules(harness("dsh-source")))
     return destination
 
 
 def validate_candidate(files, config):
-    if set(files) - {CORE_FILE, "components.yaml"} or CORE_FILE not in files:
-        raise ValueError("DSH source snapshot must contain the declared kernel dispatcher")
-    if not files[CORE_FILE].content.decode("utf-8").strip():
-        raise ValueError("DSH kernel dispatcher must be nonempty")
+    from corsi.agents.dsh import validate_candidate as validate_peripherals
+
+    project = project_files(files, "dsh")
+    source_prefix = snapshot_source_root(files, "dsh") + "/"
+    if project:
+        peripherals = {name: state for name, state in files.items()
+            if not name.startswith(source_prefix)}
+    else:
+        if CORE_FILE not in files:
+            raise ValueError("DSH source snapshot must contain the declared kernel dispatcher")
+        if not files[CORE_FILE].content.decode("utf-8").strip():
+            raise ValueError("DSH kernel dispatcher must be nonempty")
+        peripherals = {name: state for name, state in files.items() if name != CORE_FILE}
+    if set(peripherals) - {"components.yaml"}:
+        validate_peripherals(peripherals, config)
 
 
 def task_mounts(descriptor):
@@ -67,9 +80,3 @@ def checked_runtime(descriptor, private):
     if launcher.is_symlink() or not launcher.is_file() or not os.access(launcher, os.X_OK):
         raise ValueError("DSH source artifact is missing its executable launcher")
     return str(launcher)
-
-
-def run_source_task():
-    from corsi.agents.dsh.container_entry import _run_task
-
-    _run_task(source_build=True)

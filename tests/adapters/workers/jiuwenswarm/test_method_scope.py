@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Harness capability, actual Worker and frozen native configuration assembly."""
 
@@ -25,10 +24,10 @@ def test_jiuwen_worker_rejects_the_other_harness_type_selector(tmp_path, kind):
 
 
 @pytest.mark.parametrize("operation", ["add", "delete"])
-def test_untyped_miniagent_worker_preserves_jiuwen_existing_file_scope(tmp_path, operation):
+def test_untyped_liteagent_worker_preserves_jiuwen_existing_file_scope(tmp_path, operation):
     import asyncio
 
-    from corsi.adapters.workers.miniagent import MiniAgentWorker
+    from corsi.adapters.workers.liteagent import LiteAgentWorker
     from corsi.adapters.workers.workspace.staging import ScopeSpec
 
     root = tmp_path / "files"
@@ -36,7 +35,7 @@ def test_untyped_miniagent_worker_preserves_jiuwen_existing_file_scope(tmp_path,
     prompt.parent.mkdir(parents=True)
     prompt.write_bytes(b"initial instruction")
 
-    class BreakingWorker(MiniAgentWorker):
+    class BreakingWorker(LiteAgentWorker):
         async def invoke_record(self, text, record, stage=None):
             if operation == "add":
                 (stage / "unexpected.txt").write_bytes(b"outside declared existing file")

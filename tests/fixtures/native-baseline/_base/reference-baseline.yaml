@@ -1,4 +1,4 @@
-extends: miniagent.yaml
+extends: liteagent.yaml
 system_prompt: |-
   You are a careful assistant solving the user's task. Use the supplied question,
   context, skills, and any tools provided for this run. Check your work and follow

@@ -6,7 +6,8 @@ author: longyongliu
 author_email: longyongliu@huawei.com
 created: '2026-11-17'
 updated: '2026-11-17'
-designs: [D-20261117-1140-corsi-flashrsi-miniagent-alignment]
+designs:
+- D-20261125-1040-official-harness-integration
 modules:
 - library/orchestrators
 - src/corsi/run
@@ -19,11 +20,17 @@ files:
 
 # GEPA 搜索题次预算误阻断最终 Sealed 审计
 
+## 现象与影响
+
 用户授权按固定集重新运行MiniAgent主表矩阵。启动前代码核对发现：100 Train／50 Gate、batch3、1 epoch的GEPA搜索预算为1954题次、34步；该预算只统计Train/Gate。公共审计路径检查当前累计题次加Sealed题数时仍使用同一上限，因此搜索接近上限后，最终300题留出评测可能被拒绝。此时尚未发起本批真实模型请求，不是已观察到的模型效果失败。
+
+## 根因与修复
 
 C增加独立flashrsi_gepa入口，完整委托A的PopulationOrchestrator。prepare沿用A的原参数校验、搜索额度推导与逐题分数需求，但最终审计初始限制不继承搜索额度；A搜索仍通过公开set_metric_limit设置原1954题次限制，正常返回后C通过同一接口清除该搜索限制。已结束运行恢复时可能跳过run，故prepare也必须采用无搜索限制的初始状态。该边界仅分开搜索预算与最终评测，不增加搜索步数或候选，不修改A/B，不改变Token、费用、期限、权限、计量或最终选中版本校验。
 
 入口及依赖源码继续参与现有运行身份，来源方法识别接受新的GEPA编排别名。普通population入口及Jiuwen既有流程不变。旧运行使用原镜像，新代码必须用于新目录；不能把旧Recipe身份改写为新入口。
+
+## 回归证据
 
 Linux network:none回归102 passed、8 skipped、0 failed（806.69秒），gepa-final-audit-budget.xml。完整100/50/300运行34步，实际搜索消耗超过1654但不超过1954后，首次300题审计通过；另一例先重建Kernel并恢复已结束结果，再首次执行审计，通过且搜索/审计重入不产生重复事实。普通population仍保持1954初始化限制，非法搜索预算仍拒绝，新旧GEPA完成与迁移方法识别通过。4项快测另有gepa-final-audit-unit.xml，不重复计入独立场景数量。
 

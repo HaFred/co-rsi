@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Portable component checks; no POSIX durability or Runner claim is made."""
 
@@ -163,7 +162,7 @@ class FormalAgentComponents(unittest.TestCase):
                 ),
             ),
             patch("corsi.adapters.targets.harness.agent.Archive", ArtifactSink),
-            patch("corsi.agents.miniagent.runner.MiniAgentAdapter.run_task", run),
+            patch("corsi.agents.liteagent.runner.LiteAgentAdapter.run_task", run),
         ):
             try:
                 value = target.execute(child.snapshot_id, task, timeout=2)

@@ -18,17 +18,17 @@
       ]
     },
     {
-      "id": "miniagent-evidence",
-      "objective_file": "context/objectives/miniagent-evidence.md",
+      "id": "liteagent-evidence",
+      "objective_file": "context/objectives/liteagent-evidence.md",
       "editable": [
-        "agents/miniagent-evidence/harness.json"
+        "agents/liteagent-evidence/harness.json"
       ]
     },
     {
-      "id": "miniagent-planning",
-      "objective_file": "context/objectives/miniagent-planning.md",
+      "id": "liteagent-planning",
+      "objective_file": "context/objectives/liteagent-planning.md",
       "editable": [
-        "agents/miniagent-planning/harness.json"
+        "agents/liteagent-planning/harness.json"
       ]
     },
     {

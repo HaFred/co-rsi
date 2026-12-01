@@ -1,10 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Explicit harness wiring; optional frameworks are imported only when selected."""
 
 from dataclasses import dataclass
 from importlib import import_module
 
+from corsi.agents.project_source import project_files, source_no_access
 from corsi.compatibility import keyword_aliases
 from corsi.substrate.configuration import fields, integer, number, text
 
@@ -83,7 +83,9 @@ def normalize_options(config, *, base_dir=None):
     return result
 
 
-def normalize_miniagent(config, *, base_dir):
+def normalize_liteagent(config, *, base_dir):
+    from corsi.agents.liteagent import require_chat_completions
+
     config = dict(config)
     env_options = {}
     for key in ("web_fetch_url_env", "web_search_url_env", "web_api_key_env"):
@@ -105,6 +107,8 @@ def normalize_miniagent(config, *, base_dir):
         if trusted and config.get("container_image") and not config.get("model_only_network"):
             raise ValueError(gateway_error)
     result = dict(normalize_options(config, base_dir=base_dir), **env_options, **limits)
+    require_chat_completions(result)
+    result["model_api"] = "chat_completions"
     if trusted is not None:
         result["trusted_model_gateway"] = trusted
     return result
@@ -149,6 +153,8 @@ class Harness:
     resource_target_options: tuple = ()
     environment_load: str | None = None
     container_entry: str | None = None
+    container_worker_entry: str | None = None
+    archived_container_entries: tuple[str, ...] = ()
     container_validate: str | None = None
     wire_api: str = "chat_completions"
     broker_worker: bool = False
@@ -157,9 +163,12 @@ class Harness:
     uses_max_turns: bool = True
     execution_options: str | None = None
     preserve_instruction: bool = False
+    scoped_resource_check: str | None = None
     resource_guard: str | None = None
     resource_validator: str | None = None
     source_environment_check: str | None = None
+    resource_key: str | None = None
+    resource_categories: tuple[str, ...] = ()
 
     @property
     def external(self):
@@ -167,33 +176,42 @@ class Harness:
 
 
 HARNESSES = {
-    "miniagent": Harness(
-        normalize="corsi.agents.registry:normalize_miniagent",
-        container_entry="corsi.agents.miniagent._container:main",
-        container_validate="corsi.agents.miniagent:validate_container_resources",
+    "liteagent": Harness(
+        scoped_resource_check="corsi.agents.liteagent.scoped_resources:validate_scoped_resources",
+        normalize="corsi.agents.registry:normalize_liteagent",
+        container_entry="corsi.adapters.targets.harness.liteagent:main",
+        container_worker_entry="corsi.adapters.workers.liteagent:run_task_entry",
+        archived_container_entries=("corsi.adapters.targets.harness.liteagent_task:main",),
+        container_validate="corsi.agents.liteagent:validate_container_resources",
         instruction_file="prompts/system.md",
-        resource_inventory="corsi.agents.miniagent:benchmark_files",
-        resources="corsi.agents.miniagent:materialize_benchmark",
-        task="corsi.agents.miniagent.runner:MiniAgentAdapter",
-        resource_manifest="miniagent/resources.yaml",
-        candidate_check="corsi.agents.miniagent.runner:validate_candidate",
+        resource_inventory="corsi.agents.liteagent:benchmark_files",
+        resources="corsi.agents.liteagent:materialize_benchmark",
+        task="corsi.agents.liteagent.runner:LiteAgentAdapter",
+        resource_manifest="liteagent/resources.yaml",
+        resource_key="liteagent",
+        candidate_check="corsi.agents.liteagent.runner:validate_candidate",
         resource_validator="corsi.agents.components:validate_agent",
-        worker="corsi.adapters.workers.miniagent:MiniAgentWorker",
+        worker="corsi.adapters.workers.liteagent:LiteAgentWorker",
         broker_worker=True,
         resource_profiles=("text", "benchmark-initial", "benchmark-evolution"),
         evolution_profiles=("benchmark-evolution",),
-        resource_check="corsi.agents.miniagent:check_resources",
+        resource_check="corsi.agents.liteagent:check_resources",
     ),
     "codex": Harness(
+        scoped_resource_check="corsi.agents.codex:validate_scoped_resources",
         resources="corsi.agents.codex:materialize_benchmark",
         resource_manifest="codex/resources.yaml",
+        resource_key="codex",
+        resource_categories=("prompt", "skill", "plugin", "config"),
         resource_inventory="corsi.agents.codex:benchmark_files",
         task="corsi.agents.codex.runner:CodexAdapter",
         worker="corsi.adapters.workers.codex:CodexWorker",
         candidate_check="corsi.agents.codex.runner:validate_candidate",
         normalize="corsi.agents.codex:normalize_options",
         execution_options="corsi.agents.codex:execution_options",
-        container_entry="corsi.agents.codex.container_entry:run_pinned_task",
+        container_entry="corsi.adapters.targets.harness.codex:run_pinned_task",
+        archived_container_entries=("corsi.agents.codex"
+        ".runner:run_pinned_task", "corsi.agents.codex.container_entry:run_pinned_task"),
         container_validate="corsi.agents.codex:validate_resources",
         wire_api="responses",
         broker_worker=True,
@@ -207,13 +225,17 @@ HARNESSES = {
     "dsh": Harness(
         resources="corsi.agents.dsh:materialize_benchmark",
         resource_manifest="dsh/resources.yaml",
+        resource_key="dsh",
+        resource_categories=("prompt", "plugin"),
         resource_inventory="corsi.agents.dsh:benchmark_files",
         task="corsi.agents.dsh.runner:DshAdapter",
         worker="corsi.adapters.workers.dsh:DshWorker",
         candidate_check="corsi.agents.dsh:validate_candidate",
         normalize="corsi.agents.dsh:normalize_options",
         execution_options="corsi.agents.dsh:execution_options",
-        container_entry="corsi.agents.dsh.container_entry:run_pinned_task",
+        container_entry="corsi.adapters.targets.harness.dsh:run_pinned_task",
+        archived_container_entries=("corsi.agents.dsh"
+        ".runner:run_pinned_task", "corsi.agents.dsh.container_entry:run_pinned_task"),
         container_validate="corsi.agents.dsh:validate_resources",
         wire_api="messages",
         broker_worker=True,
@@ -225,13 +247,16 @@ HARNESSES = {
     "claude": Harness(
         resources="corsi.agents.claude:materialize_benchmark",
         resource_manifest="claude/resources.yaml",
+        resource_key="claude",
         resource_inventory="corsi.agents.claude:benchmark_files",
         task="corsi.agents.claude.runner:ClaudeAdapter",
         worker="corsi.adapters.workers.claude:ClaudeWorker",
         candidate_check="corsi.agents.claude:validate_candidate",
         normalize="corsi.agents.claude:normalize_options",
         execution_options="corsi.agents.claude:execution_options",
-        container_entry="corsi.agents.claude.container_entry:run_pinned_task",
+        container_entry="corsi.adapters.targets.harness.claude:run_pinned_task",
+        archived_container_entries=("corsi.agents.claude"
+        ".runner:run_pinned_task", "corsi.agents.claude.container_entry:run_pinned_task"),
         container_validate="corsi.agents.claude:validate_resources",
         wire_api="messages",
         broker_worker=True,
@@ -243,31 +268,39 @@ HARNESSES = {
     ),
     "dsh-source": Harness(
         resources="corsi.agents.dsh.source:materialize_benchmark",
-        resource_manifest="dsh/source/resources.yaml",
-        task="corsi.agents.dsh.source.runner:DshSourceAdapter",
+        resource_manifest="dsh/resources.yaml",
+        resource_key="dsh",
+        task="corsi.agents.dsh.runner:DshSourceAdapter",
         candidate_check="corsi.agents.dsh.source:validate_candidate",
         normalize="corsi.agents.dsh.source:normalize_options",
         execution_options="corsi.agents.dsh.source:execution_options",
         environment_setup="corsi.agents.dsh.source.build:setup_environment",
-        container_entry="corsi.agents.dsh.source:run_source_task",
+        container_entry="corsi.adapters.targets.harness.dsh:run_source_task",
+        archived_container_entries=("corsi.agents.dsh"
+        ".runner:run_source_task", "corsi.agents.dsh.source:run_source_task"),
         container_validate="corsi.agents.dsh:validate_resources",
         artifact_mounts="corsi.agents.dsh.source:task_mounts",
+        instruction_file="AGENTS.md",
         resource_target_options=("source_environment",),
         wire_api="messages",
         preserve_instruction=True,
-        no_access=("components.yaml",),
+        no_access=("components.yaml",) + source_no_access("dsh"),
         evolution_profiles=("text",),
     ),
     "pi": Harness(
         resources="corsi.agents.pi:materialize_benchmark",
         resource_manifest="pi/resources.yaml",
+        resource_key="pi",
+        resource_categories=("prompt", "plugin"),
         resource_inventory="corsi.agents.pi:benchmark_files",
         task="corsi.agents.pi.runner:PiAdapter",
         worker="corsi.adapters.workers.pi:PiWorker",
         candidate_check="corsi.agents.pi:validate_candidate",
         normalize="corsi.agents.pi:normalize_options",
         execution_options="corsi.agents.pi:execution_options",
-        container_entry="corsi.agents.pi.container_entry:run_pinned_task",
+        container_entry="corsi.adapters.targets.harness.pi:run_pinned_task",
+        archived_container_entries=("corsi.agents.pi.runner"
+        ":run_pinned_task", "corsi.agents.pi.container_entry:run_pinned_task"),
         container_validate="corsi.agents.pi:validate_resources",
         chat_sse_capability="pi_chat_sse",
         uses_max_turns=False,
@@ -279,25 +312,32 @@ HARNESSES = {
     ),
     "pi-source": Harness(
         resources="corsi.agents.pi.source:materialize_benchmark",
-        resource_manifest="pi/source/resources.yaml",
-        task="corsi.agents.pi.source.runner:PiSourceAdapter",
+        resource_manifest="pi/resources.yaml",
+        resource_key="pi",
+        task="corsi.agents.pi.runner:PiSourceAdapter",
         candidate_check="corsi.agents.pi.source:validate_candidate",
         normalize="corsi.agents.pi.source:normalize_options",
         execution_options="corsi.agents.pi.source:execution_options",
         environment_setup="corsi.agents.pi.source.build:setup_environment",
-        container_entry="corsi.agents.pi.source:run_source_task",
+        container_entry="corsi.adapters.targets.harness.pi:run_source_task",
+        archived_container_entries=("corsi.agents.pi.runner"
+        ":run_source_task", "corsi.agents.pi.source:run_source_task"),
         container_validate="corsi.agents.pi:validate_resources",
         artifact_mounts="corsi.agents.pi.source:task_mounts",
+        instruction_file="AGENTS.md",
         resource_target_options=("source_environment",),
         chat_sse_capability="pi_chat_sse",
         uses_max_turns=False,
         preserve_instruction=True,
-        no_access=("components.yaml",),
+        no_access=("components.yaml",) + source_no_access("pi"),
         evolution_profiles=("text",),
     ),
     "jiuwenswarm": Harness(
+        scoped_resource_check="corsi.agents.jiuwenswarm.scoped_resources:validate_scoped_resources",
         chat_sse_capability="jiuwenswarm_sse",
-        container_entry="corsi.agents.jiuwenswarm.container_entry:main",
+        container_entry="corsi.adapters.targets.harness.jiuwenswarm:main",
+        archived_container_entries=("corsi.agents"
+        ".jiuwenswarm.runner:main", "corsi.agents.jiuwenswarm.container_entry:main"),
         container_validate="corsi.agents.jiuwenswarm:validate_container_resources",
         instruction_file="prompts/system.md",
         evolution_paths=("prompts/system.md",),
@@ -307,6 +347,8 @@ HARNESSES = {
         resources="corsi.agents.jiuwenswarm:materialize_benchmark",
         task="corsi.agents.jiuwenswarm.runner:JiuwenSwarmAdapter",
         resource_manifest="jiuwenswarm/resources.yaml",
+        resource_key="jiuwenswarm",
+        resource_categories=("prompt", "skill", "config"),
         resource_inventory="corsi.agents.jiuwenswarm:benchmark_files",
         candidate_check="corsi.agents.jiuwenswarm.runner:validate_candidate",
         resource_validator="corsi.agents.jiuwenswarm:validate_agent",
@@ -321,39 +363,49 @@ HARNESSES = {
         no_access=("config/**", "components.yaml"),
     ),
     "jiuwenswarm-source": Harness(
+        scoped_resource_check="corsi.agents.jiuwenswarm.scoped_resources:validate_scoped_resources",
         resources="corsi.agents.jiuwenswarm.source:materialize_benchmark",
-        task="corsi.agents.jiuwenswarm.source.runner:JiuwenSwarmSourceAdapter",
-        resource_manifest="jiuwenswarm/source/resources.yaml",
+        task="corsi.agents.jiuwenswarm.runner:JiuwenSwarmSourceAdapter",
+        resource_manifest="jiuwenswarm/resources.yaml",
+        resource_key="jiuwenswarm",
         normalize="corsi.agents.jiuwenswarm.source:normalize_options",
         execution_options="corsi.agents.jiuwenswarm.source:execution_options",
         candidate_check="corsi.agents.jiuwenswarm.source:validate_candidate",
         environment_setup="corsi.agents.jiuwenswarm.source.build:setup_environment",
         source_environment_check="corsi.agents.jiuwenswarm.source:load_environment",
-        container_entry="corsi.agents.jiuwenswarm.source:run_source_task",
-        container_validate="corsi.agents.jiuwenswarm:validate_container_resources",
+        container_entry="corsi.adapters.targets.harness.jiuwenswarm:run_source_task",
+        archived_container_entries=("corsi.agents.jiuwenswarm"
+        ".runner:run_source_task", "corsi.agents.jiuwenswarm.source:run_source_task"),
+        container_validate="corsi.agents.jiuwenswarm.source:validate_container_resources",
         artifact_mounts="corsi.agents.jiuwenswarm.source:task_mounts",
         chat_sse_capability="jiuwenswarm_sse",
+        instruction_file="prompts/system.md",
         resource_target_options=("source_environment",),
         preserve_instruction=True,
         model_api=False,
-        no_access=("components.yaml",),
+        no_access=("components.yaml",) + source_no_access("jiuwenswarm"),
         evolution_profiles=("text",),
     ),
     "codex-source": Harness(
+        scoped_resource_check="corsi.agents.codex.source:validate_scoped_resources",
         resources="corsi.agents.codex.source:materialize_benchmark",
-        resource_manifest="codex/source/resources.yaml",
-        task="corsi.agents.codex.source.runner:CodexSourceAdapter",
+        resource_manifest="codex/resources.yaml",
+        resource_key="codex",
+        task="corsi.agents.codex.runner:CodexSourceAdapter",
         candidate_check="corsi.agents.codex.source:validate_candidate",
         normalize="corsi.agents.codex.source:normalize_options",
         execution_options="corsi.agents.codex.source:execution_options",
         environment_setup="corsi.agents.codex.source.build:setup_environment",
-        container_entry="corsi.agents.codex.container_entry:run_source_task",
+        container_entry="corsi.adapters.targets.harness.codex:run_source_task",
+        archived_container_entries=("corsi.agents.codex"
+        ".runner:run_source_task", "corsi.agents.codex.container_entry:run_source_task"),
         artifact_mounts="corsi.agents.codex.source.transport:task_mounts",
         container_validate="corsi.agents.codex:validate_resources",
+        instruction_file="AGENTS.md",
         resource_target_options=("source_environment",),
         wire_api="responses",
         preserve_instruction=True,
-        no_access=("components.yaml",),
+        no_access=("components.yaml",) + source_no_access("codex"),
         evolution_profiles=("text",),
     ),
 }
@@ -363,6 +415,11 @@ CLOSED_SOURCE_HARNESSES = ("claude-source",)
 
 
 def harness(name):
+    if name == "miniagent":
+        raise ValueError(
+            "MiniAgent was renamed to liteagent. Select liteagent for a new run, "
+            "or resume archived MiniAgent runs with their original CO-RSI release and image."
+        )
     if name in CLOSED_SOURCE_HARNESSES:
         from corsi.agents.claude import SOURCE_UNAVAILABLE
 
@@ -389,7 +446,7 @@ def normalize_resource_validator(reference=None, *, legacy_backend=None):
     if reference is not None and legacy_backend is not None:
         raise ValueError("Conflicting resource validator and resource backend")
     if reference is None:
-        reference = harness(legacy_backend or "miniagent").resource_validator
+        reference = harness(legacy_backend or "liteagent").resource_validator
     if not isinstance(reference, str) or not any(
         item.resource_validator == reference for item in HARNESSES.values()
     ):
@@ -399,3 +456,17 @@ def normalize_resource_validator(reference=None, *, legacy_backend=None):
 
 def resource_validator(reference=None):
     return resolve(normalize_resource_validator(reference))
+
+
+def validate_scoped_resources(backend, files, changed, *, parent=None, editable=None):
+    """Check a Scope view using the selected Harness's optional resource rules.
+
+    Files outside the view may be absent. Complete snapshots are checked separately.
+    Invalid visible resources raise ValueError.
+    """
+    reference = harness(backend).scoped_resource_check
+    if backend.endswith("-source"):
+        project_files(files, backend.removesuffix("-source"))
+        project_files(changed, backend.removesuffix("-source"))
+    if reference is not None:
+        resolve(reference)(files, changed, parent=parent, editable=editable)

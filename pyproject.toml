@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "corsi"
 version = "0.0.1"
 license = "Apache-2.0"
-license-files = ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt", "src/corsi/agents/*/LICENSE", "plugins/rsi-lab/frontend/dist/fonts/*-OFL.txt"]
+license-files = ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt", "plugins/rsi-lab/frontend/dist/fonts/*-OFL.txt"]
 description = "CO-RSI operator contracts and evolution framework"
 requires-python = ">=3.11,<3.14"
 dependencies = ["openjiuwen==0.1.20.post1", "openai==3.45.0", "PyYAML>=6,<7", "python-dotenv>=1,<2", "filelock>=3.30,<4"]
@@ -80,8 +80,7 @@ exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/
 "src/corsi/agents/jiuwenswarm/sources.json" = "corsi/agents/jiuwenswarm/sources.json"
 "src/corsi/agents/jiuwenswarm/requirements-linux-py312.lock" = "corsi/agents/jiuwenswarm/requirements-linux-py312.lock"
 "src/corsi/agents/jiuwenswarm/resources.yaml" = "corsi/agents/jiuwenswarm/resources.yaml"
-"src/corsi/agents/jiuwenswarm/source/resources.yaml" = "corsi/agents/jiuwenswarm/source/resources.yaml"
-"src/corsi/agents/miniagent/resources.yaml" = "corsi/agents/miniagent/resources.yaml"
+"src/corsi/agents/liteagent/resources.yaml" = "corsi/agents/liteagent/resources.yaml"
 "src/corsi/agents/jiuwenswarm/smoke/agent.yaml" = "corsi/agents/jiuwenswarm/smoke/agent.yaml"
 "src/corsi/agents/jiuwenswarm/seed/config/config.yaml" = "corsi/agents/jiuwenswarm/seed/config/config.yaml"
 "src/corsi/agents/jiuwenswarm/seed/prompts/system.md" = "corsi/agents/jiuwenswarm/seed/prompts/system.md"

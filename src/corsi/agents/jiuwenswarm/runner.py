@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Process CLI Target prototype; shared frozen contracts remain external."""
 
@@ -18,6 +17,11 @@ from types import SimpleNamespace
 import yaml
 
 from corsi.adapters.shared.request_options import validate_execution_options
+from corsi.adapters.targets.harness.dispatch import HarnessTaskRunner, dispatch_task
+from corsi.adapters.targets.harness.source import SourceArtifactTarget
+from corsi.agents.jiuwenswarm import materialize_benchmark
+from corsi.agents.jiuwenswarm.source import CORE_FILE
+from corsi.agents.jiuwenswarm.source.build import candidate_artifact
 from corsi.substrate.json_io import load_json_strict, write_json_atomic
 from corsi.substrate.metering.external_usage import UsageStats
 from corsi.substrate.process.supervision import ProcessRun
@@ -35,7 +39,8 @@ CORE_PIN = "c8c621b22f1ad5da6acee0ceee33778007c06efb"
 def validate_model_options(config):
     if set(config) - {"api_key", "base_url", "model_name", "max_tokens"}:
         raise ValueError(
-            "Unsupported JiuwenSwarm model options; use api_key, base_url, model_name and max_tokens"
+            "Unsupported JiuwenSwarm model options; use"
+            " api_key, base_url, model_name and max_tokens"
         )
 
 
@@ -279,10 +284,12 @@ def partial_response(stdout, request_id):
             row = load_json_strict(line)
         except ValueError:
             break
-        if not isinstance(row, dict) or row.get("schema_version") != "0.1" or row.get("request_id") != request_id:
+        if not isinstance(row,
+            dict) or row.get("schema_version") != "0.1" or row.get("request_id") != request_id:
             break
         sequence = row.get("sequence")
-        if type(sequence) is not int or sequence != len(records) or row.get("type") not in {"event", "result"}:
+        if type(sequence) is not int or sequence != len(records) or row.get("type") not in {"event",
+            "result"}:
             break
         sid = row.get("session_id")
         if sid is not None:
@@ -337,7 +344,7 @@ def partial_response(stdout, request_id):
     return records, usage
 
 
-class JiuwenSwarmAdapter:
+class JiuwenSwarmAdapter(HarnessTaskRunner):
     """Single-Agent Target with explicitly selected candidate Skills and file tools."""
 
     name = "jiuwenswarm"
@@ -390,9 +397,19 @@ class JiuwenSwarmAdapter:
         self.allowed_tools = frozenset(allowed_tools)
         self.prompt_profile = validate_profile(prompt_profile)
         if runtime_identity is not None:
-            from corsi.agents.jiuwenswarm import release_identity
+            from corsi.agents.jiuwenswarm import (
+                baseline_runtime_identity,
+                pre_codecheck_runtime_identity,
+                pre_rename_runtime_identity,
+                release_identity,
+            )
+            from corsi.agents.jiuwenswarm.source import project_runtime_identity
 
-            if runtime_identity != release_identity():
+            if runtime_identity not in (
+                release_identity(), pre_codecheck_runtime_identity(),
+                pre_rename_runtime_identity(), baseline_runtime_identity(),
+                project_runtime_identity(),
+            ):
                 raise ValueError("Frozen JiuwenSwarm runtime identity changed")
         self.runtime_identity = runtime_identity
         self._profile_identity = prompt_profile_identity(self.prompt_profile)
@@ -444,9 +461,6 @@ class JiuwenSwarmAdapter:
     def profile_identity(self):
         return deepcopy(self._profile_identity)
 
-    def run_task(self, materialized_dir, task_prompt, working_dir, ctx=None):
-        return asyncio.run(self.arun_task(materialized_dir, task_prompt, working_dir, ctx))
-
     async def arun_task(self, materialized_dir, task_prompt, working_dir, ctx=None):
         # Freeze one call before its first await; defaults may change for later calls.
         execution = deepcopy(
@@ -471,11 +485,15 @@ class JiuwenSwarmAdapter:
                 "runtime_identity": self.runtime_identity,
             }
         )
-        if execution["container_image"]:
-            from corsi.adapters.targets.harness.broker import run_task
 
-            adapter = SimpleNamespace(name=self.name, **execution)
-            return await run_task(adapter, materialized_dir, task_prompt, ctx)
+        async def run_host(resources, question, working, context):
+            return await self._run_host(execution, resources, question, working, context)
+
+        adapter = SimpleNamespace(name=self.name, **execution)
+        return await dispatch_task(adapter, materialized_dir, task_prompt, working_dir, ctx,
+            host=run_host)
+
+    async def _run_host(self, execution, materialized_dir, task_prompt, working_dir, ctx):
         usage, run = UsageStats(), None
         run_root, request_id = None, None
         records, answer, error = [], "", None
@@ -749,7 +767,10 @@ class JiuwenSwarmAdapter:
                         try:
                             profile_audit = load_json_strict(audit_path.read_text(encoding="utf-8"))
                             if profile_audit.get("failures") or not profile_audit.get("records"):
-                                error = "PromptAuditError: required profile was rejected or never applied"
+                                error = (
+                                    "PromptAuditError: required profile"
+                                    " was rejected or never applied"
+                                )
                         except (OSError, ValueError) as exception:
                             error = f"PromptAuditError: {type(exception).__name__}"
                     elif run is not None and run.process is not None and error is None:
@@ -776,3 +797,28 @@ class JiuwenSwarmAdapter:
                 except OSError as exception:
                     error = f"AuditWriteError: {type(exception).__name__}"
         return redact(answer, secrets), steps(), usage, redact(error, secrets)
+
+
+class JiuwenSwarmSourceAdapter(SourceArtifactTarget, JiuwenSwarmAdapter):
+    name = "jiuwenswarm-source"
+    core_file = CORE_FILE
+    candidate_artifact = staticmethod(candidate_artifact)
+    materialize_peripherals = staticmethod(materialize_benchmark)
+
+    def __init__(self, llm_config, *, source_build_identity, **options):
+        if source_build_identity.get("task_image") != options.get("container_image"):
+            raise ValueError("Frozen JiuwenSwarm source Task image differs from its build identity")
+        from corsi.agents.jiuwenswarm.source import (
+            legacy_runtime_identity,
+            project_runtime_identity,
+        )
+
+        runtime = options.get("runtime_identity")
+        legacy = runtime is not None and runtime in (legacy_runtime_identity(),
+            project_runtime_identity())
+        if legacy:
+            options.pop("runtime_identity")
+        super().__init__(llm_config, source_build_identity=source_build_identity, **options)
+        if legacy:
+            # Broker sends the archived identity to the matching archived Task image.
+            self.runtime_identity = runtime

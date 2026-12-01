@@ -40,10 +40,10 @@ For CLI-only use, install the release wheel with pip in a separate Python enviro
 
 ## Quick start
 
-Check the bundled MiniAgent resources. A `ready: true` result means the local resources are available.
+Check the bundled LiteAgent resources. A `ready: true` result means the local resources are available.
 
 ```sh
-uv run corsi agent check --backend miniagent --format json
+uv run corsi agent check --backend liteagent --format json
 ```
 
 Install the development environment and preview the experiment:

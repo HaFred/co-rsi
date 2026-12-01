@@ -42,7 +42,7 @@ files:
 - library/operators/optimize/artifact_single.py
 - library/operators/gate/group_lexicographic.py
 - library/operators/_artifact_task.py
-updated: '2026-11-25'
+updated: '2026-11-30'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
@@ -220,7 +220,7 @@ Skill 文本编辑的 content 与 target 须为字符串；append 的 target 可
 
 Filter 使用同一 Scope 可见视图；自动配置的 syntax_check 必需入口只包含可见 Prompt 及 main Skill，固定隐藏 Prompt 不能导致 Skill-only 候选被误拒。公共 syntax_check 实现及 Scope 优先级不变。Gate 沿用严格 AgentGate；这些策略不是完整 SkillOpt，不支持 SkillOpt 的 epoch 慢更新或 meta-skill。正式 benchmark 支持的 Train epoch 分批遍历是另一项机制，其唯一契约见 [S_11 §3.8](S_11_recipe-assembly.md#38-train-epoch-训练装配)。
 
-工具、代码或配置可编辑时装配 ResourceGuard，复用 SyntaxCheck 并解析可见 agent.yaml 及工具 JSON 定义（名字与文件名一致、parameters 为映射），不导入候选。权限、计量和实际加载条件见 [S_11](S_11_recipe-assembly.md#37-experiment-配置与编译) 和 [S_15](S_15_agent-components.md)。modules 只限制文件范围，不实现 ModularRSI 搜索或模块整合算法。
+工具、代码或配置可编辑时装配 ResourceGuard，复用 SyntaxCheck，并经 Harness 注册表调用所选 Target 的可选 Scope 资源检查。Scope 内提供可见文件和变更路径，完整候选仍由保存及启动入口校验。LiteAgent 在 Scope 内检查可见配置与工具定义，Codex 使用自己的外围资源规则。权限、计量和实际加载条件见 [S_11](S_11_recipe-assembly.md#37-experiment-配置与编译) 和 [S_15](S_15_agent-components.md)。modules 只限制文件范围，不实现 ModularRSI 搜索或模块整合算法。
 
 验证入口包括 Diagnose 的 `tests/library/operators/diagnose/test_reflection_merge.py`、Optimize 的 `tests/library/operators/optimize/test_resource_evolution.py` 和资源演进集成测试 `tests/integration/experiments/test_resource_evolution.py`。
 
@@ -268,7 +268,7 @@ Optimize 使用当前父本可见资源、诊断、历史与 Scope 制定编辑�
 
 ### 3.12 原生编辑器的输入与候选
 
-方法 Diagnose 只读取当前父本的 Train 证据；OPRO 历史仅投影可比 Train proposals。Validation/Test 私有反馈归 [S_05](S_05_evaluation-engine.md)。AHE 内置 Optimize 使用受计量的 MiniAgent edit 交付，检查回执及完整实际 Diff，按有效 Scope 与编辑预算应用改动，manifest 必须与实际变更匹配。模型错误、越权或超预算时丢弃本次候选，保留已有的正式执行与用量事实。独立 Worker 的暂存、用量完整性和配置见 [S_15](S_15_agent-components.md)，归因与版本推进见 [S_21](S_21_orchestration.md)。
+方法 Diagnose 只读取当前父本的 Train 证据；OPRO 历史仅投影可比 Train proposals。Validation/Test 私有反馈归 [S_05](S_05_evaluation-engine.md)。AHE 内置 Optimize 使用受计量的 LiteAgent edit 交付，检查回执及完整实际 Diff，按有效 Scope 与编辑预算应用改动，manifest 必须与实际变更匹配。模型错误、越权或超预算时丢弃本次候选，保留已有的正式执行与用量事实。独立 Worker 的暂存、用量完整性和配置见 [S_15](S_15_agent-components.md)，归因与版本推进见 [S_21](S_21_orchestration.md)。
 
 ## 4. 与运行框架的交接
 

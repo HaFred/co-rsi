@@ -184,7 +184,7 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [B_20261112_1526_rrsi-rejection-and-positive-cost](corsi/B_20261112_1526_rrsi-rejection-and-positive-cost.md) | B | RRSI 拒绝反馈与正成本晋升修复 | yumotu | 无独立 D：设计草稿不纳入本次 PR；实现与验证以本文及相关规约为准。 |
-| [B_20261117_1934_gepa-final-audit-budget](corsi/B_20261117_1934_gepa-final-audit-budget.md) | B | GEPA 搜索题次预算误阻断最终 Sealed 审计 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
+| [B_20261117_1934_gepa-final-audit-budget](corsi/B_20261117_1934_gepa-final-audit-budget.md) | B | GEPA 搜索题次预算误阻断最终 Sealed 审计 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-local_runs-20261123-harness-formal"></a>
 
@@ -272,8 +272,7 @@ generated: true
 |---|---|---|---|---|
 | [B_20261113_1459_ace-unknown-usage-diagnostics](corsi/B_20261113_1459_ace-unknown-usage-diagnostics.md) | B | ACE 未知用量停止归因与安全诊断 | longyongliu | [D-20261112-1950-corsi-yaml-native-methods](../designs/archive/D-20261112-1950-corsi-yaml-native-methods/design.md)<br>[D-20261111-1538-corsi-readable-artifacts](../designs/archive/D-20261111-1538-corsi-readable-artifacts/design.md) |
 | [B_20261118_1002_remote-experiment-integration](corsi/B_20261118_1002_remote-experiment-integration.md) | B | 远程术语与并发更新合并到统一实验接入 | longyongliu | 无独立 D：用户明确授权提交现有版本、解决远程冲突并推送；本记录整合两侧既有契约，不新增执行或演进方案。 |
-| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
-| [B_20261119_2046_codex-merge-compatibility](corsi/B_20261119_2046_codex-merge-compatibility.md) | B | Codex远端合入与本地中性命名及Windows固定资源兼容 | longyongliu | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md)<br>[D-20261119-1507-neutral-runtime-names](../designs/archive/D-20261119-1507-neutral-runtime-names/design.md) |
+| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [B_20261120_1101_threadpool-runtime-order](corsi/B_20261120_1101_threadpool-runtime-order.md) | B | 线程池枚举顺序造成数值运行身份漂移 | longyongliu | 无独立 D：本地交付检视发现的C侧确定性修复，保留运行条件全部字段，不变更schema或放宽身份检查。 |
 
 <a id="module-src-corsi-adapters-benchmarks"></a>
@@ -346,7 +345,6 @@ generated: true
 |---|---|---|---|---|
 | [B_20261113_1459_ace-unknown-usage-diagnostics](corsi/B_20261113_1459_ace-unknown-usage-diagnostics.md) | B | ACE 未知用量停止归因与安全诊断 | longyongliu | [D-20261112-1950-corsi-yaml-native-methods](../designs/archive/D-20261112-1950-corsi-yaml-native-methods/design.md)<br>[D-20261111-1538-corsi-readable-artifacts](../designs/archive/D-20261111-1538-corsi-readable-artifacts/design.md) |
 | [B_20261119_1000_harness-resource-category](corsi/B_20261119_1000_harness-resource-category.md) | B | Harness 资源类别授权校验 | zhangzhongteng | 无独立 D：用户确认按后端注册的同名类别核验显式声明。 |
-| [B_20261119_2046_codex-merge-compatibility](corsi/B_20261119_2046_codex-merge-compatibility.md) | B | Codex远端合入与本地中性命名及Windows固定资源兼容 | longyongliu | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md)<br>[D-20261119-1507-neutral-runtime-names](../designs/archive/D-20261119-1507-neutral-runtime-names/design.md) |
 | [B_20261120_1447_develop-merge-layout](corsi/B_20261120_1447_develop-merge-layout.md) | B | develop根目录与模块拆分后的本地修复迁入 | longyongliu | 无独立 D：用户明确要求将现有本地更新合入远程develop并解决冲突；适配已有职责布局，不新增设计或执行机制。 |
 | [B_20261125_1406_node_source_publication_recovery](corsi/B_20261125_1406_node_source_publication_recovery.md) | B | 修复 Pi 首次安装和 Node 源码产物恢复 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
@@ -356,7 +354,7 @@ generated: true
 
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
-| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
+| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [B_20261125_1124_werewolf-native-startup-readiness](corsi/B_20261125_1124_werewolf-native-startup-readiness.md) | B | 六人原生启动预检：稳定会话超时与Codex环境 | guoyork | 无独立 D：用户授权启动一轮后的必要预检缺陷修复，无独立设计；保持六人规则、会话隔离、共享4路和30分钟优化限时。 |
 
 <a id="module-src-corsi-agents-jiuwenswarm"></a>
@@ -415,8 +413,7 @@ generated: true
 | [B_20261113_1423_ace-reflection-grading](corsi/B_20261113_1423_ace-reflection-grading.md) | B | ACE 多轮反思重答与原题评分身份适配 | longyongliu | [D-20261112-1950-corsi-yaml-native-methods](../designs/archive/D-20261112-1950-corsi-yaml-native-methods/design.md) |
 | [B_20261113_1459_ace-unknown-usage-diagnostics](corsi/B_20261113_1459_ace-unknown-usage-diagnostics.md) | B | ACE 未知用量停止归因与安全诊断 | longyongliu | [D-20261112-1950-corsi-yaml-native-methods](../designs/archive/D-20261112-1950-corsi-yaml-native-methods/design.md)<br>[D-20261111-1538-corsi-readable-artifacts](../designs/archive/D-20261111-1538-corsi-readable-artifacts/design.md) |
 | [B_20261114_1736_declared-input-resources](corsi/B_20261114_1736_declared-input-resources.md) | B | doctor 输入文件误报与显式资源声明 | zhangzhongteng | [D-20261114-1123-corsi-doctor](../designs/archive/D-20261114-1123-corsi-doctor/design.md)<br>[D-20261105-1541-recipe-assembly](../designs/active/D-20261105-1541-recipe-assembly/design.md) |
-| [B_20261117_1934_gepa-final-audit-budget](corsi/B_20261117_1934_gepa-final-audit-budget.md) | B | GEPA 搜索题次预算误阻断最终 Sealed 审计 | longyongliu | [D-20261117-1140-corsi-flashrsi-miniagent-alignment](../designs/archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) |
-| [B_20261117_2210_jiuwenswarm-profile-freeze](corsi/B_20261117_2210_jiuwenswarm-profile-freeze.md) | B | Jiuwen文本策略实现摘要未在Experiment准备前冻结 | longyongliu | [D-20261117-2059-corsi-jiuwenswarm-text-profile](../designs/archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) |
+| [B_20261117_1934_gepa-final-audit-budget](corsi/B_20261117_1934_gepa-final-audit-budget.md) | B | GEPA 搜索题次预算误阻断最终 Sealed 审计 | longyongliu | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [B_20261118_1002_remote-experiment-integration](corsi/B_20261118_1002_remote-experiment-integration.md) | B | 远程术语与并发更新合并到统一实验接入 | longyongliu | 无独立 D：用户明确授权提交现有版本、解决远程冲突并推送；本记录整合两侧既有契约，不新增执行或演进方案。 |
 | [B_20261119_1054_task-artifact-archive-replay](corsi/B_20261119_1054_task-artifact-archive-replay.md) | B | 单题产物写入重复重放完整归档导致长时文件校验 | longyongliu | 无独立 D：用户确认停止旧批、修复并重跑；C侧局部修复，不改变公开契约、持久化格式或A/B文件，无独立D。 |
 | [B_20261120_0932_legacy-target-pair-check](corsi/B_20261120_0932_legacy-target-pair-check.md) | B | C 配对校验遗漏已有 SnapshotHarness 兼容别名 | longyongliu | 无独立 D：真实冒烟后核对旧结果复用时发现既有兼容映射接线遗漏；C 侧局部修复，不扩展 Target 等价范围、不改公开协议或 A/B。 |
@@ -440,7 +437,7 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [B_20261116_1431_interrupted-sandbox-usage](corsi/B_20261116_1431_interrupted-sandbox-usage.md) | B | 容器中断审计恢复与正式用量登记 | zhangzhongteng | [D-20261114-1532-corsi-sandbox](../designs/archive/D-20261114-1532-corsi-sandbox/design.md)<br>[D-20261105-1420-call-metering](../designs/archive/D-20261105-1420-call-metering/design.md) |
-| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261119-1107-codex-python-harness](../designs/archive/D-20261119-1107-codex-python-harness/design.md) |
+| [B_20261119_1607_codex-responses-review](corsi/B_20261119_1607_codex-responses-review.md) | B | Codex 搜索权限与网关失败策略修复 | gxh_1995 | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [B_20261125_1406_node_source_publication_recovery](corsi/B_20261125_1406_node_source_publication_recovery.md) | B | 修复 Pi 首次安装和 Node 源码产物恢复 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 
 <a id="module-tests"></a>
@@ -461,7 +458,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [B_20261120_1632_container-acceptance-fixture-budget](corsi/B_20261120_1632_container-acceptance-fixture-budget.md) | B | 容器验收的数据缓存与配对预算未对齐 | longyongliu | 无独立 D：已授权容器验收中的测试环境及单项测试配置修正，不改生产契约、算子或Broker守卫，无独立设计。 |
-| [B_20261126_1947_offline_miniagent_worker](corsi/B_20261126_1947_offline_miniagent_worker.md) | B | 离线演进测试显式选择本机 MiniAgent Worker | zhangzhongteng | 无独立 D：通过已有公开配置恢复离线实验夹具的运行环境。 |
 
 <a id="module-tests-integration-sandbox"></a>
 

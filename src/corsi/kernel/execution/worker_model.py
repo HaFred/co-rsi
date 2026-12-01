@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Rebuild a metered model capability and durable artifacts inside one execution."""
 
@@ -127,8 +126,8 @@ def collect_usage(executor, archive, meter):
         execution_id = request["execution_id"]
         stage = "diagnose" if request.get("method") == "diagnose" else "optimize"
         gateway = path.parent / "agentic-gateway-usage.json"
-        native = path.parent / "miniagent-usage.json"
-        if receipt["backend"] == "miniagent" and native.exists():
+        native = path.parent / "liteagent-usage.json"
+        if receipt["backend"] == "liteagent" and native.exists():
             from corsi.substrate.metering.external_usage import collect_usage as validate_counters
 
             audit = read(native)
@@ -143,7 +142,7 @@ def collect_usage(executor, archive, meter):
                     cache_read_tokens=detail.get("cached_tokens"),
                 )
                 meter.record(
-                    execution_id + f":miniagent:{index}",
+                    execution_id + f":liteagent:{index}",
                     CallContext(
                         run_id=archive.run_id,
                         purpose="worker_usage",

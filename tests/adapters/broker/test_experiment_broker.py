@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """C transport extends the Broker; the original ownership checks stay real."""
 
@@ -9,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from corsi.adapters.targets.harness.broker import ExperimentClient
+from corsi.adapters.shared.broker_task import ExperimentClient
 from corsi.substrate.sandbox.client import SandboxError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import TRANSPORT
@@ -28,7 +27,8 @@ def test_public_broker_policy_loads_runtime_references_without_model_calls(monke
         monkeypatch.setenv(key, value)
     images, gateways = configuration(PROJECT / "config/broker.yaml")
     assert images == [
-        "corsi-corsi:latest", "corsi-jiuwenswarm:latest", "corsi-codex:0.172.0", "corsi-dsh:0.2.2rc2",
+        "corsi-corsi:latest", "corsi-jiuwenswarm:latest", "corsi-codex:0.172.0",
+        "corsi-dsh:0.2.2rc2",
             "corsi-pi:1.6.0", "corsi-claude:2.1.332",
     ]
     assert gateways["synthetic-model"]["llm"]["max_tokens"] == 65536
@@ -135,7 +135,7 @@ def test_authenticated_external_budget_preflight_preserves_backend_limits(tmp_pa
         client = BrokerClient(url, SECRET)
         with pytest.raises(ValueError, match="max_turns requested 11; Broker allows 1 through 10"):
             check_external_budgets(client, [
-                (dict(backend="miniagent", max_turns=11), HARNESSES["miniagent"])
+                (dict(backend="liteagent", max_turns=11), HARNESSES["liteagent"])
             ])
         check_external_budgets(client, [
             (dict(backend="jiuwenswarm", max_turns=11, max_calls=10), HARNESSES["jiuwenswarm"])
@@ -153,6 +153,9 @@ def test_external_broker_without_health_limits_requires_upgrade():
 
 def test_create_preserves_security_and_effective_task_budgets(tmp_path):
     broker, engine, payload = scene(tmp_path)
+    broker.gateways["model"]["web"] = dict(
+        fetch_url="https://documents.example.test/fetch", api_key="tool-secret",
+    )
     result = broker.create(payload)
     assert result["corsi_transport"] == TRANSPORT
     bodies = [body for _, path, body in engine.calls if path.startswith("/containers/create")]
@@ -165,9 +168,16 @@ def test_create_preserves_security_and_effective_task_budgets(tmp_path):
         and config["max_calls"] == 10
         and config["llm"]["max_tokens"] == 128
     )
-    from corsi.substrate.sandbox.experiment_broker import MINIAGENT_GATEWAY_ENTRYPOINT
+    from corsi.substrate.sandbox.experiment_broker import CHAT_ENTRYPOINT
 
-    assert gateway["Entrypoint"][-2:] == ["-m", MINIAGENT_GATEWAY_ENTRYPOINT]
+    assert config["service_routes"] == [[18080, "documents.example.test", 443]]
+    assert "tool-secret" not in json.dumps(gateway)
+    services = json.loads(next(v.split("=", 1)[1] for v in task["Env"]
+                               if v.startswith("CORSI_TASK_SERVICES=")))
+    assert services == dict(fetch_url="https://documents.example.test/fetch",
+                            ports={"fetch_url": 18080}, api_key="tool-secret")
+    assert CHAT_ENTRYPOINT in gateway["Entrypoint"][4]
+    assert gateway["Entrypoint"][5] == "corsi-gateway:chat"
     assert gateway["HostConfig"]["ReadonlyRootfs"] and gateway["HostConfig"]["CapDrop"] == ["ALL"]
     assert "synthetic-secret" not in json.dumps(task) and "/var/run/docker.sock" not in json.dumps(
         task
@@ -202,7 +212,9 @@ def test_logical_budget_cannot_bypass_service_limit_with_a_lower_physical_limit(
     broker, engine, payload = scene(tmp_path)
     task = json.loads(base64.b64decode(payload["files"]["corsi-task-request.json"]))
     task.update(max_turns=11, max_calls=10)
-    payload["files"]["corsi-task-request.json"] = base64.b64encode(json.dumps(task).encode()).decode()
+    payload[
+        "files"
+    ]["corsi-task-request.json"] = base64.b64encode(json.dumps(task).encode()).decode()
     with pytest.raises(ValueError, match="max_turns requested 11; Broker allows 1 through 10"):
         broker.create(payload)
     assert not engine.resources
@@ -276,7 +288,7 @@ def test_running_reply_crossing_deadline_still_collects_broker_terminal_result(m
     def call(self, operation, scope):
         operations.append(operation)
         if operation == "create":
-            return dict(corsi_transport=TRANSPORT, corsi_capabilities=["miniagent_task_gateway"])
+            return dict(corsi_transport=TRANSPORT, corsi_capabilities=["liteagent_task_gateway"])
         if operation == "delete":
             return dict(cleanup_confirmed=True)
         if operation == "wait":
@@ -314,7 +326,9 @@ def test_responses_search_policy_reaches_gateway(tmp_path, allowed):
     ).decode()
     result = broker.create(payload)
     gateway = engine.resources[result["resources"]["gateway"]]["Config"]
-    assert gateway["Entrypoint"][-2:] == ["-m", "corsi.substrate.sandbox.responses_gateway"]
+    assert "corsi.substrate.sandbox.gateways.responses" in gateway["Entrypoint"][4]
+    assert "corsi.substrate.sandbox.responses_gateway" in gateway["Entrypoint"][4]
+    assert gateway["Entrypoint"][5] == "corsi-gateway:responses"
     config = json.loads(
         next(x.split("=", 1)[1] for x in gateway["Env"] if x.startswith("CORSI_GATEWAY_CONFIG="))
     )
@@ -336,7 +350,9 @@ def test_restarted_broker_stops_legacy_responses_gateway_before_collecting_audit
     result = broker.create(payload)
     broker.start(**scope)
     name = result["resources"]["gateway"]
-    engine.resources[name]["Config"]["Entrypoint"][-1] = "corsi.adapters.broker.responses_gateway"
+    engine.resources[name]["Config"]["Entrypoint"] = [
+        "/opt/corsi-env/bin/python", "-B", "-u", "-m", "corsi.adapters.broker.responses_gateway",
+    ]
 
     restored = ExperimentBroker(tmp_path, SECRET, broker.gateways, ["local:test"], engine=engine)
     assert restored.delete(**scope)["cleanup_confirmed"]

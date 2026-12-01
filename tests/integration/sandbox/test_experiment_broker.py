@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Linux Docker/Broker transport, public Experiment flow, local HTTP only."""
 
@@ -14,13 +13,13 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from corsi.adapters.targets.harness.broker import ExperimentClient
+from corsi.adapters.shared.broker_task import ExperimentClient
 from corsi.substrate.sandbox.docker_api import DockerAPI, DockerError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 from tests.support.experiment_configs import write_config
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
 from tests.support.task_container import address
 
@@ -123,7 +122,8 @@ def test_ahe_native_worker_edits_scoped_files_in_real_container(tmp_path, monkey
         pytest.skip("Requires an image containing the current native Worker entry")
     parent = "parent-snapshot"
     with provider(host="0.0.0.0", editing=True) as (llm, calls):
-        broker = ExperimentBroker(tmp_path / "broker", SECRET, {"target-test": gateway(address(llm))}, [image])
+        broker = ExperimentBroker(tmp_path / "broker", SECRET,
+            {"target-test": gateway(address(llm))}, [image])
         with service(broker) as url:
             secret = tmp_path / "auth"
             secret.write_text(SECRET)
@@ -149,7 +149,8 @@ def test_ahe_native_worker_edits_scoped_files_in_real_container(tmp_path, monkey
                 instruction="Write updated to the editable file.",
                 files={"editable.txt": b"before", "readonly.txt": b"preserved"},
                 editable=["editable.txt"],
-                scope=dict(editable_globs=["editable.txt"], readonly_globs=["readonly.txt"], no_access_globs=[]),
+                scope=dict(editable_globs=["editable.txt"], readonly_globs=["readonly.txt"],
+                    no_access_globs=[]),
             ))
         assert result["error"] is None
         assert result["files"] == {"editable.txt": b"updated", "readonly.txt": b"preserved"}
@@ -174,8 +175,6 @@ def test_cancelling_one_native_worker_leaves_another_run_live(tmp_path, monkeypa
     if not image:
         pytest.skip("Requires an image containing the current native Worker entry")
     slow_entered, release_slow = threading.Event(), threading.Event()
-    calls = []
-
     def reply(response):
         if "SLOW_RUN" in json.dumps(calls[-1]["messages"]):
             slow_entered.set()
@@ -204,7 +203,8 @@ def test_cancelling_one_native_worker_leaves_another_run_live(tmp_path, monkeypa
                 await asyncio.gather(slow, return_exceptions=True)
 
     with provider(host="0.0.0.0", transform=reply) as (llm, calls):
-        broker = ExperimentBroker(tmp_path / "broker", SECRET, {"target-test": gateway(address(llm))}, [image])
+        broker = ExperimentBroker(tmp_path / "broker", SECRET,
+            {"target-test": gateway(address(llm))}, [image])
         with service(broker) as url:
             secret = tmp_path / "auth"
             secret.write_text(SECRET)
@@ -230,15 +230,14 @@ def test_managed_native_worker_recovery_uses_execution_ownership(
     if not image:
         pytest.skip("Requires an image containing the current native Worker entry")
     entered, release = threading.Event(), threading.Event()
-    calls = []
-
     def delay_first(response):
         if recovery_point == "running" and len(calls) == 1:
             entered.set()
             release.wait(20)
 
     with provider(host="0.0.0.0", transform=delay_first) as (llm, calls):
-        broker = ExperimentBroker(tmp_path / "broker", SECRET, {"target-test": gateway(address(llm))}, [image])
+        broker = ExperimentBroker(tmp_path / "broker", SECRET,
+            {"target-test": gateway(address(llm))}, [image])
         with service(broker) as url:
             secret = tmp_path / "auth"
             secret.write_text(SECRET)
@@ -258,7 +257,8 @@ def test_managed_native_worker_recovery_uses_execution_ownership(
                 return entered.is_set() or marker.is_file()
 
             try:
-                first = executor.execute("first", operator, "run", args, timeout=30, cancelled=cancelled)
+                first = executor.execute("first", operator, "run", args, timeout=30,
+                    cancelled=cancelled)
             finally:
                 release.set()
             recovered = executor.recover("first")
@@ -294,7 +294,8 @@ def test_native_worker_model_failures_deliver_no_files_and_release_resources(
     if not image:
         pytest.skip("Requires an image containing the current native Worker entry")
     with provider(host="0.0.0.0", failures=failures, failure_status=401) as (llm, calls):
-        broker = ExperimentBroker(tmp_path / "broker", SECRET, {"target-test": gateway(address(llm))}, [image])
+        broker = ExperimentBroker(tmp_path / "broker", SECRET,
+            {"target-test": gateway(address(llm))}, [image])
         with service(broker) as url:
             secret = tmp_path / "auth"
             secret.write_text(SECRET)
@@ -382,7 +383,8 @@ print('LATE_ANSWER_MUST_NOT_BE_ACCEPTED')
         assert result["timed_out"] is deadline_kill
         record_path, = tmp_path.glob("*.json")
         record = json.loads(record_path.read_bytes())
-        assert (record["run_id"], record["execution_id"]) == (request["run_id"], request["execution_id"])
+        assert (record["run_id"], record["execution_id"]) == (request["run_id"],
+            request["execution_id"])
         assert record["deadline"] == request["deadline"]
         audit = json.loads(decode_files(result["audit"])["corsi-gateway-audit.json"])
         assert len(calls) == len(audit["records"]) == 1 and calls[0]["stream"]
@@ -427,10 +429,12 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
         monkeypatch.syspath_prepend(str(fixture))
         dataset["dataset_cache"] = cache
     else:
-        monkeypatch.setitem(BENCHMARKS, "searchqa", SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
+        monkeypatch.setitem(BENCHMARKS, "searchqa",
+            SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
         synthetic_source_plan(monkeypatch)
 
-    def run_experiment(output, *, evaluate_only=False, config=None, resume=False, audit_final=False):
+    def run_experiment(output, *, evaluate_only=False, config=None, resume=False,
+        audit_final=False):
         if not real_searchqa:
             return execute(
                 output, config=config, resume=resume, offline=True,
@@ -519,7 +523,8 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
             options["agent"]["worker"]["execution"] = "process"
     if real_searchqa:
         options["agent"]["worker"].update(model_api="auto", upstream_stream=False)
-    base = write_config(tmp_path / "baseline.yaml", mode="baseline", dataset="sampled", overrides=options)
+    base = write_config(tmp_path / "baseline.yaml", mode="baseline", dataset="sampled",
+        overrides=options)
     evolution = write_config(
         tmp_path / "evolution.yaml",
         method="gepa",
@@ -615,17 +620,21 @@ for path in Path('/state').glob('*.json'):
                 assert receipts
                 for line in receipts.splitlines():
                     receipt = json.loads(line)
-                    assert receipt["image_id"] == info["broker_image"] and receipt["cleanup_confirmed"]
+                    assert receipt[
+                        "image_id"
+                    ] == info["broker_image"] and receipt["cleanup_confirmed"]
                     assert_removed(DockerAPI(), receipt["resources"])
         assert workers
         if real_searchqa:
-            assert all(call["_test_path"] == "/v1/responses" and not call["stream"] for call in workers)
+            assert all(call["_test_path"] == "/v1/responses" and not call["stream"] for call
+                in workers)
             assert all(call["reasoning"]["effort"] == "high" for call in workers)
         else:
             assert all(call["stream"] for call in calls)
             assert all(call["reasoning_effort"] == "high" for call in workers)
         assert all(call["max_tokens"] == 256 for call in calls if call["model"] == "target-test")
-        assert all(call["reasoning_effort"] == "high" for call in calls if call["model"] == "target-test")
+        assert all(call["reasoning_effort"] == "high" for call in calls if call["model"]
+            == "target-test")
         worker_receipts = 0
         for path in (tmp_path / "broker").glob("*.json"):
             record = json.loads(path.read_text())

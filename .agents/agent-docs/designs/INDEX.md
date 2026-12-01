@@ -15,8 +15,6 @@ generated: true
 | 模块 |
 |---|
 | [.agents/skills](#module-agents-skills) |
-| [RSI/code/agent-core](#module-RSI-code-agent-core) |
-| [RSI/code/jiuwenswarm](#module-RSI-code-jiuwenswarm) |
 | [config](#module-config) |
 | [corsi](#module-corsi) |
 | [examples/cannbench_operator](#module-examples-cannbench_operator) |
@@ -24,7 +22,6 @@ generated: true
 | [examples/werewolf_arena](#module-examples-werewolf_arena) |
 | [experiments](#module-experiments) |
 | [experiments/harness-method-comparison](#module-experiments-harness-method-comparison) |
-| [experiments/transfer](#module-experiments-transfer) |
 | [library/operators](#module-library-operators) |
 | [library/operators/optimize](#module-library-operators-optimize) |
 | [library/orchestrators](#module-library-orchestrators) |
@@ -36,13 +33,9 @@ generated: true
 | [src/corsi/adapters/benchmarks/cannbench](#module-src-corsi-adapters-benchmarks-cannbench) |
 | [src/corsi/adapters/benchmarks/paper](#module-src-corsi-adapters-benchmarks-paper) |
 | [src/corsi/adapters/targets](#module-src-corsi-adapters-targets) |
-| [src/corsi/adapters/targets/harness](#module-src-corsi-adapters-targets-harness) |
 | [src/corsi/adapters/workers](#module-src-corsi-adapters-workers) |
-| [src/corsi/adapters/workers/miniagent](#module-src-corsi-adapters-workers-miniagent) |
 | [src/corsi/agents](#module-src-corsi-agents) |
-| [src/corsi/agents/codex](#module-src-corsi-agents-codex) |
 | [src/corsi/agents/jiuwenswarm](#module-src-corsi-agents-jiuwenswarm) |
-| [src/corsi/agents/miniagent](#module-src-corsi-agents-miniagent) |
 | [src/corsi/contracts](#module-src-corsi-contracts) |
 | [src/corsi/kernel](#module-src-corsi-kernel) |
 | [src/corsi/kernel/evaluation](#module-src-corsi-kernel-evaluation) |
@@ -68,26 +61,6 @@ generated: true
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261114-1126-corsi-usage-skills](archive/D-20261114-1126-corsi-usage-skills/design.md) | CO-RSI 使用 Skill 与最小适配模板设计方案 | superseded | zhangzhongteng | tooling | 2026-11-23 |
-
-<a id="module-RSI-code-agent-core"></a>
-
-## RSI/code/agent-core
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
-
-<a id="module-RSI-code-jiuwenswarm"></a>
-
-## RSI/code/jiuwenswarm
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
 
 <a id="module-config"></a>
 
@@ -165,17 +138,6 @@ generated: true
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261109-1945-corsi-flashrsi-baselines](archive/D-20261109-1945-corsi-flashrsi-baselines/design.md) | FlashRSI 对照基线 | superseded | longyongliu | tooling | 2026-11-23 |
-| [D-20261117-1140-corsi-flashrsi-miniagent-alignment](archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) | FlashRSI 主表 MiniAgent 的 C 侧适配 | superseded | longyongliu | harness | 2026-11-23 |
-
-<a id="module-experiments-transfer"></a>
-
-## experiments/transfer
-
-### 开发后 (archive)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261117-1140-corsi-flashrsi-miniagent-alignment](archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) | FlashRSI 主表 MiniAgent 的 C 侧适配 | superseded | longyongliu | harness | 2026-11-23 |
 
 <a id="module-library-operators"></a>
 
@@ -231,7 +193,6 @@ generated: true
 |---|---|---|---|---|---|
 | [D-20261120-1521-method-operator-contracts](archive/D-20261120-1521-method-operator-contracts/design.md) | GEPA、ACE 与 AHE 的算子装配、结果交接与执行计划 | shipped | zhangzhongteng | core | 2026-11-24 |
 | [D-20261112-1950-corsi-yaml-native-methods](archive/D-20261112-1950-corsi-yaml-native-methods/design.md) | YAML 配置原生演进算法 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261117-1140-corsi-flashrsi-miniagent-alignment](archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) | FlashRSI 主表 MiniAgent 的 C 侧适配 | superseded | longyongliu | harness | 2026-11-23 |
 
 <a id="module-library-recipes"></a>
 
@@ -322,7 +283,6 @@ generated: true
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261109-0949-corsi-qa-benchmarks](archive/D-20261109-0949-corsi-qa-benchmarks/design.md) | CO-RSI 主实验表问答基准扩展 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261109-1633-corsi-harness-simplification](archive/D-20261109-1633-corsi-harness-simplification/design.md) | C 分工 Harness 与 Benchmark 接入收敛 | superseded | longyongliu | tooling | 2026-11-23 |
 | [D-20261109-1945-corsi-flashrsi-baselines](archive/D-20261109-1945-corsi-flashrsi-baselines/design.md) | FlashRSI 对照基线 | superseded | longyongliu | tooling | 2026-11-23 |
 
 <a id="module-src-corsi-adapters-benchmarks-cannbench"></a>
@@ -360,7 +320,6 @@ generated: true
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261112-2041-paper-artifact-refinement](proposals/D-20261112-2041-paper-artifact-refinement/design.md) | 论文文档优化场景落地方案 | draft | sun_yuqi | core | 2026-11-24 |
-| [D-20261123-1634-miniagent-harness](proposals/D-20261123-1634-miniagent-harness/design.md) | MiniAgent Harness 设计 | draft | zhangzhongteng | harness | 2026-11-26 |
 
 ### 开发中 (active)
 
@@ -372,46 +331,18 @@ generated: true
 
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
-| [D-20261109-1633-corsi-harness-simplification](archive/D-20261109-1633-corsi-harness-simplification/design.md) | C 分工 Harness 与 Benchmark 接入收敛 | superseded | longyongliu | tooling | 2026-11-23 |
 | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) | JiuwenSwarm 接入统一 Benchmark 实验流程设计方案 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261117-2059-corsi-jiuwenswarm-text-profile](archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) | JiuwenSwarm 文本基准配置对齐与有效提示守卫 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261119-1107-codex-python-harness](archive/D-20261119-1107-codex-python-harness/design.md) | Codex Python Harness 扩展接入 | superseded | gxh_1995 | harness | 2026-11-23 |
-
-<a id="module-src-corsi-adapters-targets-harness"></a>
-
-## src/corsi/adapters/targets/harness
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
-
-### 开发中 (active)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1721-jiuwenswarm-harness-unification](active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) | JiuwenSwarm 统一 Harness 接入设计 | in-development | longyongliu | harness | 2026-11-25 |
 
 <a id="module-src-corsi-adapters-workers"></a>
 
 ## src/corsi/adapters/workers
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
 
 ### 开发中 (active)
 
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261106-1015-corsi-agent-integration](active/D-20261106-1015-corsi-agent-integration/design.md) | Agent 与 Benchmark 接入公共底座 | in-development | longyongliu | harness | 2026-11-24 |
-| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-25 |
-| [D-20261125-1522-official-harness-execution](active/D-20261125-1522-official-harness-execution/design.md) | CO-RSI 官方 Harness 统一执行方案 | in-development | zhangzhongteng | harness | 2026-11-26 |
-| [D-20261125-1721-jiuwenswarm-harness-unification](active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) | JiuwenSwarm 统一 Harness 接入设计 | in-development | longyongliu | harness | 2026-11-25 |
-| [D-20261126-1638-miniagent-baseagent](active/D-20261126-1638-miniagent-baseagent/design.md) | MiniAgent 候选内核、Rail 与子 Agent | in-development | zhangzhongteng | harness | 2026-11-26 |
+| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-30 |
 
 ### 开发后 (archive)
 
@@ -419,16 +350,6 @@ generated: true
 |---|---|---|---|---|---|
 | [D-20261123-1607-werewolf-harness](archive/D-20261123-1607-werewolf-harness/design.md) | 狼人杀前端与 Agent Harness 联合优化 | shipped | guoyork | harness | 2026-11-25 |
 | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) | JiuwenSwarm 接入统一 Benchmark 实验流程设计方案 | superseded | longyongliu | harness | 2026-11-23 |
-
-<a id="module-src-corsi-adapters-workers-miniagent"></a>
-
-## src/corsi/adapters/workers/miniagent
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261123-1634-miniagent-harness](proposals/D-20261123-1634-miniagent-harness/design.md) | MiniAgent Harness 设计 | draft | zhangzhongteng | harness | 2026-11-26 |
 
 <a id="module-src-corsi-agents"></a>
 
@@ -439,66 +360,24 @@ generated: true
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261106-1015-corsi-agent-integration](active/D-20261106-1015-corsi-agent-integration/design.md) | Agent 与 Benchmark 接入公共底座 | in-development | longyongliu | harness | 2026-11-24 |
-| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-25 |
-| [D-20261125-1721-jiuwenswarm-harness-unification](active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) | JiuwenSwarm 统一 Harness 接入设计 | in-development | longyongliu | harness | 2026-11-25 |
+| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-30 |
 
 ### 开发后 (archive)
 
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
-| [D-20261109-1633-corsi-harness-simplification](archive/D-20261109-1633-corsi-harness-simplification/design.md) | C 分工 Harness 与 Benchmark 接入收敛 | superseded | longyongliu | tooling | 2026-11-23 |
 | [D-20261110-1623-corsi-multi-resource-evolution](archive/D-20261110-1623-corsi-multi-resource-evolution/design.md) | Benchmark 多资源演进接入方案 | superseded | longyongliu | harness | 2026-11-23 |
 | [D-20261119-1507-neutral-runtime-names](archive/D-20261119-1507-neutral-runtime-names/design.md) | 实验运行代码按职责命名并兼容历史配置 | superseded | longyongliu | harness | 2026-11-23 |
-
-<a id="module-src-corsi-agents-codex"></a>
-
-## src/corsi/agents/codex
-
-### 开发后 (archive)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261119-1107-codex-python-harness](archive/D-20261119-1107-codex-python-harness/design.md) | Codex Python Harness 扩展接入 | superseded | gxh_1995 | harness | 2026-11-23 |
 
 <a id="module-src-corsi-agents-jiuwenswarm"></a>
 
 ## src/corsi/agents/jiuwenswarm
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
 
 ### 开发后 (archive)
 
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
 | [D-20261117-1055-corsi-jiuwenswarm-benchmarks](archive/D-20261117-1055-corsi-jiuwenswarm-benchmarks/design.md) | JiuwenSwarm 接入统一 Benchmark 实验流程设计方案 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261117-2059-corsi-jiuwenswarm-text-profile](archive/D-20261117-2059-corsi-jiuwenswarm-text-profile/design.md) | JiuwenSwarm 文本基准配置对齐与有效提示守卫 | superseded | longyongliu | harness | 2026-11-23 |
-| [D-20261118-1156-jiuwenswarm-prompt-skill](archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) | Jiuwen原生资源的YAML范围配置与演进 | superseded | longyongliu | harness | 2026-11-23 |
-
-<a id="module-src-corsi-agents-miniagent"></a>
-
-## src/corsi/agents/miniagent
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261123-1634-miniagent-harness](proposals/D-20261123-1634-miniagent-harness/design.md) | MiniAgent Harness 设计 | draft | zhangzhongteng | harness | 2026-11-26 |
-
-### 开发中 (active)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261126-1638-miniagent-baseagent](active/D-20261126-1638-miniagent-baseagent/design.md) | MiniAgent 候选内核、Rail 与子 Agent | in-development | zhangzhongteng | harness | 2026-11-26 |
-
-### 开发后 (archive)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261117-1140-corsi-flashrsi-miniagent-alignment](archive/D-20261117-1140-corsi-flashrsi-miniagent-alignment/design.md) | FlashRSI 主表 MiniAgent 的 C 侧适配 | superseded | longyongliu | harness | 2026-11-23 |
 
 <a id="module-src-corsi-contracts"></a>
 
@@ -624,9 +503,7 @@ generated: true
 
 | ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
 |---|---|---|---|---|---|
-| [D-20261123-1634-miniagent-harness](proposals/D-20261123-1634-miniagent-harness/design.md) | MiniAgent Harness 设计 | draft | zhangzhongteng | harness | 2026-11-26 |
 | [D-20261123-1634-rsi-lab-module](proposals/D-20261123-1634-rsi-lab-module/design.md) | RSI Lab 模块设计 | draft | zhangzhongteng | tooling | 2026-11-24 |
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
 
 ### 开发中 (active)
 
@@ -637,11 +514,8 @@ generated: true
 | [D-20261109-1053-corsi-readable-experiments](active/D-20261109-1053-corsi-readable-experiments/design.md) | CO-RSI 实验目录与阅读层设计 | in-development | longyongliu | tooling | 2026-11-24 |
 | [D-20261116-1028-evolution-orchestrator](active/D-20261116-1028-evolution-orchestrator/design.md) | 演进编排层与算子解耦设计 | in-development | zhangzhongteng | core | 2026-11-24 |
 | [D-20261124-2216-corsi-host-runtime](active/D-20261124-2216-corsi-host-runtime/design.md) | CO-RSI 宿主机命令与 Docker 运行时 | in-development | zhangzhongteng | tooling | 2026-11-24 |
-| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-25 |
-| [D-20261125-1522-official-harness-execution](active/D-20261125-1522-official-harness-execution/design.md) | CO-RSI 官方 Harness 统一执行方案 | in-development | zhangzhongteng | harness | 2026-11-26 |
-| [D-20261125-1721-jiuwenswarm-harness-unification](active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) | JiuwenSwarm 统一 Harness 接入设计 | in-development | longyongliu | harness | 2026-11-25 |
+| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-30 |
 | [D-20261125-1923-corsi-run-views](active/D-20261125-1923-corsi-run-views/design.md) | CO-RSI 运行视图与终端进度 | in-development | zhangzhongteng | tooling | 2026-11-25 |
-| [D-20261126-1638-miniagent-baseagent](active/D-20261126-1638-miniagent-baseagent/design.md) | MiniAgent 候选内核、Rail 与子 Agent | in-development | zhangzhongteng | harness | 2026-11-26 |
 
 ### 开发后 (archive)
 
@@ -659,7 +533,6 @@ generated: true
 | [D-20261114-1126-corsi-usage-skills](archive/D-20261114-1126-corsi-usage-skills/design.md) | CO-RSI 使用 Skill 与最小适配模板设计方案 | superseded | zhangzhongteng | tooling | 2026-11-23 |
 | [D-20261117-1528-corsi-experiment-composition](archive/D-20261117-1528-corsi-experiment-composition/design.md) | 实验方法与数据配置分离 | superseded | longyongliu | harness | 2026-11-23 |
 | [D-20261117-2021-rsi-lab-editable-scope](archive/D-20261117-2021-rsi-lab-editable-scope/design.md) | RSI Lab 优化对象与可编辑范围 | superseded | guoyork | tooling | 2026-11-23 |
-| [D-20261118-1156-jiuwenswarm-prompt-skill](archive/D-20261118-1156-jiuwenswarm-prompt-skill/design.md) | Jiuwen原生资源的YAML范围配置与演进 | superseded | longyongliu | harness | 2026-11-23 |
 | [D-20261118-1509-rsi-lab-harness-base](archive/D-20261118-1509-rsi-lab-harness-base/design.md) | RSI Lab Harness 底座选择 | superseded | guoyork | tooling | 2026-11-23 |
 | [D-20261119-1507-neutral-runtime-names](archive/D-20261119-1507-neutral-runtime-names/design.md) | 实验运行代码按职责命名并兼容历史配置 | superseded | longyongliu | harness | 2026-11-23 |
 
@@ -732,9 +605,7 @@ generated: true
 |---|---|---|---|---|---|
 | [D-20261105-1420-kernel-runtime](active/D-20261105-1420-kernel-runtime/design.md) | 持久化执行与中断恢复方案 | in-development | zhangzhongteng | core | 2026-11-24 |
 | [D-20261124-2216-corsi-host-runtime](active/D-20261124-2216-corsi-host-runtime/design.md) | CO-RSI 宿主机命令与 Docker 运行时 | in-development | zhangzhongteng | tooling | 2026-11-24 |
-| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-25 |
-| [D-20261125-1522-official-harness-execution](active/D-20261125-1522-official-harness-execution/design.md) | CO-RSI 官方 Harness 统一执行方案 | in-development | zhangzhongteng | harness | 2026-11-26 |
-| [D-20261125-1721-jiuwenswarm-harness-unification](active/D-20261125-1721-jiuwenswarm-harness-unification/design.md) | JiuwenSwarm 统一 Harness 接入设计 | in-development | longyongliu | harness | 2026-11-25 |
+| [D-20261125-1040-official-harness-integration](active/D-20261125-1040-official-harness-integration/design.md) | CO-RSI 官方 Harness 接入与内核源码演进设计 | in-development | zhangzhongteng | harness | 2026-11-30 |
 
 ### 开发后 (archive)
 
@@ -745,12 +616,6 @@ generated: true
 <a id="module-src-corsi-substrate-storage"></a>
 
 ## src/corsi/substrate/storage
-
-### 开发前 (proposals)
-
-| ID | 标题 | 状态 | 作者 | 领域 | 更新日期 |
-|---|---|---|---|---|---|
-| [D-20261125-1024-harness-core-source-evolution](proposals/D-20261125-1024-harness-core-source-evolution/design.md) | 大型 Harness 核心源码演进可行性分析与实施方案 | draft | longyongliu | harness | 2026-11-25 |
 
 ### 开发中 (active)
 

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real public YAML/Runner and native HTTP processes; no external model service."""
 
@@ -18,7 +17,7 @@ from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
 from tests.support.experiment_configs import write_single_config
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.support.resource_evolution import install_synthetic_benchmark
 
@@ -27,8 +26,8 @@ from tests.support.resource_evolution import install_synthetic_benchmark
 def offline_scene(monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
-        "miniagent",
-        replace(HARNESSES["miniagent"], target="tests.support.resource_evolution:LocalTarget"),
+        "liteagent",
+        replace(HARNESSES["liteagent"], target="tests.support.resource_evolution:LocalTarget"),
     )
     install_synthetic_benchmark(monkeypatch)
 
@@ -49,13 +48,15 @@ def test_public_resource_evolution_selected_audit_transfer_cost_and_resume(
             assert "GATE_QUESTION" not in text and "TEST_QUESTION" not in text
             assert "TRAIN_QUESTION" in text
             if kind == "skill":
-                output = dict(edits=[dict(op="append", path="skills/main/SKILL.md", content=marker)])
+                output = dict(edits=[dict(op="append", path="skills/main/SKILL.md",
+                    content=marker)])
             else:
                 output = dict(
                     operations=[
                         dict(op="write", path="prompts/system.md", content=marker),
                         dict(op="write", path="skills/main/SKILL.md",
-                             content="---\nname: main\ndescription: Evidence procedure\n---\n" + marker),
+                             content="---\nname: main\ndescription"
+                             ": Evidence procedure\n---\n" + marker),
                     ]
                 )
             response["choices"][0]["message"]["content"] = json.dumps(output)
@@ -68,8 +69,10 @@ def test_public_resource_evolution_selected_audit_transfer_cost_and_resume(
                 }]},
             )
         else:
-            evidence = [message["content"] for message in request["messages"] if message["role"] == "tool"]
-            response["choices"][0]["message"]["content"] = "42" if any(marker in row for row in evidence) else "wrong"
+            evidence = [message["content"] for message in request["messages"] if message["role"]
+                == "tool"]
+            response["choices"][0]["message"]["content"] = "42" if any(marker in row for row
+                in evidence) else "wrong"
 
     config = tmp_path / "experiment.yaml"
     config.write_text(

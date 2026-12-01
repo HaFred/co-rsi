@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """YAML scopes and actual native resource selection, independent of Skill names."""
 
@@ -7,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 
-def test_patch_validation_uses_target_resource_schema_and_preserves_miniagent_default():
+def test_patch_validation_uses_target_resource_schema_and_preserves_liteagent_default():
     from corsi.agents.registry import harness, resource_validator
     from library.operators.optimize._component_patch import _Patch
 

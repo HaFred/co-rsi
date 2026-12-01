@@ -7,5 +7,5 @@ benchmark:
       val: ../experiment-composition/datasets/local/musique/val.jsonl
   scoring: musique_answer_em_f1
   source: local
-extends: ../../../src/corsi/agents/miniagent/qa-isolated.yaml
-name: musique-miniagent-flashrsi-native-initial
+extends: ../harness/qa-isolated.yaml
+name: musique-liteagent-flashrsi-native-initial

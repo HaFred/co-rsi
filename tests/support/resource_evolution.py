@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Synthetic data and local native Target for offline evolution lifecycle tests.
 
@@ -57,7 +56,7 @@ class LocalTarget(SnapshotHarness):
             "max_calls",
         ):
             options.pop(key, None)
-        return resolve(harness("miniagent").task)(llm, **options)
+        return resolve(harness("liteagent").task)(llm, **options)
 
 
 class SyntheticBenchmark(Benchmark):

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Options shared by native Harness Targets and Workers."""
 
@@ -12,7 +11,7 @@ from corsi.substrate.configuration import text
 def normalize_native(config, base_dir):
     if not isinstance(config, dict):
         raise ValueError("Harness configuration must be a mapping")
-    backend = config.get("backend", "miniagent")
+    backend = config.get("backend", "liteagent")
     selected = harness(backend)
     worker_execution = config.get("worker_execution")
     if worker_execution is not None and (
@@ -20,12 +19,13 @@ def normalize_native(config, base_dir):
     ):
         raise ValueError("worker_execution requires JiuwenSwarm broker or process")
     paths = ("source_dir", "python_executable", "environment")
-    if backend == "jiuwenswarm" and worker_execution == "broker" and any(config.get(key) is not None for key in paths):
+    if backend == "jiuwenswarm" and worker_execution == "broker" and any(config.get(
+        key
+    ) is not None for key in paths):
         raise ValueError("JiuwenSwarm Broker Worker uses its Task image, not host backend paths")
-    result = resolve(selected.normalize)(
-        {key: value for key, value in config.items() if key not in ("backend", "worker_execution", *paths)},
-        base_dir=base_dir,
-    )
+    shared_keys = ("backend", "worker_execution", *paths)
+    backend_options = {key: value for key, value in config.items() if key not in shared_keys}
+    result = resolve(selected.normalize)(backend_options, base_dir=base_dir)
     result.update(backend=backend, **{key: config.get(key) for key in paths})
     if worker_execution is not None:
         if worker_execution == "broker" and not result.get("container_image"):
@@ -38,7 +38,8 @@ def normalize_native(config, base_dir):
             text(result[key], key)
             path = Path(result[key])
             absolute = Path(
-                os.path.abspath(Path(base_dir or Path.cwd()) / path if not path.is_absolute() else path)
+                os.path.abspath(Path(base_dir or Path.cwd()) / path if not path.is_absolute()
+                    else path)
             )
             # Resolving a POSIX venv's python symlink selects the base interpreter
             # and silently loses all independently installed backend packages.
@@ -86,7 +87,7 @@ def native_llm(config):
     if harness(config["backend"]).model_api:
         llm["model_api"] = (
             harness(config["backend"]).wire_api
-            if config.get("container_image") and config["backend"] != "miniagent"
+            if config.get("container_image") and config["backend"] != "liteagent"
             else config["model_api"]
         )
         llm.update(
@@ -95,7 +96,7 @@ def native_llm(config):
     return llm
 
 
-def miniagent_web(config):
+def liteagent_web(config):
     options = {}
     for field in ("fetch_url", "search_url", "api_key"):
         reference = f"web_{field}_env"
@@ -111,14 +112,16 @@ def native_options(config):
         return resolve(selected.execution_options)(config)
     options = dict(max_turns=config["max_turns"], timeout=config["timeout"])
     execution_fields = (
-        "container_image", "enable_file_tools", "model_only_network", "trusted_model_gateway", "runtime_identity",
+        "container_image", "enable_file_tools", "model_only_network", "trusted_model_gateway",
+        "runtime_identity",
     )
     options.update({key: config[key] for key in execution_fields if key in config})
     if config.get("upstream_stream") and (
-        config.get("trusted_model_gateway") or config["backend"] == "miniagent"
+        config.get("trusted_model_gateway") or config["backend"] == "liteagent"
     ):
         options["upstream_stream"] = True
-    if "max_calls" in config and (config.get("container_image") or config["backend"] == "miniagent"):
+    if "max_calls" in config and (config.get("container_image") or config["backend"]
+        == "liteagent"):
         options["max_calls"] = config["max_calls"]
     if harness(config["backend"]).external:
         options.update(

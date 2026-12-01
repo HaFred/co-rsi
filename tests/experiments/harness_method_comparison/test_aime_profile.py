@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Pinned data/role integrity and the upstream numeric answer protocol."""
 
@@ -62,19 +61,13 @@ def test_formal_profile_is_neutral_and_does_not_put_dataset_into_target(
     aime_source, tmp_path, monkeypatch
 ):
     from corsi.run.experiment import prepare_experiment
-    from tests.support.experiment_profiles import legacy_experiment as builtin_experiment
+    from tests.support.experiment_profiles import fixture_source_plan, write_experiment_profile
 
-    config = tmp_path / "aime.yaml"
-    config.write_text(
-        yaml.safe_dump(
-            dict(
-                extends=str(builtin_experiment("aime")),
-                benchmark=dict(counts=dict(train=2, val=2, test=2)),
-            )
-        )
-    )
+    config = write_experiment_profile(tmp_path / "aime.yaml", "aime")
+    document = yaml.safe_load(config.read_text())
+    document["benchmark"]["counts"] = dict(train=2, val=2, test=2)
+    config.write_text(yaml.safe_dump(document))
     monkeypatch.setattr(data, "sources", lambda *args, **kwargs: aime_source)
-    from tests.support.experiment_profiles import fixture_source_plan
 
     fixture_source_plan(monkeypatch, data.definition(), aime_source)
 
@@ -82,9 +75,6 @@ def test_formal_profile_is_neutral_and_does_not_put_dataset_into_target(
         raise AssertionError("Formal benchmark must not construct a smoke fixture")
 
     monkeypatch.setattr("tests.support.harness.prepare", no_smoke)
-    from tests.support.experiment_configs import write_single_config
-
-    write_single_config(config, yaml.safe_load(config.read_text()))
     path = prepare_experiment(
         config, tmp_path / "prepared", offline=True, dataset_cache=aime_source.parent
     )

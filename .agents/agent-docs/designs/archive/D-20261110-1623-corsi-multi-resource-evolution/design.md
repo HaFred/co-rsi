@@ -176,27 +176,7 @@ flowchart LR
 
 ### 4.1 配置草案与资源权限
 
-在schema_version=1下增加可选evolution映射；旧配置缺省保持旧Prompt行为。新evolution必须显式给出strategy、editable_components和observable_components，未知字段/资源/策略拒绝。配置冻结、摘要、恢复身份沿用当前机制。
-
-```yaml
-evolution:
-  strategy: skillopt_fast
-  editable_components: [skill]
-  observable_components: []
-  edit_budget: 4
-  reflection_minibatch_size: 4
-  merge_batch_size: 8
-  success_threshold: 0.0
-  max_evidence_chars: 30000
-```
-
-strategy为skillopt_fast或bounded_patch。前者要求Editable恰为skill，不额外暴露Prompt，避免悄然改变参考方法观察范围；后者允许prompt、skill任意非空组合。bounded_patch仅接受edit_budget、max_evidence_chars和objective；反思参数仅限skillopt_fast，混用即拒绝。显式operators中与evolution不一致的diagnose/mutate绑定在prepare前拒绝，不能以算子覆盖绕开策略。其余四步继续使用已有装配。
-
-资源映射由harness注册的固定白名单解析，不能信任候选中的components.yaml授权自身。首轮prompt映射prompts/system.md，skill映射skills/**；extract Prompt继续不开放。Editable/Observable组件必须互斥；保护规则永远覆盖授权。旧profile的Protected规则保留。
-
-工具、tool_descriptions、agent.yaml、runtime、middleware、sub_agents、components.yaml本次均不可编辑；未获Observable授权的内容不进入Worker。路径穿越、符号链接、别名、二进制编辑沿用现有拒绝机制。skills/**可新增UTF-8 Skill，包括目录Skill；必须验证实际发现/装载，不能只验证文件存在。未知或不受支持的资源类别明确报错。
-
-参考基线profile继续强制零演进。新增演进profile复用完全相同的资源装配函数，仅解除新profile的零演进要求并强制Task容器、文件工具与模型专用网络条件；不复制另一份初始资源。报告单独记录资源profile和内容摘要，以内容证明基线一致。
+现行 Harness 方案见[主设计](../../active/D-20261125-1040-official-harness-integration/design.md)。
 
 ### 4.2 关键扩展点（目标设计，尚未实现）
 

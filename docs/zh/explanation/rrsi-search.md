@@ -6,7 +6,7 @@ RRSI 每轮从同一个父版本提出多个候选，在历史质量下限之上
 
 适合使用这套策略的任务应能重复测量质量，并为每个候选提供单位一致的成本。SearchQA 示例的成本是 Target 答题的平均 Token。Worker 提案、Critic 核验和整次搜索的模型用量另行统计。
 
-当分数变化在测量噪声带内时，省下的答题成本可能使一个略低分的候选成为下一轮父版本。因此，最终选中版本的 Validation 分数可能略低于历史最高分。配置入口和运行步骤见本页后半部分。 [论文 v3](https://arxiv.org/abs/2609.24972v3) · [上游实现](https://github.com/google-research/rrsi) · [CO-RSI SearchQA 配置](../../../examples/searchqa_harness/variants/miniagent-rrsi.yaml)
+当分数变化在测量噪声带内时，省下的答题成本可能使一个略低分的候选成为下一轮父版本。因此，最终选中版本的 Validation 分数可能略低于历史最高分。配置入口和运行步骤见本页后半部分。 [论文 v3](https://arxiv.org/abs/2609.24972v3) · [上游实现](https://github.com/google-research/rrsi) · [CO-RSI SearchQA 配置](../../../examples/searchqa_harness/variants/liteagent-rrsi.yaml)
 
 ## 一轮搜索如何进行
 

@@ -1,15 +1,14 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Built-in execution backends; independent of the evolution kernel."""
 
-DEFAULT_AGENT = "miniagent"
+DEFAULT_AGENT = "liteagent"
 
-__all__ = ["MiniAgent", "DEFAULT_AGENT"]
+__all__ = ["LiteAgent", "DEFAULT_AGENT"]
 
 
 def __getattr__(name):
-    if name == "MiniAgent":
-        from corsi.agents.miniagent import MiniAgent
+    if name == "LiteAgent":
+        from corsi.agents.liteagent import LiteAgent
 
-        return MiniAgent
+        return LiteAgent
     raise AttributeError(f"{__name__!r} has no attribute {name!r}")

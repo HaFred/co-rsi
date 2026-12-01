@@ -30,7 +30,7 @@ agent:
     max_calls: 11
     prompt_profile: qa_skill_v1
   worker:
-    backend: miniagent
+    backend: liteagent
     operations: [ask, edit]
     edit_max_turns: 30
     edit_timeout: 1200
@@ -97,8 +97,8 @@ orchestrator:
         optimization_object:
           kind: harness
         objective: Improve the general agent harness from public task evidence
-      module: library.operators.optimize.ahe_miniagent_mutator
-      name: AHEMiniAgentMutator
+      module: library.operators.optimize.ahe_liteagent_mutator
+      name: AHELiteAgentMutator
       workspace:
         max_operations: 6
         resource_validator: corsi.agents.jiuwenswarm:validate_agent

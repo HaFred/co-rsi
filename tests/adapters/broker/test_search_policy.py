@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Behavior evidence for registered Codex resources, subprocess and Responses wire."""
 
@@ -12,7 +11,7 @@ from corsi.agents.codex.runner import CodexAdapter
 
 @pytest.mark.parametrize("allowed", [False, True])
 def test_search_policy_crosses_broker_payload(tmp_path, monkeypatch, allowed):
-    from corsi.adapters.targets.harness import broker as broker_target
+    from corsi.adapters.shared import broker_task as broker_target
     from corsi.substrate.sandbox.payload import decode_files
 
     source = materialize_benchmark(tmp_path / "source")

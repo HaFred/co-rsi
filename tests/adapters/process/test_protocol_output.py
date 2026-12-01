@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Budget validation, key redaction and interrupted native-run audit recovery."""
 
@@ -7,7 +6,7 @@ import sys
 import unittest
 from tempfile import TemporaryDirectory
 
-from corsi.agents.miniagent import materialize
+from corsi.agents.liteagent import materialize
 from corsi.substrate.process.supervision import ProcessRun
 
 _RUNTIME = """import asyncio,json
@@ -18,7 +17,8 @@ async def run(**request):
     events=[{'kind':'run_start','question':request['question']},
             {'kind':'model_usage','role':'primary','turn':1,'usage':{'prompt_tokens':3,'completion_tokens':2,'total_tokens':5}},
             {'kind':'assistant','content':'observed audit-key'}]
-    (root/'trace.jsonl').write_text(''.join(json.dumps(event)+'\\n' for event in events)+'{"incomplete":',encoding='utf-8')
+    (root/'trace.jsonl').write_text(''.join(json.dumps(event)+'\\n' for event in even\
+ts)+'{"incomplete":',encoding='utf-8')
     if request.get('working_dir'):
         (Path(request['working_dir'])/'ready').write_text('ready')
     await asyncio.sleep(60)

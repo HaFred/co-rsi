@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Five method/source wiring runs with real Jiuwen Tasks and native Workers.
 
@@ -15,8 +14,8 @@ import shutil
 import pytest
 import yaml
 
-from tests.support.jiuwenswarm_methods import PRIVATE, run_method_source
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
+from tests.support.jiuwenswarm_methods import PRIVATE, run_method_source
 
 __all__ = ["searchqa_source_fixture"]
 
@@ -32,7 +31,7 @@ def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(
     from corsi.adapters.benchmarks.searchqa import data
     from corsi.run.experiment_run import execute
     from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
-    from tests.support.miniagent_http import provider
+    from tests.support.liteagent_http import provider
     from tests.support.paths import PROJECT
 
     image = os.environ["CORSI_JIUWEN_TASK_IMAGE"]
@@ -52,8 +51,6 @@ def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(
     config["agent"]["target"].update(container_image=image, max_turns=1, max_calls=10, timeout=120)
     path = tmp_path / "baseline.yaml"
     path.write_text(yaml.safe_dump(config))
-    model_calls = []
-
     def answer(response):
         match = re.search(r"test question (\d+)\?", str(model_calls[-1]["messages"]))
         assert match
@@ -110,7 +107,7 @@ def test_public_method_uses_real_task_worker_prompt_selection_and_resume(
     assert (worker["module"], worker["name"]) == (
         "corsi.adapters.workers.client", "AgentClient"
     )
-    assert worker["config"]["backend"] == ("miniagent" if method == "ahe" else "jiuwenswarm")
+    assert worker["config"]["backend"] == ("liteagent" if method == "ahe" else "jiuwenswarm")
     assert source.workers and all(
         not any(canary in json.dumps(request["messages"]) for canary in PRIVATE)
         for request in source.workers

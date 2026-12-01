@@ -24,3 +24,5 @@ description: 根据 CO-RSI 的设计、spec、实现和已有验证证据，撰�
 - 有关联设计时沿用 `<关联设计目录名>/testing.md`，保留既有 D 或 SDD 标识。
 - 无 D 时使用 `<交付主题>/testing.md`，以稳定的主题短名作为目录名和文档 id，`design-id` 留空，在正文引用实际的需求、F 或 S。
 - 同一交付目标续写已有文档，沿用创建时的路径与 id。新增范围和复测按目标版本追加用例结果，保留旧失败和当时结论。
+
+Harness 的用例入口与断言见 [Harness 专项验证](../../../tests/README.md#harness-专项验证)。

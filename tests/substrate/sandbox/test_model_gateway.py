@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """External request authority, independent of candidate traces and preferences."""
 
@@ -8,14 +7,13 @@ import urllib.request
 
 import pytest
 
-from corsi.agents.miniagent.profiles.benchmark_runtime.model_gateway import Gateway
-from corsi.substrate.sandbox.model_gateway import Gateway as StandaloneGateway
+from corsi.substrate.sandbox.gateways.chat import Gateway
 from tests.support.codex_provider import provider as wire_provider
 from tests.support.gateway_provider import body, call, server
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 
-def test_standalone_model_gateway_preserves_upstream_path_prefix(tmp_path):
+def test_chat_gateway_preserves_upstream_path_prefix(tmp_path):
     response = json.dumps(
         {
             "choices": [{"finish_reason": "stop"}],
@@ -24,7 +22,7 @@ def test_standalone_model_gateway_preserves_upstream_path_prefix(tmp_path):
     ).encode()
     with wire_provider([response]) as (url, requests):
         base_url = f"{url.removesuffix('/v1')}/tenant/openai/v1/"
-        gateway = StandaloneGateway(
+        gateway = Gateway(
             dict(
                 llm=dict(base_url=base_url, api_key="fixture", model_name="fixture", max_tokens=16),
                 timeout=5,
@@ -34,7 +32,8 @@ def test_standalone_model_gateway_preserves_upstream_path_prefix(tmp_path):
         )
         status, _ = gateway.invoke(dict(messages=[]))
 
-    assert status == 200 and [path for path, _ in requests] == ["/tenant/openai/v1/chat/completions"]
+    assert status == 200 and [path for path, _ in requests] == ["/tenant/openai/v1"
+    "/chat/completions"]
 
 
 @pytest.mark.parametrize(
@@ -155,14 +154,12 @@ def test_unmetered_paths_and_request_modes_denied(tmp_path, data):
 
 
 def test_shared_missing_usage_warns_without_resetting_call_limit(tmp_path):
-    from corsi.substrate.sandbox.model_gateway import Gateway as SharedGateway
-
     def transform(response):
         response.pop("usage")
 
     with (
         provider(transform=transform) as (llm, requests),
-        server(tmp_path, llm, max_calls=2, gateway_class=SharedGateway) as (gateway, url),
+        server(tmp_path, llm, max_calls=2, warn_unknown_usage=True) as (gateway, url),
     ):
         call(url, body())
         call(url, body())

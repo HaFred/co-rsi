@@ -1,6 +1,6 @@
 schema_version: 3
 agent:
-  backend: miniagent
+  backend: liteagent
   target:
     max_tokens: 32768
     max_retry_tokens: 32768
@@ -63,7 +63,7 @@ orchestrator:
 system_prompt: Solve the given problem carefully. Check arithmetic and units, and
   follow the requested final-answer format. Use a general solution strategy rather
   than memorizing examples.
-name: aime-miniagent-cross-year
+name: aime-liteagent-cross-year
 benchmark:
   name: aime
   counts:

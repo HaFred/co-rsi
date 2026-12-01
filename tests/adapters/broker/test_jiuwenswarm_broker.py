@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Jiuwen Task payload, native entry and trusted Broker policy without models."""
 
@@ -7,7 +6,7 @@ import json
 
 import pytest
 
-from corsi.adapters.targets.harness import broker as broker_target
+from corsi.adapters.shared import broker_task as broker_target
 from corsi.agents.jiuwenswarm import materialize_smoke
 from corsi.agents.jiuwenswarm import runner as native
 from corsi.substrate.sandbox.client import SandboxError
@@ -64,7 +63,10 @@ def test_jiuwen_payload_excludes_private_data_and_host_environment(
     assert (
         task["question"] == "PUBLIC_CONTEXT_AND_QUESTION" and task["deadline"] == value["deadline"]
     )
-    assert "corsi.agents.jiuwenswarm.container_entry" in value["argv"][-1]
+    command = value["argv"][-1]
+    assert command.index("corsi.adapters.targets.harness.jiuwenswarm") < command.index(
+        "corsi.agents.jiuwenswarm.runner",
+    )
     assert task["config"]["api_key"] == "task-local-placeholder"
     assert task["config"]["base_url"] == "http://model-egress:8080/v1"
     assert task["config"]["reasoning_effort"] == "high" and "model_api" not in task["config"]
@@ -108,7 +110,7 @@ def test_gateway_call_cap_is_independent_of_native_turn_cap(tmp_path):
     assert selected.delete(payload["run_id"], payload["execution_id"])["cleanup_confirmed"]
 
 
-@pytest.mark.parametrize("backend", ["jiuwenswarm", "miniagent"])
+@pytest.mark.parametrize("backend", ["jiuwenswarm", "liteagent"])
 def test_old_broker_cannot_ignore_explicit_physical_cap_before_start(tmp_path, backend):
     class OldBroker(ExperimentBroker):
         def create(self, value):

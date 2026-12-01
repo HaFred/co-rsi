@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import json
 import subprocess
@@ -13,7 +12,7 @@ from tests.support.paths import PROJECT
 
 
 def test_experiment_yaml_size_limit_in_bytes(tmp_path):
-    source = PROJECT / "experiments/harness-method-comparison/miniagent-searchqa-ace.yaml"
+    source = PROJECT / "experiments/harness-method-comparison/liteagent-searchqa-ace.yaml"
     prefix = source.read_bytes() + "\n# 注释".encode()
     content = prefix.ljust(256 * 1024, b" ")
     path = tmp_path / "experiment.yaml"
@@ -49,7 +48,7 @@ def test_lab_cli_and_recipe_share_anchor_semantics(tmp_path, recipe_config):
     spec.loader.exec_module(lab)
 
     raw = (
-        PROJECT / "experiments/harness-method-comparison/miniagent-searchqa-ace.yaml"
+        PROJECT / "experiments/harness-method-comparison/liteagent-searchqa-ace.yaml"
     ).read_text()
     config = yaml.safe_load(raw)
     flow = config["orchestrator"]

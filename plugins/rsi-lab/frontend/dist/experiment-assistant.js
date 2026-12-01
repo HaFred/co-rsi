@@ -107,7 +107,7 @@
     const rows = [
       ["数据集 / 场景", summary.dataset],
       ["优化对象", summary.optimization_object === "artifact" ? "产物" : "Harness"],
-      ["Harness 底座", { miniagent: "MiniAgent", jiuwenswarm: "JiuwenSwarm" }[summary.backend] || summary.backend],
+      ["Harness 底座", { liteagent: "LiteAgent", jiuwenswarm: "JiuwenSwarm" }[summary.backend] || summary.backend],
       ["方法", summary.method?.toUpperCase() || "沿用模板"],
       ["运行轮数", summary.max_attempts],
       ["Train / Validation / Test", counts ? [counts.train, counts.val ?? counts.gate, counts.test ?? counts.sealed].join(" / ") : null],

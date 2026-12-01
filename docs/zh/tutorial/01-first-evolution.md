@@ -1,6 +1,6 @@
 # 第一次评测并演进一个 Agent
 
-先评测初始 MiniAgent Harness，再运行演进。最后用两份报告确认选中了哪个版本，以及它在相同测试条件下比初始版本表现如何。已经按首页跑过基线的读者可以从[读取基线报告](#读取基线报告)继续。
+先评测初始 LiteAgent Harness，再运行演进。最后用两份报告确认选中了哪个版本，以及它在相同测试条件下比初始版本表现如何。已经按首页跑过基线的读者可以从[读取基线报告](#读取基线报告)继续。
 
 以下命令从源码目录运行，Windows 使用 PowerShell。使用 wheel 时，把 `uv run corsi` 换成 `corsi`。
 
@@ -30,7 +30,7 @@ MODEL_NAME=<答题模型名>
 
 ## 运行基线
 
-启动 Docker（Windows 上打开 Docker Desktop），在源码目录执行下面的命令，让 MiniAgent 回答 SearchQA 测试题。CLI 会准备所需的镜像和容器。
+启动 Docker（Windows 上打开 Docker Desktop），在源码目录执行下面的命令，让 LiteAgent 回答 SearchQA 测试题。CLI 会准备所需的镜像和容器。
 
 ```sh
 uv run corsi evaluate --config builtin:searchqa/searchqa.yaml --output ./runs/searchqa-baseline
@@ -40,7 +40,7 @@ uv run corsi evaluate --config builtin:searchqa/searchqa.yaml --output ./runs/se
 
 ### 读取基线报告
 
-打开 `runs/searchqa-baseline/README.md`。先确认报告标为基线并使用初始 MiniAgent Harness。然后看「最终成绩」中的 Hard 和完成题数。完成题数说明有多少题得到可评的答复，Hard 才是严格匹配成绩。最后看「用量」中的实际答题模型和 Token。这份报告给演进提供比较起点。
+打开 `runs/searchqa-baseline/README.md`。先确认报告标为基线并使用初始 LiteAgent Harness。然后看「最终成绩」中的 Hard 和完成题数。完成题数说明有多少题得到可评的答复，Hard 才是严格匹配成绩。最后看「用量」中的实际答题模型和 Token。这份报告给演进提供比较起点。
 
 也可以在终端运行 `uv run corsi report --output ./runs/searchqa-baseline` 读取这份报告。
 

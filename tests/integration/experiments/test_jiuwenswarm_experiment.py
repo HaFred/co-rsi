@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Six public Jiuwen baselines, real release data/graders and Docker, local HTTP only.
 
@@ -23,7 +22,7 @@ from corsi.run.experiment_run import execute
 from corsi.substrate.sandbox.docker_api import DockerAPI
 from tests.support.experiment_configs import configuration, write_single_config
 from tests.support.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
-from tests.support.miniagent_http import provider
+from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
@@ -55,7 +54,8 @@ def local_provider_network(monkeypatch):
 
     def internal_gateway(self, method, path, body=None, **kwargs):
         creating_gateway = method == "POST" and path.startswith("/containers/create?")
-        if creating_gateway and isinstance(body, dict) and body.get("Labels", {}).get("corsi.role") == "gateway":
+        if creating_gateway and isinstance(body, dict) and body.get("Labels",
+            {}).get("corsi.role") == "gateway":
             body = deepcopy(body)
             assert body["HostConfig"]["NetworkMode"] == "bridge"
             body["HostConfig"]["NetworkMode"] = name
