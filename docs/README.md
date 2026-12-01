@@ -10,7 +10,6 @@
 
 - [Add benchmark](en/how-to/add-benchmark.md)
 - [Add a harness](en/how-to/add-harness.md)
-- [Configure RRSI](en/how-to/configure-rrsi.md)
 - [Install](en/how-to/install.md)
 - [Manage existing runs](en/how-to/manage-runs.md)
 - [Run in workswarm](en/how-to/run-in-workswarm.md)

@@ -1,5 +1,7 @@
 # 在 WorkSwarm 中完成 SearchQA 实验
 
+首次使用请按[首页快速上手](../../../README.zh.md#快速上手)启动 SearchQA 实验。本页介绍评测、演进与结果比较。
+
 在 CO-RSI 页面先运行初始 LiteAgent Harness，再运行一次候选演进。最后将两条记录放在一起，确认选中了哪个版本，以及它在相同 Test 条件下的成绩。
 
 下面的截图来自当前 RSI Lab 页面。用于演示结果的归档由离线小样本和本地模型替身生成。官方 SearchQA 运行以实际报告中的 Hard 和 F1 为准。

@@ -4,64 +4,100 @@
 
 CO-RSI is a framework for recursive self-improvement in AI systems, designed to evolve artifacts, agent harnesses, and models together and to compare improvement algorithms under consistent evaluation criteria and cost constraints.
 
-This product serves solely as a workflow orchestration tool and does not embed any AI model capabilities. When users integrate AI models for specific business scenarios, they shall bear full responsibility for compliance obligations under the EU AI Act and other relevant regulatory frameworks.
-
 ## Core features
 
 - Compare prompts, tools and runtime settings on the same tasks, or evaluate successive versions of artifacts such as papers and compute kernels.
 - Use a recipe to select evaluators, evolution steps and admission policies, and specify which resources candidates can edit.
 - Track candidate snapshots, scores and model usage for each run. Resume managed steps after an interruption.
 
-![Evolution framework architecture](docs/en/images/architecture/architecture-overview.svg)
-
-## Documentation
-
-- [Installation](docs/en/how-to/install.md)
-- [Evaluate and evolve your first agent](docs/en/tutorial/01-first-evolution.md)
-- [Framework architecture](docs/en/explanation/architecture.md)
-- [All documentation](docs/README.md)
-
-## Requirements
-
-Windows, macOS and Linux support source installation with Git, uv and Python 3.11–3.13. On Windows, use PowerShell. Sandboxed examples require Docker and a runtime image matching the wheel version and platform.
-
 ## Installation
 
-Clone the `develop` branch and install the dependencies. If you already have a checkout, start with `uv sync --locked` in the repository root.
+Source installation is recommended. CLI and WorkSwarm use the same CO-RSI checkout.
+
+Prepare Git, uv, Python 3.11–3.13 and a running Docker daemon. On Windows, use PowerShell.
 
 ```sh
-git clone --branch develop https://github.com/openJiuwen-ai/co-rsi.git
+git clone --branch develop https://github.com/openJiuwen-ai/co-rsi.git co-rsi
 cd co-rsi
 uv sync --locked
-uv run corsi --help
 ```
 
-For CLI-only use, install the release wheel with pip in a separate Python environment. [Get and install the wheel](docs/en/how-to/install.md)
+See the [installation guide](docs/en/how-to/install.md) for environment checks and configuration previews.
 
 ## Quick start
 
-Check the bundled LiteAgent resources. A `ready: true` result means the local resources are available.
+Start a LiteAgent evolution using the existing SearchQA recipe. Choose CLI or WorkSwarm, configure your models, and launch the experiment to follow its progress.
 
-```sh
-uv run corsi agent check --backend liteagent --format json
+| Interface | Start here |
+| --- | --- |
+| Terminal | [CLI](#cli) |
+| Desktop UI | [WorkSwarm](#workswarm) |
+
+### CLI
+
+**1. Configure models.** Create `.env` in the repository root with a model endpoint reachable from containers. You can use the same model for answering and editing.
+
+```dotenv
+OPENAI_BASE_URL=<model-service-url>
+OPENAI_API_KEY=<api-key>
+MODEL_NAME=<target-model>
+WORKER_MODEL_NAME=<worker-model>
 ```
 
-Install the development environment and preview the experiment:
+**2. Start evolution.** Run from the repository root:
 
 ```sh
-uv sync --locked
-uv run corsi agent plan --config builtin:searchqa/searchqa.yaml
+uv run corsi run --config builtin:searchqa/searchqa.yaml --output ./runs/searchqa-evolution --audit-final
 ```
 
-Set OPENAI_BASE_URL, OPENAI_API_KEY and MODEL_NAME in a local `.env` file. Start Docker and run:
+**3. Follow progress.** Watch preparation, evolution stages and evaluation progress in the terminal. Once the run finishes, open `runs/searchqa-evolution/README.md` for final Test scores, the selected version and attempt decisions. Follow its link to `changes.md` for actual edits.
+
+### WorkSwarm
+
+**1. Install the plugin and connect your project.** [Download and install WorkSwarm](https://www.openjiuwen.com/en/workswarm), then run from the CO-RSI repository root:
 
 ```sh
-uv run corsi evaluate --config builtin:searchqa/searchqa.yaml --output ./runs/searchqa-baseline
+uv run python plugins/rsi-lab/deploy.py
 ```
 
-Open `runs/searchqa-baseline/README.md` for Test completion and scores. Wheel users can run `corsi evaluate` directly.
+Start or restart WorkSwarm, open **CO-RSI** in the sidebar, enter the absolute path to this repository root, and select Connect. For named instances, see the [plugin installation guide](plugins/rsi-lab/README.md#安装和连接). Before the first run, prepare the image using the [runtime instructions](docs/en/how-to/run-in-workswarm.md).
 
-[Continue through evolution and final comparison](docs/en/tutorial/01-first-evolution.md).
+**2. Select a template.** Under New experiment, select **searchqa → Harness → LiteAgent** and task template `examples/searchqa_harness/searchqa.yaml`. Keep the task template method. Check the Train/Validation/Test counts and maximum attempts in the form before running; enter `32/16/32` to use the same task counts as the CLI example.
+
+**3. Start the run.** Save your model connection settings under API and models. Name the experiment `searchqa-evolution` and set maximum attempts to a positive integer (`0` evaluates only the initial version). Confirm real model calls and select Generate and run.
+
+**4. Follow progress.** Open the run under Experiment records to inspect its status, stages and calls. Once it finishes, read **TEST**, the selected version and attempts.
+
+## Read results after the run
+
+For CLI, open `README.md` in the run directory. In WorkSwarm, open the run under Experiment records. Read the final Test score, selected version and attempt decision, then follow `changes.md` to inspect the edits.
+
+This illustrative record shows how the fields fit together:
+
+| Report field | Example | Meaning |
+| --- | --- | --- |
+| Attempt 1 | Edited `prompts/system.md`; candidate accepted | The change passed the admission decision |
+| Selected version | Candidate from attempt 1 | Final Test evaluates this version |
+| Final Test | 32/32 tasks completed; Hard 50% | All 32 tasks were scored; 16 matched exactly |
+| Actual edits | File differences in `changes.md` | Inspect what the candidate changed |
+
+If an attempt is rejected, check the selected version to identify which version received the final Test score.
+
+![Selected version and Test results](docs/en/images/workswarm/workswarm-result.png)
+
+The [WorkSwarm guide](docs/en/how-to/run-in-workswarm.md) covers progress, comparison and recovery.
+
+## Next steps
+
+- [Full SearchQA experiment](examples/searchqa_harness/README.md): evaluate a baseline and compare evolution results.
+- [CLI tutorial and custom data](docs/en/tutorial/01-first-evolution.md).
+- [More examples](examples/README.md) and [all documentation](docs/README.md).
+
+## Architecture
+
+![Evolution framework architecture](docs/en/images/architecture/architecture-overview.svg)
+
+[Architecture](docs/en/explanation/architecture.md)
 
 ## Related links
 
@@ -74,3 +110,5 @@ Open `runs/searchqa-baseline/README.md` for Test completion and scores. Wheel us
 ## License
 
 CO-RSI code is licensed under the [Apache License 2.0](LICENSE). See the [third-party notices](Third_Party_Open_Source_Software_Notice.txt) for bundled materials and their terms.
+
+This product serves solely as a workflow orchestration tool and does not embed any AI model capabilities. When users integrate AI models for specific business scenarios, they shall bear full responsibility for compliance obligations under the EU AI Act and other relevant regulatory frameworks.

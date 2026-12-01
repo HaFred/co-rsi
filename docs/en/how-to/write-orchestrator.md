@@ -146,6 +146,6 @@ Recovery checks call identity before reusing a committed result. Reusing a key w
 
 ## Extend the stage combination
 
-For each branch, specify its condition, next call, terminal outcome and recovery point. For example, if Filter rejects a candidate, record the candidate and reason and finish with `rejected_filter`. On acceptance, request candidate and parent Validation through the runtime and pass the reports to Gate. Recovery reads the committed Filter decision and follows the same branch. Give each step a stable call key and an observable archive record. [Default flow](../../../library/orchestrators/default.py) · [RRSI](configure-rrsi.md) · [Execution and recovery](../explanation/execution-and-recovery.md)
+For each branch, specify its condition, next call, terminal outcome and recovery point. For example, if Filter rejects a candidate, record the candidate and reason and finish with `rejected_filter`. On acceptance, request candidate and parent Validation through the runtime and pass the reports to Gate. Recovery reads the committed Filter decision and follows the same branch. Give each step a stable call key and an observable archive record. [Default flow](../../../library/orchestrators/default.py) · [RRSI](../explanation/rrsi-search.md) · [Execution and recovery](../explanation/execution-and-recovery.md)
 
 To package the stages as a reusable method configuration, see [Add an algorithm](./add-algorithm.md).
