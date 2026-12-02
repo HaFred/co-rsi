@@ -10,6 +10,116 @@ import pytest
 from corsi.substrate.sandbox import local_broker
 
 
+@pytest.fixture
+def docker_source(tmp_path):
+    required = {
+        ".dockerignore",
+        "LICENSE",
+        "Third_Party_Open_Source_Software_Notice.txt",
+        "config/official_cases.json",
+        "containers/agents/Dockerfile",
+        "examples/hello_world/recipe.yaml",
+        "examples/paper_refinement/recipe.yaml",
+        "library/__init__.py",
+        "pyproject.toml",
+        "src/corsi/__init__.py",
+        "tools/verify_experiment_pair.py",
+        "uv.lock",
+    }
+    for name in required:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name, encoding="utf-8")
+    return tmp_path, required
+
+
+def test_automatic_docker_build_receives_only_runtime_sources(docker_source, monkeypatch):
+    root, required = docker_source
+    public_example = "examples/.env.example"
+    for name in (
+        public_example,
+        "docs/zh/how-to/tree-exploration.md",
+        "experiments/experiment.yaml",
+        "plugins/rsi-lab/frontend/dist/fonts/jetbrainsmono-OFL.txt",
+        "tests/test_corsi.py",
+        "tools/unrelated.py",
+        "examples/.env",
+        "examples/nested/.env.production",
+        "examples/recipe.local.yaml",
+        "examples/cannbench_operator/grading.ssh.yaml",
+        "examples/paper_refinement/.paper_cache/paper.pdf",
+        "examples/.cache/data.json",
+        "src/corsi/__pycache__/code.pyc",
+        "src/corsi/code.pyc",
+    ):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name, encoding="utf-8")
+    digest = local_broker.source_digest(root)
+    ref = f"corsi-runtime/framework:{digest[:32]}-linux-arm64"
+    ready = {
+        "Id": "image-id", "Os": "linux", "Architecture": "arm64",
+        "Config": {"Labels": {"org.corsi.source": digest, "org.opencontainers.image.version": "0.0.1"}},
+    }
+    inspections = iter([None, ready])
+
+    def inspect_image(image):
+        assert image == ref
+        return next(inspections)
+
+    def build(command, **_kwargs):
+        context = command[-1]
+        assert context != root
+        assert command[command.index("--file") + 1] == context / "containers/agents/Dockerfile"
+        sent = {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()}
+        assert sent == required | {public_example}
+        for name in sent:
+            assert (context / name).read_bytes() == (root / name).read_bytes()
+
+    monkeypatch.setattr(local_broker, "inspect_image", inspect_image)
+    monkeypatch.setattr(local_broker, "version", lambda _: "0.0.1")
+    monkeypatch.setattr(local_broker, "docker", lambda *args: None)
+    monkeypatch.setattr(local_broker, "run_supervised", build)
+    assert local_broker.image(
+        "framework", "linux/arm64", root, digest, lambda: False, False, probe=False
+    ) == "image-id"
+
+
+@pytest.mark.parametrize("name", ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt"])
+def test_docker_build_digest_includes_license_bytes(docker_source, name):
+    root, _ = docker_source
+    original = local_broker.source_digest(root)
+    (root / name).write_text("changed license", encoding="utf-8")
+    assert local_broker.source_digest(root) != original
+
+
+@pytest.mark.parametrize("missing", ["LICENSE", "uv.lock", "containers/agents/Dockerfile", "config"])
+def test_broker_reports_missing_source_input_before_preparing_image(docker_source, monkeypatch, missing):
+    root, _ = docker_source
+    path = root / missing
+    if path.is_dir():
+        (path / "official_cases.json").unlink()
+        path.rmdir()
+    else:
+        path.unlink()
+    monkeypatch.setattr(local_broker, "SOURCE", root)
+    monkeypatch.setattr(local_broker, "engine", lambda: ("engine", "linux/arm64", "/dev/socket"))
+    monkeypatch.setenv("CORSI_RUNTIME_DIR", str(root / "broker"))
+    monkeypatch.setattr(local_broker, "image", lambda *_, **__: pytest.fail("Image preparation started"))
+
+    with pytest.raises(RuntimeError, match="Required CO-RSI Docker build input") as error:
+        local_broker.prepare([], set(), {}, probe=True)
+    assert str(error.value).endswith(f": {missing}")
+
+
+def test_broker_distinguishes_installed_wheel_from_source_checkout(tmp_path, monkeypatch):
+    installed = tmp_path / "site-packages/corsi/substrate/sandbox"
+    installed.mkdir(parents=True)
+    (installed / "local_broker.py").touch()
+    monkeypatch.setattr(local_broker, "SOURCE", tmp_path)
+    assert local_broker.source_root() is None
+
+
 @pytest.mark.parametrize(
     "platform,endpoint,operating_system,mount",
     [

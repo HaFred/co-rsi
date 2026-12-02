@@ -8,7 +8,6 @@ RUN groupadd -g 10001 corsi-agent && \
     install -d -o 10001 -g 10001 -m 700 /home/corsi-agent/.jiuwenswarm /home/corsi-agent/.jiuwenswarm/config && \
     chmod 700 /opt/private-bench /root/.ssh /run/corsi-private
 COPY LICENSE Third_Party_Open_Source_Software_Notice.txt /opt/corsi/
-COPY plugins/rsi-lab/frontend/dist/fonts/*-OFL.txt /opt/corsi/plugins/rsi-lab/frontend/dist/fonts/
 COPY src /opt/corsi/src
 COPY library /opt/corsi/library
 COPY config /opt/corsi/config
@@ -19,7 +18,6 @@ COPY examples/cannbench_operator/task /opt/corsi/examples/cannbench_operator/tas
 COPY examples/cannbench_operator/operator_options.json /opt/corsi/examples/cannbench_operator/operator_options.json
 RUN --mount=type=bind,source=pyproject.toml,target=/opt/corsi/pyproject.toml,readonly \
     --mount=type=bind,source=examples,target=/opt/corsi/examples,readonly \
-    --mount=type=bind,source=docs/zh/how-to/tree-exploration.md,target=/opt/corsi/docs/zh/how-to/tree-exploration.md,readonly \
     /opt/rsi-agents/bin/pip install --no-deps /opt/corsi
 COPY containers/cannbench/entrypoint.sh /usr/local/bin/corsi-product
 COPY containers/cannbench/agent.sh /usr/local/bin/corsi-cannforge-agent

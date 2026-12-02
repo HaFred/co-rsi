@@ -1,23 +1,19 @@
-.venv
-.venvs
-local_runs
-.cache
+**/.venv
+**/.venvs
+**/local_runs
+**/.cache
 **/__pycache__
 **/*.pyc
-.env
-.env.*
-!.env.example
-.git
-tests
-docs/*
-!docs/zh/
-docs/zh/*
-!docs/zh/how-to/
-docs/zh/how-to/*
-!docs/zh/how-to/tree-exploration.md
+**/.env
+**/.env.*
+!**/.env.example
+**/.git
+/tests
+/docs
+/plugins
 
-examples/**/*.local.yaml
-examples/cannbench_operator/grading.ssh.yaml
+**/*.local.yaml
+**/grading.ssh.yaml
 **/.paper_cache
 
 # Historical research trees and local workflow records are outside the image context.

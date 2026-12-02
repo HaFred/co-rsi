@@ -26,8 +26,9 @@ files:
 - src/corsi/substrate/sandbox/experiment_broker.py
 - src/corsi/adapters/shared/broker_task.py
 - config/broker.yaml
+- src/corsi/substrate/sandbox/local_broker.py
 - tests/integration/sandbox/test_experiment_broker.py
-updated: '2026-11-30'
+updated: '2026-12-02'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261117-1138-durable-concurrency-events
@@ -110,6 +111,8 @@ ProcessExecutor 管理所属执行及其后台子进程的生命周期，保存�
 Broker 在创建前保存意图，并记录资源 ID、状态及 run/execution/task/role 标签。相同 execution_id 和相同载荷返回原资源，不同内容报冲突；创建或启动响应丢失后先对账，不能盲目创建第二份任务。删除核对标签与记录，不凭名称猜归属，不删除未知归属资源。尚未创建的身份收到 delete 时保存关闭记录，拒绝随后到达的 create。
 
 本地 Broker 使用 Docker CLI 选择的 Engine，Engine 必须为 Linux amd64 或 arm64。Docker Desktop 通过 Linux Engine 内的 socket 管理 Task，原生 Linux 使用对应的 Unix socket。Broker 启动时核对挂载 socket 返回的 Engine ID。凭据目录以只读方式挂载给 Broker，持久状态使用命名卷。Windows 校验凭据目录的 ACL，Linux 与 macOS 校验凭据根目录、Broker 专属目录及凭据文件的属主和权限。凭据文件必须为单链接普通文件，Broker 专属目录禁止使用符号链接。就绪探测在身份密钥缺失时返回待准备状态，拒绝无效的身份密钥，且不创建准备锁。外部 Broker 沿用原有鉴权入口。
+
+从源码检出自动准备镜像时，Broker 将 `src/`、`library/`、`config/` 和 `examples/` 下经过筛选的常规文件复制到临时 Docker 构建上下文，并加入 `pyproject.toml`、`uv.lock`、`LICENSE`、`Third_Party_Open_Source_Software_Notice.txt`、`.dockerignore`、`containers/agents/Dockerfile` 和 `tools/verify_experiment_pair.py`。上下文排除文档、插件、测试、研究实验目录、本地凭据和缓存。必需入口缺失或类型不符时报告相对路径。Broker 按相对路径、文件权限和内容计算摘要，并在构建前核对临时副本；根许可文件变化也改变镜像身份。通过 wheel 安装时使用发布镜像的查找方式。已有运行恢复依据归档的镜像身份。
 
 ### 3.5 公共模型网关（目标契约）
 
