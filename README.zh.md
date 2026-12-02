@@ -89,6 +89,8 @@ CLI 从运行目录的 `README.md` 读取报告；WorkSwarm 从「实验记录�
 
 ## 下一步
 
+- [开发 CO-RSI](docs/zh/how-to/develop-corsi.md)：新增算法、Benchmark 和 Harness。
+
 - [完整 SearchQA 实验](examples/searchqa_harness/README.md)：运行基线并比较演进结果。
 - [使用自己的问答数据](docs/zh/tutorial/01-first-evolution.md#使用自己的问答数据)。
 - [其他案例](examples/README.md)与[全部文档](docs/README.zh.md)。

@@ -19,7 +19,7 @@ from corsi.agents.jiuwenswarm import release_identity
 from corsi.agents.jiuwenswarm.runner import JiuwenSwarmSourceAdapter
 from corsi.agents.jiuwenswarm.source import CORE_FILE, load_environment
 from corsi.substrate.metering.external_agent_meter import external_agent_call
-from tests.support.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
+from tests.integration.sandbox.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(

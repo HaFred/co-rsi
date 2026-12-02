@@ -17,7 +17,7 @@ files:
 - library/operators/gate/cannbench.py
 - library/operators/optimize/cannbench_plan.py
 - src/corsi/kernel/state/history.py
-- library/operators/optimize/agentic_mutator.py
+- library/common/operators/optimize/agentic_mutator.py
 - library/operators/optimize/cannforge_delivery.mjs
 - library/operators/optimize/cannforge_guidance.mjs
 - examples/cannbench_operator/knowledge/build_bundle.py
@@ -32,17 +32,17 @@ files:
 - examples/cannbench_operator/task
 - examples/cannbench_operator/checks.py
 - examples/cannbench_operator/gate.py
-- library/operators/diagnose/artifact.py
-- library/operators/optimize/artifact.py
-- library/operators/filter/task_function.py
-- library/operators/gate/task_function.py
+- library/common/operators/diagnose/artifact.py
+- library/common/operators/optimize/artifact.py
+- library/common/operators/filter/task_function.py
+- library/common/operators/gate/task_function.py
 - src/corsi/adapters/benchmarks/cannbench/probe_mailbox.py
 - src/corsi/adapters/benchmarks/cannbench/probe_client.py
 - src/corsi/adapters/benchmarks/cannbench/operator_probe.py
 - src/corsi/adapters/benchmarks/cannbench/operator_probe_client.py
 - src/corsi/adapters/benchmarks/cannbench/ablation.py
 - src/corsi/adapters/benchmarks/cannbench/branch_source.py
-updated: '2026-11-24'
+updated: '2026-12-01'
 ---
 
 # 固定 CANNBench 算子产物调优

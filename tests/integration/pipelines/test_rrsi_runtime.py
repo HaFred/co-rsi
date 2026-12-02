@@ -12,7 +12,7 @@ import yaml
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
-from tests.support.rrsi import recipe
+from tests.integration.pipelines.rrsi_recipe import recipe
 
 
 def test_cli_yaml_init_run_audit_and_report(tmp_path):

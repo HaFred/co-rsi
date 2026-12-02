@@ -56,8 +56,13 @@ def test_artifact_recipe_runs_and_exports(artifact_api, tmp_path, paper):
         expected = b"def solve():\n    return 1  # optimized\n"
     else:
         paper_scenario = PROJECT / "examples/paper_refinement"
-        shutil.copytree(paper_scenario / "case-0", scenario_dir / "case-0")
-        main = scenario_dir / "case-0" / "main.tex"
+        shutil.copy2(PROJECT / "examples/__init__.py", runtime / "examples/__init__.py")
+        shutil.copytree(
+            paper_scenario, runtime / "examples/paper_refinement",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        shutil.copytree(paper_scenario / "seed", scenario_dir / "seed")
+        main = scenario_dir / "seed" / "main.tex"
         lines = main.read_text(encoding="utf-8").splitlines()
         main.write_text(
             "\n".join(
@@ -70,17 +75,17 @@ def test_artifact_recipe_runs_and_exports(artifact_api, tmp_path, paper):
         )
         recipe = yaml.safe_load((paper_scenario / "recipe.yaml").read_text(encoding="utf-8"))
         recipe["worker"] = {
-            "client": {"module": "tests.support.paper_worker", "name": "PaperWorker"},
+            "client": {"module": "tests.integration.pipelines.paper_worker", "name": "PaperWorker"},
             "provider": "test",
             "model_name": "offline",
         }
         recipe["evaluation"]["benchmark"]["config"].update(
             fake_judge={}, l1_samples=2, judge_backoff_s=0
         )
-        recipe["orchestrator"]["operators"]["filter"]["config"]["compile"] = False
+        recipe["orchestrator"]["operators"]["filter"]["config"]["parameters"]["compile_latex"] = False
         paths.append("evaluation.benchmark.config.paper")
         asset = "refs.bib"
-        expected = (scenario_dir / "case-0" / asset).read_bytes()
+        expected = (scenario_dir / "seed" / asset).read_bytes()
     (scenario_dir / "recipe.yaml").write_text(
         yaml.safe_dump(recipe, allow_unicode=True), encoding="utf-8"
     )

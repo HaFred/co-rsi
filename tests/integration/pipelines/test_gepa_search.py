@@ -1,32 +1,16 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import json
+from types import SimpleNamespace
 
 import pytest
-import yaml
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
-from tests.support.paths import PROJECT
-
-
-@pytest.fixture
-def gepa_config(recipe_config, tmp_path):
-    config = recipe_config
-    overlay = yaml.safe_load((PROJECT / "library/recipes/gepa.yaml").read_text())
-    config["orchestrator"] = overlay["orchestrator"]
-    config["orchestrator"]["config"] = dict(overlay["orchestrator"]["config"], max_metric_calls=14)
-    config["loop"].update(overlay["loop"])
-    seed = tmp_path / "seed/prompts/system.md"
-    seed.parent.mkdir(parents=True)
-    seed.write_text("root")
-    config["target"]["include"] = ["prompts/system.md"]
-    config["scope"]["editable"] = ["prompts/system.md"]
-    config["target"]["adapter"] = dict(module="tests.support.gepa_search", name="Target")
-    config["evaluation"]["benchmark"]["module"] = "tests.support.gepa_search"
-    config["worker"]["client"] = dict(module="tests.support.gepa_search", name="Model")
-    return config
+from tests.integration.pipelines.gepa_scoring import Model, Target
+from tests.integration.pipelines.gepa_scoring import gepa_config as gepa_config
+from tests.support.recipe_components import OfflineModel as BaseModel, Usage
 
 
 @pytest.mark.usefixtures("local_component_checks")
@@ -111,7 +95,7 @@ def test_nested_probe_stop_preserves_usage_without_formal_gate(gepa_config, tmp_
     cancelled = False
     if stop == "budget_exhausted":
         gepa_config["target"]["adapter"] = dict(
-            module="tests.support.filter_probe", name="MeteredProbeTarget"
+            module=__name__, name="MeteredProbeTarget"
         )
         gepa_config["loop"]["budget"] = dict(token_limit=100)
 
@@ -163,7 +147,7 @@ def test_gepa_algorithm_threshold_checks_only_at_round_start(gepa_config, tmp_pa
 @pytest.mark.usefixtures("local_component_checks")
 def test_gepa_duplicate_final_instruction_skips_probe(gepa_config, tmp_path):
     gepa_config["orchestrator"]["config"]["max_iterations"] = 1
-    gepa_config["worker"]["client"]["name"] = "DuplicateModel"
+    gepa_config["worker"]["client"].update(module=__name__, name="DuplicateModel")
     directory = tmp_path / "run"
     with create_run(normalize_recipe(gepa_config, base_dir=tmp_path), run_dir=directory) as run:
         result = run.run()
@@ -177,15 +161,16 @@ def test_gepa_duplicate_final_instruction_skips_probe(gepa_config, tmp_path):
 
 
 @pytest.mark.usefixtures("local_component_checks")
-@pytest.mark.parametrize("changed", ["candidate_dedup.py", "jiuwenswarm/__init__.py"])
+@pytest.mark.parametrize("changed", ["resource_guard.py", "jiuwenswarm/__init__.py"])
 def test_resume_reuses_filter_across_source_changes(gepa_config, tmp_path, monkeypatch, changed):
     from pathlib import Path
 
     gepa_config["orchestrator"]["config"]["max_iterations"] = 1
     if changed.startswith("jiuwenswarm/"):
         gepa_config["orchestrator"]["operators"]["filter"] = {
-            "module": "library.operators.filter.jiuwenswarm_guard",
-            "name": "JiuwenResourceGuard",
+            "module": "library.common.operators.filter.resource_guard",
+            "name": "ResourceGuard",
+            "config": {"backend": "jiuwenswarm"},
         }
         gepa_config["target"]["include"].append("agent.yaml")
         gepa_config["scope"]["readonly"] = ["agent.yaml"]
@@ -224,7 +209,7 @@ def test_resume_reuses_filter_across_source_changes(gepa_config, tmp_path, monke
 @pytest.mark.usefixtures("local_component_checks")
 def test_native_worker_child_failure_is_archived_and_never_reaches_optimize(gepa_config, tmp_path):
     gepa_config["orchestrator"]["config"]["max_iterations"] = 1
-    gepa_config["worker"]["client"]["name"] = "FailedNativeReceiptModel"
+    gepa_config["worker"]["client"].update(module=__name__, name="FailedNativeReceiptModel")
     directory = tmp_path / "run"
     with create_run(normalize_recipe(gepa_config, base_dir=tmp_path), run_dir=directory) as run:
         result = run.run()
@@ -239,3 +224,40 @@ def test_native_worker_child_failure_is_archived_and_never_reaches_optimize(gepa
     assert (
         json.loads(errors[0].read_text())["reason"] == "Resource Worker failed: native child failed"
     )
+
+
+class MeteredProbeTarget(Target):
+    metering = "external"
+    usage_provider = "test"
+    usage_model = "offline"
+
+    def execute(self, snapshot_id, task, *, timeout):
+        result = super().execute(snapshot_id, task, timeout=timeout)
+        tokens = 70 if task.split == "train" and result["output"] > 0 else 0
+        result["token_usage"] = dict(usage=dict(input_tokens=tokens, output_tokens=0))
+        return result
+
+
+class DuplicateModel(BaseModel):
+    async def invoke(self, *, messages):
+        if "rollout" in json.loads(messages[1]["content"]):
+            return await Model.invoke(self, messages=messages)
+        response = dict(operations=[dict(op="write", path="prompts/system.md", content="root\r\n")])
+        return SimpleNamespace(
+            content=json.dumps(response), usage_metadata=Usage(), response_model="offline"
+        )
+
+
+class FailedNativeReceiptModel(BaseModel):
+    usage_protocol = "corsi.external-agent.v1"
+
+    async def invoke(self, *, messages):
+        result = await Model.invoke(self, messages=messages)
+        return dict(
+            output=result.content,
+            error=None,
+            records=[dict(error="native child failed")],
+            agent_usage=dict(
+                complete=True, call_count=1, usage=dict(input_tokens=20, output_tokens=10)
+            ),
+        )

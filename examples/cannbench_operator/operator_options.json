@@ -22,8 +22,8 @@
   },
   "filter": {
     "task_function_filter": null,
-    "syntax_check": {
-      "use": "syntax_check",
+    "resource_guard": {
+      "use": "resource_guard",
       "config": {
         "required_entries": {
           "project/build.sh": true,

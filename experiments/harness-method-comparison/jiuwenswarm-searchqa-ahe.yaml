@@ -86,24 +86,24 @@ orchestrator:
     max_evidence_chars: 30000
   operators:
     rollout:
-      module: library.operators.rollout.epoch_batch
+      module: library.common.operators.rollout.epoch_batch
       name: EpochBatchSampler
     diagnose:
       config: {}
-      module: library.operators.diagnose.ahe_debugger
+      module: library.algorithms.ahe.operators.diagnose.ahe_debugger
       name: AHEDebugger
     optimize:
       config:
         optimization_object:
           kind: harness
         objective: Improve the general agent harness from public task evidence
-      module: library.operators.optimize.ahe_liteagent_mutator
+      module: library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator
       name: AHELiteAgentMutator
       workspace:
         max_operations: 6
         resource_validator: corsi.agents.jiuwenswarm:validate_agent
     filter:
-      use: syntax_check
+      use: ahe_manifest_filter
       config:
         required_entries:
           prompts/system.md: true

@@ -13,7 +13,7 @@ import yaml
 
 from corsi.reports import publication as output
 from corsi.run import experiment_run as workflow
-from tests.support.experiment_profiles import write_experiment_profile
+from tests.run.experiment_profiles import write_experiment_profile
 
 pytestmark = pytest.mark.unit
 
@@ -239,7 +239,7 @@ def test_batch_preserves_metric_protocol(tmp_path, report, monkeypatch, benchmar
     config = write_experiment_profile(tmp_path / "experiment.yaml", benchmark)
     if benchmark in {"nq", "musique"}:
         data = yaml.safe_load(config.read_text())
-        fixture = Path(__file__).parents[1] / f"fixtures/native-baseline/{benchmark}.yaml"
+        fixture = Path(__file__).parents[1] / f"fixtures/liteagent-isolated-baseline/{benchmark}.yaml"
         protocol = yaml.safe_load(fixture.read_text())["benchmark"]
         protocol["options"]["splits"] = {
             split: str((fixture.parent / path).resolve())
@@ -321,6 +321,28 @@ def test_new_baseline_has_one_reading_entry_and_no_empty_artifacts(directory, re
     assert "../README.md" in (directory / "reports/summary.md").read_text()
 
 
+def test_frozen_evaluation_publishes_resource_origin(directory, report, monkeypatch):
+    pure_baseline(directory, report, monkeypatch)
+    source = directory.parent / "source" / "run"
+    source.mkdir(parents=True)
+    (source.parent / "changes.md").write_text("# Source changes")
+    meta = output.metadata(directory)
+    meta["experiment"]["config"]["transfer_from"] = str(source)
+    output.publish(directory, "reports/experiment.json", json.dumps(meta))
+    output.publish(
+        directory, "input/transfer-provenance.json", json.dumps(dict(selected_version="child"))
+    )
+
+    result = output.summarize(directory)
+
+    assert result["final_complete"]
+    assert "[查看实际资源修改与来源](changes.md)" in (directory / "README.md").read_text()
+    changes = (directory / "changes.md").read_text()
+    assert str(source) in changes
+    assert "[查看源版本实际修改](../source/changes.md)" in changes
+    assert "[完整导入清单与来源凭据](input/transfer-provenance.json)" in changes
+
+
 def test_old_empty_exports_and_baseline_changes_are_retained(directory, report, monkeypatch):
     pure_baseline(directory, report, monkeypatch)
     (directory / "changes.md").write_text("historical page retained")
@@ -333,3 +355,15 @@ def test_old_empty_exports_and_baseline_changes_are_retained(directory, report, 
     assert (directory / "reports/attempts.csv").is_file() and (
         directory / "reports/task-failures.csv"
     ).is_file()
+
+
+@pytest.mark.parametrize("backend", ["jiuwenswarm", "liteagent"])
+def test_overview_labels_target_and_worker_independently(directory, backend):
+    from corsi.views.reading import overview
+
+    config = output.metadata(directory)["experiment"]["config"]
+    config["agent"]["backend"] = "jiuwenswarm"
+    config["agent"]["worker"]["backend"] = backend
+    page = overview(config, {}, None, "prepared", [], None, None)
+    assert "答题 Harness：jiuwenswarm" in page
+    assert f"诊断／修改 Worker：{backend}" in page

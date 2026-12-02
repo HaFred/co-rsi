@@ -21,7 +21,6 @@ def test_builtin_discovery_without_imports(monkeypatch):
         entries = registry.list()
         selected = registry.resolve("select", "greedy_best")
     assert [(e.stage, e.name) for e in entries] == sorted([
-        ("batch_score", "full_train_batch_scorer"),
         ("diagnose", "ace_playbook_reflector"),
         ("diagnose", "ace_reflection"),
         ("diagnose", "ahe_debugger"),
@@ -41,13 +40,11 @@ def test_builtin_discovery_without_imports(monkeypatch):
         ("gate", "simple_hillclimb_gate"),
         ("gate", "task_function_gate"),
         ("filter", "ace_playbook_guard"),
-        ("filter", "ahe_manifest_guard"),
-        ("filter", "candidate_dedup"),
-        ("filter", "declared_change_paths"),
+        ("filter", "ahe_manifest_filter"),
+        ("filter", "resource_guard"),
         ("filter", "gepa_minibatch_guard"),
         ("filter", "novelty_and_minibatch_guard"),
         ("filter", "rrsi_critic"),
-        ("filter", "syntax_check"),
         ("filter", "task_function_filter"),
         ("optimize", "ace_playbook"),
         ("optimize", "ace_playbook_updater"),
@@ -62,7 +59,7 @@ def test_builtin_discovery_without_imports(monkeypatch):
         ("gate", "group_lexicographic"),
         ("optimize", "direct_llm_patch"),
         ("optimize", "gepa_instruction"),
-        ("optimize", "opro_instruction"),
+        ("optimize", "opro_text"),
         ("optimize", "rrsi_patch"),
         ("optimize", "targeted_component_mutator"),
         ("rollout", "ace_task_stream_sampler"),
@@ -78,7 +75,7 @@ def test_builtin_discovery_without_imports(monkeypatch):
         ("select", "latest_accepted"),
         ("select", "pareto_selector"),
     ])
-    assert selected.module == "library.operators.select.greedy_best"
+    assert selected.module == "library.common.operators.select.greedy_best"
     assert selected.implementation == "GreedyBest"
     assert selected in registry.list("select")
     assert len(registry.list("select")) == 8

@@ -8,7 +8,7 @@ import pytest
 
 from corsi.kernel.execution.supervisor import ExecutionFailed, ExecutionUncertain
 from corsi.kernel.recipe import RecipeError
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 from tests.support.recipe import resolve
 
 

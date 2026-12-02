@@ -12,6 +12,9 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from examples.werewolf_arena.game import LANES
 from examples.werewolf_arena.managed import TASK, project, recipe
+import fcntl
+import time
+from examples.werewolf_arena.task_adapter import Target as WerewolfTarget
 
 
 def test_harness_task_declares_two_workers_per_framework_and_only_own_product():
@@ -48,7 +51,7 @@ def test_real_task_recipe_freezes_opponents_rejects_equal_harness_and_resumes(tm
             env=['PYTHONPATH'])
     config = recipe(source, rounds=1, games=6, optimize_seconds=30, decision_seconds=5,
                     game_seconds=30, mode='preview', role_agents=agents, rollout_workers=4)
-    config['target']['adapter']['module'] = 'tests.support.werewolf_batch'
+    config['target']['adapter']['module'] = __name__
     directory = tmp_path / 'run'
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=directory) as run:
         def interrupted(label):
@@ -145,3 +148,32 @@ def test_task_file_controls_output_limit_without_changing_worker_default(tmp_pat
         tools_file='worker.json', seconds=30, backend='liteagent', editable=['harness.json'],
         agent_id='a')))
     assert json.loads((state / 'native-worker.json').read_text())['stopped']
+
+
+class Target(WerewolfTarget):
+    def execute(self, snapshot_id, task, *, timeout):
+        registry = self.directory / 'batch-snapshots.json'
+        with registry.open('a+') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            stream.seek(0)
+            snapshots = json.loads(stream.read() or '[]')
+            if snapshot_id not in snapshots:
+                snapshots.append(snapshot_id)
+                stream.seek(0)
+                stream.truncate()
+                json.dump(snapshots, stream)
+                stream.flush()
+            ordinal = snapshots.index(snapshot_id)
+        marker = self.directory / 'second-candidate-started'
+        if ordinal == 2:
+            marker.touch()
+        started = time.monotonic()
+        if ordinal == 1 and task.task_id.endswith(('@seat-4', '@seat-5')):
+            # A per-candidate scheduler cannot pass this barrier: it must admit
+            # a different candidate while the first still owns its tail calls.
+            deadline = started + 15
+            while not marker.exists():
+                if time.monotonic() > deadline:
+                    raise RuntimeError('Candidate tail never shared rollout capacity')
+                time.sleep(.01)
+        return super().execute(snapshot_id, task, timeout=timeout)

@@ -11,11 +11,11 @@ files:
 - src/corsi/kernel/execution/supervisor.py
 - src/corsi/kernel/state/journal.py
 - src/corsi/kernel/evaluation/managed.py
-- library/orchestrators/rrsi.py
-- library/_rrsi.py
+- library/algorithms/rrsi/orchestrator.py
+- library/algorithms/rrsi/operators/_rrsi.py
 - src/corsi/kernel/scheduling.py
 - tests/integration/recovery/test_durable_concurrency.py
-updated: '2026-11-24'
+updated: '2026-12-01'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261117-1138-durable-concurrency-events
@@ -42,7 +42,7 @@ designs:
 
 ## 2. 核心对象与不变量
 
-Kernel 持有运行配置和执行所有权，运行记录提供恢复依据。默认尝试循环和六步顺序由 DefaultOrchestrator 通过 OrchestrationRuntime.call 推进，Kernel 承担各阶段的受管执行；population 由 PopulationOrchestrator 推进，batch 由 BatchOrchestrator 推进，ACE、AHE 的任务流也由 Library 中的对应编排通过框架 runtime 推进。编排接口及迁移边界见 [S_21](S_21_orchestration.md)。执行器的独立生命周期由 S_10 维护。run 可包含多个 attempt，每个 attempt 可产生多个 evaluation；快照保存文件身份，记录保存执行与采用事实。
+Kernel 持有运行配置和执行所有权，运行记录提供恢复依据。默认尝试循环和六步顺序由 DefaultOrchestrator 通过 OrchestrationRuntime.call 推进，Kernel 承担各阶段的受管执行；population 由 PopulationOrchestrator 推进，multi_candidate 由 MultiCandidateOrchestrator 推进，OPRO 由 OPROOrchestrator 推进，ACE、AHE 的任务流也由 Library 中的对应编排通过框架 runtime 推进。编排接口及迁移边界见 [S_21](S_21_orchestration.md)。执行器的独立生命周期由 S_10 维护。run 可包含多个 attempt，每个 attempt 可产生多个 evaluation；快照保存文件身份，记录保存执行与采用事实。
 
 ### 2.1 运行、尝试与评估关系
 
@@ -226,7 +226,7 @@ RRSI 在提案前冻结噪声标定，只有基座及轮次胜者更新历史最
 
 启用通用 experience 时，RRSI 仅按已提交轮决议投影已存在的终态经验；父本 Validation 使用冻结轮计划引用的评测并核对快照身份。下轮候选可获得上一轮的经验，同一轮候选不因中断恢复而提前获得未决议的 sibling 经验。恢复幂等补齐经验与只读投影；摘要执行沿用运行截止时间与取消状态，停止后不启动新摘要，以事实回退保存记录。内置 rrsi_patch 只投递最近 40 条的身份、状态及 Validation 汇总，不投递任务输入、自由文本摘要、证据路径或 Test；未启用经验时提案保持原有输入。
 
-RRSI 最终 selected_version 为最后 incumbent；search.best_version 与 best_score 仅作观察。未选择 RRSI 的运行继续使用对应编排器的规则，不注入 RRSI 配置。实现入口为 library/orchestrators/rrsi.py 与 library/_rrsi.py，验证入口为 tests/integration/pipelines/test_rrsi_runtime.py。
+RRSI 最终 selected_version 为最后 incumbent；search.best_version 与 best_score 仅作观察。未选择 RRSI 的运行继续使用对应编排器的规则，不注入 RRSI 配置。实现入口为 library/algorithms/rrsi/orchestrator.py 与 library/algorithms/rrsi/operators/_rrsi.py，验证入口为 tests/integration/pipelines/test_rrsi_runtime.py。
 ## 7. 单协调者并发调度
 
 新运行保存 runtime_schema_version=1；旧运行的已保存 config 缺少该字段时沿用原调用结果恢复语义，不自动升级。新运行的 loop.concurrency 配置包含 max_operator_calls 与 max_active_workers，均为正整数，默认分别为 1；前者限制算子调用，后者限制正在工作的 Worker。非默认值纳入运行身份，续跑不能改变；批次覆盖只能降低 max_operator_calls 上限。配置与编排入口由 S_21 维护。

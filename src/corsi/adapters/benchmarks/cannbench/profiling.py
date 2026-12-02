@@ -14,8 +14,16 @@ import yaml
 from corsi.adapters.benchmarks.cannbench.benchmark import _format, _ssh, _ssh_binary, locate_tasks
 from corsi.substrate.evaluation.evaluator import AdapterError
 from corsi.substrate.telemetry.log_redaction import redact_text, secrets_from
-from corsi.adapters.benchmarks.cannbench.profile_summary import GROUPS, public_measurement, failure_log
-from corsi.adapters.benchmarks.cannbench.feedback import build_status, compile_log_tail, compiler_diagnostics
+from corsi.adapters.benchmarks.cannbench.profile_summary import (
+    GROUPS,
+    public_measurement,
+    failure_log,
+)
+from corsi.adapters.benchmarks.cannbench.feedback import (
+    build_status,
+    compile_log_tail,
+    compiler_diagnostics,
+)
 
 from corsi.adapters.shared.project_bundle import digest, pack, unpack
 from corsi.substrate.process.command import bash_command, run
@@ -99,7 +107,9 @@ def build_feedback(execution, log=""):
     output = execution.get("stdout", "") + "\n" + execution.get("stderr", "")
     status = build_status(output)
     if status == "failed":
-        return dict(build_status=status, compiler_diagnostics=compiler_diagnostics(log + "\n" + output))
+        return dict(
+            build_status=status, compiler_diagnostics=compiler_diagnostics(log + "\n" + output)
+        )
     return dict(build_status=status)
 
 
@@ -111,7 +121,11 @@ def measure(benchmark, data, request, *, timeout):
     """
     request = validate_request(request, public_case_ids(benchmark.config))
     started = time.monotonic()
-    from corsi.adapters.benchmarks.cannbench.device_selection import selected_config, isolated_command
+    from corsi.adapters.benchmarks.cannbench.device_selection import (
+        selected_config,
+        isolated_command,
+    )
+
     config, assignment = selected_config(benchmark, timeout=timeout)
     if "scripts/run_evaluation.sh" not in config["command"]:
         raise ValueError("Quick probes require the CANNBench run_evaluation.sh scoring entry")
@@ -170,8 +184,15 @@ def measure(benchmark, data, request, *, timeout):
     log_dir = shlex.quote(str(PurePosixPath(values["reports"]) / "device-logs"))
     prefix = ("mkdir -p " + log_dir + " && export ASCEND_PROCESS_LOG_PATH=" + log_dir
               + " && ")
-    script = prefix + ("cd " + shlex.quote(config["cwd"]) + " && " if config["cwd"] else "") + command
-    script = "timeout --kill-after=5s " + str(max(1, int(remaining()))) + "s bash -lc " + shlex.quote(script)
+    script = (
+        prefix + ("cd " + shlex.quote(config["cwd"]) + " && " if config["cwd"] else "") + command
+    )
+    script = (
+        "timeout --kill-after=5s "
+        + str(max(1, int(remaining())))
+        + "s bash -lc "
+        + shlex.quote(script)
+    )
     result = (_ssh(config, script, timeout=remaining()) if config["kind"] == "ssh"
               else run(bash_command(script), timeout=remaining()))
     # Store private receipts only; never return arbitrary stdout/stderr to Agents.
@@ -179,14 +200,22 @@ def measure(benchmark, data, request, *, timeout):
     build = build_feedback(result)
     build["measurement_device"] = config["device"]
     build["device_assignment"] = assignment
-    build.update(case_id=public_case_ids(benchmark.config)[request["case_id"]], source_sha256=source_id,
-                 project_sha256=digest(data), diagnostic_only=True)
+    build.update(
+        case_id=public_case_ids(benchmark.config)[request["case_id"]],
+        source_sha256=source_id,
+        project_sha256=digest(data),
+        diagnostic_only=True,
+    )
     if result["code"] != 0 or result["timed_out"]:
-        output = redact_text(result.get("stdout", "") + "\n" + result.get("stderr", ""), secrets_from(config))
+        output = redact_text(
+            result.get("stdout", "") + "\n" + result.get("stderr", ""), secrets_from(config)
+        )
         build["failure_log"] = failure_log(output, "timeout" if result["timed_out"] else "runtime")
         build["failure_log"].update(exit_code=result["code"], timed_out=bool(result["timed_out"]))
     if build["build_status"] == "failed":
-        log = compile_log_tail(config, values["project"], timeout=timeout - (time.monotonic() - started))
+        log = compile_log_tail(
+            config, values["project"], timeout=timeout - (time.monotonic() - started)
+        )
         build.update(build_feedback(result, log))
         if log:
             build["compile_log"] = log
@@ -205,7 +234,7 @@ def measure(benchmark, data, request, *, timeout):
 
     tool_dir = PurePosixPath(tool_path)
     summary_path = str(tool_dir / "result.json")
-    summary_command = "python3 " + shlex.quote(str(tool_dir / "summary.py")) + " " + " ".join(
+    summary_command = "python3 -I " + shlex.quote(str(tool_dir / "summary.py")) + " " + " ".join(
         shlex.quote(v) for v in (values["reports"], str(tool_dir / "request.json"), summary_path))
     # The summary is stdlib-only, independent of SDK/venv and candidate PYTHONPATH.
     try:
@@ -225,7 +254,9 @@ def measure(benchmark, data, request, *, timeout):
         value = json.loads(fetched["stdout"])
     else:
         value = json.loads(Path(summary_path).read_text())
-    value = public_measurement(value, request, public_case_ids(benchmark.config)[request["case_id"]])
+    value = public_measurement(
+        value, request, public_case_ids(benchmark.config)[request["case_id"]]
+    )
     if failure and not value["available"]:
         value.setdefault("runtime_diagnostics", failure)
         value["correctness_status"] = "unknown"
@@ -239,11 +270,20 @@ def measure(benchmark, data, request, *, timeout):
     value.update(build)
     if receipt_log:
         previous = build.get("failure_log", {})
-        value["failure_log"] = failure_log(redact_text(previous.get("text", "") + "\n" + receipt_log["text"],
-            secrets_from(config)), receipt_log["stage"], accuracy=value.get("case_accuracy"))
-        value["failure_log"]["truncated"] |= previous.get("truncated", False) or receipt_log.get("truncated", False)
+        value["failure_log"] = failure_log(
+            redact_text(
+                previous.get("text", "") + "\n" + receipt_log["text"], secrets_from(config)
+            ),
+            receipt_log["stage"],
+            accuracy=value.get("case_accuracy"),
+        )
+        value["failure_log"]["truncated"] |= previous.get("truncated", False) or receipt_log.get(
+            "truncated", False
+        )
         if "exit_code" in previous:
-            value["failure_log"].update(exit_code=previous["exit_code"], timed_out=previous["timed_out"])
+            value["failure_log"].update(
+                exit_code=previous["exit_code"], timed_out=previous["timed_out"]
+            )
     value.update(project_sha256=digest(data), elapsed_seconds=round(time.monotonic() - started, 3),
                  source_sha256=source_id, diagnostic_only=True, warmup=1, repeat=3)
     return value

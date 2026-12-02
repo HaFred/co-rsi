@@ -223,7 +223,7 @@ def test_executor_blocks_until_broker_cleanup_is_confirmed(broker, tmp_path, mon
         with pytest.raises(ExecutionUncertain, match="Sandbox resource cleanup"):
             executor.execute(
                 "outer",
-                dict(module="tests.support.container_cleanup", name="ContainerWorker"),
+                dict(module="tests.integration.sandbox.container_timeout", name="ContainerWorker"),
                 "run",
                 [request()],
                 timeout=5,

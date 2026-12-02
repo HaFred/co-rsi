@@ -12,6 +12,7 @@ STATUS = {
     "promoted": "接受，成为当前版本",
     "rejected_gate": "拒绝，未通过验证",
     "rejected_filter": "拒绝，未通过资源检查",
+    "evaluated": "已完成训练评估",
     "no_change": "没有修改",
     "failed": "执行失败",
     "pending": "尚未结束",
@@ -209,7 +210,10 @@ def overview(
             )
             worker = "LLM" if selected_worker.get("kind") == "llm" else selected_worker["backend"]
             optimize = (operators or {}).get("optimize", {})
-            if optimize.get("name") == "AHEAgenticMutator" or optimize.get("use") == "ahe_agentic_mutator":
+            if (
+                optimize.get("name") == "AHEAgenticMutator"
+                or optimize.get("use") == "ahe_agentic_mutator"
+            ):
                 editor = optimize.get("config", {}).get("agent", {}).get("backend", "workswarm")
                 target += f"；诊断 Worker：{md(worker)}；命令编辑器：{md(editor)}"
             else:
@@ -253,8 +257,10 @@ def overview(
                 prefix += 1
             label = "已完成配置的全部 Train epoch" if prefix == expected else "Train 遍历尚未完成"
             lines += [
-                f"训练计划 {training['num_epochs']} 个 epoch，每批最多 {training['batch_size']} 题；尾批保留。",
-                f"已完成训练批次 {prefix}/{expected}，完整 epoch {prefix // batches}/{training['num_epochs']}；{label}。",
+                f"训练计划 {training['num_epochs']} 个 epoch，"
+                f"每批最多 {training['batch_size']} 题；尾批保留。",
+                f"已完成训练批次 {prefix}/{expected}，完整 epoch "
+                f"{prefix // batches}/{training['num_epochs']}；{label}。",
                 "",
             ]
         promoted = sum(a["status"] == "promoted" for a in attempts)
@@ -272,7 +278,8 @@ def overview(
             ]
         else:
             lines += [
-                f"最多 {config['loop']['max_attempts']} 个候选，实际记录 {len(attempts)} 次，晋升 {promoted} 次。",
+                f"最多 {config['loop']['max_attempts']} 个候选，"
+                f"实际记录 {len(attempts)} 次，晋升 {promoted} 次。",
                 "",
             ]
         if attempts:
@@ -292,7 +299,8 @@ def overview(
     lines += [
         "## 用量",
         "",
-        f"累计已知请求 {_number(usage.get('known_calls'))}，Token {_number(usage.get('known_tokens'))}。",
+        f"累计已知请求 {_number(usage.get('known_calls'))}，"
+        f"Token {_number(usage.get('known_tokens'))}。",
     ]
     if evolution and evolution.get("model_identities"):
         lines += [
@@ -305,7 +313,8 @@ def overview(
         ]
     if billing.get("deterministic_grading_records"):
         lines += [
-            f"确定性评分 {billing['deterministic_grading_records']} 条，不调用模型；原始账本保留为未计量评分记录。"
+            f"确定性评分 {billing['deterministic_grading_records']} 条，不调用模型；"
+            "原始账本保留为未计量评分记录。"
         ]
     if billing.get("incomplete_usage") or billing.get("unknown_call_counts"):
         lines += ["**用量记录不完整，不能视为完整成本。**"]
@@ -350,11 +359,13 @@ def overview(
                 for k in ("known_calls", "known_tokens", "incomplete_usage", "unknown_call_counts")
             ):
                 lines += [
-                    f"| {GROUPS.get(name, md(name))} | {value['known_calls']} | {value['known_tokens']} |"
+                    f"| {GROUPS.get(name, md(name))} | {value['known_calls']} | "
+                    f"{value['known_tokens']} |"
                 ]
         lines += [
             "",
-            "源演进的诊断、修改、候选审查、Train/Validation 与最终 Test 分开计量；历史基线的额外 Validation 用量也保留。",
+            "源演进的诊断、修改、候选审查、Train/Validation 与最终 Test 分开计量；"
+            "历史基线的额外 Validation 用量也保留。",
         ]
     lines += ["", "[冻结配置](reports/experiment.yaml) · [公开报告 JSON](reports/report.json)"]
     if facts.get("evaluations"):
@@ -369,7 +380,8 @@ def overview(
         "",
         "## 排查与复现",
         "",
-        "- logs/prepare.log、init.log、run.log：各阶段进度与异常；更底层诊断见 run/logs/runtime.log。",
+        "- logs/prepare.log、init.log、run.log：各阶段进度与异常；更底层诊断见 "
+        "run/logs/runtime.log。",
         "- input/、run/：固定输入、快照、用量和恢复档案，勿移动或修改。",
         "- 本页可用 `corsi report --refresh --output 本目录` 离线刷新，不运行模型。",
         "",
@@ -407,7 +419,8 @@ def console(result):
         billing = result.get("usage_context") or usage
         if usage:
             lines += [
-                f"累计已知用量：{usage.get('known_calls', '—')} 请求 / {usage.get('known_tokens', '—')} Token"
+                f"累计已知用量：{usage.get('known_calls', '—')} 请求 / "
+                f"{usage.get('known_tokens', '—')} Token"
             ]
             if billing.get("incomplete_usage") or billing.get("unknown_call_counts"):
                 lines += ["用量记录不完整。"]
@@ -449,7 +462,8 @@ def changes(root, report, attempts):
     lines = ["# 实际资源修改", "", "> 仅比较已归档资源快照，不根据模型自述推断修改。", ""]
     lines += ["## 候选经过", "", "| 候选 | 结果 | 原因 |", "| --- | --- | --- |"]
     lines += [
-        f"| {md(a['attempt_id'])} | {STATUS.get(a['status'], md(a['status']))} | {md(a['reason'])} |"
+        f"| {md(a['attempt_id'])} | {STATUS.get(a['status'], md(a['status']))} | "
+        f"{md(a['reason'])} |"
         for a in attempts
     ]
     if not attempts:

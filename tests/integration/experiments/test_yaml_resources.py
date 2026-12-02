@@ -13,12 +13,12 @@ from corsi.run.experiment import load_experiment, prepare_experiment
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
-from tests.support.broker_scene import experiment_broker_scene as experiment_broker_scene
-from tests.support.experiment_configs import write_single_config
+from tests.integration.sandbox.broker_experiment import experiment_broker_scene as experiment_broker_scene
+from tests.run.experiment_configurations import write_single_config
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
-from tests.support.resource_evolution import install_synthetic_benchmark
-from tests.support.task_container import address, assert_clean
+from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
+from tests.integration.sandbox.container_resources import address, assert_clean
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a built task image and Docker socket"

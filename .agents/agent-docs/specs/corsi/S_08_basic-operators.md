@@ -9,40 +9,44 @@ modules:
 - src/corsi/adapters/workers
 files:
 - src/corsi/orchestration/worker_capability.py
-- library/operators/diagnose/opro_history_diagnoser.py
-- tests/library/operators/diagnose/test_opro_train_projection.py
-- tests/library/operators/diagnose/test_worker_diagnosis_contract.py
-- library/operators/filter/gepa_minibatch_guard.py
-- library/operators/filter/novelty_and_minibatch_guard.py
-- library/operators/diagnose/component_rca.py
-- library/operators/optimize/component_rca.py
+- library/algorithms/opro/operators/diagnose/opro_history_diagnoser.py
+- tests/library/algorithms/opro/operators/diagnose/test_opro_train_projection.py
+- tests/library/common/operators/diagnose/test_worker_diagnosis_contract.py
+- library/algorithms/gepa/operators/filter/gepa_minibatch_guard.py
+- library/common/operators/filter/novelty_and_minibatch_guard.py
+- library/common/operators/diagnose/component_rca.py
+- library/common/operators/optimize/component_rca.py
 - tests/integration/experiments/test_component_evolution.py
-- library/operators/diagnose/resource_evolution.py
-- library/operators/optimize/resource_evolution.py
-- library/operators/optimize/skill_patch.py
+- library/common/operators/diagnose/resource_evolution.py
+- library/common/operators/optimize/resource_evolution.py
+- library/common/operators/optimize/skill_patch.py
 - src/corsi/adapters/workers/response.py
-- library/operators/select/greedy_best.py
-- library/operators/rollout/full_or_random_sampler.py
-- library/operators/diagnose/raw_passthrough.py
-- library/operators/optimize/direct_llm_patch.py
-- library/operators/filter/syntax_check.py
-- library/operators/gate/simple_hillclimb_gate.py
-- library/operators/_shared/structured_prompt.py
-- library/operators/_shared/file_operations.py
-- library/operators/optimize/rrsi_patch.py
-- library/operators/filter/rrsi_critic.py
-- tests/library/orchestrators/test_rrsi_policy.py
+- library/common/operators/select/greedy_best.py
+- library/common/operators/rollout/full_or_random_sampler.py
+- library/common/operators/diagnose/raw_passthrough.py
+- library/common/operators/optimize/direct_llm_patch.py
+- library/common/operators/filter/resource_guard.py
+- library/common/operators/gate/simple_hillclimb_gate.py
+- library/common/operators/_shared/structured_prompt.py
+- library/common/operators/_shared/file_operations.py
+- library/algorithms/rrsi/operators/optimize/rrsi_patch.py
+- library/algorithms/rrsi/operators/filter/rrsi_critic.py
+- tests/library/algorithms/rrsi/test_rrsi_policy.py
 - tests/integration/pipelines/test_rrsi_runtime.py
-- library/operators/diagnose/agentic_diagnoser.py
-- library/operators/optimize/agentic_mutator.py
-- library/operators/optimize/continuous_session_mutator.py
-- library/operators/rollout/epoch_batch.py
-- library/operators/filter/candidate_dedup.py
-- library/operators/optimize/artifact.py
-- library/operators/optimize/artifact_single.py
-- library/operators/gate/group_lexicographic.py
-- library/operators/_artifact_task.py
-updated: '2026-11-30'
+- library/common/operators/diagnose/agentic_diagnoser.py
+- library/common/operators/optimize/agentic_mutator.py
+- library/common/operators/optimize/continuous_session_mutator.py
+- library/common/operators/rollout/epoch_batch.py
+- library/algorithms/ahe/operators/filter/ahe_manifest_filter.py
+- library/common/operators/diagnose/artifact.py
+- library/common/operators/optimize/artifact.py
+- library/common/operators/filter/task_function.py
+- library/common/operators/gate/task_function.py
+- library/common/operators/_task_function.py
+- library/common/operators/optimize/artifact_single.py
+- library/common/operators/gate/group_lexicographic.py
+- library/common/operators/_artifact_task.py
+updated: '2026-12-01'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
@@ -58,7 +62,7 @@ designs:
 
 ## 1. 范围与职责
 
-默认组合依次使用 `greedy_best.py`、`full_or_random_sampler.py`、`raw_passthrough.py`、`direct_llm_patch.py`、`syntax_check.py` 和 `simple_hillclimb_gate.py`。前四步选择父本、取得 Train 反馈并生成候选，后两步检查候选并作出接纳决策。
+默认组合依次使用 `greedy_best.py`、`full_or_random_sampler.py`、`raw_passthrough.py`、`direct_llm_patch.py`、`resource_guard.py` 和 `simple_hillclimb_gate.py`。前四步选择父本、取得 Train 反馈并生成候选，后两步检查候选并作出接纳决策。
 
 业务输入由内核显式传递，`ctx` 提供阶段所需能力。算子提出策略结果；底座生成实际 Diff、执行权限校验和正式评估，内核协调结果持久化与晋升。各阶段的配置、输入、结果及实现身份按 [S_07](S_07_kernel-runtime.md) 保存，恢复沿用已确定的业务事实。
 
@@ -77,7 +81,7 @@ designs:
 
 六个模块分别实现 S_01 的 SelectOperator、RolloutOperator、DiagnoseOperator、OptimizeOperator、FilterOperator 和 GateOperator。构造参数与装配示例见算子库说明；以下条款定义策略结果和错误语义。
 
-定义入口：[greedy_best.py](../../../../library/operators/select/greedy_best.py)、[full_or_random_sampler.py](../../../../library/operators/rollout/full_or_random_sampler.py)、[raw_passthrough.py](../../../../library/operators/diagnose/raw_passthrough.py)、[direct_llm_patch.py](../../../../library/operators/optimize/direct_llm_patch.py)、[syntax_check.py](../../../../library/operators/filter/syntax_check.py)、[simple_hillclimb_gate.py](../../../../library/operators/gate/simple_hillclimb_gate.py)。
+定义入口：[greedy_best.py](../../../../library/common/operators/select/greedy_best.py)、[full_or_random_sampler.py](../../../../library/common/operators/rollout/full_or_random_sampler.py)、[raw_passthrough.py](../../../../library/common/operators/diagnose/raw_passthrough.py)、[direct_llm_patch.py](../../../../library/common/operators/optimize/direct_llm_patch.py)、[resource_guard.py](../../../../library/common/operators/filter/resource_guard.py)、[simple_hillclimb_gate.py](../../../../library/common/operators/gate/simple_hillclimb_gate.py)。
 
 ### 3.1 Select：单指标最佳父本
 
@@ -153,13 +157,13 @@ Optimize 先检查整个响应的结构，再通过受限文件能力按列表�
 
 基础 Optimize 不在内部增加自动纠错对话。可恢复的模型调用故障由 S_07 的有限恢复机制处理；恢复需要重新执行 Optimize 时，从原父本重新物化工作区，不在失败批次的部分修改上继续应用。
 
-### 3.5 Filter：Python 语法与必需入口检查
+### 3.5 Filter：作用域、资源与候选内容
 
-`filter/syntax_check.py` 检查实际 Diff 中新增或内容修改的 `.py` 文件。检查使用与目标运行环境一致的 Python 版本，仅做语法编译检查，不执行候选代码，也不写入字节码文件；检查器自身的编译选项不改变候选的语法解释。
+`resource_guard` 使用 FilterContext 中框架解析的 Recipe Scope 检查实际 Diff。新增、修改和删除均要求路径为 Editable。ReadOnly、NoAccess 和未匹配路径拒绝修改，尚不存在的路径按同一规则匹配。底座在保存候选之前独立强制执行 Scope。
 
-语法或源码编码错误形成正常拒绝，报告文件路径、位置和原因。文件读取故障、检查进程异常等形成执行失败，按内核规则处理。没有需要检查的 Python 文件时，返回通过并记录检查文件数为零。
+`required_entries` 指定必需入口。值为 true 时入口还须非空。Python 校验编译新增或内容改动的 `.py` 文件并检查源码编码，归档包含出错路径和位置。编译不执行候选代码或写入字节码。配置 `python_version` 时，框架检查运行解释器版本。Harness Target 绑定 `backend` 后调用对应的可见资源校验。LiteAgent 会拒绝空的或缺失的可见 Prompt 引用，包括已授权且尚未创建的路径。隐藏固定资源由完整快照及启动入口校验。
 
-空 Python 文件本身合法；场景声明必需入口时，检查入口存在性及非空要求。该基础算子不执行 Train 快筛；导入、依赖和运行行为由后续评估验证。
+受管绑定从快照读取当前候选及参考版本的完整目标资源值，比较范围限定在 Scope 的可编辑路径。缺失与零字节分别表示。匹配任一参考版本时返回 `duplicate_instruction`。编排负责参考版本集合，受管调用在恢复时沿用同一逻辑调用和已提交裁决。Scope 或比较输入缺失属于运行装配错误。 [参考集合与恢复](S_21_orchestration.md#2-状态与恢复约束)
 
 ### 3.6 Gate：单指标不退化接纳
 
@@ -190,7 +194,7 @@ C 侧共享 call_worker 对现有 summary/findings 结构化诊断请求补充�
 
 C 侧共享 structured_prompt.invoke 对已通过 call_worker 原生回执验证的诊断处理完整JSON Markdown代码块外壳；component保留既有_ComponentText入口。原始响应及计量先由call_worker保存和验证，封装解码另记diagnosis-envelope；只解码整个响应构成的完整JSON对象，不补字段、提取夹杂正文片段、删除错误引用或增加调用。原生schema、重复键、当前资源/Train引用及历史权限校验继续执行，不恢复已删除的MethodDiagnose包装器或改写旧归档。
 
-OPROHistoryDiagnoser.prepare_input在现有LLMDiagnoser调用链上投影当前Train rollout，保留evaluation_id、snapshot_id以及每题身份、状态、分数；只投递任务问题、答案、错误和轨迹，按方法声明的max_evidence_chars限制总文本并标明截断。历史查询继续绑定原Train评估身份，原始执行产物保持完整，不把冗长调用封装和私有判分包作为Worker输入。参见B_20261123_1954_opro-train-evidence。
+`OPROHistoryDiagnoser` 按主指标方向选择可比历史前 `history_limit` 条记录，按成绩从差到好输出，并附固定 Train 计划中的少量公开示例。示例包含公开输入、逐题状态、分数和可见输出。`OPROTextOptimizer` 将初始全文、已评分历史、公开 Train 示例和目标交给 Worker。响应须包含同一组路径及各路径的完整 UTF-8 替换文本。原始评估与 Worker 响应保存在归档。
 
 显式 RRSI 可复用失败优先采样和结构化诊断。rrsi_patch 在实际模型请求中保留 diagnosis 摘要，并投递完整 findings 六个字段；空 findings 保持基础诊断兼容。完整证据计入既有输入上限，超限失败而不省略。findings 不改变允许组件、Scope、编辑预算及 Critic 校验。
 
@@ -202,7 +206,7 @@ RRSI 的 Optimize/Filter 还须满足提案和筛查证据协议，高阶 target
 
 近似修改使用可见文本增删 token 集，token 带路径、增删方向；精确指纹同时包含路径、变化种类及前后字节。无关父本或不同 Train 条件的历史不会触发去重。syntax_check 开关显式决定是否组合已有 Python 语法检查。
 
-离线完整配方通过 tests/integration/pipelines/test_advanced_operators.py 的公共 Recipe 装配入口验收。算子配置片段位于 library/recipes/advanced.yaml；业务场景须提供实际成本指标、适配器、Worker 和预算，示例阈值不构成策略收益承诺。
+离线完整配方通过 tests/integration/pipelines/test_advanced_operators.py 的公共 Recipe 装配入口验收。算子配置片段位于 library/common/recipe.example.yaml；业务场景须提供实际成本指标、适配器、Worker 和预算，示例阈值不构成策略收益承诺。
 
 ### 3.8 Benchmark 文本资源策略
 
@@ -218,11 +222,11 @@ Skill 文本编辑的 content 与 target 须为字符串；append 的 target 可
 
 策略配置由实验层 `evolution` 编译，见 [S_11 §3.7](S_11_recipe-assembly.md#37-experiment-配置与编译)。Skill 默认 edit_budget=4、reflection_minibatch_size=8、merge_batch_size=8、success_threshold=0、max_evidence_chars=30000；联合策略使用 edit_budget=4、证据上限 30000 及显式 objective。证据截断有标识，完整 Train 事实保留。Worker 必须是无工具单轮文本 ask，未知用量不继续编辑。
 
-Filter 使用同一 Scope 可见视图；自动配置的 syntax_check 必需入口只包含可见 Prompt 及 main Skill，固定隐藏 Prompt 不能导致 Skill-only 候选被误拒。公共 syntax_check 实现及 Scope 优先级不变。Gate 沿用严格 AgentGate；这些策略不是完整 SkillOpt，不支持 SkillOpt 的 epoch 慢更新或 meta-skill。正式 benchmark 支持的 Train epoch 分批遍历是另一项机制，其唯一契约见 [S_11 §3.8](S_11_recipe-assembly.md#38-train-epoch-训练装配)。
+Filter 使用同一 Scope 可见视图；自动配置的 ResourceGuard 必需入口只包含可见 Prompt 及 main Skill，固定隐藏 Prompt 不能导致 Skill-only 候选被误拒。Gate 沿用严格 AgentGate；这些策略不是完整 SkillOpt，不支持 SkillOpt 的 epoch 慢更新或 meta-skill。正式 benchmark 支持的 Train epoch 分批遍历是另一项机制，其唯一契约见 [S_11 §3.8](S_11_recipe-assembly.md#38-train-epoch-训练装配)。
 
-工具、代码或配置可编辑时装配 ResourceGuard，复用 SyntaxCheck，并经 Harness 注册表调用所选 Target 的可选 Scope 资源检查。Scope 内提供可见文件和变更路径，完整候选仍由保存及启动入口校验。LiteAgent 在 Scope 内检查可见配置与工具定义，Codex 使用自己的外围资源规则。权限、计量和实际加载条件见 [S_11](S_11_recipe-assembly.md#37-experiment-配置与编译) 和 [S_15](S_15_agent-components.md)。modules 只限制文件范围，不实现 ModularRSI 搜索或模块整合算法。
+工具、代码或配置可编辑时装配 ResourceGuard，并经 Harness 注册表调用所选 Target 的可选 Scope 资源检查。Scope 内提供可见文件和变更路径，完整候选仍由保存及启动入口校验。LiteAgent 在 Scope 内检查可见配置与工具定义，Codex 使用自己的外围资源规则。权限、计量和实际加载条件见 [S_11](S_11_recipe-assembly.md#37-experiment-配置与编译) 和 [S_15](S_15_agent-components.md)。modules 只限制文件范围，不实现 ModularRSI 搜索或模块整合算法。
 
-验证入口包括 Diagnose 的 `tests/library/operators/diagnose/test_reflection_merge.py`、Optimize 的 `tests/library/operators/optimize/test_resource_evolution.py` 和资源演进集成测试 `tests/integration/experiments/test_resource_evolution.py`。
+验证入口包括 Diagnose 的 `tests/library/common/operators/diagnose/test_reflection_merge.py`、Optimize 的 `tests/library/common/operators/optimize/test_resource_evolution.py` 和资源演进集成测试 `tests/integration/experiments/test_resource_evolution.py`。
 
 ### 3.9 A 组件策略的原生 Agent 适配
 
@@ -238,13 +242,13 @@ Filter 使用同一 Scope 可见视图；自动配置的 syntax_check 必需入�
 
 - **用量与原子写回：**原生聚合响应经绑定计量能力调用并完整记录，先验证 error/records/agent_usage.complete，再转为 A 需要的 content 响应；过滤/错误/未知用量不进入 A 解析。A 定向补丁先应用到内存候选代理，检查 edit_budget、真实权限及 agent.yaml 的资源字段，整批成功才经 CandidateWorkspace 写回；非法后续操作不能留下已写入的前缀。ResourceGuard 与严格 AgentGate 继续适用，失败和空修改不等于晋升。
 
-验证入口包括组件诊断 `tests/library/operators/diagnose/test_component_diagnosis.py`、候选修改 `tests/library/operators/optimize/test_component_evolution.py` 和完整场景 `tests/integration/experiments/test_component_evolution.py`。
+验证入口包括组件诊断 `tests/library/common/operators/diagnose/test_component_diagnosis.py`、候选修改 `tests/library/common/operators/optimize/test_component_evolution.py` 和完整场景 `tests/integration/experiments/test_component_evolution.py`。
 
 ### 3.10 GEPA 与 Train 小批量快筛
 
-CandidateDedupFilter 比较装配声明的多个参数的最终值，全部相同才拒绝。绑定提供 Scope 可编辑范围内的比较值，缺失与零字节分别表示；指令值按现有换行规则适配。GEPAMinibatchGuard 首先执行该比较，命中返回 `duplicate_instruction`。通过后复用父本反思批次的完整 Train 报告，调用一次受限 TrainProbe 评估同批候选，校验父子快照、任务覆盖、评分完成状态和条件可比性。strict_improvement 要求增益大于零，improvement_or_equal 允许同分。有效低分返回拒绝，失效报告或探测设施异常报告执行失败。
+ResourceGuard 的共享比较逻辑按同一组可编辑路径读取多个参数的最终值，全部相同时拒绝。绑定提供 Scope 可编辑范围内的比较值，缺失与零字节分别表示；指令值按现有换行规则适配。GEPAMinibatchGuard 首先执行该比较，命中返回 `duplicate_instruction`。通过后复用父本反思批次的完整 Train 报告，调用一次受限 TrainProbe 评估同批候选，校验父子快照、任务覆盖、评分完成状态和条件可比性。strict_improvement 要求增益大于零，improvement_or_equal 允许同分。有效低分返回拒绝，失效报告或探测设施异常报告执行失败。
 
-NoveltyAndMinibatchGuard 先按相同父本及 Train 条件检查修改指纹与相似度，再执行可选语法检查和同批父子 Train 探测。GEPA 的完美批次跳过由编排负责，最终值去重由 Filter 执行。组合 Filter 的恢复身份覆盖去重实现、同批比较实现及增益计算。唯一快筛入口及编排关系见 [S_21 §7](S_21_orchestration.md#7-population-编排)。
+NoveltyAndMinibatchGuard 先按相同父本及 Train 条件检查修改指纹与相似度，再执行可选语法检查和同批父子 Train 探测。GEPA 的完美批次跳过由编排负责，最终值去重由 Filter 执行。已提交的 Filter 决策和探测报告均按原逻辑调用复用。唯一快筛入口及编排关系见 [S_21 §7](S_21_orchestration.md#7-population-编排)。
 
 ### 3.11 报告式 Diagnose 与 Agentic Optimize
 
@@ -254,7 +258,7 @@ AgenticDiagnoser 继承并复用 AgenticMutator 的暂存、CLI 协议、嵌套�
 
 AgenticMutator 提供 `platform_instructions()`、`prepare_session(workspace,state,prompt_file,ctx)`、`diagnosis_prompt(diagnosis,ctx)` 与 `history_prompt(ctx,state)` 扩展点。默认保持原交付规则、完整诊断和历史渲染，会话准备为空；现有 `delivery_instructions` / `prepare_delivery` 扩展点继续有效。宿主子类可按角色投影上下文、配置 UID 和只读资源，执行、进程清理与暂存交接分别遵循 S_10 和 S_15。CANNBench 实现子类移除历史和原始反馈，诊断子类限制初始历史预算，不改变其他通用算子的默认输入。
 
-默认注册名 optimize/agentic_mutator，对应 library.operators.optimize.agentic_mutator.AgenticMutator；retry_safe=false，不需要 worker.model。objective 默认保持现有行为与公共接口、依据任务/诊断/经验改进产物，用户可覆盖，但不能覆盖平台交付协议和 Scope。默认后端 workswarm，command/model/provider 留空时分别采用后端可执行名和后端自身模型配置。执行和回执限额见 [S_15](S_15_agent-components.md#外部-agent-请求与暂存交接)。示例位于 library/recipes/agentic.yaml。
+默认注册名 optimize/agentic_mutator，对应 library.operators.optimize.agentic_mutator.AgenticMutator；retry_safe=false，不需要 worker.model。objective 默认保持现有行为与公共接口、依据任务/诊断/经验改进产物，用户可覆盖，但不能覆盖平台交付协议和 Scope。默认后端 workswarm，command/model/provider 留空时分别采用后端可执行名和后端自身模型配置。执行和回执限额见 [S_15](S_15_agent-components.md#外部-agent-请求与暂存交接)。示例位于 examples/jiuwenswarm_harness/agentic.yaml。
 
 Optimize 使用当前父本可见资源、诊断、历史与 Scope 制定编辑任务。默认提示要求通过受限文件修改交付源码，验证与接纳仍由平台负责。Worker 返回完成回执和经校验的实际差异；Optimize 解释合法增删改或无改动，再用 CandidateWorkspace 应用。CLI 正常退出只是交付核验的输入。写回 I/O 失败时 Kernel 丢弃本次候选，普通外部 Candidate 实现没有事务承诺。平台保存实际操作和权限结果，不以 Agent 自报改动替代真实 Diff。
 
@@ -295,7 +299,7 @@ Optimize 使用当前父本可见资源、诊断、历史与 Scope 制定编辑�
 - 零分表示失败的评测缺失项按 0 汇总，全部计划项计入分母；失败原因和实际判分覆盖率保留，完整且可比的结果可以进入 Gate。
 - 含失败计分的基线可以初始化可选父本；阶段恢复沿用原事实，已保存的接受终态不重复晋升。
 
-验证入口：[六类算子行为测试](../../../../tests/library/operators/)、[基础算子闭环](../../../../tests/integration/pipelines/test_basic_operator_pipeline.py)、[test_kernel_runtime.py](../../../../tests/integration/recovery/test_kernel_runtime.py)。
+验证入口：[通用算子测试](../../../../tests/library/common/operators/)及[算法专用测试](../../../../tests/library/algorithms/)、[基础算子闭环](../../../../tests/integration/pipelines/test_basic_operator_pipeline.py)、[test_kernel_runtime.py](../../../../tests/integration/recovery/test_kernel_runtime.py)。
 
 
 ## 通用产物策略与任务知识
@@ -306,7 +310,7 @@ Optimize 使用当前父本可见资源、诊断、历史与 Scope 制定编辑�
 
 角色清单至少有两个条目，显式 `num_agents` 须匹配清单长度。每个角色有唯一 `id`、`editable` 及二选一的 `objective` 或 `objective_file`。目标文件须为 `context/` 下可见、非空、只读的 UTF-8 文件。任务的 `joint` 或 `adversarial` 表示目标，调度和轮次交接按 [S_21 群体产物编排](S_21_orchestration.md#14-群体产物编排) 执行。
 
-`group_lexicographic` 将指标名的 `{agent}` 替换成角色 ID，按 `criteria` 的顺序和方向比较同条件的完整 Val 报告，仅严格改善时接受。划分或完整性不符合时拒绝。评估条件不同、指标方向不匹配、值缺失或非有限数时报告错误。通用 Filter 检查候选合法性，任务侧负责训练完成性、学习方向和审计。 [指标比较实现](../../../../library/operators/gate/group_lexicographic.py)
+`group_lexicographic` 将指标名的 `{agent}` 替换成角色 ID，按 `criteria` 的顺序和方向比较同条件的完整 Val 报告，仅严格改善时接受。划分或完整性不符合时拒绝。评估条件不同、指标方向不匹配、值缺失或非有限数时报告错误。通用 Filter 检查候选合法性，任务侧负责训练完成性、学习方向和审计。 [指标比较实现](../../../../library/common/operators/gate/group_lexicographic.py)
 
 - 原生 Jiuwen 会话默认只开放文件工具；训练可显式配置 bash、trusted_dirs，max_turns/max_tokens 可为 null，仍受墙钟与原生权限约束。专用实验容器可显式 allow_local_execution=true，使用原生宿主配置 permissions.file_guard.enabled=false 允许本地训练，非容器拒绝；默认不启用。shell_type=bash 通过原生工具参数指令提供，不改写 BashTool。max_turns=null 同步 react.max_iterations=null，显式工具列表关闭渐进工具替换。原生输出保持 32 MiB 有界容量。当前只导入正常完成且身份、停止与历史验证通过的交付，不启用超时草稿收集。
 - 通用 Agent 可配置 workspace_uid，沿用既有 Worker 探针和暂存目录授权；不改写宿主的会话、Recipe 或审批实现。
@@ -318,10 +322,14 @@ Optimize 使用当前父本可见资源、诊断、历史与 Scope 制定编辑�
 artifact_single_agent支持可选role_agents映射，键为任务agent_id，值沿用Agentic命令配置协议。Optimize根据受管上下文的agent_id选择对应Worker，缺失绑定时报错；该字段来自可信Recipe配置，候选不能决定自己的后端。未提供映射时沿用原Worker行为。角色可修改范围仍由任务editable与平台Scope共同收窄；选用不同Worker不改变Scope与Gate。
 
 
-### 任务函数 Filter / Gate
+### 任务函数与产物模型调用
 
-注册项 task_function_filter 与 task_function_gate 接收可信的 function: {module, name} 和 parameters 映射。前者调用任务 check 函数，后者调用任务准入函数；必须返回 Decision，否则作为算子失败。Gate 保留 decide 和 decide_paired，pairwise 缺省传 None。任务规则、领域指标和检查实现归任务，通用调用器不识别领域名称；函数不得自行修改受管候选、晋升、计量或归档，须满足声明的 retry_safe 语义。
+`artifact_diagnoser` 和 `artifact_patch` 可用 `config.function` 指定可信任务函数，并以 `config.parameters` 传递关键字参数。函数引用使用 `module` 与 `name`，可用同模块的 `normalize_parameters` 将 Recipe 相对路径解析为绝对路径并校验任务参数。受管模型调用与输出格式沿用原实现。
 
+- `ArtifactDiagnoser` 调用 `function(parent, rollout, **parameters)`，要求返回 `ArtifactDiagnosisInput`。任务选择可见文件和诊断维度、补充模型数据及指引，并可提供缺省验收项。算子检查公开 Train 结果属于当前父本。`output_retries` 默认为 0，可设为 0–3 次，用独立的记录键归档重复采样。
+- `ArtifactPatch` 调用 `function(candidate, diagnosis, **parameters)`，要求返回 `ArtifactPatchInput`。任务函数从候选读取可见文件和访问权限并返回文件列表、整文件写入白名单、行数上限、模型数据和指引。模型操作须落在所选的现有可编辑文件内，整文件写入须命中白名单。算子在写入前拒绝空批次、删除和累计超限的操作，实际应用仍经过候选工作区的 Scope。
+
+`task_function_filter` 与 `task_function_gate` 使用同一函数配置形式。Filter 交接原 `check` 参数，Gate 交接两份正式报告、成对报告及上下文。缺少成对报告时传入 `None`。结果须为 `Decision`，异常进入受管失败路径。任务函数只通过相应入参读取公开材料，候选写入、评分、晋升、计量与归档由各自的受管入口执行。
 
 通用 Agent 诊断临时工作区预建空 .diagnosis/REPORT.md，列为唯一可编辑输出，兼容仅修改已有文件的 Worker。父产物和上下文保持只读，空报告仍拒绝，报告不进入父快照。详见 B_20261124_1600_diagnosis-report-initialization。
 
@@ -334,10 +342,6 @@ artifact_group的rollout_workers与optimization_workers独立：前者控制整�
 artifact_single_agent支持可选role_agents映射，键为任务agent_id，值沿用Agentic命令配置协议。Optimize根据受管上下文的agent_id选择对应Worker，缺失绑定时报错；该字段来自可信Recipe配置，候选不能决定自己的后端。未提供映射时沿用原Worker行为。角色可修改范围仍由任务editable与平台Scope共同收窄；选用不同Worker不改变Scope与Gate。
 
 通用群体流程将产物和harness都视为文件候选。候选的执行语义、规则、知识、接口、目标与评分留在任务文件和Target/Benchmark，算子不分支识别狼人杀或俄罗斯方块。native_edit Worker在原生进程结束且清理确认后提供当前文件；普通模型失败和期限结束不等于候选无文件，也不等于质量通过。正式评分和晋升归任务评估及Gate。
-
-### 任务函数 Filter / Gate
-
-注册项 task_function_filter 与 task_function_gate 接收可信的 function: {module, name} 和 parameters 映射。前者调用任务 check 函数，后者调用任务准入函数；必须返回 Decision，否则作为算子失败。Gate 保留 decide 和 decide_paired，pairwise 缺省传 None。任务规则、领域指标和检查实现归任务，通用调用器不识别领域名称；函数不得自行修改受管候选、晋升、计量或归档，须满足声明的 retry_safe 语义。 所选函数的定义模块参与 implementation_dependencies 和冻结源码身份；函数实现变化后新建运行，不能在恢复时沿用旧身份。
 
 群体编排另支持rollout_workers（默认1），与optimization_workers独立。rollout_workers限制任务执行阶段的受管并发，不改变选题、身份规则或Optimize人数；新任务可复用同一配置，不需要修改通用调度。两者都必须被loop.concurrency总容量覆盖。默认串行时不向旧归一化配置增加新字段。
 
@@ -366,6 +370,6 @@ agent_tree_selector提示词要求将父本/谱系经历多轮或多个独立子
 
 ## 通用批量函数 Select
 
-`batch_function_selector`由library/operators/select/batch_function.py维护，实现multiple_parents=True，配置count/function(module,name)/parameters。可信函数签名为function(versions, history, *, count, ctx, **parameters)，返回ParentSelection；包装器检查配置签名及数量、可选身份、理由和池覆盖约束，异常不降级。可信函数应确定性、除ctx.record外无副作用；函数源文件参与implementation_dependencies冻结。原单父本Selection及AgentTreeSelector保留。
+`batch_function_selector`由library/common/operators/select/batch_function.py维护，实现multiple_parents=True，配置count/function(module,name)/parameters。可信函数签名为function(versions, history, *, count, ctx, **parameters)，返回ParentSelection；包装器检查配置签名及数量、可选身份、理由和池覆盖约束，异常不降级。可信函数应确定性、除ctx.record外无副作用；函数源文件参与implementation_dependencies冻结。原单父本Selection及AgentTreeSelector保留。
 
 quality_exploration.select_parents是独立的通用具体策略，默认四权重质量0.4、近期子代收益0.2、探索0.25、停滞0.15；按(Q*wq+G*wg+E*we-S*ws)/sum(weights)排序。同分按ID，父本不足先覆盖后加临时访问重算探索项。Q为当前池质量min-max（同分0.5），G为最近5次正相对收益均值相对池最大值，E=1/sqrt(1+n+k)，S=s/(1+s)。完整评分/no_change/Filter拒绝纳入已结束探索，缺正式评分的failed保守排除。默认最小相对收益0，可按噪声配置；无历史不是停滞。记录parent-priorities全部分项与分配，不自动调用模型或评测。该例子的函数参数可替换，不属于底座排序不变量。

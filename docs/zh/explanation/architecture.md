@@ -39,7 +39,7 @@ CO-RSI 把可替换的演进策略建立在共同的执行底座上。一次运�
 4. **提交阶段与版本结果。** 内核保存调用结果、评测、准入裁决和轮次终态。版本状态从正式记录重建，已形成的快照可以出现在候选历史里。
 5. **读取最终报告。** 在相应运行模式下，用 Test 评测最终选中的版本。报告读取已提交的事件和产物，整理成绩、候选变化和用量。日志与观测流辅助排障。
 
-[默认编排](../../../library/orchestrators/default.py) · [内核运行](../../../src/corsi/kernel/runtime.py) · [报告重建](../../../src/corsi/substrate/reporting.py)
+[默认编排](../../../library/common/orchestrators/default.py) · [内核运行](../../../src/corsi/kernel/runtime.py) · [报告重建](../../../src/corsi/substrate/reporting.py)
 
 ## 模块索引与扩展位置
 

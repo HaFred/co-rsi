@@ -15,7 +15,7 @@ from corsi.reports import comparison as comparison
 from corsi.reports import publication
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
-from tests.support.experiment_pair_conditions_fixtures import (
+from tests.reports.pair_conditions import (
     config,
     finished,
     identities,
@@ -121,7 +121,18 @@ def test_sealed_only_comparison_skips_only_both_missing_zero_splits(tmp_path):
 
 
 def test_frozen_transfer_groups_with_audited_source_initial_resources(tmp_path, monkeypatch):
-    baseline, candidate, left, right, _, _ = transfer_fixture(tmp_path, monkeypatch)
+    from tools import verify_experiment_pair
+
+    baseline, candidate, left, right, source_report, provenance = transfer_fixture(
+        tmp_path, monkeypatch
+    )
+    monkeypatch.setattr(verify_experiment_pair, "read_report", lambda _: source_report)
+    result = verify_experiment_pair.verify(baseline, candidate, source_run=right["transfer_from"])
+    assert result["passed"] and result["mode"] == "frozen_transfer"
+    assert result["model_calls"] == 0
+    assert result["source_selected_version"] == provenance["selected_version"]
+    assert result["source_selected_initial"] is False
+    assert result["changed_input_files"] == sorted(provenance["files"])
     a, b = finished(frozen=True), finished(0.75, frozen=True)
     assert catalog.pair_condition(baseline, left, a) == catalog.pair_condition(candidate, right, b)
     assert comparison.tree(baseline / "input/source") != comparison.tree(candidate / "input/source")

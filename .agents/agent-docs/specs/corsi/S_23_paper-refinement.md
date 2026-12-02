@@ -4,25 +4,26 @@ title: 论文优化与裁决规约
 type: S
 author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
-updated: '2026-11-24'
+updated: '2026-12-01'
 modules:
 - examples/paper_refinement
 - plugins/rsi-lab
-- library/operators
+- library/common/operators
 - src/corsi/adapters/benchmarks/paper
 - src/corsi/adapters/targets
 files:
 - examples/paper_refinement/recipe.yaml
-- library/operators/filter/paper.py
-- library/operators/filter/_paper_latex.py
+- examples/paper_refinement/checks.py
+- examples/paper_refinement/task.py
+- examples/paper_refinement/_paper_latex.py
 - plugins/rsi-lab/tools/rsi_lab_core.py
-- library/operators/gate/paper.py
+- examples/paper_refinement/gate.py
 - src/corsi/adapters/targets/paper.py
 - src/corsi/adapters/benchmarks/paper/benchmark.py
 - src/corsi/adapters/benchmarks/paper/pairwise_evaluator.py
 - src/corsi/adapters/benchmarks/paper/judge/decision.py
 - tests/integration/pipelines/test_paper_recipe.py
-- tests/library/operators/gate/test_paper_admission.py
+- tests/examples/paper_refinement/test_admission.py
 designs:
 - D-20261112-2041-paper-artifact-refinement
 ---
@@ -33,9 +34,13 @@ designs:
 
 ## 1. 输入、候选与完整性
 
-官方 case-0 的根快照包含 `main.tex`、`sections/*.tex`、`refs.bib` 和 `evidence/**`。正文可写；文献库和冻结数字、引用与论断证据可读，且保持原字节。框架按 [Scope](S_03_surface-permissions.md) 核对实际改动。 `PaperSnapshotTarget` 从指定快照组装文稿，任务准备及私有评分输入由 `PaperJudgeBenchmark` 管理。
+官方初始文稿位于 `examples/paper_refinement/seed/`，对应历史记录中的 case-0。根快照包含 `main.tex`、`sections/*.tex`、`refs.bib` 和 `evidence/**`。正文可写；文献库和冻结数字、引用与论断证据可读，且保持原字节。框架按 [Scope](S_03_surface-permissions.md) 核对实际改动。 `PaperSnapshotTarget` 从指定快照组装文稿，任务准备及私有评分输入由 `PaperJudgeBenchmark` 管理。
 
-`PaperIntegrityGuard` 检查 Scope、引用、数字、图、结构、改动比例及 LaTeX 构建，保留具体失败阶段及原因。有硬失败时结束候选筛选，不为该候选发起正式 Judge；可继承问题仅按检查器的父稿对照规则处理。编译结果可复用，`chktex` 警告作为诊断。公共快照与 Diff 完整性见 [S_02](S_02_snapshot-management.md)。 [案例配方](../../../../examples/paper_refinement/recipe.yaml) · [L0 检查器](../../../../library/operators/filter/paper.py)
+正式 Recipe 绑定 `ArtifactDiagnoser`、`ArtifactPatch`、`TaskFunctionFilter` 和 `TaskFunctionGate`。Diagnose 的任务输入包括章节位置、最低分的两个 General 维度、L0 警告和公开证据白名单。模型输出引用可见文件、Train 题和已声明的量表维度。缺失验收清单时补缺省清单，无效结构化响应可重试一次。
+
+Optimize 从诊断定位到的可编辑文件出发，将主文件、引言及结论纳入局部视图。通用 Patch 仅允许替换视图内可编辑文件、重写白名单内已有章节，拒绝删除、空批次和超过 400 行的改动。论文任务为模型提供证据和写作指引，框架在提交前应用 Scope 并核对实际差异。
+
+`TaskFunctionFilter` 调用 `check_artifact` 检查只读材料、引用、数字、图片与参考标签、结构、diff 比例及 LaTeX 构建，保留具体失败阶段及原因。有硬失败时结束候选筛选，不为该候选发起正式 Judge；可继承问题仅按检查器的父稿对照规则处理。编译结果可复用，`chktex` 警告作为诊断。公共快照与 Diff 完整性见 [S_02](S_02_snapshot-management.md)。 [案例配方](../../../../examples/paper_refinement/recipe.yaml) · [L0 检查器](../../../../examples/paper_refinement/checks.py)
 
 ## 2. Judge 报告与交接
 
@@ -43,7 +48,7 @@ Train 用章节级 General 反馈；Gate 用同条件的父稿和候选正式 L1
 
 缺少成对评估端口、成对回执不是映射，或 `outcome` 不在支持集合内时，Gate 报配置错误（`OperatorConfigurationError`）。L1 通过且成对端口返回受支持的 `outcome=invalid` 时，Gate 记录 `abstain:invalid`。
 
-`evaluation.pairwise` 绑定 `PaperPairwiseEvaluator`。默认 `skip_when_l1_rejects=true`；其 `l1_min_delta` 应与 `PaperPairedGate` 一致，默认 0。通过 L1 时，L2 对候选和本轮父稿去标识，以交换顺序的两次评判归一到同一对快照。裁判条件与文稿进入缓存身份，缓存和判分用量沿用 [S_05](S_05_evaluation-engine.md) 和 [S_06](S_06_call-metering.md)。 [双向比较](../../../../src/corsi/adapters/benchmarks/paper/pairwise_evaluator.py)
+`evaluation.pairwise` 绑定 `PaperPairwiseEvaluator`。默认 `skip_when_l1_rejects=true`；其 `l1_min_delta` 应与任务 Gate 一致，默认 0。通过 L1 时，L2 对候选和本轮父稿去标识，以交换顺序的两次评判归一到同一对快照。裁判条件与文稿进入缓存身份，缓存和判分用量沿用 [S_05](S_05_evaluation-engine.md) 和 [S_06](S_06_call-metering.md)。 [双向比较](../../../../src/corsi/adapters/benchmarks/paper/pairwise_evaluator.py)
 
 ## 3. 裁决表
 
@@ -60,14 +65,16 @@ Train 用章节级 General 反馈；Gate 用同条件的父稿和候选正式 L1
 | L1 通过，位置冲突或无效比较 | 比较两种顺序 | 否，弃权 | `abstain:position_conflict` 或 `abstain:invalid` |
 | L1 通过，平局 | 比较两种顺序 | 仅 `accept_tie=true` | `accept:tie` 或 `reject:tie` |
 
-显式关闭跳过可执行 L2，但 Gate 仍优先执行 L1 裁决。跳过回执含 `outcome=skipped` 和 `skipped_because`；L2 阶段裁决的原因包含 `l2_reference=parent`，Gate 在原因码后附上父子分数、L2 结果和阈值事实。弃权表示无法可靠裁决，拒绝表示已触发明确规则。两者均不晋升。 [原因码实现](../../../../src/corsi/adapters/benchmarks/paper/judge/decision.py) · [Gate](../../../../library/operators/gate/paper.py)
+显式关闭跳过可执行 L2，但 Gate 仍优先执行 L1 裁决。跳过回执含 `outcome=skipped` 和 `skipped_because`；L2 阶段裁决的原因包含 `l2_reference=parent`，Gate 在原因码后附上父子分数、L2 结果和阈值事实。弃权表示无法可靠裁决，拒绝表示已触发明确规则。两者均不晋升。 [Gate 规则与原因码](../../../../examples/paper_refinement/gate.py)
 
 ## 4. 版本交付和验证入口
 
-交付从报告中的 `selected_version` 读取框架提交的选中快照。归档也保留未接受的候选、尝试终态和裁决理由。RSI Lab 通过 [产物模板](../rsi-lab/S_01_artifact-recipes.md) 启动并导出该版本。验证入口包括 [论文闭环](../../../../tests/integration/pipelines/test_paper_recipe.py)、[Gate 原因码](../../../../tests/library/operators/gate/test_paper_admission.py) 和 [双向比较及缓存](../../../../tests/adapters/benchmarks/paper/judge/test_judge_pairwise.py)。
+已安装 wheel 包含正式配方、`seed/` 中的初稿及公开证据、任务函数和 LaTeX 构建代码。显式旧 Paper 算子引用在新建运行装配时转换为通用绑定。冻结旧绑定的运行可读取归档，继续执行需要原版本。
+
+交付从报告中的 `selected_version` 读取框架提交的选中快照。归档也保留未接受的候选、尝试终态和裁决理由。RSI Lab 通过 [产物模板](../rsi-lab/S_01_artifact-recipes.md) 启动并导出该版本。验证入口包括 [论文闭环](../../../../tests/integration/pipelines/test_paper_recipe.py)、[Gate 原因码](../../../../tests/examples/paper_refinement/test_admission.py) 和 [双向比较及缓存](../../../../tests/adapters/benchmarks/paper/judge/test_judge_pairwise.py)。
 
 ## 5. 候选差异与构建产物
 
 候选源文件按 `snapshot_id` 从 `run/snapshots/` 读取。文件差异以该快照自身的 `parent_id` 为基线，与父快照同路径的文本比较。父快照可读而文件是新增时，以空文本为基线。根稿、父快照不可读或无法进行文本比较时，返回文件内容或相应状态，diff 为空。
 
-PDF 构建键与 L0 编译缓存共用口径，由编译源树摘要、编译镜像摘要及主 TeX 文件确定。编译源树排除 `private/`。预览以所选快照定位 `<cache_dir>/build/<key>/result.json` 和主文件对应的 PDF。没有构建结果时可请求编译，完成后返回构建状态与诊断。缓存 PDF 生成的页图存放在运行目录的 `paper-preview/<key>/`。这些派生文件独立于正式的版本接受记录。 [构建实现](../../../../library/operators/filter/_paper_latex.py) · [产品预览接口](../rsi-lab/S_01_artifact-recipes.md#论文候选预览)
+PDF 构建键与 L0 编译缓存共用口径，由编译源树摘要、编译镜像摘要及主 TeX 文件确定。编译源树排除 `private/`。预览以所选快照定位 `<cache_dir>/build/<key>/result.json` 和主文件对应的 PDF。没有构建结果时可请求编译，完成后返回构建状态与诊断。缓存 PDF 生成的页图存放在运行目录的 `paper-preview/<key>/`。这些派生文件独立于正式的版本接受记录。 [构建实现](../../../../examples/paper_refinement/_paper_latex.py) · [产品预览接口](../rsi-lab/S_01_artifact-recipes.md#论文候选预览)

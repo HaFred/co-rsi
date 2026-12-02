@@ -15,7 +15,7 @@ def runtime_identity(value):
         config.get("benchmark"),
         *config.get("operators", {}).values(),
     ]
-    optional = (("model", "client"), ("experience", "operator"), ("pairwise", "evaluator"), ("batch", "score"))
+    optional = (("model", "client"), ("experience", "operator"), ("pairwise", "evaluator"))
     for section, field in optional:
         owner = config.get(section)
         if isinstance(owner, dict):

@@ -8,14 +8,10 @@
 
 ## How-to
 
-- [Add benchmark](en/how-to/add-benchmark.md)
-- [Add a harness](en/how-to/add-harness.md)
+- [Developing CO-RSI (Chinese)](zh/how-to/develop-corsi.md): algorithms, benchmarks and harnesses
 - [Install](en/how-to/install.md)
 - [Manage existing runs](en/how-to/manage-runs.md)
 - [Run in workswarm](en/how-to/run-in-workswarm.md)
-- [Add an evolution algorithm](en/how-to/add-algorithm.md)
-- [Write an Operator and verify a stage policy](en/how-to/write-operator.md)
-- [Write an Orchestrator and verify recovery](en/how-to/write-orchestrator.md)
 
 ## Reference
 

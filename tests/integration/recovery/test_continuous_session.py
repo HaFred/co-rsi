@@ -9,10 +9,10 @@ import pytest
 from corsi.adapters.workers.continuous_session.manager import read_json
 from corsi.contracts.models import DiagnosisReport
 from corsi.contracts.validation import InvalidOperatorOutput
-from library.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
-from tests.support.candidate_factory import candidate
-from tests.support.continuous_session_mutator_fixtures import config, context
-from tests.support.continuous_session_mutator_fixtures import (
+from library.common.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
+from tests.adapters.workers.candidate_workspace import candidate
+from tests.adapters.workers.continuous_session.session_inputs import config, context
+from tests.adapters.workers.continuous_session.session_inputs import (
     fixture_import_path as fixture_import_path,
 )
 

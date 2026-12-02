@@ -80,7 +80,13 @@ def build(raw, *, counts, seed, scoring="skillopt_hard_f1"):
         for line in blobs[name].decode("utf-8").splitlines():
             row = load_json_strict(line)
             row_error = "Invalid SearchQA source row"
-            if not isinstance(row, dict) or set(row) != {"id", "input", "answers", "grader", "metadata"}:
+            if not isinstance(row, dict) or set(row) != {
+                "id",
+                "input",
+                "answers",
+                "grader",
+                "metadata",
+            }:
                 raise ValueError(row_error)
             if row["grader"] != "qa" or row["metadata"] != {"task_type": "searchqa"}:
                 raise ValueError(row_error)
@@ -95,7 +101,11 @@ def build(raw, *, counts, seed, scoring="skillopt_hard_f1"):
                 raise ValueError(row_error)
             context, separator, question = row["input"][len(PREFIX):].rpartition(SEPARATOR)
             has_context_question = bool(context.strip()) and bool(question.strip())
-            if not separator or not has_context_question or PREFIX + context + SEPARATOR + question != row["input"]:
+            if (
+                not separator
+                or not has_context_question
+                or PREFIX + context + SEPARATOR + question != row["input"]
+            ):
                 raise ValueError("SearchQA prompt cannot be reconstructed losslessly")
             question_id = digest(" ".join(question.split()).casefold().encode())
             if row["id"] in ids or question_id in questions:
@@ -187,8 +197,6 @@ def validate(config):
     files = options.get("splits") if isinstance(options, dict) else None
     if not isinstance(files, dict) or "test" not in files or files.keys() - set(SPLITS):
         raise ValueError("Local QA requires options.splits.test and accepts train and val")
-    if "train" in files and "val" not in files:
-        raise ValueError("Local QA with Train requires a Validation file")
     for split, path in files.items():
         required_text(path, f"{split} path")
 
@@ -289,7 +297,9 @@ def verify_local_dataset(path, scoring):
     membership_error = "Invalid QA dataset membership or files"
     if not isinstance(members, dict) or "test" not in members or members.keys() - set(SPLITS):
         raise ValueError(membership_error)
-    if not isinstance(checksums, dict) or checksums.keys() != {f"{split}.jsonl" for split in members}:
+    if not isinstance(checksums, dict) or checksums.keys() != {
+        f"{split}.jsonl" for split in members
+    }:
         raise ValueError(membership_error)
     splits = {}
     for split in members:

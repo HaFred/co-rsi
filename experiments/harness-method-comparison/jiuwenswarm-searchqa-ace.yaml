@@ -90,7 +90,7 @@ orchestrator:
     seed: 42
   operators:
     rollout:
-      module: library.operators.rollout.epoch_batch
+      module: library.common.operators.rollout.epoch_batch
       name: EpochBatchSampler
     diagnose:
       config:
@@ -102,7 +102,7 @@ orchestrator:
           paths:
           - prompts/system.md
         history_enabled: false
-      module: library.operators.diagnose.ace_playbook_reflector
+      module: library.algorithms.ace.operators.diagnose.ace_playbook_reflector
       name: ACEPlaybookReflector
     optimize:
       config:
@@ -111,13 +111,13 @@ orchestrator:
           kind: instruction
           paths:
           - prompts/system.md
-      module: library.operators.optimize.ace_playbook_updater
+      module: library.algorithms.ace.operators.optimize.ace_playbook_updater
       name: ACEPlaybookUpdater
       workspace:
         max_operations: 4
         resource_validator: corsi.agents.jiuwenswarm:validate_agent
     filter:
-      use: syntax_check
+      use: resource_guard
       config:
         required_entries:
           prompts/system.md: true

@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from tests.support.experience_operator_fixtures import make
+from tests.library.common.experience.history_pipeline import make
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Managed Kernel requires POSIX")
 

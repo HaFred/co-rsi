@@ -6,7 +6,7 @@ import pytest
 
 from corsi.adapters.shared.native_options import native_llm, native_options, normalize_native
 from corsi.adapters.targets.harness.legacy import SnapshotHarness
-from tests.support.jiuwenswarm_options_fixtures import native
+from tests.adapters.jiuwenswarm_options import native
 
 
 def test_task_bridge_policy_does_not_change_fixed_native_model_api(monkeypatch):

@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 from tests.support.liteagent_http import provider
@@ -43,7 +44,11 @@ def test_installed_wheel_check_prepare_relocate_run_resume(tmp_path):
             tool["function"]["name"] == "write_file" for tool in request.get("tools", [])
         )
         choice = response["choices"][0]
-        if can_edit and not any(message["role"] == "tool" for message in messages):
+        if "baseline_texts" in text:
+            choice["message"]["content"] = json.dumps({
+                "prompts/system.md": "WHEEL_MARKER: follow the requested task format.",
+            })
+        elif can_edit and not any(message["role"] == "tool" for message in messages):
             choice.update(
                 finish_reason="tool_calls",
                 message=dict(
@@ -95,7 +100,7 @@ def test_installed_wheel_check_prepare_relocate_run_resume(tmp_path):
 
     assert command("agent", "check")["ready"]
     # Test-only material is transferred as an external Recipe, independently of the wheel.
-    from tests.support.harness import prepare
+    from tests.agents.smoke_recipe import prepare
 
     prepare(tmp_path / "prepared")
     recipes = subprocess.check_output(
@@ -108,23 +113,26 @@ from pathlib import Path
 import sys
 import yaml
 from corsi.kernel.recipe import normalize_recipe
-from library.catalogs import paper_artifact_registry
-
-assert callable(paper_artifact_registry)
-from library.operators._shared.ace import playbook
+from corsi.kernel.runtime import operator_class
+assert files('examples').joinpath('artifact_optimization/artifact_single.yaml').is_file()
+assert files('examples').joinpath('artifact_optimization/artifact_group.yaml').is_file()
+from library.algorithms.ace.operators._shared.ace import playbook
 assert callable(playbook.split)
-modules = {item.name for item in files('library.operators').iterdir() if item.name.endswith('.py')}
-assert modules == {'__init__.py', '_artifact_task.py'}
+modules = {item.name for item in files('library.common.operators').iterdir() if item.name.endswith('.py')}
+assert modules == {'__init__.py', '_artifact_task.py', '_task_function.py'}
 base_path = Path(sys.argv[1])
 base = yaml.safe_load(base_path.read_text())
-for name in ('gepa', 'ace', 'ahe', 'opro'):
-    overlay = yaml.safe_load(files('library').joinpath('recipes', name + '.yaml').read_text())
+for name in ('gepa', 'ace', 'ahe', 'opro', 'rrsi'):
+    overlay = yaml.safe_load(files('library').joinpath('algorithms', name, 'recipe.yaml').read_text())
     config = dict(base, orchestrator=overlay['orchestrator'], loop={**base['loop'], *\
 *overlay['loop']})
     normalized = normalize_recipe(config, base_dir=base_path.parent, components=False)
     operators = normalized.config['orchestrator']['operators']
     if name == 'ahe':
         assert operators['gate']['name'] == 'AHEAttributionGate'
+        assert operator_class(operators['filter']).__name__ == 'AHEManifestFilter'
+    if name == 'opro':
+        assert operator_class(operators['filter']).__name__ == 'ResourceGuard'
     print(name, len(operators))
 """,
             str(tmp_path / "prepared" / "recipe.yaml"),
@@ -133,7 +141,7 @@ for name in ('gepa', 'ace', 'ahe', 'opro'):
         env=environment,
         text=True,
     )
-    assert recipes.splitlines() == ["gepa 6", "ace 4", "ahe 5", "opro 7"]
+    assert recipes.splitlines() == ["gepa 6", "ace 4", "ahe 5", "opro 3", "rrsi 6"]
     assert (
         command("agent", "plan", "--config", "builtin:searchqa/evolution.yaml")["status"]
         == "planned"
@@ -206,13 +214,30 @@ print(json.dumps(load_experiment('builtin:hello_world/jiuwenswarm.yaml')['config
         ]
 
 
+        recipe_path = tmp_path / "relocated" / "recipe.yaml"
+        recipe = yaml.safe_load(recipe_path.read_text())
+        library = Path(origin).parents[1] / "library"
+        opro = yaml.safe_load((library / "algorithms/opro/recipe.yaml").read_text())
+        recipe["orchestrator"] = opro["orchestrator"]
+        recipe["orchestrator"]["config"]["candidate_count"] = 1
+        recipe["loop"].update(opro["loop"], max_attempts=1)
+        recipe_path.write_text(yaml.safe_dump(recipe))
+        opro_run = tmp_path / "opro"
+        result = command("run", "--recipe", recipe_path, "--output", opro_run, env=configured)
+        assert result["attempts"][0]["terminal"]["event"]["status"] == "evaluated"
+        assert result["selected_evaluation"]["evaluation_id"] == "attempt-0-candidate-0:candidate-train"
+        report = command("report", "--output", opro_run, env=without_credentials)
+        assert [row["split"] for row in report["evaluations"]] == ["train", "train"]
+        count = len(requests)
+        assert command("run", "--resume", "--output", opro_run, env=configured) == result
+        assert len(requests) == count
+
+
 @pytest.mark.skipif(
     not os.environ.get("CORSI_INSTALLED_PYTHON"), reason="installed-wheel interpreter not selected"
 )
 def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
     import re
-
-    import yaml
 
     from corsi.adapters.benchmarks.searchqa import data
 
@@ -295,3 +320,64 @@ def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
         path.unlink()
         assert command("evaluate", "--resume", "--output", root)["metrics"] == result["metrics"]
         assert len(requests) == 1
+
+
+@pytest.mark.skipif(
+    not os.environ.get("CORSI_INSTALLED_PYTHON"), reason="installed-wheel interpreter not selected"
+)
+def test_installed_wheel_runs_and_resumes_paper_recipe(tmp_path):
+    from tests.integration.pipelines import paper_worker
+
+    shutil.copyfile(paper_worker.__file__, tmp_path / "paper_worker.py")
+    environment = dict(os.environ, PYTHONPATH=str(tmp_path))
+    environment.pop("PYTHONHOME", None)
+    program = """
+from importlib.resources import files
+from pathlib import Path
+
+import corsi
+import yaml
+
+from corsi.kernel.assembly import create_run, resume_run
+from corsi.kernel.recipe import normalize_recipe
+from examples.paper_refinement import checks, gate, task
+
+paper = Path(str(files('examples').joinpath('paper_refinement', 'recipe.yaml')))
+assert 'site-packages' in str(corsi.__file__) and 'site-packages' in str(paper)
+paper_config = yaml.safe_load(paper.read_text())
+paper_config['worker'] = dict(
+    client=dict(module='paper_worker', name='PaperWorker'), model_name='offline', provider='test'
+)
+paper_config['orchestrator']['operators']['filter']['config']['parameters'].update(
+    compile_latex=False, cache_dir=str(Path('tex').resolve())
+)
+paper_config['evaluation']['benchmark']['config'].update(
+    fake_judge={}, l1_samples=2, judge_backoff_s=0
+)
+paper_config['loop']['max_attempts'] = 1
+paper_recipe = normalize_recipe(paper_config, base_dir=paper.parent)
+assert {stage: paper_recipe.config['orchestrator']['operators'][stage]['name']
+        for stage in ('diagnose', 'optimize', 'filter', 'gate')} == {
+    'diagnose': 'ArtifactDiagnoser', 'optimize': 'ArtifactPatch',
+    'filter': 'TaskFunctionFilter', 'gate': 'TaskFunctionGate',
+}
+assert paper.with_name('rsi-lab-artifact.yaml').is_file()
+assert paper.with_name('seed').joinpath('context', 'KNOWLEDGE.md').is_file()
+assert paper.with_name('seed').joinpath('evidence', 'numbers.json').is_file()
+assert all(callable(f) for f in (task.diagnosis_input, task.patch_input, checks.check_artifact, gate.admit))
+
+directory = Path('run')
+with create_run(paper_recipe, run_dir=directory) as run:
+    result = run.run()
+    root, candidate = run.candidates()
+    assert result['reason'] == 'attempt_limit' and result['selected_version'] == root['snapshot_id']
+    assert candidate['snapshot_id'] != root['snapshot_id']
+    assert candidate['status'] == 'rejected_gate' and '"l2": "skipped"' in candidate['reason']
+with resume_run(directory) as run:
+    assert run.run() == result
+"""
+    result = subprocess.run(
+        [os.environ["CORSI_INSTALLED_PYTHON"], "-c", program],
+        cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr

@@ -14,9 +14,9 @@ files:
 - src/corsi/contracts/validation.py
 - src/corsi/kernel/registry.py
 - library/catalogs.py
-- library/orchestrators/__init__.py
+- library/common/orchestrators/__init__.py
 - tests/kernel/test_registry.py
-updated: '2026-11-24'
+updated: '2026-12-01'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
@@ -131,7 +131,7 @@ RRSI screening 的正常拒绝也须产出 corsi.rrsi.screen.v1 回执：parent_
 
 `OperatorRegistry()` 创建空注册表，`builtin_registry()` 返回独立的内置注册表。注册和查询只处理引用，无需导入实现、创建客户端或调用用户组件。第三方组件通过显式登记接入。调用方在加载 Recipe 前完成登记，注册表不提供并发修改保证。
 
-`stage` 取小写阶段名，支持六个标准阶段和 `experience`、`batch_score`。历史 `mutate`、`guardrail` 在兼容入口归一化。注册名匹配 `[a-z][a-z0-9_]*`，系统按原大小写和空白检查。 `module` 和 `implementation` 必须是非空的点分 Python 标识符，`implementation` 可指向嵌套类。非法阶段、名称、引用、分类、重复注册及未知解析均抛出 `RegistryError`。失败注册保留原注册表。
+`stage` 取小写阶段名，支持六个标准阶段和 `experience`。历史 `mutate`、`guardrail` 在兼容入口归一化。注册名匹配 `[a-z][a-z0-9_]*`，系统按原大小写和空白检查。 `module` 和 `implementation` 必须是非空的点分 Python 标识符，`implementation` 可指向嵌套类。非法阶段、名称、引用、分类、重复注册及未知解析均抛出 `RegistryError`。失败注册保留原注册表。
 
 例如在 `builtin_registry()` 返回的注册表中以 `stage="select"` 注册 `my_selector`，再用 `list("select")` 核对它与 `greedy_best`。 `resolve("select", "my_selector")` 返回登记的实现。RRSI 条目需配合同名编排使用，连续会话算子经显式引用选择。CANNBench 专用算子注册表通过 `cannbench_registry()` 显式选择。 [CANNBench 专用算子分类](S_17_cannbench-product-tuning.md#专用算子分类)
 

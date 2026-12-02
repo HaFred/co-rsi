@@ -9,7 +9,7 @@ import pytest
 from corsi.contracts.models import Decision, ParentSelection
 from corsi.kernel.execution.supervisor import encode
 from corsi.orchestration.runtime import OrchestrationRuntime
-from tests.support.advanced_operators import report
+from tests.support.rollout_report import report
 
 
 def runtime():

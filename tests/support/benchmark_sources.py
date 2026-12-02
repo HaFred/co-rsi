@@ -5,31 +5,6 @@
 import pytest
 
 
-@pytest.fixture(name="aime_source")
-def aime_source(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.aime import data as data
-
-    raw = tmp_path / "raw"
-    raw.mkdir()
-    files = {}
-    for year, count in ((2025, 8), (2026, 8)):
-        payload = (
-            b"\n".join(
-                data.encode(
-                    dict(id=i, problem=f"{year} problem {i}: what is {i}+1?", answer=str(i + 1))
-                )
-                for i in range(count)
-            )
-            + b"\n"
-        )
-        name = f"aime{year}.jsonl"
-        (raw / name).write_bytes(payload)
-        files[name] = dict(url="fixture", sha256=data.digest(payload))
-    source = dict(benchmark="AIME", cache_key="fixture", license="fixture", files=files)
-    monkeypatch.setattr(data, "definition", lambda: source)
-    return raw
-
-
 @pytest.fixture(name="searchqa_source")
 def searchqa_source(tmp_path, monkeypatch):
     from corsi.adapters.benchmarks.searchqa import data as data

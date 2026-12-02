@@ -31,12 +31,15 @@ def _recipe_method(recipe):
     for binding in flow.get("operators", {}).values():
         if not isinstance(binding, dict):
             continue
+        from corsi.compatibility import reference
+
+        binding = reference(binding)
         module, name, config = binding.get("module"), binding.get("name"), binding.get("config", {})
         if not isinstance(config, dict):
             raise ValueError("Source operator configuration is invalid")
         if module in (
-            "library.operators.diagnose.native_methods",
-            "library.operators.optimize.native_methods",
+            "library.common.operators.diagnose.native_methods",
+            "library.common.operators.optimize.native_methods",
         ):
             if name in (
                 "MethodDiagnose",
@@ -49,37 +52,52 @@ def _recipe_method(recipe):
             elif name in ("LiteAgentHarnessOptimize", "HarnessOptimize"):
                 methods.add("ahe")
         elif module in (
-            "library.operators.diagnose.component_rca",
-            "library.operators.optimize.component_rca",
+            "library.common.operators.diagnose.component_rca",
+            "library.common.operators.optimize.component_rca",
         ) and name in ("ComponentDiagnose", "ComponentOptimize"):
             if config.get("policy", {}).get("strategy") == "component_rca":
                 methods.add("component")
         else:
             known = {
-                "library.operators.diagnose.gepa_reflection_diagnoser": (
+                "library.operators.diagnose.opro_history_diagnoser": (
+                    "OPROHistoryDiagnoser", "opro",
+                ),
+                "library.operators.optimize.opro_instruction_mutator": (
+                    "OPROInstructionMutator", "opro",
+                ),
+                "library.algorithms.gepa.operators.diagnose.gepa_reflection_diagnoser": (
                     "GEPAReflectionDiagnoser",
                     "gepa",
                 ),
-                "library.operators.optimize.gepa_instruction_mutator": (
+                "library.algorithms.gepa.operators.optimize.gepa_instruction_mutator": (
                     "GEPAInstructionMutator",
                     "gepa",
                 ),
-                "library.operators.diagnose.ace_playbook_reflector": (
+                "library.algorithms.ace.operators.diagnose.ace_playbook_reflector": (
                     "ACEPlaybookReflector",
                     "ace",
                 ),
-                "library.operators.optimize.ace_playbook_updater": ("ACEPlaybookUpdater", "ace"),
-                "library.operators.diagnose.opro_history_diagnoser": (
+                "library.algorithms.ace.operators.optimize.ace_playbook_updater": (
+                    "ACEPlaybookUpdater",
+                    "ace",
+                ),
+                "library.algorithms.opro.operators.diagnose.opro_history_diagnoser": (
                     "OPROHistoryDiagnoser",
                     "opro",
                 ),
-                "library.operators.optimize.opro_instruction_mutator": (
-                    "OPROInstructionMutator",
+                "library.algorithms.opro.operators.optimize.opro_text": (
+                    "OPROTextOptimizer",
                     "opro",
                 ),
-                "library.operators.diagnose.ahe_debugger": ("AHEDebugger", "ahe"),
-                "library.operators.optimize.ahe_agentic_mutator": ("AHEAgenticMutator", "ahe"),
-                "library.operators.optimize.ahe_liteagent_mutator": ("AHELiteAgentMutator", "ahe"),
+                "library.algorithms.ahe.operators.diagnose.ahe_debugger": ("AHEDebugger", "ahe"),
+                "library.algorithms.ahe.operators.optimize.ahe_agentic_mutator": (
+                    "AHEAgenticMutator",
+                    "ahe",
+                ),
+                "library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator": (
+                    "AHELiteAgentMutator",
+                    "ahe",
+                ),
             }
             if module in known and name == known[module][0]:
                 methods.add(known[module][1])
@@ -89,7 +107,7 @@ def _recipe_method(recipe):
     allowed = dict(
         gepa={"population", "benchmark_gepa", "flashrsi_gepa"},
         ace={"ace"},
-        opro={"batch", "benchmark_opro", "flashrsi_opro"},
+        opro={"opro", "batch", "benchmark_opro", "flashrsi_opro"},
         ahe={"ahe", "benchmark_ahe", "flashrsi_ahe"},
         component={"default"},
     )

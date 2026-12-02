@@ -6,12 +6,14 @@ import pytest
 
 from corsi.kernel.assembly import RunConflict, create_run, resume_run
 from tests.support.recipe import resolve
+from corsi.substrate.configuration import fields
+from tests.support.recipe_components import Benchmark
 
 
 def configure(recipe_config, *, attempts, splits):
     recipe_config["loop"]["max_attempts"] = attempts
     recipe_config["evaluation"]["benchmark"] = dict(
-        module="tests.support.sealed_only", name="SplitBenchmark", config=dict(splits=splits)
+        module=__name__, name="SplitBenchmark", config=dict(splits=splits)
     )
     return recipe_config
 
@@ -52,3 +54,40 @@ def test_search_requirements_are_not_relaxed(recipe_config, tmp_path, attempts, 
     with pytest.raises(RunConflict, match="required task splits"):
         with create_run(recipe, run_dir=tmp_path / "run"):
             pass
+
+
+class SplitBenchmark(Benchmark):
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        from corsi.compatibility import SPLITS
+
+        value = fields(config, dict(splits=["test"]))
+        value["splits"] = [SPLITS.get(split, split) for split in value["splits"]]
+        return value
+
+    @classmethod
+    def prepare(cls, config, context):
+        public = context.write_json("public/input.json", {"value": 1})
+        private = context.write_json("private/answer.json", {"answer": 1})
+        return dict(
+            schema_version=1,
+            tasks=[
+                dict(
+                    task_id=split,
+                    content_id="content-" + split,
+                    split=split,
+                    public_input={"data": public},
+                )
+                for split in config["splits"]
+            ],
+            public_artifacts=[public],
+            private_artifacts=[private],
+            conditions=dict(
+                grader_id=cls.grader_id,
+                runtime_id=cls.runtime_id,
+                metrics=cls.metrics,
+                failure_scores=None,
+                execution={},
+                grading={"answer": private},
+            ),
+        )

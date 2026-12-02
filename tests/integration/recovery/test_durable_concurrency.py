@@ -7,8 +7,8 @@ import pytest
 from corsi.contracts.models import OperatorContext
 from corsi.contracts.validation import InvalidOperatorOutput
 from corsi.orchestration.runtime import OrchestrationRuntime
-from tests.support.durable_concurrency import items, select_operator
-from tests.support.kernel_runtime import make_kernel
+from tests.integration.runtime.durable_selection import items, select_operator
+from tests.kernel.runtime_scenarios import make_kernel
 
 
 def test_complete_terminal_survives_reconstruction(tmp_path):
@@ -94,7 +94,7 @@ def test_process_crash_recovers_partial_batch_without_reexecuting_saved_calls(tm
     from corsi.kernel.execution.supervisor import ExecutionUncertain
 
     process = subprocess.run(
-        [sys.executable, "-m", "tests.support.concurrency_operators", str(tmp_path)],
+        [sys.executable, "-m", "tests.integration.recovery.concurrency_controls", str(tmp_path)],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)),
         capture_output=True,
         text=True,
@@ -105,7 +105,7 @@ def test_process_crash_recovers_partial_batch_without_reexecuting_saved_calls(tm
         tmp_path, concurrency=dict(max_operator_calls=3, max_active_workers=3)
     )
     kernel.operators["select"] = dict(
-        module="tests.support.concurrency_operators", name="CrashSelect", retry_safe=True
+        module="tests.integration.recovery.concurrency_controls", name="CrashSelect", retry_safe=True
     )
     until = time.monotonic() + 10
     while True:
@@ -137,10 +137,10 @@ def test_rollout_process_exit_during_postprocessing_reuses_completed_sample(tmp_
     import sys
 
     from corsi.contracts.models import TrainTask
-    from tests.support.concurrency_operators import rollout_kernel
+    from tests.integration.recovery.concurrency_controls import rollout_kernel
 
     process = subprocess.run(
-        [sys.executable, "-m", "tests.support.concurrency_operators", str(tmp_path), "rollout"],
+        [sys.executable, "-m", "tests.integration.recovery.concurrency_controls", str(tmp_path), "rollout"],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)),
         capture_output=True,
         text=True,
@@ -206,8 +206,8 @@ def test_restart_after_fixed_deadline_does_not_refresh_or_dispatch(tmp_path):
     program = """
 import os, sys
 from pathlib import Path
-from tests.support.kernel_runtime import make_kernel
-from tests.support.durable_concurrency import items, select_operator
+from tests.kernel.runtime_scenarios import make_kernel
+from tests.integration.runtime.durable_selection import items, select_operator
 from corsi.orchestration.runtime import OrchestrationRuntime
 kernel, root = make_kernel(Path(sys.argv[1]), stage_timeout=.15, crash="select:started")
 runtime = OrchestrationRuntime(kernel)

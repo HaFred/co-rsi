@@ -18,7 +18,7 @@ files:
 - src/corsi/adapters/workers/jiuwenswarm/broker.py
 - src/corsi/adapters/shared/native_options.py
 - src/corsi/run/harness.py
-- tests/run/test_jiuwenswarm_worker_execution.py
+- tests/run/test_worker_execution_binding.py
 - tests/integration/sandbox/test_jiuwenswarm_unified_harness.py
 designs:
 - D-20261125-1040-official-harness-integration

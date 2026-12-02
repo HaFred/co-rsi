@@ -14,7 +14,7 @@ from corsi.substrate.evaluation.evaluator import (
 )
 from corsi.substrate.storage.archive import EventValidationError
 from tests.support.evaluation import Benchmark, Target
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 
 
 class Crash(BaseException):

@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from library.operators.optimize.agentic_mutator import DEFAULT_OBJECTIVE
+from library.common.operators.optimize.agentic_mutator import DEFAULT_OBJECTIVE
 
 
 @pytest.fixture

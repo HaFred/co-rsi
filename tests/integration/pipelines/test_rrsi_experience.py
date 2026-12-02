@@ -9,8 +9,8 @@ import pytest
 from corsi.kernel.assembly import create_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.kernel.state.experience import evidence_for
-from tests.support.rrsi import recipe
-from tests.support.rrsi_experience_fixtures import configured, proposals
+from tests.integration.pipelines.rrsi_recipe import recipe
+from tests.integration.pipelines.rrsi_experience import configured, proposals
 
 
 def test_completed_round_experience_reaches_next_round_with_actual_gate_refs(tmp_path):

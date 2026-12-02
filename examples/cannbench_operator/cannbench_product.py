@@ -20,7 +20,9 @@ _OUTPUT_DIRS = {"build", "dist", "__pycache__", ".git", ".rsi", "prof_data", "re
 _OUTPUT_SUFFIXES = {".so", ".o", ".a", ".whl", ".run", ".pyc", ".log"}
 
 
-def prepare_seed(project, destination, *, dataset_root, operator, knowledge_dir=None, optimization_flow="default"):
+def prepare_seed(
+    project, destination, *, dataset_root, operator, knowledge_dir=None, optimization_flow="default"
+):
     """Copy reproducible source, excluding stale binaries, and freeze public specs."""
     from corsi.adapters.benchmarks.cannbench.benchmark import scan_operators
     known = {r["task_id"] for r in scan_operators(dataset_root)}
@@ -30,7 +32,9 @@ def prepare_seed(project, destination, *, dataset_root, operator, knowledge_dir=
     if destination.exists():
         raise FileExistsError("Seed destination already exists")
     with tempfile.TemporaryDirectory() as temp:
-        source = project if project.is_dir() else unpack(project.read_bytes(), Path(temp) / "source")
+        source = (
+            project if project.is_dir() else unpack(project.read_bytes(), Path(temp) / "source")
+        )
         for required in ("build.sh", "setup.py", "cann_bench/__init__.py"):
             if not (source / required).is_file():
                 raise ValueError(f"Initial source project is missing {required}")
@@ -74,13 +78,35 @@ def prepare_seed(project, destination, *, dataset_root, operator, knowledge_dir=
     return destination
 
 
-def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
-                 max_attempts=1, agent_timeout=2400, model="", image="rsi-cannbench:clean",
-                 min_relative_gain=0.015, total_timeout=10800, agent_execution="local",
-                 agent_command="jiuwenswarm-process", agent_uid=None, skills_root="", resource_root="", experience=None,
-                 diagnosis_model=None, diagnosis_timeout=None, diagnosis_history_chars=24000,
-                 diagnosis_recent_rounds=3, profiling=None, operator_overrides=None,
-                 optimization_flow="default", exploration_workers=4, evaluation_workers=4):
+def build_recipe(
+    dataset_root,
+    seed_dir,
+    *,
+    operator,
+    rsi_root=None,
+    evaluation,
+    max_attempts=1,
+    agent_timeout=2400,
+    model="",
+    image="rsi-cannbench:clean",
+    min_relative_gain=0.015,
+    total_timeout=10800,
+    agent_execution="local",
+    agent_command="jiuwenswarm-process",
+    agent_uid=None,
+    skills_root="",
+    resource_root="",
+    experience=None,
+    diagnosis_model=None,
+    diagnosis_timeout=None,
+    diagnosis_history_chars=24000,
+    diagnosis_recent_rounds=3,
+    profiling=None,
+    operator_overrides=None,
+    optimization_flow="default",
+    exploration_workers=4,
+    evaluation_workers=4,
+):
     """Bind generic artifact operators to task-owned instructions and verification functions."""
     from corsi.kernel.recipe import normalize_recipe
 
@@ -88,15 +114,21 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
         return dict(module=module, name=name, config=config)
 
     if agent_execution != "local":
-        raise ValueError("CANNBench uses the supervised agentic runtime; use execution=local in the runtime container")
+        raise ValueError(
+            "CANNBench uses the supervised agentic runtime; use execution=local in the "
+            "runtime container"
+        )
     knowledge = Path(seed_dir) / "context" / "knowledge"
     required = ("ROUTING.md", "skills/ascendc-perf-optimize/SKILL.md")
     if any(not (knowledge / name).is_file() for name in required):
         raise ValueError(
-            "Formal CANNBench requires the prepared knowledge snapshot; use prepare_seed(..., knowledge_dir=...)"
+            "Formal CANNBench requires the prepared knowledge snapshot; use prepare_seed(..., "
+            "knowledge_dir=...)"
         )
     diagnosis_timeout = agent_timeout if diagnosis_timeout is None else diagnosis_timeout
-    operators = yaml.safe_load((Path(__file__).with_name("task") / "operators.yaml").read_text(encoding="utf-8"))
+    operators = yaml.safe_load(
+        (Path(__file__).with_name("task") / "operators.yaml").read_text(encoding="utf-8")
+    )
     if optimization_flow not in ("default", "tree_exploration"):
         raise ValueError("Unknown optimization flow")
     parallel = optimization_flow == "tree_exploration"
@@ -106,7 +138,8 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
             config=dict(
                 count=exploration_workers,
                 objective=(
-                    "Choose promising and diverse eligible parents from the supplied public evolution tree. "
+                    "Choose promising and diverse eligible parents from the supplied public "
+                    "evolution tree. "
                     "Explain score trend, depth, breadth and under-explored potential."
                 ),
             ),
@@ -128,7 +161,9 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
                                           model if diagnosis_model is None else diagnosis_model),
                    ("optimize", agent_timeout, model)]
     if parallel:
-        agent_stages.insert(0, ("select", diagnosis_timeout, model if diagnosis_model is None else diagnosis_model))
+        agent_stages.insert(
+            0, ("select", diagnosis_timeout, model if diagnosis_model is None else diagnosis_model)
+        )
     for stage, timeout, selected_model in agent_stages:
         options = operators[stage].setdefault("config", {})
         options.update(agent=dict(backend="workswarm", command=agent_command, model=selected_model,
@@ -137,19 +172,44 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
             options["workspace_uid"] = agent_uid
     if parallel:
         agent_selection = operators["select"]
-        operators["select"] = dict(use="batch_function_selector", config=dict(count=exploration_workers,
-            function=dict(module="library.operators.select.quality_exploration", name="select_parents"),
-            parameters=dict(quality_weight=0.4, gain_weight=0.2, exploration_weight=0.25, stagnation_weight=0.15)))
+        operators["select"] = dict(
+            use="batch_function_selector",
+            config=dict(
+                count=exploration_workers,
+                function=dict(
+                    module="library.common.operators.select.quality_exploration",
+                    name="select_parents",
+                ),
+                parameters=dict(
+                    quality_weight=0.4,
+                    gain_weight=0.2,
+                    exploration_weight=0.25,
+                    stagnation_weight=0.15,
+                ),
+            ),
+        )
     if not parallel:
         operators["gate"]["config"]["parameters"].update(min_relative_gain=min_relative_gain)
-    options = json.loads(Path(__file__).with_name("operator_options.json").read_text(encoding="utf-8"))
+    options = json.loads(
+        Path(__file__).with_name("operator_options.json").read_text(encoding="utf-8")
+    )
     if operator_overrides is not None and not isinstance(operator_overrides, dict):
         raise ValueError("Stage operators must be a mapping")
     for stage, choice in (operator_overrides or {}).items():
-        if not parallel and stage == "select" and choice in ("agent_tree_selector", "batch_function_selector"):
+        if (
+            not parallel
+            and stage == "select"
+            and choice in ("agent_tree_selector", "batch_function_selector")
+        ):
             raise ValueError("Batch selection requires optimization_flow=tree_exploration")
-        if parallel and stage == "select" and choice not in ("agent_tree_selector", "batch_function_selector"):
-            raise ValueError("Parallel exploration requires a batch selector; use default flow for legacy Select")
+        if (
+            parallel
+            and stage == "select"
+            and choice not in ("agent_tree_selector", "batch_function_selector")
+        ):
+            raise ValueError(
+                "Parallel exploration requires a batch selector; use default flow for legacy Select"
+            )
         if parallel and stage == "diagnose" and choice not in (
             "artifact_agent_diagnoser", "artifact_joint_agent_diagnoser"
         ):
@@ -166,7 +226,10 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
         if binding is None:
             continue
         binding = dict(binding)
-        if stage in ("diagnose", "optimize") and choice in ("artifact_agent", "artifact_agent_diagnoser"):
+        if stage in ("diagnose", "optimize") and choice in (
+            "artifact_agent",
+            "artifact_agent_diagnoser",
+        ):
             binding["config"] = dict(operators[stage]["config"], **binding.get("config", {}))
         operators[stage] = binding
     evaluation = dict(evaluation)
@@ -175,12 +238,30 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
     profile = profiling or {}
     benchmark = dict(dataset_root=str(Path(dataset_root).resolve()), operators=[operator],
                      train=1, val=1, test=0, mode="official", eval=evaluation, profiling=profile)
-    config = dict(schema_version=1, name="cannbench-source-product", worker=None,
-        target=dict(source=str(Path(seed_dir).resolve()), include=["project/**", "context/**", "delivery.json"],
-                    adapter=impl("corsi.adapters.targets.cannbench.product", "CannBenchProduct", operator=operator)),
-        scope=dict(editable=["project/**", "delivery.json"], readonly=["context/**"],
-            no_access=["project/**/dist/**", "project/**/build/**", "project/**/*.whl",
-                       "project/**/*.so", "project/**/*.o", "project/**/*.run", "project/**/.env"]),
+    config = dict(
+        schema_version=1,
+        name="cannbench-source-product",
+        worker=None,
+        target=dict(
+            source=str(Path(seed_dir).resolve()),
+            include=["project/**", "context/**", "delivery.json"],
+            adapter=impl(
+                "corsi.adapters.targets.cannbench.product", "CannBenchProduct", operator=operator
+            ),
+        ),
+        scope=dict(
+            editable=["project/**", "delivery.json"],
+            readonly=["context/**"],
+            no_access=[
+                "project/**/dist/**",
+                "project/**/build/**",
+                "project/**/*.whl",
+                "project/**/*.so",
+                "project/**/*.o",
+                "project/**/*.run",
+                "project/**/.env",
+            ],
+        ),
         orchestrator=dict(
             use=optimization_flow,
             config=dict(
@@ -200,7 +281,9 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
         ),
         evaluation=dict(
             benchmark=impl(
-                "corsi.adapters.benchmarks.cannbench.product", "CannBenchProductBenchmark", **benchmark
+                "corsi.adapters.benchmarks.cannbench.product",
+                "CannBenchProductBenchmark",
+                **benchmark,
             ),
             primary_metric="score",
             execution_timeout=60,
@@ -211,8 +294,10 @@ def build_recipe(dataset_root, seed_dir, *, operator, rsi_root=None, evaluation,
         experience=dict(operator=dict(use="facts_only")) if experience is None else experience,
     )
     if parallel:
-        config["loop"]["concurrency"] = dict(max_operator_calls=max(exploration_workers, evaluation_workers),
-                                            max_active_workers=max(exploration_workers, evaluation_workers))
+        config["loop"]["concurrency"] = dict(
+            max_operator_calls=max(exploration_workers, evaluation_workers),
+            max_active_workers=max(exploration_workers, evaluation_workers),
+        )
     return normalize_recipe(config, base_dir=Path(seed_dir))
 
 
@@ -237,7 +322,9 @@ def main(argv=None):
     parser.add_argument("--rsi-root", type=Path)
     parser.add_argument("--grading-config", type=Path)
     parser.add_argument("--max-attempts", type=int, default=1)
-    parser.add_argument("--optimization-flow", choices=("default", "tree_exploration"), default="default")
+    parser.add_argument(
+        "--optimization-flow", choices=("default", "tree_exploration"), default="default"
+    )
     parser.add_argument("--exploration-workers", type=int, default=4)
     parser.add_argument("--evaluation-workers", type=int, default=4)
     parser.add_argument("--agent-timeout", type=float, default=2400)
@@ -281,28 +368,56 @@ def main(argv=None):
         session = resume_run(args.run_dir)
     else:
         if not all((args.project, args.dataset_root, args.grading_config, args.resource_root)):
-            parser.error("run requires --project, --dataset-root, --grading-config, --resource-root")
+            parser.error(
+                "run requires --project, --dataset-root, --grading-config, --resource-root"
+            )
         if args.run_dir.exists():
             parser.error("Use resume for an existing run directory")
-        seed = prepare_seed(args.project, args.run_dir.with_name(args.run_dir.name + "-seed"),
-                            dataset_root=args.dataset_root, operator=args.operator,
-                            knowledge_dir=args.resource_root, optimization_flow=args.optimization_flow)
+        seed = prepare_seed(
+            args.project,
+            args.run_dir.with_name(args.run_dir.name + "-seed"),
+            dataset_root=args.dataset_root,
+            operator=args.operator,
+            knowledge_dir=args.resource_root,
+            optimization_flow=args.optimization_flow,
+        )
         grading = yaml.safe_load(args.grading_config.read_text(encoding="utf-8"))
-        recipe = build_recipe(args.dataset_root, seed, operator=args.operator, rsi_root=args.rsi_root,
-            evaluation=grading["eval"], max_attempts=args.max_attempts, agent_timeout=args.agent_timeout,
-            model=args.model, image=args.image, min_relative_gain=args.min_relative_gain,
-            total_timeout=args.total_timeout, agent_execution=args.agent_execution,
-            agent_command=args.agent_command, agent_uid=args.agent_uid, skills_root=args.skills_root,
-            # Validate and consume the frozen local copy rather than repeatedly scanning a host bind mount.
+        recipe = build_recipe(
+            args.dataset_root,
+            seed,
+            operator=args.operator,
+            rsi_root=args.rsi_root,
+            evaluation=grading["eval"],
+            max_attempts=args.max_attempts,
+            agent_timeout=args.agent_timeout,
+            model=args.model,
+            image=args.image,
+            min_relative_gain=args.min_relative_gain,
+            total_timeout=args.total_timeout,
+            agent_execution=args.agent_execution,
+            agent_command=args.agent_command,
+            agent_uid=args.agent_uid,
+            skills_root=args.skills_root,
+            # Validate and consume the frozen local copy rather than
+            # repeatedly scanning a host bind mount.
             resource_root=str(seed / "context" / "knowledge"),
-            diagnosis_model=args.diagnosis_model, diagnosis_timeout=args.diagnosis_timeout,
-            diagnosis_history_chars=args.diagnosis_history_chars, diagnosis_recent_rounds=args.diagnosis_recent_rounds,
-            optimization_flow=args.optimization_flow, exploration_workers=args.exploration_workers,
+            diagnosis_model=args.diagnosis_model,
+            diagnosis_timeout=args.diagnosis_timeout,
+            diagnosis_history_chars=args.diagnosis_history_chars,
+            diagnosis_recent_rounds=args.diagnosis_recent_rounds,
+            optimization_flow=args.optimization_flow,
+            exploration_workers=args.exploration_workers,
             evaluation_workers=args.evaluation_workers,
-            profiling=yaml.safe_load(args.profiling_config.read_text()) if args.profiling_config else None,
-            experience=yaml.safe_load(args.experience_config.read_text()) if args.experience_config else None,
+            profiling=yaml.safe_load(args.profiling_config.read_text())
+            if args.profiling_config
+            else None,
+            experience=yaml.safe_load(args.experience_config.read_text())
+            if args.experience_config
+            else None,
             operator_overrides=(
-                json.loads(args.operators_config.read_text(encoding="utf-8")) if args.operators_config else None
+                json.loads(args.operators_config.read_text(encoding="utf-8"))
+                if args.operators_config
+                else None
             ),
         )
         session = create_run(recipe, run_dir=args.run_dir)

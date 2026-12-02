@@ -5,14 +5,16 @@ type: F
 author: guoyork
 author_email: yongkang_guo@pku.edu.cn
 created: '2026-11-23'
-updated: '2026-11-24'
+updated: '2026-12-01'
 modules:
 - corsi
 - rsi-lab
+- examples/paper_refinement
+- library/common/operators
 files:
-- library/operators/_artifact_task.py
-- library/operators/diagnose/artifact.py
-- library/operators/optimize/artifact.py
+- library/common/operators/_artifact_task.py
+- library/common/operators/diagnose/artifact.py
+- library/common/operators/optimize/artifact.py
 - library/operators/optimize/artifact_single.py
 - library/operators/gate/group_lexicographic.py
 - library/orchestrators/artifact_group.py
@@ -32,17 +34,23 @@ files:
 - plugins/rsi-lab/tools/rsi_lab_core.py
 - plugins/rsi-lab/tools/rsi_lab_cannbench.py
 - plugins/rsi-lab/tools/rsi_lab_cannbench_runtime.py
-- tests/library/test_generic_artifact_operators.py
+- tests/library/common/test_generic_artifact_operators.py
 - tests/plugins/rsi_lab/test_artifact_jobs.py
 - tests/plugins/rsi_lab/rsi_lab_frontend.cjs
 - tests/integration/pipelines/test_cannbench_product.py
 - tests/kernel/test_registry.py
 - library/recipes/artifact_single.yaml
 - library/operators/diagnose/agentic_diagnoser.py
-- library/operators/filter/task_function.py
-- library/operators/gate/task_function.py
+- library/common/operators/filter/task_function.py
+- library/common/operators/gate/task_function.py
 - examples/paper_refinement/checks.py
 - examples/paper_refinement/gate.py
+- examples/paper_refinement/task.py
+- examples/paper_refinement/_paper_latex.py
+- library/common/operators/_task_function.py
+- tests/examples/paper_refinement
+- tests/integration/pipelines/test_paper_recipe.py
+- tests/integration/packaging/test_agent_package.py
 - src/corsi/adapters/workers/native_edit.py
 - tests/adapters/workers/test_native_edit.py
 designs:
@@ -217,3 +225,9 @@ paper-generic-e2e-20261124-160502 完成单轮真实执行。通用诊断和修�
 前述入口将狼人杀错误归为产物优化。现由任务 manifest 声明 optimization_object: harness；catalog 使用该声明，前端以 configuration_kind / 文件配方身份选择配置能力，不再将文件编辑方式等同于产物优化类别。通用方法同时支持 Harness 文件，创建路由按配方身份分派。狼人杀位于 Harness 优化分类，继续复用原群体策略和八角色绑定。
 
 回归：Harness 类别下狼人杀 catalog/API preview 1 项通过；前端现有测试通过情况以本次执行输出为准。同步当前安装插件。
+
+## 2026-12-01 Paper 正式配方迁移
+
+Paper 正式配方复用通用 Artifact 算子，论文的章节定位、证据与打分规则随场景维护。旧冻结绑定由创建它的版本恢复。RSI Lab 根据同一配置生成 Recipe 和预览，wheel 包含公开初稿、证据与任务函数。 [Paper 契约](../specs/corsi/S_23_paper-refinement.md)
+
+首次实施定向验证 260 项通过。另行验证 Paper 配方 3 项、Docker TeX 编译 3 项、HTTP 裁判替身 5 项、CANNBench 配方与探针 14 项、仓外 wheel 3 项。两个 RSI Lab 容器节点和两个依赖 `torch` 的节点按原条件跳过。原断言承接、旧入口与历史结果可从 `b136a479` 的同名文件复查。 [本轮复测](F_20261201_1709_split-test-ownership.md)

@@ -8,8 +8,8 @@ import sys
 import pytest
 
 from examples.cannbench_operator.cannbench_product import build_recipe, export_product, prepare_seed
-from tests.support.cannbench_agents import resources
-from tests.support.cannbench_product import inputs
+from tests.examples.cannbench_operator.knowledge_files import resources
+from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
 
 def test_task_files_are_frozen_and_source_bundle_is_preserved(tmp_path):

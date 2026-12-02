@@ -517,10 +517,12 @@ def test_time_metric_requires_explicit_failure_rule():
 
 def test_failure_rule_change_conflicts_with_saved_evaluation(tmp_path):
     from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
-    from tests.support.operator_pipeline import make_kernel
+    from corsi.substrate.storage.archive import Archive
+    from tests.substrate.solver_snapshot import solver_snapshot
 
-    kernel, root = make_kernel(tmp_path)
-    evaluator, _, benchmark, _ = setup(save=EvaluationRecorder(kernel.archive))
+    store, root, _ = solver_snapshot(tmp_path)
+    archive = Archive(tmp_path / "run", "run", snapshots={"run": store})
+    evaluator, _, benchmark, _ = setup(save=EvaluationRecorder(archive))
     evaluator.evaluate(
         run_id="run", evaluation_id="eval", snapshot_id=root.snapshot_id, split="train"
     )

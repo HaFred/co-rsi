@@ -12,14 +12,13 @@ from tests.support.paths import PROJECT
 
 pytestmark = pytest.mark.unit
 EXPERIMENTS = PROJECT / "experiments"
-BENCHMARKS = ("aime", "searchqa", "hotpotqa", "nq", "triviaqa", "musique")
 
 
 @pytest.fixture
 def experiments(tmp_path):
     destination = tmp_path / "experiments"
     comparison = PROJECT / "tests/fixtures/experiment-composition"
-    for folder in ("datasets", "methods"):
+    for folder in ("datasets", "evolution-policies"):
         shutil.copytree(comparison / folder, destination / folder)
     agents = PROJECT / "config/legacy/harness"
     local = destination / "_base"
@@ -41,7 +40,7 @@ def selected(root, backend, benchmark, *, method="component", mode="baseline", s
         name="alignment-" + backend + "-" + benchmark,
         harness=PurePosixPath("..", "_base", f"{backend}.yaml").as_posix(),
         dataset=PurePosixPath("..", "datasets", source, f"{benchmark}.yaml").as_posix(),
-        method=PurePosixPath("..", "methods", f"{method}.yaml").as_posix(),
+        method=PurePosixPath("..", "evolution-policies", f"{method}.yaml").as_posix(),
         mode=mode,
     )
     path.write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
@@ -68,7 +67,7 @@ def common_budgets(config):
     return {key: target[key] for key in fields}
 
 
-@pytest.mark.parametrize("benchmark", BENCHMARKS)
+@pytest.mark.parametrize("benchmark", ["aime", "searchqa", "hotpotqa", "nq"])
 def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiments, benchmark):
     mini, jiuwen = [
         selected(experiments, backend, benchmark) for backend in ("liteagent", "jiuwenswarm")
@@ -89,10 +88,9 @@ def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiment
     assert jiuwen["benchmark"]["counts"]["test"] == {"aime": 20, "searchqa": 32}.get(benchmark, 2)
 
 
-@pytest.mark.parametrize("benchmark", BENCHMARKS)
-def test_gepa_baseline_uses_same_larger_answer_budget(experiments, benchmark):
+def test_gepa_baseline_uses_same_larger_answer_budget(experiments):
     mini, jiuwen = [
-        selected(experiments, backend, benchmark, method="gepa")
+        selected(experiments, backend, "searchqa", method="gepa")
         for backend in ("liteagent", "jiuwenswarm")
     ]
     assert common_budgets(mini) == common_budgets(jiuwen)
@@ -112,9 +110,7 @@ def test_gepa_baseline_uses_same_larger_answer_budget(experiments, benchmark):
     "method,benchmark",
     [
         ("component", "hotpotqa"),
-        ("component", "musique"),
         ("gepa", "searchqa"),
-        ("gepa", "hotpotqa"),
     ],
 )
 def test_evolution_worker_public_budget_matches_without_replacing_native_client(

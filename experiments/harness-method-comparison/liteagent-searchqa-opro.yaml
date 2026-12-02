@@ -42,58 +42,24 @@ agent:
     llm_max_retries: 1
     upstream_stream: true
 orchestrator:
-  use: batch
+  use: opro
   config:
     candidate_count: 4
   operators:
-    select:
-      use: greedy_best
-    rollout:
-      use: full_or_random_sampler
     diagnose:
+      use: opro_history
       config:
-        components:
-          instruction:
-            - prompts/system.md
-        optimization_object:
-          kind: instruction
-          paths:
-            - prompts/system.md
-        history_enabled: true
         history_limit: 20
-        score_threshold: 0.1
         few_shot_size: 3
-        seed: 42
-        max_evidence_chars: 24000
-        history_scope: all
-      module: library.operators.diagnose.opro_history_diagnoser
-      name: OPROHistoryDiagnoser
     optimize:
+      use: opro_text
       config:
-        objective: Improve task performance using the scored instruction history
-        optimization_object:
-          kind: instruction
-          paths:
-            - prompts/system.md
-      module: library.operators.optimize.opro_instruction_mutator
-      name: OPROInstructionMutator
+        objective: Improve reusable task solving using Train evidence.
       workspace:
         max_operations: 4
         resource_validator: corsi.agents.components:validate_agent
     filter:
-      use: syntax_check
-      config:
-        required_entries:
-          prompts/system.md: true
-    gate:
-      module: library.operators.gate.agent_gate
-      name: AgentGate
-      config:
-        require_strict_improvement: true
-        minimum_retention: 1.0
-        maximum_token_ratio: 2.0
-    score:
-      use: full_train_batch_scorer
+      use: resource_guard
 evolution:
   edit_budget: 4
   max_evidence_chars: 30000
@@ -113,7 +79,6 @@ system_prompt: |-
 loop:
   max_attempts: 4
   run_seed: 42
-  candidate_train: true
   stage_timeout: 7200
   max_retries: 0
   total_timeout: 86400

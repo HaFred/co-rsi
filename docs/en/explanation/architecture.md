@@ -12,7 +12,7 @@ For SearchQA the target answers a fixed task with the resources of a particular 
 
 | Responsibility | Source |
 | --- | --- |
-| Stage strategy and flow | [Operators](../../../library/operators/) and [orchestrators](../../../library/orchestrators/) |
+| Stage strategy and flow | [Common policies and orchestrators](../../../library/common/) and [algorithm implementations](../../../library/algorithms/) |
 | Component interfaces | [Contracts](../../../src/corsi/contracts/) |
 | Role-specific execution | [Adapters](../../../src/corsi/adapters/) |
 | Bind and dispatch stages | [Orchestration](../../../src/corsi/orchestration/) |

@@ -1,0 +1,20 @@
+# Merge into a Recipe whose Target consumes every editable text in Scope.
+orchestrator:
+  use: opro
+  config:
+    candidate_count: 8
+  operators:
+    diagnose:
+      use: opro_history
+      config:
+        history_limit: 20
+        few_shot_size: 3
+    optimize:
+      use: opro_text
+      config:
+        objective: Improve task performance using the scored text history.
+    filter:
+      use: resource_guard
+loop:
+  max_attempts: 200
+  run_seed: 42

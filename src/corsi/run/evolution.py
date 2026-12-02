@@ -9,7 +9,7 @@ from corsi.run.evolution_policy import normalize
 from corsi.substrate.configuration import ConfigurationError
 from corsi.substrate.storage.scope_guard import ScopeGuard
 
-OPTIMIZE_RESOURCE = "library.operators.optimize.resource_evolution"
+OPTIMIZE_RESOURCE = "library.common.operators.optimize.resource_evolution"
 
 
 def bindings(config, declarations=None):
@@ -17,12 +17,12 @@ def bindings(config, declarations=None):
         args = dict(policy=deepcopy(config), declarations=rules(declarations))
         return dict(
             diagnose=dict(
-                module="library.operators.diagnose.component_rca",
+                module="library.common.operators.diagnose.component_rca",
                 name="ComponentDiagnose",
                 config=args,
             ),
             optimize=dict(
-                module="library.operators.optimize.component_rca",
+                module="library.common.operators.optimize.component_rca",
                 name="ComponentOptimize",
                 config=deepcopy(args),
             ),
@@ -35,7 +35,7 @@ def bindings(config, declarations=None):
     if config["strategy"] == "skillopt_fast":
         return dict(
             diagnose=dict(
-                module="library.operators.diagnose.resource_evolution",
+                module="library.common.operators.diagnose.resource_evolution",
                 name="SkillFastDiagnose",
                 config=args,
             ),
@@ -105,20 +105,12 @@ def compile_policy(
             fixed = list(dict.fromkeys([*no_access, *fixed]))
         return dict(editable=editable, readonly=readonly, no_access=fixed)
 
-    def resource_filter(bound, *, replace_filter=True):
+    def bind_resource_validator(bound):
         if explicit_bindings or profile["orchestrator"].get("use") == "evaluation":
             return bound
         from corsi.agents.registry import harness
 
         registered = harness(backend) if backend else None
-        filter_binding = bound.get("filter", {})
-        metering = {"metering": filter_binding["metering"]} if "metering" in filter_binding else {}
-        resource_guard = replace_filter and registered and registered.resource_guard
-        if resource_guard and policy and policy.get("strategy") not in ("gepa", "ace", "opro"):
-            module, name = registered.resource_guard.split(":")
-            bound["filter"] = dict(
-                module=module, name=name, config=filter_binding.get("config", {}), **metering
-            )
         optimize = bound.get("optimize", {})
         if (
             registered is not None
@@ -126,26 +118,17 @@ def compile_policy(
             and optimize.get("name") in ("ComponentOptimize", "BoundedPatchOptimize")
         ):
             optimize.setdefault("config", {})["resource_validator"] = registered.resource_validator
-        if skill_profile:
-            if not replace_filter or policy and policy.get("strategy") in ("gepa", "ace", "opro"):
-                return bound  # Preserve the algorithm's own admission/playbook guards.
-            ahe = bool(policy and policy.get("strategy") == "ahe")
-            options = filter_binding.get("config", {}) if ahe else {}
-            bound["filter"] = dict(
-                module="library.operators.filter.jiuwenswarm_guard",
-                name="JiuwenResourceGuard",
-                config=dict(options, ahe=ahe),
-                **metering,
-            )
         return bound
 
     if policy is None:
         if skill_profile:
             return scope(
                 [p for values in declarations.values() for p in values], [], list(no_access)
-            ), resource_filter(operators)
+            ), bind_resource_validator(operators)
         if evolution_paths is not None:
-            return scope(list(evolution_paths), [], list(no_access)), resource_filter(operators)
+            return scope(list(evolution_paths), [], list(no_access)), bind_resource_validator(
+                operators
+            )
         declarations = rules(declarations)
         from corsi.agents.components import component_for
 
@@ -195,14 +178,9 @@ def compile_policy(
             "ahe": {
                 "diagnose": "ahe_debugger",
                 "optimize": "ahe_agentic_mutator",
-                "filter": "declared_change_paths",
+                "filter": "ahe_manifest_filter",
             },
-            "opro": {
-                "diagnose": "opro_history",
-                "optimize": "opro_instruction",
-                "filter": "syntax_check",
-                "gate": "simple_hillclimb_gate",
-            },
+            "opro": {"diagnose": "opro_history", "optimize": "opro_text"},
         }[method]
         from corsi.agents.registry import harness
         from corsi.kernel.registry import RegistryError, builtin_registry
@@ -263,7 +241,7 @@ def compile_policy(
             # Portable Recipe resource defaults bind to the selected Harness.
             # Explicit placements must already agree with the registered resource.
             portable = {}
-            if method != "ahe" and stage in ("diagnose", "optimize"):
+            if method in ("gepa", "ace") and stage in ("diagnose", "optimize"):
                 portable = {
                     "components": {"instruction": ["prompts/system.md"]},
                     "optimization_object": {"kind": "instruction", "paths": ["prompts/system.md"]},
@@ -274,9 +252,6 @@ def compile_policy(
                     "readonly",
                 ):
                     native.get("required_entries", {}).pop(instruction_file, None)
-                if skill_profile:
-                    native["ahe"] = True
-                    portable["ahe"] = True
             for key, default in portable.items():
                 value = native.get(key)
                 source_conflict = key in source and source[key] not in (default, value)
@@ -287,22 +262,6 @@ def compile_policy(
                     )
             options = {key: value for key, value in source.items() if key not in portable}
             override = {key: value for key, value in override.items() if key not in portable}
-            if (
-                method == "opro"
-                and stage == "filter"
-                and isinstance(options.get("required_entries"), dict)
-            ):
-                required = dict(options["required_entries"])
-                if (
-                    instruction_file != "prompts/system.md"
-                    and required.get("prompts/system.md") is True
-                ):
-                    del required["prompts/system.md"]
-                options["required_entries"] = required
-            if method == "opro" and stage == "gate":
-                names = {"strict": "require_strict_improvement"}
-                options = {names.get(key, key): value for key, value in options.items()}
-                override = {names.get(key, key): value for key, value in override.items()}
             binding["config"] = _merge(
                 _merge(native, options), override, ("orchestrator", "operators", stage, "config")
             )
@@ -346,10 +305,7 @@ def compile_policy(
                             "orchestrator.operators.filter.config.required_entries",
                             f"Conflicts with the registered resource {path}",
                         )
-        defaults = resource_filter(
-            defaults,
-            replace_filter=method != "ahe" or defaults.get("filter") is adapted.get("filter"),
-        )
+        defaults = bind_resource_validator(defaults)
 
         def concrete(stage, binding):
             if "use" not in binding:
@@ -388,12 +344,19 @@ def compile_policy(
             "trusted_model_gateway"
         ):
             raise ValueError("Executable/config resources require trusted_model_gateway")
+    compiled = scope(paths, readonly_paths, ["components.yaml"])
     if explicit_bindings:
-        return scope(paths, readonly_paths, ["components.yaml"]), operators
+        return compiled, operators
     operators.update(bindings(policy, declarations))
-    visible = ScopeGuard(ScopeSpec(paths, readonly_paths))
-    if operators.get("filter", {}).get("use") == "syntax_check":
-        config = operators["filter"].setdefault("config", {})
+    visible = ScopeGuard(
+        ScopeSpec(compiled["editable"], compiled["readonly"], compiled["no_access"])
+    )
+    filter_binding = operators.get("filter", {})
+    is_resource_guard = filter_binding.get("use") == "resource_guard" or (
+        filter_binding.get("module"), filter_binding.get("name")
+    ) == ("library.common.operators.filter.resource_guard", "ResourceGuard")
+    if is_resource_guard:
+        config = filter_binding.setdefault("config", {})
         required = dict(config.get("required_entries", {}))
         prompt = instruction_file or "prompts/system.md"
         if visible.resolve(prompt) in ("editable", "readonly"):
@@ -406,30 +369,12 @@ def compile_policy(
             required["skills/main/SKILL.md"] = True
         config["required_entries"] = required
     if expanded and not skill_profile:
-        filter_binding = operators["filter"]
-        filter_reference = (filter_binding.get("module"), filter_binding.get("name"))
-        if filter_binding.get("use") != "syntax_check" and filter_reference != (
-            "library.operators.filter.resource_guard",
-            "ResourceGuard",
-        ):
-            raise ValueError(
-                "Executable resource evolution requires syntax_check/ResourceGuard composition"
+        if not is_resource_guard:
+            raise ValueError("Executable resource evolution requires ResourceGuard composition")
+        if filter_binding.get("use") == "resource_guard":
+            operators["filter"] = dict(
+                {key: value for key, value in filter_binding.items() if key != "use"},
+                module="library.common.operators.filter.resource_guard",
+                name="ResourceGuard",
             )
-        config = deepcopy(filter_binding.get("config", {}))
-        required = config.get("required_entries", {})
-        for entry in ("prompts/system.md", "skills/main/SKILL.md"):
-            if visible.resolve(entry) not in ("editable", "readonly"):
-                required.pop(entry, None)
-        operators["filter"] = dict(
-            module="library.operators.filter.resource_guard",
-            name="ResourceGuard",
-            config=config,
-            **({"metering": filter_binding["metering"]} if "metering" in filter_binding else {}),
-        )
-    # Only the isolated bundled profile can replace its legacy fixed-file policy.
-    fixed = ["components.yaml"]
-    return scope(
-        paths,
-        [path for item in policy["readonly_components"] for path in declarations[item]],
-        fixed,
-    ), resource_filter(operators)
+    return compiled, bind_resource_validator(operators)

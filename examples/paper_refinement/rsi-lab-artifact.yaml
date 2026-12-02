@@ -4,7 +4,7 @@ recipe: recipe.yaml
 relative_paths:
 - evaluation.benchmark.config.paper
 run_paths:
-  orchestrator.operators.filter.config.cache_dir: paper-cache
+  orchestrator.operators.filter.config.parameters.cache_dir: paper-cache
 recipe_environment:
   worker.client.config.model: MODEL_NAME
   worker.client.config.api_base: OPENAI_BASE_URL
@@ -23,29 +23,3 @@ required_environment:
 - CORSI_JUDGE_API_KEY
 docker_images:
 - paper-tex:min
-method_operators:
-  artifact_single:
-    gate:
-      use: task_function_gate
-      config:
-        function:
-          module: examples.paper_refinement.gate
-          name: admit
-        parameters:
-          l1_min_delta: 0.0
-          accept_tie: false
-    filter:
-      use: task_function_filter
-      config:
-        function:
-          module: examples.paper_refinement.checks
-          name: check_artifact
-        parameters:
-          image: paper-tex:min
-          cache_dir: paper-cache
-          build_timeout: 180
-          max_diff_ratio: 0.3
-method_runtime:
-  artifact_single:
-    run_paths:
-      orchestrator.operators.filter.config.parameters.cache_dir: paper-cache

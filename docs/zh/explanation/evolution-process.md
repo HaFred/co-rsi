@@ -18,7 +18,7 @@
 
 以 Select 的 `use: greedy_best` 为例。Recipe 解析器在该阶段的注册表里找到模块与实现名，验证配置与组件接口，得到框架实际调用的 Python 引用。`module/name` 可以直接指向实现。其他阶段按各自接口解析，配置中的兼容字段会先归一到当前字段。
 
-Target、Benchmark 和可选 Worker 同样绑定各自实现与配置。Orchestrator 的入口决定运行如何组织调用。框架按解析后的绑定执行并提交结果。阶段接口与注册步骤由开发指南维护。 [Recipe 解析](../../../src/corsi/kernel/recipe.py) · [Operator 绑定](../how-to/write-operator.md#绑定到-searchqa) · [Orchestrator 注册](../how-to/write-orchestrator.md#注册并启动)
+Target、Benchmark 和可选 Worker 同样绑定各自实现与配置。Orchestrator 的入口决定运行如何组织调用。框架按解析后的绑定执行并提交结果。阶段接口与注册步骤由开发指南维护。 [Recipe 解析](../../../src/corsi/kernel/recipe.py) · [Operator 绑定](../how-to/develop-corsi.md#14-注册并装配-recipe) · [Orchestrator 注册](../how-to/develop-corsi.md#14-注册并装配-recipe)
 
 ## 运行保存哪些依据
 
@@ -66,7 +66,7 @@ Target、Benchmark 和可选 Worker 同样绑定各自实现与配置。Orchestr
 2. 校验通过后，底座保存快照并返回候选 ID 与结构化差异。该快照现在可以作为评测对象。
 3. Filter 初筛已形成的候选。默认编排在 `rejected_filter` 时结束本轮，并跳过该候选与父版本的正式 Validation 比较。支持 TrainProbe 的配置仍受允许版本和 Train 任务的检查。
 
-更换 Filter 只改初筛策略，Scope 继续由快照底座强制执行。底座按结构化差异做权限检查，行级文本对比及二进制摘要供人阅读。 [候选生成](../../../src/corsi/substrate/storage/snapshot_store.py) · [默认编排](../../../library/orchestrators/default.py) · [Filter 开发](../how-to/write-operator.md)
+更换 Filter 只改初筛策略，Scope 继续由快照底座强制执行。底座按结构化差异做权限检查，行级文本对比及二进制摘要供人阅读。 [候选生成](../../../src/corsi/substrate/storage/snapshot_store.py) · [默认编排](../../../library/common/orchestrators/default.py) · [Filter 开发](../how-to/develop-corsi.md#12-实现阶段策略)
 
 捕获、扫描前应确认没有并发写入。快照文件先完整写入临时文件，再用同目录硬链接发布，文件系统不支持时显式失败。`FileRules` 在运行中保持固定，受管声明展开由调用方负责。`materialize()` 提供完整运行目录，`edit()` 提供受 Scope 限制的编辑视图。两者退出时清理自己的临时目录。 [快照存储实现](../../../src/corsi/substrate/storage/snapshot_store.py)
 

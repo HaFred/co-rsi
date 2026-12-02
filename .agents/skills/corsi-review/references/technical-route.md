@@ -5,8 +5,8 @@
 | 变更入口 | 谁负责 | 沿调用链检查什么 |
 | --- | --- | --- |
 | [运行准备](../../../../src/corsi/run/)与[配方装配](../../../../src/corsi/kernel/assembly.py) | 运行入口准备输入，配方选择并绑定组件 | 用户配置、注册名和默认值能否选中预期实现；移动实现后核对活动配方、包资源与已有运行的绑定。 |
-| [Orchestrator](../../../../library/orchestrators/)与[受管调用](../../../../src/corsi/orchestration/runtime.py) | 前者决定步骤、分支与停止条件，运行时发起调用 | 同一逻辑步骤的调用键是否稳定；中断后从哪条记录判断复用，哪些分支会产生新调用。 |
-| [Operator](../../../../library/operators/)与[注册表](../../../../src/corsi/kernel/registry.py) | Operator 实现选题、诊断、修改或准入等阶段策略 | 从正式配方查实际注册项，对照阶段输入、产出的计划或裁决和下游消费者。 |
+| [通用编排](../../../../library/common/orchestrators/)与[算法编排](../../../../library/algorithms/)与[受管调用](../../../../src/corsi/orchestration/runtime.py) | 前者决定步骤、分支与停止条件，运行时发起调用 | 同一逻辑步骤的调用键是否稳定；中断后从哪条记录判断复用，哪些分支会产生新调用。 |
+| [Operator](../../../../library/common/operators/)与[注册表](../../../../src/corsi/kernel/registry.py) | Operator 实现选题、诊断、修改或准入等阶段策略 | 从正式配方查实际注册项，对照阶段输入、产出的计划或裁决和下游消费者。 |
 | [适配器](../../../../src/corsi/adapters/)与[Harness](../../../../src/corsi/agents/AGENTS.md) | Target 执行候选，Benchmark 准备任务并评分，Worker 调用后端 | 追踪候选身份、任务、评分回执和错误。区分重新制定修改方案、重连同一调用与恢复后重新派发。 |
 | [内核](../../../../src/corsi/kernel/)与[底座](../../../../src/corsi/substrate/) | 内核调度并判断步骤复用，底座执行权限约束、保存快照、计量与归档 | 核对旧归档读者、重复执行的副作用及文件访问限制。更换上层策略后，Scope 仍须生效。 |
 | [运行视图](../../../../src/corsi/views/)与[RSI Lab](../../../../plugins/rsi-lab/) | 视图读取归档，插件选择模板并管理工作区 | 配置变化要查模板生成的实际输入；报告变化要追到归档字段及旧记录读取规则。 |

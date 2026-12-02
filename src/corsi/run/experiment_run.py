@@ -239,6 +239,17 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
     return destination / "recipe.yaml"
 
 
+
+def _validate_run_dataset(config, *, prepare_only, evaluate_only):
+    if prepare_only or evaluate_only or config["benchmark"]["counts"]["val"]:
+        return
+    from corsi.orchestration.assembly import required_training_splits
+
+    flow = config.get("orchestrator") or {}
+    if "val" in required_training_splits(flow.get("use", "default")):
+        raise ValueError("Sealed-only datasets require corsi evaluate")
+
+
 def execute(
     directory,
     *,
@@ -272,12 +283,9 @@ def execute(
             operation=_action(prepare_only, evaluate_only),
         )
         _validate_action(plan["resolved"], _action(prepare_only, evaluate_only))
-        if (
-            not prepare_only
-            and not evaluate_only
-            and not plan["resolved"]["config"]["benchmark"]["counts"]["val"]
-        ):
-            raise ValueError("Sealed-only datasets require corsi evaluate")
+        _validate_run_dataset(
+            plan["resolved"]["config"], prepare_only=prepare_only, evaluate_only=evaluate_only
+        )
         root = _initialize(
             directory,
             config,
@@ -310,12 +318,9 @@ def execute(
         elif bool(evaluate_only) != recorded_evaluation:
             command = "evaluate" if recorded_evaluation else "run"
             raise ValueError(f"Frozen experiment operation requires corsi {command} --resume")
-    if (
-        not prepare_only
-        and not evaluate_only
-        and not meta["experiment"]["config"]["benchmark"]["counts"]["val"]
-    ):
-        raise ValueError("Sealed-only datasets require corsi evaluate")
+    _validate_run_dataset(
+        source_config, prepare_only=prepare_only, evaluate_only=evaluate_only
+    )
     if resume:
         # Validate before refreshing logs or reports in an existing experiment.
         from corsi.doctor import PreflightError, environment_checks, failed, input_resource_checks

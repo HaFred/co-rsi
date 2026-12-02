@@ -25,6 +25,7 @@ from corsi.contracts.models import (
     RolloutPlan,
     Selection,
     ParentSelection,
+    ScopeSpec,
     ScopeView,
     TrainTask,
     VersionSummary,
@@ -129,6 +130,7 @@ class ExperienceOperator(ABC):
 
 @dataclass(frozen=True, kw_only=True)
 class FilterContext(OperatorContext):
+    scope: ScopeSpec | None = None
     history: tuple[ChangeSummary, ...] = ()
     probe: TrainProbe | None = None
     record: Callable[[str, object], None] | None = None
@@ -195,16 +197,6 @@ class OptimizeOperator(ABC):
         ctx: OptimizeContext,
     ) -> None:
         """Edit candidate files; the substrate determines all actual changes."""
-
-
-class BatchScoreOperator(ABC):
-    """Choose one shared Train task set for the submitted batch."""
-
-    @abstractmethod
-    def plan_scores(
-        self, candidates: tuple[str, ...], train_tasks: tuple[TrainTask, ...], ctx: OperatorContext
-    ) -> dict:
-        """Return shared task_ids; the kernel executes and records public Train evaluations."""
 
 
 class FilterOperator(ABC):

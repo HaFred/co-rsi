@@ -49,12 +49,12 @@ orchestrator:
       config:
         sample_size: 8
     filter:
-      use: syntax_check
+      use: resource_guard
       config:
         required_entries:
           prompts/system.md: true
     gate:
-      module: library.operators.gate.agent_gate
+      module: library.common.operators.gate.agent_gate
       name: AgentGate
       config:
         require_strict_improvement: true

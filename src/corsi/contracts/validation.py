@@ -31,7 +31,6 @@ from corsi.contracts.models import (
     EvaluationConditions,
     RolloutPlan,
     Selection,
-    TrainTask,
     VersionSummary,
 )
 
@@ -83,7 +82,9 @@ def validate_selection(
         ):
             raise InvalidOperatorOutput(invalid_selection)
         if len(set(result.parent_ids)) != min(count, len(eligible)):
-            raise InvalidOperatorOutput("Use distinct parents when available; cover the eligible pool before repeating")
+            raise InvalidOperatorOutput(
+                "Use distinct parents when available; cover the eligible pool before repeating"
+            )
         return result
     if not isinstance(result, Selection) or not _text(result.parent_id):
         raise InvalidOperatorOutput("Select must return Selection with a nonempty parent_id")
@@ -115,7 +116,13 @@ def validate_joint_diagnosis(result, branches):
         seen = set()
         for row in plan["directions"]:
             invalid_direction = "Invalid branch direction or parent"
-            fields = {"branch_slot", "parent_snapshot_id", "direction", "rationale", "verification_plan"}
+            fields = {
+                "branch_slot",
+                "parent_snapshot_id",
+                "direction",
+                "rationale",
+                "verification_plan",
+            }
             if not isinstance(row, dict) or set(row) != fields:
                 raise ValueError(invalid_direction)
             slot = row["branch_slot"]
@@ -127,28 +134,19 @@ def validate_joint_diagnosis(result, branches):
                 raise ValueError(invalid_direction)
             seen.add(slot)
         # Identical parents need actual independent directions, not four copies.
-        pairs = [(r["parent_snapshot_id"], " ".join(r["direction"].split()).casefold()) for r in plan["directions"]]
+        pairs = [
+            (r["parent_snapshot_id"], " ".join(r["direction"].split()).casefold())
+            for r in plan["directions"]
+        ]
         if len(set(pairs)) != len(pairs):
             raise ValueError("Repeated parent slots require distinct directions")
         return plan
     except (ValueError, TypeError, KeyError) as exc:
         raise InvalidOperatorOutput(
-            "Joint diagnosis must cover every slot with its assigned parent, direction, rationale and "
+            "Joint diagnosis must cover every slot with its assigned parent, direction, "
+            "rationale and "
             "verification plan: " + str(exc)
         ) from exc
-
-
-def validate_batch_score_plan(value: object, tasks: Sequence[TrainTask]) -> None:
-    """Require a nonempty list of unique IDs from the supplied public Train tasks."""
-    if not isinstance(value, dict) or set(value) != {"task_ids"}:
-        raise InvalidOperatorOutput("Batch scoring requires task_ids")
-    ids = value["task_ids"]
-    task_error = "Batch scoring requires unique public Train task IDs"
-    if not isinstance(ids, list) or not ids or any(not isinstance(t, str) for t in ids):
-        raise InvalidOperatorOutput(task_error)
-    task_ids = set(ids)
-    if len(ids) != len(task_ids) or not task_ids <= {t.task_id for t in tasks}:
-        raise InvalidOperatorOutput(task_error)
 
 
 def validate_rollout_plan(
@@ -191,7 +189,9 @@ def validate_diagnosis(
     if not isinstance(result.findings, tuple):
         raise InvalidOperatorOutput("Diagnosis findings must be a tuple")
     for finding in result.findings:
-        if not isinstance(finding, DiagnosticFinding) or not isinstance(finding.insufficient_evidence, str):
+        if not isinstance(finding, DiagnosticFinding) or not isinstance(
+            finding.insufficient_evidence, str
+        ):
             raise InvalidOperatorOutput("Invalid structured finding")
         if not _text(finding.observation) or not _text(finding.hypothesis):
             raise InvalidOperatorOutput("Invalid structured finding")

@@ -7,7 +7,7 @@ import yaml
 
 from corsi.agents.jiuwenswarm import materialize_benchmark, resource_components, validate_components
 from corsi.run.experiment import plan_experiment
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 
 
 def test_materialization_and_native_selection_are_separate_from_yaml_scope(tmp_path):

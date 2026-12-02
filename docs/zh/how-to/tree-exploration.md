@@ -46,7 +46,7 @@ orchestrator:
       config:
         count: 4
         function:
-          module: library.operators.select.quality_exploration
+          module: library.common.operators.select.quality_exploration
           name: select_parents
         parameters:
           quality_weight: 0.4
@@ -93,7 +93,7 @@ device_selection:
 
 实现 `function(versions, history, *, count, ctx, **parameters) -> ParentSelection`，然后在 Select 配置中指定 `function.module/name`。函数可以读取 `ctx.inputs["evolution_tree"]` 和 `ctx.config` 的指标/方向，只消费公开受管证据；除 `ctx.record` 外应无副作用、无外部调用且结果可复现。通用包装器只负责调用和输出校验，不包含领域策略；函数异常直接成为受管失败，不退回贪心选择。函数源码参与组件冻结身份。单线Select继续返回Selection，不受影响。
 
-内置示例 `library.operators.select.quality_exploration.select_parents` 的优先级为 `(wq*Q + wg*G + we*E - ws*S) / (wq+wg+we+ws)`。四个权重须有限、非负且总和大于0，默认0.4/0.2/0.25/0.15。具体定义：
+内置示例 `library.common.operators.select.quality_exploration.select_parents` 的优先级为 `(wq*Q + wg*G + we*E - ws*S) / (wq+wg+we+ws)`。四个权重须有限、非负且总和大于0，默认0.4/0.2/0.25/0.15。具体定义：
 
 - Q：候选池正式成绩min-max归一化，支持最大化/最小化；同分为0.5。
 - G：最近recent_window次有效探索（默认5次）的正相对收益均值，再除以池内最大均值；无收益/无历史为0。

@@ -6,14 +6,17 @@ import json
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.runtime import implementation
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 from tests.support.recipe import make_config, resolve
+from pathlib import Path
+from corsi.kernel.execution.supervisor import RecoverableExecutionError
+from tests.kernel.runtime_scenarios import Operators
 
 
 def test_retry_once_then_resume_preserves_results_and_execution_facts(tmp_path):
     kernel, root = make_kernel(tmp_path)
     kernel.operators["diagnose"].update(
-        module="tests.support.logging_components", name="RetryOnceOperators"
+        module=__name__, name="RetryOnceOperators"
     )
     kernel.config["operators"]["diagnose"] = implementation(
         kernel.operators["diagnose"], "diagnose"
@@ -55,3 +58,13 @@ def test_public_preparation_resume_uses_same_log_after_cwd_change(tmp_path, monk
     assert not (elsewhere / "logs").exists()
     events = [json.loads(line) for line in path.read_text().splitlines()]
     assert any(event["event"] == "preparation_reused" for event in events)
+
+
+class RetryOnceOperators(Operators):
+    def diagnose(self, parent, rollout, ctx):
+        marker = Path(str(self.log) + ".retried")
+        if not marker.exists():
+            marker.touch()
+            self.record("diagnose-failed")
+            raise RecoverableExecutionError("temporary logging test failure")
+        return super().diagnose(parent, rollout, ctx)

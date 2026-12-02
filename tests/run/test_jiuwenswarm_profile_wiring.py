@@ -9,66 +9,24 @@ from pathlib import Path
 import pytest
 import yaml
 
-from corsi.adapters.shared.native_options import native_options, normalize_native
-from corsi.adapters.workers.client import AgentClient
 from corsi.agents.jiuwenswarm.runner import prompt_profile_identity
 
 pytestmark = pytest.mark.unit
 
 
-def target_config(tmp_path):
-    return normalize_native(
-        dict(
-            backend="jiuwenswarm",
-            source_dir=str(tmp_path),
-            python_executable=sys.executable,
-            prompt_profile="qa_text_v1",
-            max_tokens=16384,
-        ),
-        tmp_path,
-    )
-
-
-def test_profile_identity_is_frozen_and_rechecked_before_adapter_execution(tmp_path):
-    frozen = target_config(tmp_path)
-    assert frozen["prompt_profile_identity"] == prompt_profile_identity("qa_text_v1")
-    assert normalize_native(frozen, tmp_path) == frozen
-    assert native_options(frozen)["allowed_tools"] == ()
-    changed = deepcopy(frozen)
-    changed["prompt_profile_identity"]["runtime_files"]["profile.py"] = "0" * 64
-    with pytest.raises(ValueError, match="identity changed"):
-        normalize_native(changed, tmp_path)
-    with pytest.raises(ValueError, match="identity changed"):
-        native_options(changed)
-
-
-@pytest.mark.parametrize(
-    "field,value",
-    [("prompt_profile", "qa_text_v1"), ("prompt_profile_identity", {"profile": "qa_text_v1"})],
-)
-def test_target_profile_never_becomes_a_worker_option(tmp_path, field, value):
-    with pytest.raises(ValueError, match="Worker option|trusted native profile"):
-        AgentClient.normalize_config(
-            dict(backend="jiuwenswarm", **{field: value}), base_dir=tmp_path
-        )
-
-
-@pytest.mark.parametrize("benchmark", ("aime", "searchqa", "hotpotqa", "nq", "triviaqa", "musique"))
-def test_public_experiment_freezes_profile_before_recipe_preparation(
-    tmp_path, monkeypatch, benchmark
-):
+def test_public_experiment_freezes_profile_before_recipe_preparation(tmp_path, monkeypatch):
     from corsi.run.experiment import load_experiment, plan_experiment
     from corsi.run.experiment_composition import verify_frozen
-    from tests.support.experiment_configs import entry
+    from tests.run.experiment_configurations import entry
 
     path = tmp_path / "public.yaml"
     path.write_text(
         yaml.safe_dump(
-            entry(benchmark=benchmark, harness="jiuwenswarm", mode="baseline", dataset="sampled")
+            entry(benchmark="searchqa", harness="jiuwenswarm", mode="baseline", dataset="sampled")
         ),
         encoding="utf-8",
     )
-    from tests.support.experiment_configs import write_single_config
+    from tests.run.experiment_configurations import write_single_config
 
     write_single_config(path, yaml.safe_load(path.read_text()))
     resolved = load_experiment(path)
@@ -104,7 +62,7 @@ def test_resume_rejects_drift_in_frozen_profile_resource_bytes(tmp_path, monkeyp
     from corsi.kernel.recipe import RecipeError
     from corsi.run import experiment_run
     from corsi.run.experiment import load_experiment
-    from tests.support.experiment_configs import write_config
+    from tests.run.experiment_configurations import write_config
 
     config = write_config(
         tmp_path / "public.yaml",

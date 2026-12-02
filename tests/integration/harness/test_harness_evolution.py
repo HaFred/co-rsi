@@ -15,7 +15,7 @@ from corsi.cli import main
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import load_recipe
 from corsi.substrate.reporting import read_report
-from tests.support.harness import prepare
+from tests.agents.smoke_recipe import prepare
 from tests.support.liteagent_http import provider
 
 

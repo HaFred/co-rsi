@@ -1,26 +1,29 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""PaperReviewDiagnoser / PaperSectionMutator / PaperPairedGate / registry (I-07; PAPER-V01, V02, V16, V19, V21)."""
+"""The official and legacy Paper references resolve to the same built-in operators."""
 
 import pytest
+import yaml
 
-from library.catalogs import paper_artifact_registry
+from corsi.kernel.recipe import normalize_recipe
+from corsi.kernel.registry import builtin_registry
+from tests.examples.paper_refinement.revision_cases import SCENARIO
 
 pytestmark = pytest.mark.unit
 
 
-def test_registry_scope():  # PAPER-V16
-    from corsi.kernel.registry import builtin_registry
-
+def test_official_paper_recipe_resolves_generic_operators():
+    recipe = yaml.safe_load((SCENARIO / "recipe.yaml").read_text())
+    resolved = normalize_recipe(recipe, base_dir=SCENARIO, components=False)
+    operators = resolved.config["orchestrator"]["operators"]
     assert builtin_registry().list(scope="specialized") == ()
-    specialized = paper_artifact_registry().list(scope="specialized")
-    assert {(e.stage, e.name) for e in specialized} == {
-        ("diagnose", "paper_review"),
-        ("optimize", "paper_section"),
-        ("filter", "paper_integrity"),
-        ("gate", "paper_paired"),
+    assert {
+        stage: operators[stage]["name"] for stage in ("diagnose", "optimize", "filter", "gate")
+    } == {
+        "diagnose": "ArtifactDiagnoser",
+        "optimize": "ArtifactPatch",
+        "filter": "TaskFunctionFilter",
+        "gate": "TaskFunctionGate",
     }
-    import importlib
-
-    for e in specialized:
-        assert hasattr(importlib.import_module(e.module), e.implementation)
+    assert all(operator["module"].startswith("library.common.operators.") for operator in operators.values())
+    assert resolved.config["evaluation"]["pairwise"]["name"] == "PaperPairwiseEvaluator"

@@ -164,7 +164,6 @@ class Harness:
     execution_options: str | None = None
     preserve_instruction: bool = False
     scoped_resource_check: str | None = None
-    resource_guard: str | None = None
     resource_validator: str | None = None
     source_environment_check: str | None = None
     resource_key: str | None = None
@@ -217,7 +216,6 @@ HARNESSES = {
         broker_worker=True,
         instruction_file="AGENTS.md",
         preserve_instruction=True,
-        resource_guard="library.operators.filter.codex:CodexGuard",
         no_access=("components.yaml",),
         evolution_profiles=("text",),
         resource_check="corsi.agents.codex:check_resources",

@@ -8,7 +8,10 @@ from types import SimpleNamespace
 import pytest
 
 from corsi.agents.jiuwenswarm.runtime.skill_tools import checked_skill, skill_identity
-from library.operators.filter.jiuwenswarm_guard import JiuwenResourceGuard
+from corsi.contracts.interfaces import FilterContext
+from corsi.contracts.models import ScopeSpec
+from library.algorithms.ahe.operators.filter.ahe_manifest_filter import AHEManifestFilter
+from library.common.operators.filter.resource_guard import ResourceGuard
 
 
 @pytest.fixture
@@ -68,7 +71,11 @@ def test_named_skill_accepts_native_frontmatter_newlines(skill_data, newline):
         "skills/format_rules/SKILL.md": skill.read_bytes().replace(b"\n", newline),
     }
     source = SimpleNamespace(files=files)
-    assert JiuwenResourceGuard().check(source, source, [], None, None).accepted
+    ctx = FilterContext(
+        call_id="filter", scope=ScopeSpec(("skills/**",)),
+        inputs=dict(candidate_values=files, reference_values=[]),
+    )
+    assert ResourceGuard(backend="jiuwenswarm").check(source, source, [], None, ctx).accepted
 
 
 @pytest.mark.parametrize("failure", ["name", "empty", "unsafe_config", "ahe_manifest"])
@@ -84,9 +91,18 @@ def test_invalid_native_resources_do_not_reach_task(skill_data, failure):
         files[selected] = b"---\nname: format_rules\ndescription: Format\n---\n"
     if failure == "unsafe_config":
         files["agent.yaml"] = b"mode: agent.work.normal\ntools: []\nskills: []\nmodels: {}\n"
-    ctx = SimpleNamespace(inputs=dict(declared_paths=[]))
-    assert (
-        not JiuwenResourceGuard(ahe=failure == "ahe_manifest")
-        .check(parent, SimpleNamespace(files=files), [change], None, ctx)
-        .accepted
+    ctx = FilterContext(
+        call_id="filter", scope=ScopeSpec(("skills/**", "agent.yaml")),
+        inputs=dict(candidate_values=files, reference_values=[], declared_paths=[]),
     )
+    guard = AHEManifestFilter if failure == "ahe_manifest" else ResourceGuard
+    verdict = guard(backend="jiuwenswarm").check(
+        parent, SimpleNamespace(files=files), [change], None, ctx
+    )
+    expected = {
+        "name": "Invalid native Skill metadata or body",
+        "empty": "Invalid native Skill metadata or body",
+        "unsafe_config": "agent.yaml permits native resource selections only",
+        "ahe_manifest": "AHE manifest paths differ from actual diff",
+    }
+    assert not verdict.accepted and expected[failure] in verdict.reason

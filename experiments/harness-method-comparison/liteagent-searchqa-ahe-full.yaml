@@ -71,21 +71,21 @@ orchestrator:
       use: full_or_random_sampler
     diagnose:
       config: {}
-      module: library.operators.diagnose.ahe_debugger
+      module: library.algorithms.ahe.operators.diagnose.ahe_debugger
       name: AHEDebugger
     optimize:
       config:
         optimization_object:
           kind: harness
         objective: Improve the general agent harness from public task evidence
-      module: library.operators.optimize.ahe_liteagent_mutator
+      module: library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator
       name: AHELiteAgentMutator
       workspace:
         max_operations: 6
         resource_validator: corsi.agents.components:validate_agent
     filter:
-      module: library.operators.filter.harness_guard
-      name: HarnessGuard
+      module: library.algorithms.ahe.operators.filter.ahe_manifest_filter
+      name: AHEManifestFilter
       config:
         required_entries:
           prompts/system.md: true

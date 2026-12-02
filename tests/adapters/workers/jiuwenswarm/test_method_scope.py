@@ -6,7 +6,7 @@ import yaml
 
 from corsi.run.experiment import load_experiment
 from corsi.run.harness import effective_worker
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 
 
 @pytest.mark.parametrize("kind", ["llm", "agent", None])

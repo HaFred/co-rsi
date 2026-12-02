@@ -6,7 +6,8 @@ import pytest
 
 from corsi.kernel.assembly import create_run
 from corsi.kernel.recipe import normalize_recipe
-from tests.support.advanced_operators import advanced_config
+from tests.integration.pipelines.advanced_pipeline import advanced_config
+from tests.integration.pipelines.advanced_pipeline import Target
 
 pytestmark = pytest.mark.usefixtures("local_component_checks")
 
@@ -79,7 +80,7 @@ def test_basic_and_advanced_share_measurement_contract(recipe_config, tmp_path):
 
 def test_failed_probe_is_attempt_failure_not_a_low_score_rejection(recipe_config, tmp_path):
     config = advanced_config(recipe_config)
-    config["target"]["adapter"]["name"] = "FailingProbeTarget"
+    config["target"]["adapter"].update(module=__name__, name="FailingProbeTarget")
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=tmp_path / "run") as run:
         result = run.run()
     event = result["attempts"][0]["terminal"]["event"]
@@ -90,3 +91,13 @@ def test_failed_probe_is_attempt_failure_not_a_low_score_rejection(recipe_config
     ]
     assert len(calls) == 4
     assert sum(call["task"] == "val" for call in calls) == 1
+
+
+class FailingProbeTarget(Target):
+    def execute(self, snapshot_id, task, *, timeout):
+        from corsi.substrate.evaluation.evaluator import AdapterError
+
+        result = super().execute(snapshot_id, task, timeout=timeout)
+        if task.split == "train" and result["output"] == 2:
+            raise AdapterError("probe facility failure", retryable=False)
+        return result

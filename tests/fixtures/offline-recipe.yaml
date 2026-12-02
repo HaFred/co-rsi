@@ -33,7 +33,7 @@ orchestrator:
       config:
         objective: Update the test solver.
     filter:
-      use: syntax_check
+      use: resource_guard
       config:
         required_entries:
           solver.py: true

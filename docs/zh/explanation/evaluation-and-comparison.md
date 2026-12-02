@@ -8,7 +8,7 @@ Benchmark 准备任务与划分，Target 用指定快照执行任务，然后 Be
 
 Target 交回执行状态、输出和耗时，可附带用量或过程证据。候选失败可以按预先声明的失败分计入，设施故障由适配器明确分类。报告中的 `score_source` 区分实际判分与失败计分，失败原因继续保留。`complete` 表示计划项已有实际判分或固定失败分。`valid` 与 `coverage` 统计实际判分，`failure_scored` 统计失败计分。完整报告可以包含失败计分。
 
-指标定义包含名称、单位、方向和汇总规则。标为 `zero_is_failure` 的指标可使用默认零分。耗时等指标需要显式声明失败分，框架会将失败分计入评测条件。 [评测引擎](../../../src/corsi/substrate/evaluation/evaluator.py) · [报告契约](../../../src/corsi/contracts/evaluation.py) · [Benchmark 开发](../how-to/add-benchmark.md)
+指标定义包含名称、单位、方向和汇总规则。标为 `zero_is_failure` 的指标可使用默认零分。耗时等指标需要显式声明失败分，框架会将失败分计入评测条件。 [评测引擎](../../../src/corsi/substrate/evaluation/evaluator.py) · [报告契约](../../../src/corsi/contracts/evaluation.py) · [Benchmark 开发](../how-to/develop-corsi.md#2-新增-benchmark以-searchqa-为例)
 
 ## 三分评估
 

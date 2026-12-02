@@ -1,6 +1,8 @@
 # 论文修订示例
 
-从 [初始文稿](case-0/main.tex)、[冻结证据](case-0/evidence)和 [Recipe](recipe.yaml) 开始。[运行命令](#44-运行)说明模型和编译环境的配置，运行后的评分与版本读取见同节。
+历史记录中的 case-0 指当前 `seed/` 中的同一份初始文稿和证据。
+
+从 [初始文稿](seed/main.tex)、[冻结证据](seed/evidence)和 [Recipe](recipe.yaml) 开始。[运行命令](#44-运行)说明模型和编译环境的配置，运行后的评分与版本读取见同节。
 
 ## 1. 场景定义
 
@@ -37,12 +39,12 @@ L1 评分口径（双量表、1–10 分、5 次采样、离散度规则、权�
 ```mermaid
 flowchart LR
   S[select<br/>选父版本] --> R[rollout<br/>Train 评测]
-  R --> D[diagnose<br/>PaperReviewDiagnoser]
-  D --> M[mutate<br/>PaperSectionMutator]
-  M --> G0[guardrail<br/>PaperIntegrityGuard<br/>L0 硬检查 + 编译]
+  R --> D[diagnose<br/>ArtifactDiagnoser]
+  D --> M[optimize<br/>ArtifactPatch]
+  M --> G0[filter<br/>TaskFunctionFilter<br/>L0 硬检查 + 编译]
   G0 --> EV[gate 评测<br/>L1 双量表评分<br/>parent / candidate 各一份]
   EV --> PW[成对评测<br/>L2 parent vs candidate<br/>双向盲评]
-  PW --> GT[gate<br/>PaperPairedGate]
+  PW --> GT[gate<br/>TaskFunctionGate]
   GT -->|晋升| S
   J[(裁判器模块 judge/)] -.-> R
   J -.-> EV
@@ -53,59 +55,38 @@ flowchart LR
 
 1. **select / rollout**：取当前最优版本作为父版本。Train 集上每个章节是一个任务，裁判器给出章节级 L0 告警和 General 维度弱项，作为反馈。
 2. **diagnose**：把反馈转成 2–4 条定位到章节文件、附带证据引用的修改建议，并附验收清单。
-3. **mutate**：只看被定位的章节、摘要、引言和结论，生成局部 replace patch。
-4. **guardrail**：执行 L0 确定性检查并编译。任何一项失败都直接拒绝，不调用裁判，零成本。
+3. **optimize**：只看被定位的章节、摘要、引言和结论，生成局部 replace patch。
+4. **filter**：执行 L0 确定性检查并编译。任何一项失败都直接拒绝，不调用裁判，零成本。
 5. **gate 评测**：对父版本和候选版本分别做 L1 评分。父版本的评分命中缓存，不重复计费。
 6. **成对评测**：L2 直接比较父版本和候选版本，双向盲评。
 7. **gate 判定**：按第 6 节规则决定是否晋升，然后归档。
 
-## 4. 代码设计
+## 4. 配方与运行
 
-### 4.1 目录与职责
+### 4.1 任务代码与通用算子
 
-案例维护输入和 Recipe。四个领域策略分别由 `library/operators/diagnose/paper.py`、`optimize/paper.py`、`filter/paper.py` 和 `gate/paper.py` 实现。论文快照由 `corsi.adapters.targets.paper` 读取。 `corsi.adapters.benchmarks.paper` 维护评测器、裁判和评分资源，成对评测器生成比较结果，Gate 根据结果判断是否晋升。
+案例保存初稿、公开证据和 [Recipe](recipe.yaml)。`PaperSnapshotTarget` 读取论文快照。`PaperJudgeBenchmark` 管理私有评分输入和量表，`PaperPairwiseEvaluator` 生成双向盲评结果。
 
-### 4.2 四个新算子
+| 阶段 | 通用算子 | 论文任务行为 |
+| --- | --- | --- |
+| Diagnose | `ArtifactDiagnoser` | 从公开 Train 结果提取章节告警和分数最低的两个 General 维度，附上证据白名单和章节映射。缺少验收清单时补齐。默认允许重试一次无效结构化输出。 |
+| Optimize | `ArtifactPatch` | 为模型提供诊断定位的章节、摘要所在的主文件、引言和结论。仅允许替换可编辑的可见文件，整文件写入限于选定的现有章节。禁止删除文件，默认最多改动 400 行。 |
+| Filter | `TaskFunctionFilter` | 检查只读文件、引用、数字、图片与标签、文档结构及 diff 比例。文本检查通过后执行 LaTeX 编译，记录失败原因或编译缓存键。 |
+| Gate | `TaskFunctionGate` | 根据父稿和候选的正式 L1 评分及 L2 结果判断是否晋升。 |
 
-| 算子 | 继承 / 接口 | 设计要点 |
-|---|---|---|
-| PaperReviewDiagnoser | LLMDiagnoser | 输入是各章节的 L0 告警和最弱的两个 General 维度（附评审理由），以及证据白名单摘要。输出的每条 finding 必须指明要改的章节文件和对应的量表维度。summary 末尾必须有“Acceptance checks”，缺失时补默认清单。推理模型偶尔输出坏 JSON，此时重采样（`output_retries`，默认 1 次）。图片、PDF 和 sty/cls/bst 等文件不解码进 prompt，只在 `omitted_files` 中列出路径和字节数 |
-| PaperSectionMutator | LLMPatchMutator | 只把诊断定位的章节和联动章节放进 prompt，以控制上下文。注入 section_guides、验收清单、证据白名单和 L0 告警。操作受限：只允许 replace，write 只能用于已存在的章节，禁止 delete，改动行数有上限。空 patch 或越权一律视为 mutation failure |
-| PaperIntegrityGuard | GuardrailOperator | 依次检查 surface → 编译 → 引用 → 数字 → 图 → 结构（label/ref/环境/标题）→ diff 比例（≤0.3）。任一项硬失败就拒绝，并给出文件和行号 |
-| PaperPairedGate | GateOperator + PairedGateOperator | 只做纯判定，不调用模型。规则在 `judge/decision.py`，可单测 |
+论文输入和写作指引位于 [task.py](task.py)，确定性检查位于 [checks.py](checks.py)，准入规则位于 [gate.py](gate.py)。默认 Recipe 使用同一个受管模型客户端执行 Diagnose 和 Optimize。WorkSwarm 选择通用单体 Agent 方法时，Agent 从只读快照读取任务知识，任务 Filter 和 Gate 继续使用同一绑定。
 
-Worker 与 Diagnoser 使用 recipe 中配置的同一个模型客户端（`AgentCoreClient`）。
+### 4.2 成对评估
 
-### 4.3 核心框架的加法扩展（三处）
+框架在候选通过 Filter 后取得父稿和候选的正式报告，再调用 `evaluation.pairwise`。L1 已拒绝时，`PaperPairwiseEvaluator` 默认跳过 L2。需要比较时，Benchmark 的私有归档保留双向报告，Gate 根据正式分数及比较结果判断是否晋升。 [论文评估与裁决规约](../../.agents/agent-docs/specs/corsi/S_23_paper-refinement.md#2-judge-报告与交接)
 
-| 位置 | 扩展内容 | 不配置时 |
-|---|---|---|
-| `frozen/interfaces.py` | 新增端口 `PairwiseEvaluator.compare(parent, candidate, *, context)` 和可选协议 `PairedGateOperator.decide_paired(candidate_gate, parent_gate, pairwise, ctx)` | 只是协议声明，不影响现有实现 |
-| `kernel/recipe.py`、`kernel/assembly.py` | 新增可选字段 `evaluation.pairwise: {module, name}`；装配时与 benchmark 共享 runtime，并拿到 benchmark 归一化后的配置 | 缺省时该键被移除，recipe 归一化结果与原来一致 |
-| `kernel/runtime.py`、`orchestration/operators.py` | `OperatorBindings._gate` 在两份 gate 评测之后调用 `Kernel._pairwise`：每个 attempt 只调用一次 compare（journal 键 `<attempt>:pairwise`，幂等、可重试），用量记为 `grading_usage`，再交给 Gate。Gate 实现了 `decide_paired` 时传入成对报告 | 不配置 pairwise 时代码路径与原来相同；Gate 未实现 `decide_paired` 时回退到 `decide` |
+### 4.3 旧配置
 
-grade 阶段的裁判用量不需要改核心：现有 evaluator 按组件的 `metering` 记录 `token_usage`，`PaperJudgeBenchmark` 声明 `metering = "external"` 即可计入预算。
-
-不改的部分：`substrate/` 全部、`builtin_registry()`、`Decision`、`GateOperator.decide` 签名、`BenchmarkAdapter` 接口、已有测试。
-
-recipe 片段（完整配置见 [recipe.yaml](recipe.yaml)）：
-
-```yaml
-orchestrator:
-  use: default
-  operators:
-    gate: {module: library.operators.gate.paper, name: PaperPairedGate,
-           config: {l1_min_delta: 0.0, accept_tie: false}}
-evaluation:
-  benchmark: {module: corsi.adapters.benchmarks.paper.benchmark, name: PaperJudgeBenchmark,
-              config: {paper: case-0, judge_model_env: CORSI_JUDGE_MODEL, max_tokens: 32000, max_concurrency: 2}}
-  pairwise:  {module: corsi.adapters.benchmarks.paper.pairwise_evaluator, name: PaperPairwiseEvaluator}
-  primary_metric: l1_composite
-```
+旧配方中的显式 Paper 算子绑定可用于新建运行，加载时转换至表中的通用算子。用旧算子冻结的运行请使用原 CO-RSI 版本恢复。
 
 ### 4.4 运行
 
-可按下面的命令启动，也可使用 [WorkSwarm 的论文修订入口](../../docs/zh/how-to/run-in-workswarm.md#运行论文修订)。保留本目录的初始文稿与冻结证据。Recipe 中 `target.source`、`evaluation.benchmark.config.paper` 和 Filter 的 `cache_dir` 都相对 Recipe 文件所在目录解析。复制到另一个目录时应更新相对路径。
+可按下面的命令启动，也可使用 [WorkSwarm 的论文修订入口](../../docs/zh/how-to/run-in-workswarm.md#运行论文修订)。保留本目录的初始文稿与冻结证据。Recipe 中 `target.source`、`evaluation.benchmark.config.paper` 和 Filter 的 `config.parameters.cache_dir` 都相对 Recipe 文件所在目录解析。复制到另一个目录时应更新相对路径。已安装 wheel 包含配方、初稿、证据和任务代码，可从 `importlib.resources.files("examples").joinpath("paper_refinement", "recipe.yaml")` 找到模板。建议将模板与初稿复制到可写目录，再填写模型端点和编译缓存路径。
 
 在仓库根目录准备环境和本地 Recipe。
 

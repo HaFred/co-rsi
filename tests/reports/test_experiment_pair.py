@@ -5,8 +5,8 @@
 import pytest
 
 from corsi.run.experiment_run import execute
-from tests.support.experiment_configs import write_config
-from tests.support.pair_archive import pair as pair_fixture
+from tests.run.experiment_configurations import write_config
+from tests.reports.pair_archive import pair as pair_fixture
 from tools.verify_experiment_pair import verify
 
 __all__ = ["pair_fixture"]

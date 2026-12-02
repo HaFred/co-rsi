@@ -16,11 +16,11 @@ def test_yaml_prepare_compiles_existing_recipe_and_standalone_configuration(
 ):
     monkeypatch.setenv("WORKER_MODEL_NAME", "offline")
     monkeypatch.setattr(data, "sources", lambda *args, **kwargs: searchqa_source)
-    from tests.support.experiment_profiles import fixture_source_plan
+    from tests.run.experiment_profiles import fixture_source_plan
 
     fixture_source_plan(monkeypatch, data.definition(), searchqa_source)
     config = tmp_path / "experiment.yaml"
-    from tests.support.experiment_configs import write_config
+    from tests.run.experiment_configurations import write_config
 
     write_config(
         config,

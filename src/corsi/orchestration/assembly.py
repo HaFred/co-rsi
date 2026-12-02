@@ -13,12 +13,23 @@ from .context import OrchestrationContext
 
 
 def load(use):
-    from library.orchestrators import BUILTINS
+    from library.common.orchestrators import BUILTINS
 
     module = BUILTINS.get(use)
+    if use == "batch":
+        raise ConfigurationError(
+            "orchestrator.use",
+            "The batch orchestrator was retired. Start a new multi_candidate or opro run, "
+            "or resume the archived run with its original CO-RSI version.",
+        )
     if module is None:
         raise ConfigurationError("orchestrator.use", "Unknown orchestrator")
     return import_module(module)
+
+
+def required_training_splits(use):
+    """Return the task splits needed for a search's evaluation plan."""
+    return getattr(load(use), "required_training_splits", frozenset({"train", "val"}))
 
 
 def operator_slots(use):
@@ -27,7 +38,7 @@ def operator_slots(use):
 
     entry = load(use)
     configurable = getattr(entry, "configurable_operators", tuple(stage.value for stage in Stage))
-    return (*configurable, *getattr(entry, "required_operators", ())), deepcopy(
+    return tuple(configurable), deepcopy(
         getattr(entry, "fixed_operators", {})
     )
 

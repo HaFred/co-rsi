@@ -6,8 +6,8 @@ import pytest
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
-from tests.support.rrsi import recipe
-from tests.support.rrsi_experience_fixtures import configured, proposals
+from tests.integration.pipelines.rrsi_recipe import recipe
+from tests.integration.pipelines.rrsi_experience import configured, proposals
 
 
 @pytest.mark.parametrize(

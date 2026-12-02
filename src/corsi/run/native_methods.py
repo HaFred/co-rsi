@@ -9,11 +9,11 @@ NORMAL_ENDINGS = {
     "gepa": ("epoch_limit", "metric_budget", "attempt_limit"),
     "ace": ("stream_finished",),
     "ahe": ("max_steps", "target_score"),
-    "opro": ("max_steps",),
+
 }
 
 
-METHOD_FLOWS = {"gepa": "population", "ace": "ace", "ahe": "ahe", "opro": "batch"}
+METHOD_FLOWS = {"gepa": "population", "ace": "ace", "ahe": "ahe", "opro": "opro"}
 METHODS = frozenset(METHOD_FLOWS)
 
 
@@ -31,7 +31,9 @@ def method_recipe(method, path=None, *, sources=None):
     from corsi.substrate.yaml_config import load_configuration
 
     resource = (
-        Path(path) if path is not None else files("library").joinpath("recipes", method + ".yaml")
+        Path(path)
+        if path is not None
+        else files("library").joinpath("algorithms", method, "recipe.yaml")
     )
     try:
         raw = resource.read_bytes()
@@ -102,7 +104,7 @@ def configure(config, *, sources=None):
             config["orchestrator"]["config"][cap] = loop["max_attempts"]
     if loop.get("max_attempts") is None:
         if method == "gepa":
-            from library.orchestrators.gepa.config import budget
+            from library.algorithms.gepa.config import budget
 
             _, _, iterations = budget(
                 flow_config, counts["train"], counts["val"], config["evaluation"]["repetitions"]
@@ -131,33 +133,25 @@ def harness_adaptations(policy, *, instruction_file):
                 config=dict(optimization_object=dict(kind="harness"), objective=policy["objective"])
             ),
             filter=dict(
-                module="library.operators.filter.harness_guard",
-                name="HarnessGuard",
+                module="library.algorithms.ahe.operators.filter.ahe_manifest_filter",
+                name="AHEManifestFilter",
                 config=dict(required_entries={instruction_file: True} if instruction_file else {}),
             ),
+        )
+    if method == "opro":
+        return dict(
+            diagnose=dict(config={}), optimize=dict(config=dict(objective=policy["objective"]))
         )
     obj = dict(kind="instruction", paths=[instruction_file])
     diagnose = dict(
         components=dict(instruction=[instruction_file]),
         optimization_object=obj,
-        history_enabled=method == "opro",
+        history_enabled=False,
     )
     result = dict(
         diagnose=dict(config=diagnose),
         optimize=dict(config=dict(objective=policy["objective"], optimization_object=obj)),
     )
-    if method == "opro":
-        diagnose["max_evidence_chars"] = policy["max_evidence_chars"]
-        result.update(
-            filter=dict(use="syntax_check", config=dict(required_entries={instruction_file: True})),
-            gate=dict(
-                module="library.operators.gate.agent_gate",
-                name="AgentGate",
-                config=dict(
-                    require_strict_improvement=True, minimum_retention=1.0, maximum_token_ratio=2.0
-                ),
-            ),
-        )
     return result
 
 
@@ -165,7 +159,7 @@ def is_liteagent_editor(binding):
     return binding.get("use") == "ahe_liteagent_mutator" or (
         binding.get("module"),
         binding.get("name"),
-    ) == ("library.operators.optimize.ahe_liteagent_mutator", "AHELiteAgentMutator")
+    ) == ("library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator", "AHELiteAgentMutator")
 
 
 def preflight(config):

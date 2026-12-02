@@ -8,7 +8,7 @@ import pytest
 
 from corsi.contracts.models import FileState
 from corsi.reports import comparison as comparison
-from tests.support.experiment_pair_conditions_fixtures import (
+from tests.reports.pair_conditions import (
     config,
     finished,
     prepared,

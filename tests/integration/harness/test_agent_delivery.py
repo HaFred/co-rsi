@@ -14,7 +14,7 @@ import yaml
 
 from corsi.agents.assets import asset
 from corsi.cli import main
-from tests.support.harness import prepare
+from tests.agents.smoke_recipe import prepare
 
 
 class AgentDeliveryTests(unittest.TestCase):

@@ -8,9 +8,9 @@ import pytest
 import yaml
 
 from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
-from tests.support.jiuwenswarm_output import candidate as candidate_fixture
-from tests.support.jiuwenswarm_output import complete, sse_provider
-from tests.support.jiuwenswarm_output import native as native_fixture
+from tests.integration.harness.jiuwenswarm_lifecycle import candidate as candidate_fixture
+from tests.integration.harness.jiuwenswarm_lifecycle import complete, sse_provider
+from tests.integration.harness.jiuwenswarm_lifecycle import native as native_fixture
 
 __all__ = ["candidate_fixture", "native_fixture"]
 

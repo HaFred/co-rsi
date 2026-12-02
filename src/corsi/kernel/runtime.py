@@ -89,7 +89,7 @@ class Kernel:
         max_attempts=1,
         candidate_train=False,
         orchestrator=None,
-        batch=None,
+        multi_candidate=None,
         population=None,
         ace=None,
         ahe=None,
@@ -114,14 +114,18 @@ class Kernel:
 
         operators = {k: reference(v) for k, v in operators.items()}
         from corsi.orchestration.assembly import operator_slots
-        from library.orchestrators import legacy_flow
+        from library.common.orchestrators import legacy_flow
 
-        if orchestrator is not None and any(v is not None for v in (batch, population, ace, ahe)):
+        if orchestrator is not None and any(
+            v is not None for v in (multi_candidate, population, ace, ahe)
+        ):
             raise ValueError("Cannot combine orchestrator with legacy algorithm arguments")
         flow = (
             orchestrator
             if orchestrator is not None
-            else legacy_flow(batch=batch, population=population, ace=ace, ahe=ahe)
+            else legacy_flow(
+                multi_candidate=multi_candidate, population=population, ace=ace, ahe=ahe
+            )
         )
         configurable, fixed = operator_slots(flow["use"])
         required_roles = (set(configurable) & {stage.value for stage in Stage}) | set(fixed)
@@ -292,9 +296,13 @@ class Kernel:
     def _stage(self, *args, **kwargs):
         return self.coordinator.run_calls([lambda: self._stage_steps(*args, **kwargs)])[0]
 
-    def operator_steps(self, attempt, stage, args, validate, *, parent=None, call_key=None, role=None):
+    def operator_steps(
+        self, attempt, stage, args, validate, *, parent=None, call_key=None, role=None
+    ):
         """Drive one bound operator through the managed stage scheduler."""
-        return self._stage_steps(attempt, stage, args, validate, parent=parent, call_key=call_key, role=role)
+        return self._stage_steps(
+            attempt, stage, args, validate, parent=parent, call_key=call_key, role=role
+        )
 
     def _stage_steps(
         self, attempt, stage, args, validate, *, parent=None, call_key=None, role=None
@@ -522,7 +530,9 @@ class Kernel:
                     raise BudgetExhausted(self._stop() or "cancelled")
                 can_retry = result.get("retryable") and self._can_retry_stage(role)
                 if can_retry and "timeout" not in (result.get("status"), result.get("reason")):
-                    can_retry = time.time() < stage_deadline and ordinal < self.config["max_retries"]
+                    can_retry = (
+                        time.time() < stage_deadline and ordinal < self.config["max_retries"]
+                    )
                 else:
                     can_retry = False
                 if can_retry:
@@ -608,7 +618,10 @@ class Kernel:
             raise InvalidOperatorOutput(f"Invalid candidate resources: {exc}") from exc
 
     def _gate_method(self, stage, role):
-        """Formal Gate uses decide_paired only when a pairwise port is configured and implemented."""
+        (
+            "Formal Gate uses decide_paired only when a pairwise port is "
+            "configured and implemented."
+        )
         paired = self.config.get("pairwise")
         if stage == "gate" and role == "gate" and paired is not None:
             return paired["gate_method"]
@@ -738,7 +751,9 @@ class Kernel:
     ):
         request = dict(evaluation_id=evaluation_id, snapshot_id=snapshot_id, split=split,
                        attempt=attempt, task_ids=task_ids, **options)
-        limit = options.get('parallelism') or decode(self.config['evaluation_options']).get('parallelism', 1)
+        limit = options.get("parallelism") or decode(self.config["evaluation_options"]).get(
+            "parallelism", 1
+        )
         return self._drive_evaluations([request], limit)[0]
 
     def evaluate_many(self, requests, *, parallelism):
@@ -755,8 +770,11 @@ class Kernel:
         ids = [request['evaluation_id'] for request in requests]
         if len(ids) != len(set(ids)):
             raise ValueError('Evaluation batch IDs must be unique')
-        if (type(parallelism) is not int or parallelism < 1
-                or parallelism > min(self.coordinator.call_limit, self.coordinator.execution_limit)):
+        if (
+            type(parallelism) is not int
+            or parallelism < 1
+            or parallelism > min(self.coordinator.call_limit, self.coordinator.execution_limit)
+        ):
             raise ValueError('Shared rollout parallelism exceeds managed capacity')
         return self._drive_evaluations(requests, parallelism)
 
@@ -764,7 +782,9 @@ class Kernel:
         from corsi.kernel.evaluation.managed import plan_dispatch
         assignments = plan_dispatch(self, requests) if requests else None
         if assignments is None:
-            rows = [{k: v for k, v in request.items() if k != "dispatch_group"} for request in requests]
+            rows = [
+                {k: v for k, v in request.items() if k != "dispatch_group"} for request in requests
+            ]
             return self._drive_evaluation_wave(rows, limit)
         groups, reports = {}, [None] * len(requests)
         for index, (request, hint) in enumerate(zip(requests, assignments, strict=True)):
@@ -795,7 +815,11 @@ class Kernel:
                 contexts.extend(dict(event_context.get()) for _ in batch)
             # Flatten work, not reports: candidate tails can fill each other's
             # slots without nesting coordinators or creating scheduler threads.
-            items = self.coordinator.run_calls(factories, limit=limit, contexts=contexts) if factories else []
+            items = (
+                self.coordinator.run_calls(factories, limit=limit, contexts=contexts)
+                if factories
+                else []
+            )
             offset = 0
             for index, steps, count in pending:
                 try:
@@ -813,7 +837,7 @@ class Kernel:
     def _evaluation_steps(
         self, evaluation_id, snapshot_id, split, attempt=None, task_ids=None, *,
         invocation=None, deadline=None, tasks_override=None, parallelism=None, _shared_stop=None,
-        evaluation_dispatch=None,
+        evaluation_dispatch=None, accept_completed_on_stop=False,
     ):
         from corsi.checkpoint.state import report_for
         from corsi.kernel.evaluation.managed import ManagedEvaluation
@@ -829,7 +853,10 @@ class Kernel:
         if evaluation_dispatch is not None:
             if "runtime" not in benchmark:
                 raise ValueError("Batch assignment requires a runtime-aware Benchmark")
-            benchmark = dict(benchmark, runtime=dict(benchmark["runtime"], evaluation_dispatch=evaluation_dispatch))
+            benchmark = dict(
+                benchmark,
+                runtime=dict(benchmark["runtime"], evaluation_dispatch=evaluation_dispatch),
+            )
         calls = ManagedEvaluation(self.executor, self.target, benchmark, cancelled)
 
         def parallel_items(factories, *, limit):
@@ -853,8 +880,11 @@ class Kernel:
             evaluator.halt_callback = halt
         options = decode(self.config['evaluation_options'])
         if parallelism is not None:
-            if (type(parallelism) is not int or parallelism < 1
-                    or parallelism > min(self.coordinator.call_limit, self.coordinator.execution_limit)):
+            if (
+                type(parallelism) is not int
+                or parallelism < 1
+                or parallelism > min(self.coordinator.call_limit, self.coordinator.execution_limit)
+            ):
                 raise ValueError('Rollout parallelism exceeds the managed call/worker capacity')
             options = dict(options, parallelism=parallelism)
         if invocation is None and tasks_override is None:
@@ -875,12 +905,14 @@ class Kernel:
             cancelled=cancelled,
             **options,
         )
-        if any(item.get("failure_kind") in ("configuration", "facility") for item in report["items"]) or any(
-            call.get("fatal") for item in report["items"] for call in item["calls"]
-        ):
+        if any(
+            item.get("failure_kind") in ("configuration", "facility") for item in report["items"]
+        ) or any(call.get("fatal") for item in report["items"] for call in item["calls"]):
             raise RuntimeError(f"Shared evaluation facility failed: {evaluation_id}")
-        if attempt is not None and self._stop():
-            raise BudgetExhausted(self._stop())
+        if attempt is not None and not (accept_completed_on_stop and report["complete"]):
+            stop = self._stop()
+            if stop:
+                raise BudgetExhausted(stop)
         return report
 
     def run(self, root):
@@ -991,9 +1023,12 @@ class Kernel:
             raise ValueError("Unknown evaluation split")
         if not isinstance(evaluation_id, str) or not evaluation_id.strip():
             raise ValueError("Evaluation ID must be nonempty")
-        if evaluation_id in ("baseline", "test-audit", "sealed-audit") or evaluation_id.startswith(
-            "attempt-"
-        ):
+        if evaluation_id in (
+            "baseline",
+            "test-audit",
+            "sealed-audit",
+            "opro:initial-train",
+        ) or evaluation_id.startswith("attempt-"):
             raise ValueError("Evaluation ID is reserved for kernel evaluations")
         if not self.archive.query(kind="snapshot_recorded", snapshot=self._ref(snapshot_id)):
             raise ValueError("Snapshot is not recorded in this run")

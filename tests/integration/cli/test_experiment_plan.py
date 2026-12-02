@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import pytest
 
 from corsi.cli import main
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 
 pytestmark = pytest.mark.unit
 

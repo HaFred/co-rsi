@@ -6,24 +6,26 @@ author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
 modules:
 - src/corsi/orchestration
-- library/orchestrators
-- library/operators
+- library/common/orchestrators
+- library/algorithms
+- library/common/operators
 - src/corsi/kernel
 files:
 - src/corsi/orchestration/configuration.py
-- library/orchestrators/default.py
+- library/common/orchestrators/default.py
 - src/corsi/orchestration/runtime.py
 - src/corsi/orchestration/operators.py
-- library/orchestrators/gepa/orchestrator.py
-- library/orchestrators/batch.py
-- library/orchestrators/ace/orchestrator.py
-- library/orchestrators/ahe/orchestrator.py
-- library/orchestrators/artifact_group.py
+- library/algorithms/gepa/orchestrator.py
+- library/common/orchestrators/multi_candidate.py
+- library/algorithms/opro/orchestrator.py
+- library/algorithms/ace/orchestrator.py
+- library/algorithms/ahe/orchestrator.py
+- library/common/orchestrators/artifact_group.py
 - tests/integration/pipelines/test_artifact_group.py
 - src/corsi/kernel/scheduling.py
-- library/orchestrators/recipe.py
+- src/corsi/orchestration/recipe.py
 - src/corsi/run/native_methods.py
-updated: '2026-11-24'
+updated: '2026-12-01'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
@@ -38,19 +40,19 @@ designs:
 
 ## 1 当前入口与职责
 
-编排入口为 run(ctx)。OrchestrationContext 提供独立的 config、operators、runtime 和初始 root。Kernel 取得运行锁并恢复初始化事实后，只调用已装配的编排绑定；算法名称到入口模块的对应关系由 Library 的 `orchestrators.BUILTINS` 声明，框架按同一入口契约加载、准备和绑定实现。默认流程、batch 和 population 在各自编排入口执行正式基线初始化，ACE/AHE 按各自任务流初始化。
+编排入口为 run(ctx)。OrchestrationContext 提供独立的 config、operators、runtime 和初始 root。Kernel 取得运行锁并恢复初始化事实后，只调用已装配的编排绑定；算法名称到入口模块的对应关系由 Library 的 `orchestrators.BUILTINS` 声明，框架按同一入口契约加载、准备和绑定实现。默认流程、multi_candidate 和 population 在各自编排入口执行正式基线初始化，ACE/AHE 按各自任务流初始化。
 
-当前 runtime 是 Kernel 能力的适配入口，暴露尝试开始、终态读取、停止检查、算子调用、候选记录、Gate 证据确认、失败记录、经验记录及结束能力。默认编排不直接读写 Archive 或 Journal。population 已由 PopulationOrchestrator 通过同一 runtime 推进；batch 已由 BatchOrchestrator 调用各阶段，ACE、AHE 分别由 ACEOrchestrator、AHEOrchestrator 实现 run(ctx)，直接从上下文取得配置、runtime 和 root，并通过 runtime 调用算子。
+当前 runtime 是 Kernel 能力的适配入口，暴露尝试开始、终态读取、停止检查、算子调用、候选记录、Gate 证据确认、失败记录、经验记录及结束能力。默认编排不直接读写 Archive 或 Journal。population 已由 PopulationOrchestrator 通过同一 runtime 推进；multi_candidate 由 MultiCandidateOrchestrator 调用各阶段，ACE、AHE 分别由 ACEOrchestrator、AHEOrchestrator 实现 run(ctx)，直接从上下文取得配置、runtime 和 root，并通过 runtime 调用算子。
 
 RSI Lab 是这些正式记录的管理消费者，读取、展示与控制边界由 [RSI Lab S_04](../rsi-lab/S_04_run-control.md) 维护。Lab 恢复提交原框架入口，不自行重放算子、合并调用结果或补写终止证明；已保存调用结果与框架恢复检查保持同一来源。
 
 ### 1.1 框架与内置实现
 
-`src/corsi/orchestration/` 仅保存 context、runtime、operators、assembly 和公共 configuration。`assembly.load(use)` 加载 Library 声明的入口模块，`assemble(use, config)` 创建编排实例并绑定上下文。入口模块导出 `Orchestrator`、`normalize_config(config)` 及 `prepare(config, **requirements)`；prepare 返回规范配置、运行身份、评估额度和是否需要逐任务版本分数，框架保存这些通用要求。入口用 `configurable_operators` 声明调用的可配置阶段，用 `fixed_operators` 提供方法固定引用。默认声明六个阶段，batch 通过 `operator_kinds` 和 `required_operators` 增加 score 角色。编排入口可用 `validate_recipe` 校验算法配置。有效绑定的解析与冻结由 [S_11](S_11_recipe-assembly.md) 管理。
+`src/corsi/orchestration/` 仅保存 context、runtime、operators、assembly 和公共 configuration。`assembly.load(use)` 加载 Library 声明的入口模块，`assemble(use, config)` 创建编排实例并绑定上下文。入口模块导出 `Orchestrator`、`normalize_config(config)` 及 `prepare(config, **requirements)`；prepare 返回规范配置、运行身份、评估额度和是否需要逐任务版本分数，框架保存这些通用要求。入口用 `configurable_operators` 声明调用的可配置阶段，用 `fixed_operators` 提供方法固定引用。默认声明六个阶段。编排入口可用 required_training_splits 声明搜索所需题集，缺省为 Train 和 Validation。编排入口可用 `validate_recipe` 校验算法配置。有效绑定的解析与冻结由 [S_11](S_11_recipe-assembly.md) 管理。
 
-`library/orchestrators/default.py` 和 `batch.py` 保存简单流程；`gepa/`、`ace/`、`ahe/` 各自保存 orchestrator.py 与 config.py。Recipe 的 population 名称保持不变，指向 GEPA 实现。算法专属任务、模型与优化对象约束随实现维护；框架不按算法名称选择基线包装器。直接 Kernel 调用的旧算法关键字由 Library 的兼容选择器转换为统一入口，与显式 orchestrator 同时提供时拒绝。
+通用编排位于 `library/common/orchestrators/`。GEPA、ACE、AHE、RRSI 和 OPRO 在 `library/algorithms/` 各自维护编排、配置、算法策略和唯一默认 Recipe。Recipe 的 population 入口绑定 GEPA。领域专用策略随领域或场景维护。
 
-`library/operators/` 按 select、rollout、diagnose、optimize、filter、gate、score 分类。完整导入路径随迁移更新，短注册名保持不变。ACE 经验编号、去重、计数与 ADD 校验由 ACE Optimize 实现；共用格式解析由 `library/operators/_shared/ace/playbook.py` 维护。AHE Optimize 提取回复、过滤新运行文件、解析并保存规范 manifest；字段无法解析时记录 ahe-declined 并返回原文件，无修改保持 no_change。Filter 根据框架生成的实际 Diff 核对声明路径，缺失、额外或重复路径记录 rejected_filter，不再由 Optimize 转为无修改。空 changes 继续沿用原有实际变更路径补全规则。AHE Gate 对照预测与实际成绩输出归因，继续保留所有完成评估的编辑；Gate 与 Debugger 复用框架 task_scores。父本已存在的运行文件修改及删除不能被交付过滤隐藏。执行、持久化与恢复继续由框架负责。算法适配原则见[三层协作](../../designs/active/D-20261116-1028-evolution-orchestrator/design.md#31-三层协作)。
+ACE 经验编号、去重、计数与 ADD 校验由 ACE Optimize 实现；共用格式解析由 `library/algorithms/ace/operators/_shared/ace/playbook.py` 维护。AHE Optimize 提取回复、过滤新运行文件、解析并保存规范 manifest；字段无法解析时记录 ahe-declined 并返回原文件，无修改保持 no_change。AHEManifestFilter 先执行 ResourceGuard，再用实际 Diff 核对声明路径。缺失、额外、重复和非法路径记录 rejected_filter。存在实际变更时，空 changes 同样形成拒绝。AHE Gate 对照预测与实际成绩输出归因，继续保留所有完成评估的编辑；Gate 与 Debugger 复用框架 task_scores。父本已存在的运行文件修改及删除不能被交付过滤隐藏。执行、持久化与恢复继续由框架负责。算法适配原则见[三层协作](../../designs/active/D-20261116-1028-evolution-orchestrator/design.md#31-三层协作)。
 
 可选 `validate_loop(config, loop)` 在 Recipe 规范化后检查算法与运行轮数的组合约束。
 
@@ -61,6 +63,8 @@ RSI Lab 是这些正式记录的管理消费者，读取、展示与控制边界
 默认尝试标识继续使用 `attempt-{index}`。已存在终态时，编排读取该终态，恢复历史与可选版本，不重新执行尝试。新尝试开始前检查停止条件；已开始尝试沿用底座的执行和截止时间检查。
 
 调用失败与预算耗尽保持原有区分。可归属于尝试的执行、评估、算子输出或 Scope 错误记录为尝试失败；预算耗尽结束运行。状态未知的执行异常继续向调用方传播，不被转为普通失败。只有 promoted 终态将候选加入默认算法的可选版本集合。
+
+通用 ResourceGuard 比较初始版本、当前父本和以 promoted 或 rejected_gate 结束的历史候选。多候选编排按槽位顺序加入本轮已通过 Filter 的兄弟候选。恢复跳过终态槽位时，从其已提交的 Filter 裁决恢复相同参考对象。默认、多候选和制品组编排提交轮次检查点时保存历史参考快照。制品组按角色引用历史，分支运行可以从自身归档读取这些快照。OPRO 将初始版本及已完成的 Train 评分纳入跨轮参考，同轮还比较已通过 Filter 的候选。GEPA 使用编排给出的种群。AHE 按顺序保存及比较初始版本和保留的已评估候选，包含低分候选。
 
 ## 3 算子调用与执行边界
 
@@ -85,7 +89,7 @@ call 的签名为 `call(operator, *, stage_input, key, adapt_inputs=None)`，map
 
 `stage_input.inputs` 为本次调用显式提供的具名数据，`stage_input.artifacts` 为具名的 `ArtifactRef(call_key, name)`。逻辑调用身份保存原始引用。绑定层只从同一运行的成功终态及其实际成功执行读取源产物，核对阶段可见性和内容摘要。消费前解析结构化 JSON。编排器可指定受管输入适配，保留原产物引用并向 Worker 交付需要的字段。缺失、损坏、阶段或候选关联错误进入调用失败。Filter 与 Gate 引用 Optimize 产物时，生产调用的候选须与输入一致。Train Diagnose 可读来自完整 Train Gate 输入的证据。消费者恢复沿用原生产键，成功终态可直接复用。公开给算子的字段及能力见 [S_01](S_01_operator-contracts.md)。
 
-Kernel 使用受管调用绑定的具体 Diagnose 或 Optimize。Diagnose 的报告对应当前父本的 Train 评测。指令方法限制当前步骤可见的历史与经验，OPRO 通过历史服务查询声明指令路径上的可比 Train 提案。可见产物沿用本节的来源校验。框架按绑定的 Worker 执行请求并保存回执及失败证据。
+Kernel 使用受管调用绑定的具体 Diagnose 或 Optimize。Diagnose 的报告对应当前父本的 Train 评测。指令方法限制当前步骤可见的历史与经验，OPRO 将可比历史作为轮输入传给确定性的 Diagnose。可见产物沿用本节的来源校验。框架按绑定的 Worker 执行请求并保存回执及失败证据。
 
 Optimize 通过候选工作区接口写入独立副本。框架按冻结的 `workspace.max_operations` 逐次计算写入、删除并应用资源校验，阶段成功后提交一份候选快照和真实 diff。操作失败或资源校验拒绝时，未提交的修改不进入候选树。策略的编辑预算由具体算子解释，ACE 的 ADD 条目计数独立于工作区操作数。
 
@@ -113,19 +117,20 @@ finish_attempt 只接受无修改、拒绝或失败状态。retain_update 核对
 
 PopulationOrchestrator 在新轮开始前比较累计 Train/Val 计划评测项与生效的 `max_metric_calls`。阈值可省略，由任务规模、重复次数和迭代上限推导，并归档为 `effective_max_metric_calls`。阈值达到时以 `metric_budget` 停止，已开始轮次可以完成。完美父本批次结束该轮。已有 admitted 终态用于恢复候选池。最终选择按主指标方向比较，同分保留最早版本。
 
-标准 `library/recipes/gepa.yaml` 与 SearchQA/HotpotQA 场景使用 `GEPAMinibatchGuard`。Select 成功后登记本轮父本，编排提供已保留种群作为 Filter 的参照版本。受管 Filter 先比较优化对象的最终值，通过后复用父本报告并评测同批候选。快筛通过后安排正式 Gate。
+标准 `library/algorithms/gepa/recipe.yaml` 与 SearchQA/HotpotQA 场景使用 `GEPAMinibatchGuard`。Select 成功后登记本轮父本，编排提供已保留种群作为 Filter 的参照版本。受管 Filter 先比较优化对象的最终值，通过后复用父本报告并评测同批候选。快筛通过后安排正式 Gate。
 
 新路径的调用键为 attempt-N:filter，内部评估使用 attempt-N:probe:<请求摘要>，评估及用量独立持久化并通过候选、attempt 和任务条件关联。内部探测受首次固定的 Filter 阶段截止时间约束，重试和恢复不刷新期限，已提交探测结果不重执行。快筛结果与报告的业务规则见 [S_08 §3.10](S_08_basic-operators.md#310-gepa-与-train-小批量快筛)。
 
 
-## 8 Batch 编排
+## 8 多候选与 OPRO 编排
 
-BatchOrchestrator 共享父本与诊断，逐次调用 Optimize 生成候选，全部生成后才检查与评分，再逐个执行正式 Gate。候选失败单独记录，不取消同批其他候选；恢复保留已完成候选及已保存评分集合。中途结束时，已晋升版本仍进入最终结果。
+`default` 每轮处理一个候选。`multi_candidate` 每轮共享父本和 Select、Rollout、Diagnose。编排按 `candidate_count` 串行调用 Optimize，候选分别执行 Filter 和正式 Gate。通过 Filter 后由公共 `gate_reports` 读取 `loop.candidate_train`。设为 `true` 时，在 Validation 前执行候选 Train 评估，评估键为 `<attempt>:candidate-train`。缺省或设为 `false` 时跳过候选 Train 评估。恢复复用已归档的评估。一个候选的失败独立记录，下一轮才使用本轮接纳的版本。编排和受管执行分别保存轮次、调用结果与评估，首次 Select 前冻结包括版本摘要在内的输入。同轮新增的 Validation 不改变已提交 Select 的身份。旧 `batch` 入口随原版本恢复。
 
-BatchScore 算子返回计划。合同层的 `validate_batch_score_plan` 检查题目 ID 非空、唯一且属于所提供的公开 Train 集合。编排通过 Runtime 的受管策略调用记录同一逻辑 key 下的计划，并使用同一计划为该批候选评分。
+### 8.1 OPRO
 
-候选数量来自 orchestrator.config.candidate_count，由编排保存计划。共享评分任务选择仍由 operators.score 指定的方法完成，编排决定共享范围和执行时机。旧 BatchOptimizeOperator 及其注册项已移除。配置入口详见 [S_11](S_11_recipe-assembly.md)。
+编排从初始快照的 Scope 解析并冻结 UTF-8 文件路径及全文，Target 在执行每个候选时消费这些文件。初始评估使用完整 Train，并以其报告作为 Diagnose 父本证据。所有候选均从初始快照创建，使用相同的评估条件。每轮以稳定的 Diagnose 键冻结历史与公开示例，独立 Optimize 调用共享该结果。Filter 与历史及同轮已通过 Filter 的候选比较完整文本集合。
 
+框架核对通过 Filter 的候选、完整 Train 报告和当前评估条件，保存 `evaluated` 终态及报告引用。编排将所有可比报告交给最终选择，按 Benchmark 主指标方向取最优，同分取提交最早的版本。选择依据包含初始结果，保存在 `selected_version` 与 `selected_evaluation`。每轮搜索只使用 Train。独立 Test 读取归档中的选中版本，Test 结果不参与选版。预算在完整 Train 报告提交时耗尽，已评分候选仍参与选版。OPRO 轮末分支继承原 Scope 与评估条件。旧 OPRO 冻结运行需使用原版本恢复。
 
 ## 9 ACE 与 AHE 编排
 
@@ -167,7 +172,7 @@ map 在完成时立即保存单项结果，其他项继续推进，返回顺序�
 
 ## 13 方法终态和最终选择
 
-完成判据以可完整读取的报告和 `selected_version` 为前提。`attempt_limit`、`evaluation_only` 适用标准入口；方法正常搜索终态由冻结的编排解释。GEPA 接受 `epoch_limit` 或 `metric_budget`，ACE 接受 `stream_finished`，AHE 接受 `max_steps` 或 `target_score`，OPRO 接受 `max_steps`。预算保护停止和取消不视为正常完成。已有选中版本的 deadline 终态可在允许的入口触发最终审计，原停止原因仍保留。最终审计、可比报告和冻结迁移从正式选择事实出发，各自核对其条件。 [当前终态判定](../../../../src/corsi/run/native_methods.py) · [CLI](S_12_unified-cli.md#310-experiment-执行模式与最终留出)
+完成判据以可完整读取的报告和 `selected_version` 为前提。`attempt_limit`、`evaluation_only` 适用标准入口；方法正常搜索终态由冻结的编排解释。GEPA 接受 `epoch_limit` 或 `metric_budget`，ACE 接受 `stream_finished`，AHE 接受 `max_steps` 或 `target_score`。预算保护停止和取消不视为正常完成。已有选中版本的 deadline 终态可在允许的入口触发最终审计，原停止原因仍保留。最终审计、可比报告和冻结迁移从正式选择事实出发，各自核对其条件。 [当前终态判定](../../../../src/corsi/run/native_methods.py) · [CLI](S_12_unified-cli.md#310-experiment-执行模式与最终留出)
 
 ## 14 群体产物编排
 
@@ -175,7 +180,7 @@ map 在完成时立即保存单项结果，其他项继续推进，返回顺序�
 
 编排器用受管 `runtime.map` 安排角色 Optimize，输入同一个父阵容和各自的角色任务及历史。候选并发度受角色数、`optimization_workers` 及框架并发额度约束。每个返回的候选先校验角色文件范围，再交给 Filter。通过后，只替换本角色并沿用相同的父本对手、种子和座位计划做 Val。评价不完整或存在未评分任务时记录拒绝，跳过 Gate。其余候选交给 Gate 比较两个报告，框架提交每个角色的裁决与评估引用。 [角色输入和 Gate 契约](S_08_basic-operators.md#通用产物策略与任务知识)
 
-失败、无变化、Filter 拒绝或 Gate 未接受的角色保留父本。全部角色取得终态后，编排器请求组合接受的修改并发布本轮保留阵容。该组合是下一轮的唯一父本。正式报告按各角色取其正式对照结果，组合快照本身不产出一个额外的全局评价。恢复沿同一轮键读取冻结计划、已完成调用、评价和正式裁决。已有轮末记录时直接复用发布的阵容。 `loop.max_attempts` 规定最多执行的群体轮数，独立时限与预算仍由框架检查。 [实现](../../../../library/orchestrators/artifact_group.py) · [同计划评价、独立晋升与中断恢复](../../../../tests/integration/pipelines/test_artifact_group.py)
+失败、无变化、Filter 拒绝或 Gate 未接受的角色保留父本。全部角色取得终态后，编排器请求组合接受的修改并发布本轮保留阵容。该组合是下一轮的唯一父本。正式报告按各角色取其正式对照结果，组合快照本身不产出一个额外的全局评价。恢复沿同一轮键读取冻结计划、已完成调用、评价和正式裁决。已有轮末记录时直接复用发布的阵容。 `loop.max_attempts` 规定最多执行的群体轮数，独立时限与预算仍由框架检查。 [实现](../../../../library/common/orchestrators/artifact_group.py) · [同计划评价、独立晋升与中断恢复](../../../../tests/integration/pipelines/test_artifact_group.py)
 
 ### 11.2 调度与兼容
 
@@ -198,7 +203,7 @@ PreparedRun.evolution_tree、runtime.evolution_tree、历史 query(kind=tree) �
 
 Orchestrator 在本轮裁决完成后声明轮末。Checkpoint 模块以归档事件发布轮末清单，导入时校验选择身份和依赖内容，再发布独立的 Recipe 运行目录。新运行保存来源、确定性规划所需的游标和依赖，框架维护本次开始后的执行与计量。
 
-default、batch 和 population 保存有序候选池及尝试历史。population 额外继承算法评测预算进度。artifact_group 保存当前阵容、各角色历史及群体轮次结果。ACE 保存学习版本、最佳版本和流式评分，AHE 保存当前版本、参考评分、拒绝及归因证据，RRSI 保存 incumbent、校准、测量轨迹、尝试序号和搜索反馈。evaluation 提供根候选，无演进轮末。
+default、multi_candidate 和 population 保存有序候选池及尝试历史。population 额外继承算法评测预算进度。artifact_group 保存当前阵容、各角色历史及群体轮次结果。ACE 保存学习版本、最佳版本和流式评分，AHE 保存当前版本、参考评分、拒绝及归因证据，RRSI 保存 incumbent、校准、测量轨迹、尝试序号和搜索反馈。OPRO 保存有序的完整 Train 报告及其快照，轮末分支要求相同评估条件。evaluation 提供根候选，无演进轮末。
 
 `tree_exploration` 在正式轮裁决后发布 checkpoint。清单携带有序完整 frontier、选中版本、已提交候选谱系及尝试历史。谱系保留无变化和失败分支，供下一轮 Select 计算访问、收益和停滞。frontier 最近的正式 Validation 与可复用 Train 报告随分支导入，Rollout 继续按冻结的种子和绝对轮号生成计划。旧轮内在途调用继续由原运行的稳定键恢复。轮末分支保持原评测条件，需改变条件时可选择候选并从首轮开始。 [归档事件](S_04_version-records.md#历史选择与轮末提交)
 

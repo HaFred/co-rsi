@@ -1,17 +1,22 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """
-PaperPairwiseEvaluator (design §4.3): L2 bidirectional blind comparison of a candidate with its parent.
+PaperPairwiseEvaluator (design §4.3): L2 bidirectional blind comparison \
+of a candidate with its parent.
 
-Wired through the optional ``evaluation.pairwise`` port. The kernel calls ``compare`` once per attempt
-after both Gate L1 reports are complete and hands the returned outcome to ``PaperPairedGate.decide_paired``.
-It shares the benchmark's prepared grading conditions (Judge model, prompt version, cache, seed), so the
-L1 and L2 judges of one run are identical. The full report stays private (grading artifact); only the
+Wired through the optional ``evaluation.pairwise`` port. The kernel calls ``compare`` \
+once per attempt
+after both Gate L1 reports are complete and hands the returned outcome to the task Gate.
+It shares the benchmark's prepared grading conditions \
+(Judge model, prompt version, cache, seed), so the
+L1 and L2 judges of one run are identical. The full report stays private (grading artifact); \
+only the
 outcome, the artifact reference and the Judge usage are returned.
 
 When the kernel passes the Gate projections in ``context`` and the L1 rules alone already reject the
 candidate (``judge.decision.l1_verdict``), no Judge is called and the outcome is ``skipped``. Keep
-``l1_min_delta`` equal to the Gate's; on a mismatch the Gate abstains rather than promote without L2.
+``l1_min_delta`` equal to the Gate's; on a mismatch the Gate abstains \
+rather than promote without L2.
 """
 
 import math

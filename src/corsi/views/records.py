@@ -320,7 +320,8 @@ class _UsageProjection:
                 if extra.get("run_id") == run_id:
                     sessions = extra.get("sessions", [])
                     if not isinstance(sessions, list) or any(
-                        not isinstance(value, dict) or not isinstance(value.get("native_session_id"), str)
+                        not isinstance(value, dict)
+                        or not isinstance(value.get("native_session_id"), str)
                         for value in sessions
                     ):
                         raise ValueError("Native usage sessions must contain session objects")
@@ -347,7 +348,8 @@ class _UsageProjection:
                 total_tokens=sum(v["total_tokens"] for v in valid),
                 calls=sum(v["calls"] for v in valid),
                 sessions=len({key[0] for key in native_usage}),
-                complete=len(valid) == len(values) and all(v.get("complete") is True for v in valid),
+                complete=len(valid) == len(values)
+                and all(v.get("complete") is True for v in valid),
                 source="jiuwenswarm.native_usage",
             )
             usage["native"]["missing_usage_calls"] = sum(
@@ -372,7 +374,9 @@ def overview(run_dir):
         archive_stat = (run_dir / "archive.jsonl").stat()
     except OSError:
         return dict(status="no_log", attempts=0, evaluations=[], run_id=None, result=None)
-    index, results, metering, errors = _overview_index(run_dir, archive_stat.st_mtime_ns, archive_stat.st_size)
+    index, results, metering, errors = _overview_index(
+        run_dir, archive_stat.st_mtime_ns, archive_stat.st_size
+    )
     errors = list(errors)
     result = None
     for reference in results:
@@ -422,8 +426,10 @@ def _overview_index(run_dir, modified_ns, size):
                 errors.append("run:finished has no artifact reference")
         native_runtime = kind == "runtime_recorded" and metadata.get("execution_id")
         if kind == "usage_recorded" or (
-            native_runtime and any(
-                ref.get("path", "").endswith("/native-usage.json") for ref in event.get("artifacts") or []
+            native_runtime
+            and any(
+                ref.get("path", "").endswith("/native-usage.json")
+                for ref in event.get("artifacts") or []
             )
         ):
             metering.append(event)
@@ -501,7 +507,9 @@ def group_series(evaluations, rounds, primary_metric=None):
 def evolution_tree_view(attempts, runtime, evaluations, versions, primary, *, imported=None):
     """Project public ancestry without loading framework classes or private artifacts."""
     root = next((v.get("snapshot_id") for v in versions if v.get("snapshot_id")), None)
-    nodes = [dict(node_id="root", snapshot_id=root, parent_node_id=None, status="root", committed=True)]
+    nodes = [
+        dict(node_id="root", snapshot_id=root, parent_node_id=None, status="root", committed=True)
+    ]
     inherited_selected, inherited_nodes = imported or (None, [])
     inherited_ids = {node["node_id"] for node in inherited_nodes}
     if inherited_nodes:
@@ -510,10 +518,15 @@ def evolution_tree_view(attempts, runtime, evaluations, versions, primary, *, im
             "status", "reason", "direction", "evolution_round",
         )
         nodes = [
-            dict({key: node[key] for key in lineage_fields if key in node}, committed=True, evaluations=[
-                dict(evaluation, split=evaluation["purpose"]) for evaluation in node["evaluations"]
-                if evaluation["snapshot_id"] == node["snapshot_id"]
-            ])
+            dict(
+                {key: node[key] for key in lineage_fields if key in node},
+                committed=True,
+                evaluations=[
+                    dict(evaluation, split=evaluation["purpose"])
+                    for evaluation in node["evaluations"]
+                    if evaluation["snapshot_id"] == node["snapshot_id"]
+                ],
+            )
             for node in inherited_nodes
         ]
     producers = {}
@@ -542,7 +555,11 @@ def evolution_tree_view(attempts, runtime, evaluations, versions, primary, *, im
         if node["node_id"] in inherited_ids:
             continue
         if node["node_id"] == "root":
-            node["evaluations"] = [e for e in evaluations if e.get("evaluation_id") == "baseline"]
+            node["evaluations"] = [
+                e
+                for e in evaluations
+                if e.get("evaluation_id") in ("baseline", "opro:initial-train")
+            ]
         else:
             node["evaluations"] = []
             for evaluation in evaluations:
@@ -552,7 +569,12 @@ def evolution_tree_view(attempts, runtime, evaluations, versions, primary, *, im
                     node["evaluations"].append(evaluation)
     finished = runtime.get("run:finished") or {}
     last_commit = next((v for k, v in reversed(list(runtime.items())) if k in commits), {})
-    selected = finished.get("selected_version") or last_commit.get("selected") or inherited_selected or root
+    selected = (
+        finished.get("selected_version")
+        or last_commit.get("selected")
+        or inherited_selected
+        or root
+    )
     return dict(nodes=nodes, primary_metric=primary, selected_version=selected)
 
 
@@ -688,12 +710,25 @@ def summary(run_dir: Path, *, lightweight=False):
                     call(logical).setdefault("stage", value.get("stage"))
             elif ":start:" in key or ":execution:" in key:
                 if value.get("execution_id"):
-                    logical = key.rsplit(":start:", 1)[0] if ":start:" in key else key.rsplit(":execution:", 1)[0]
-                    worker = workers.setdefault(value["execution_id"], dict(execution_id=value["execution_id"],
-                                                call_id=logical, status="unknown", events=[]))
+                    logical = (
+                        key.rsplit(":start:", 1)[0]
+                        if ":start:" in key
+                        else key.rsplit(":execution:", 1)[0]
+                    )
+                    worker = workers.setdefault(
+                        value["execution_id"],
+                        dict(
+                            execution_id=value["execution_id"],
+                            call_id=logical,
+                            status="unknown",
+                            events=[],
+                        ),
+                    )
                     worker.update(started_at=value.get("started_at", worker.get("started_at")))
                     if ":execution:" in key:
-                        worker.update(status=value.get("status", "unknown"), reason=value.get("reason"))
+                        worker.update(
+                            status=value.get("status", "unknown"), reason=value.get("reason")
+                        )
         if kind == "attempt_started":
             row = result["attempts"].setdefault(attempt, dict(attempt_id=attempt, stages={}))
             row["started_at"] = event.get("occurred_at")
@@ -704,23 +739,38 @@ def summary(run_dir: Path, *, lightweight=False):
                 result["attempt_order"].append(attempt)
         elif kind == "attempt_finished":
             row = result["attempts"].setdefault(attempt, dict(attempt_id=attempt, stages={}))
-            row.update(status=event.get("status"), reason=event.get("reason"), finished_at=event.get("occurred_at"))
+            row.update(
+                status=event.get("status"),
+                reason=event.get("reason"),
+                finished_at=event.get("occurred_at"),
+            )
             candidate = event.get("candidate") or {}
             if isinstance(candidate, dict) and candidate.get("snapshot_id"):
                 row["candidate_snapshot_id"] = candidate["snapshot_id"]
         elif kind in ("stage_result", "call_result"):
             metadata = event.get("metadata") or {}
-            logical = event.get("call_id") or metadata.get("step_id") or f"{attempt}:{event.get('stage')}"
+            logical = (
+                event.get("call_id") or metadata.get("step_id") or f"{attempt}:{event.get('stage')}"
+            )
             row = call(logical)
             row.update(attempt_id=attempt, stage=event.get("stage") or metadata.get("stage"))
             if kind == "stage_result":
                 row["stage_status"] = event.get("status")
             if kind == "call_result" or logical not in formal_calls:
-                row.update(status=event.get("status"), reason=event.get("reason"), finished_at=event.get("occurred_at"))
+                row.update(
+                    status=event.get("status"),
+                    reason=event.get("reason"),
+                    finished_at=event.get("occurred_at"),
+                )
             if attempt is not None:
-                attempt_row = result["attempts"].setdefault(attempt, dict(attempt_id=attempt, stages={}))
+                attempt_row = result["attempts"].setdefault(
+                    attempt, dict(attempt_id=attempt, stages={})
+                )
                 attempt_row["stages"][row["stage"]] = row["status"]
-        elif kind == "checkpoint_imported" and event.get("metadata", {}).get("method") == "tree_exploration":
+        elif kind == "checkpoint_imported" and event.get("metadata", {}).get("method") in (
+            "tree_exploration",
+            "opro",
+        ):
             try:
                 nodes = artifact(run_dir, event["artifacts"][0])
                 imported_tree = (event["metadata"].get("current_version"), nodes)
@@ -755,7 +805,8 @@ def summary(run_dir: Path, *, lightweight=False):
             row["events"] = (row["events"] + [view])[-100:]
         if execution:
             worker = workers.setdefault(
-                execution, dict(execution_id=execution, call_id=logical, status="unknown", events=[]),
+                execution,
+                dict(execution_id=execution, call_id=logical, status="unknown", events=[]),
             )
             worker["events"] = (worker["events"] + [view])[-100:]
             worker["last_event"] = event.get("kind")
@@ -856,7 +907,11 @@ def evaluation_progress(run_dir, run_id=None, *, references=None, cache=None, hi
             if not stat.S_ISDIR(metadata.st_mode):
                 continue
             paths = sorted(
-                (path for path in directory.glob("*.json") if path.stem.isascii() and path.stem.isdecimal()),
+                (
+                    path
+                    for path in directory.glob("*.json")
+                    if path.stem.isascii() and path.stem.isdecimal()
+                ),
                 key=lambda path: int(path.stem),
             )
             stamp = metadata.st_ino, metadata.st_mtime_ns, paths
@@ -895,10 +950,17 @@ def _read_evaluation_fact(path):
 
 
 def numeric_metrics(values):
-    return {
-        name: score for name, score in values.items()
-        if isinstance(name, str) and (type(score) is int or isinstance(score, float) and math.isfinite(score))
-    } if isinstance(values, dict) else {}
+    if not isinstance(values, dict):
+        return {}
+    metrics = {}
+    for name, score in values.items():
+        if not isinstance(name, str):
+            continue
+        if type(score) is int:
+            metrics[name] = score
+        elif isinstance(score, float) and math.isfinite(score):
+            metrics[name] = score
+    return metrics
 
 
 class _EvaluationCounts:
@@ -1065,7 +1127,9 @@ class RunContext:
             return event
         if kind == "runtime_recorded" and key == "run:finished":
             value = self._value(event)
-            return dict(event, selected_version=value.get("selected_version"), reason=value.get("reason"))
+            return dict(
+                event, selected_version=value.get("selected_version"), reason=value.get("reason")
+            )
         if kind == "runtime_recorded" and key.startswith("call:") and key.endswith(":identity"):
             call_id = key[5:-9]
             value = self._value(event)
@@ -1096,7 +1160,12 @@ class RunContext:
             ref = event.get(label)
             if isinstance(ref, dict) and ref.get("snapshot_id"):
                 context[label + "_snapshot_id"] = ref["snapshot_id"]
-        if kind in ("stage_result", "call_result") and stage in ("select", "optimize", "gate", "filter"):
+        if kind in ("stage_result", "call_result") and stage in (
+            "select",
+            "optimize",
+            "gate",
+            "filter",
+        ):
             value = display_value(self._value(event).get("value"))
             if isinstance(value, dict):
                 if stage == "select" and value.get("parent_id"):
@@ -1108,8 +1177,12 @@ class RunContext:
                     if status == "completed":
                         status = "accepted" if value["accepted"] else "rejected"
                     if status in ("accepted", "rejected"):
-                        event = dict(event, status=status, reason=event.get("reason") or value.get("reason"))
-        shared = dict(context, **{k: v for k, v in self.calls.get(call_id, {}).items() if v is not None})
+                        event = dict(
+                            event, status=status, reason=event.get("reason") or value.get("reason")
+                        )
+        shared = dict(
+            context, **{k: v for k, v in self.calls.get(call_id, {}).items() if v is not None}
+        )
         if kind == "attempt_finished":
             for ref in event.get("evaluation_refs") or []:
                 evaluated = self.scores.get(ref.get("evaluation_id"), {})

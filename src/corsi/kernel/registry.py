@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 _STAGES = frozenset(
-    {"select", "rollout", "diagnose", "optimize", "filter", "gate", "experience", "batch_score"}
+    {"select", "rollout", "diagnose", "optimize", "filter", "gate", "experience"}
 )
 
 
@@ -97,143 +97,238 @@ def builtin_registry() -> OperatorRegistry:
         ("diagnose", "raw_passthrough", "RawPassthrough"),
         ("optimize", "direct_llm_patch", "DirectLLMPatch"),
         ("optimize", "agentic_mutator", "AgenticMutator"),
-        ("filter", "syntax_check", "SyntaxCheck"),
+        ("filter", "resource_guard", "ResourceGuard"),
         ("gate", "simple_hillclimb_gate", "SimpleHillclimbGate"),
         ("select", "latest_accepted", "LatestAccepted"),
-        ("optimize", "rrsi_patch", "RRSIPatch"),
-        ("filter", "rrsi_critic", "RRSICritic"),
-        ("gate", "rrsi_gate", "RRSIGate"),
     ):
         registry.register(
-            stage, name, module=f"library.operators.{stage}.{name}", implementation=implementation
+            stage,
+            name,
+            module=f"library.common.operators.{stage}.{name}",
+            implementation=implementation,
         )
     for stage, name, module, implementation in (
         (
             "select",
             "batch_function_selector",
-            "library.operators.select.batch_function",
+            "library.common.operators.select.batch_function",
             "BatchFunctionSelector",
         ),
         (
             "optimize",
             "artifact_single_patch",
-            "library.operators.optimize.artifact_single",
+            "library.common.operators.optimize.artifact_single",
             "ArtifactSinglePatch",
         ),
         (
             "optimize",
             "artifact_single_agent",
-            "library.operators.optimize.artifact_single",
+            "library.common.operators.optimize.artifact_single",
             "ArtifactSingleAgent",
         ),
         (
             "optimize",
             "artifact_single_session",
-            "library.operators.optimize.artifact_single",
+            "library.common.operators.optimize.artifact_single",
             "ArtifactSingleSession",
         ),
         (
             "filter",
             "task_function_filter",
-            "library.operators.filter.task_function",
+            "library.common.operators.filter.task_function",
             "TaskFunctionFilter",
         ),
-        ("gate", "task_function_gate", "library.operators.gate.task_function", "TaskFunctionGate"),
+        (
+            "gate",
+            "task_function_gate",
+            "library.common.operators.gate.task_function",
+            "TaskFunctionGate",
+        ),
         (
             "gate",
             "group_lexicographic",
-            "library.operators.gate.group_lexicographic",
+            "library.common.operators.gate.group_lexicographic",
             "GroupLexicographic",
         ),
         (
             "diagnose",
             "artifact_diagnoser",
-            "library.operators.diagnose.artifact",
+            "library.common.operators.diagnose.artifact",
             "ArtifactDiagnoser",
         ),
         (
             "diagnose",
             "artifact_agent_diagnoser",
-            "library.operators.diagnose.artifact",
+            "library.common.operators.diagnose.artifact",
             "ArtifactAgentDiagnoser",
         ),
         (
             "diagnose",
             "artifact_joint_agent_diagnoser",
-            "library.operators.diagnose.joint_artifact",
+            "library.common.operators.diagnose.joint_artifact",
             "JointArtifactAgentDiagnoser",
         ),
-        ("optimize", "artifact_patch", "library.operators.optimize.artifact", "ArtifactPatch"),
-        ("optimize", "artifact_agent", "library.operators.optimize.artifact", "ArtifactAgent"),
+        (
+            "optimize",
+            "artifact_patch",
+            "library.common.operators.optimize.artifact",
+            "ArtifactPatch",
+        ),
+        (
+            "optimize",
+            "artifact_agent",
+            "library.common.operators.optimize.artifact",
+            "ArtifactAgent",
+        ),
         (
             "diagnose",
             "gepa_reflection",
-            "library.operators.diagnose.gepa_reflection_diagnoser",
+            "library.algorithms.gepa.operators.diagnose.gepa_reflection_diagnoser",
             "GEPAReflectionDiagnoser",
         ),
         (
             "diagnose",
             "ace_reflection",
-            "library.operators.diagnose.ace_reflection_diagnoser",
+            "library.algorithms.ace.operators.diagnose.ace_reflection_diagnoser",
             "ACEReflectionDiagnoser",
         ),
         (
             "diagnose",
             "opro_history",
-            "library.operators.diagnose.opro_history_diagnoser",
+            "library.algorithms.opro.operators.diagnose.opro_history_diagnoser",
             "OPROHistoryDiagnoser",
         ),
         (
             "optimize",
             "gepa_instruction",
-            "library.operators.optimize.gepa_instruction_mutator",
+            "library.algorithms.gepa.operators.optimize.gepa_instruction_mutator",
             "GEPAInstructionMutator",
         ),
         (
             "optimize",
             "ace_playbook",
-            "library.operators.optimize.ace_playbook_mutator",
+            "library.algorithms.ace.operators.optimize.ace_playbook_mutator",
             "ACEPlaybookMutator",
         ),
         (
             "optimize",
-            "opro_instruction",
-            "library.operators.optimize.opro_instruction_mutator",
-            "OPROInstructionMutator",
+            "opro_text",
+            "library.algorithms.opro.operators.optimize.opro_text",
+            "OPROTextOptimizer",
         ),
     ):
         registry.register(stage, name, module=module, implementation=implementation)
     for name, cls in (("model_summary", "ModelExperience"), ("facts_only", "FactsOnlyExperience")):
         registry.register(
-            "experience", name, module="library.operators.experience.summary", implementation=cls
+            "experience", name, module="library.common.experience.summary", implementation=cls
         )
-    registry.register(
-        "batch_score",
-        "full_train_batch_scorer",
-        module="library.operators.score.full_train_batch_scorer",
-        implementation="FullTrainBatchScorer",
-    )
-    for stage, name, implementation in (
-        ("select", "gepa_pareto_selector", "GEPAParetoSelector"),
-        ("rollout", "gepa_minibatch_sampler", "GEPAMinibatchSampler"),
-        ("filter", "gepa_minibatch_guard", "GEPAMinibatchGuard"),
-        ("filter", "candidate_dedup", "CandidateDedupFilter"),
-        ("gate", "population_admission_gate", "PopulationAdmissionGate"),
-        ("select", "ace_current_selector", "ACECurrentSelector"),
-        ("rollout", "ace_task_stream_sampler", "ACETaskStreamSampler"),
-        ("diagnose", "ace_playbook_reflector", "ACEPlaybookReflector"),
-        ("optimize", "ace_playbook_updater", "ACEPlaybookUpdater"),
-        ("filter", "ace_playbook_guard", "ACEPlaybookGuard"),
-        ("select", "ahe_current_selector", "AHECurrentSelector"),
-        ("diagnose", "ahe_debugger", "AHEDebugger"),
-        ("optimize", "ahe_agentic_mutator", "AHEAgenticMutator"),
-        ("optimize", "ahe_liteagent_mutator", "AHELiteAgentMutator"),
-        ("filter", "ahe_manifest_guard", "AHEManifestGuard"),
-        ("filter", "declared_change_paths", "DeclaredChangePathsFilter"),
-        ("gate", "ahe_attribution_gate", "AHEAttributionGate"),
+    for stage, name, module, implementation in (
+        (
+            "optimize",
+            "rrsi_patch",
+            "library.algorithms.rrsi.operators.optimize.rrsi_patch",
+            "RRSIPatch",
+        ),
+        (
+            "filter",
+            "rrsi_critic",
+            "library.algorithms.rrsi.operators.filter.rrsi_critic",
+            "RRSICritic",
+        ),
+        ("gate", "rrsi_gate", "library.algorithms.rrsi.operators.gate.rrsi_gate", "RRSIGate"),
+        (
+            "select",
+            "gepa_pareto_selector",
+            "library.algorithms.gepa.operators.select.gepa_pareto_selector",
+            "GEPAParetoSelector",
+        ),
+        (
+            "rollout",
+            "gepa_minibatch_sampler",
+            "library.algorithms.gepa.operators.rollout.gepa_minibatch_sampler",
+            "GEPAMinibatchSampler",
+        ),
+        (
+            "filter",
+            "gepa_minibatch_guard",
+            "library.algorithms.gepa.operators.filter.gepa_minibatch_guard",
+            "GEPAMinibatchGuard",
+        ),
+        (
+            "gate",
+            "population_admission_gate",
+            "library.algorithms.gepa.operators.gate.population_admission_gate",
+            "PopulationAdmissionGate",
+        ),
+        (
+            "select",
+            "ace_current_selector",
+            "library.algorithms.ace.operators.select.ace_current_selector",
+            "ACECurrentSelector",
+        ),
+        (
+            "rollout",
+            "ace_task_stream_sampler",
+            "library.algorithms.ace.operators.rollout.ace_task_stream_sampler",
+            "ACETaskStreamSampler",
+        ),
+        (
+            "diagnose",
+            "ace_playbook_reflector",
+            "library.algorithms.ace.operators.diagnose.ace_playbook_reflector",
+            "ACEPlaybookReflector",
+        ),
+        (
+            "optimize",
+            "ace_playbook_updater",
+            "library.algorithms.ace.operators.optimize.ace_playbook_updater",
+            "ACEPlaybookUpdater",
+        ),
+        (
+            "filter",
+            "ace_playbook_guard",
+            "library.algorithms.ace.operators.filter.ace_playbook_guard",
+            "ACEPlaybookGuard",
+        ),
+        (
+            "select",
+            "ahe_current_selector",
+            "library.algorithms.ahe.operators.select.ahe_current_selector",
+            "AHECurrentSelector",
+        ),
+        (
+            "diagnose",
+            "ahe_debugger",
+            "library.algorithms.ahe.operators.diagnose.ahe_debugger",
+            "AHEDebugger",
+        ),
+        (
+            "optimize",
+            "ahe_agentic_mutator",
+            "library.algorithms.ahe.operators.optimize.ahe_agentic_mutator",
+            "AHEAgenticMutator",
+        ),
+        (
+            "optimize",
+            "ahe_liteagent_mutator",
+            "library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator",
+            "AHELiteAgentMutator",
+        ),
+        (
+            "filter",
+            "ahe_manifest_filter",
+            "library.algorithms.ahe.operators.filter.ahe_manifest_filter",
+            "AHEManifestFilter",
+        ),
+        (
+            "gate",
+            "ahe_attribution_gate",
+            "library.algorithms.ahe.operators.gate.ahe_attribution_gate",
+            "AHEAttributionGate",
+        ),
     ):
         registry.register(
-            stage, name, module=f"library.operators.{stage}.{name}", implementation=implementation
+            stage, name, module=module, implementation=implementation
         )
     return registry
 

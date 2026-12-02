@@ -55,7 +55,7 @@ orchestrator:
         timeout: 1800
         session: {}  # Supply the existing native continuous-session configuration.
     filter:
-      use: syntax_check  # Or the task's required delivery checks.
+      use: resource_guard  # Or the task's required delivery checks.
     gate:
       use: group_lexicographic
       config:
@@ -124,7 +124,7 @@ For the restored historical six-direction experiment (expectimax, Monte Carlo, t
 
 The legacy task now has a task-owned Target/Benchmark in `tetris_task.py` and
 `run_tetris_round.py` freezes a one-round Recipe in the CPU runtime. Its Filter
-is the existing generic `syntax_check`; the Gate is the configurable generic
+is the existing generic `resource_guard`; the Gate is the configurable generic
 `group_lexicographic`. Learning evidence is collected by
 `audit_tetris_round.py`, not a task-specific Filter. The audit exposes reports,
 checkpoint tensor metadata, export/probe hashes and candidate policies for manual

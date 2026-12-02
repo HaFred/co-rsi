@@ -104,7 +104,7 @@ def test_real_client_experiment_mailbox_preserves_parent_and_budget(tmp_path, mo
     from corsi.adapters.benchmarks.cannbench.probe_service import ProfileService
     from corsi.adapters.benchmarks.cannbench.probe_mailbox import ProfileMailbox as _ProfileMailbox
     from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
-    from tests.support.cannbench_product import inputs
+    from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
     dataset, source, _ = inputs(tmp_path)
     root = tmp_path / "session"

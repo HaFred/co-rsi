@@ -17,7 +17,7 @@ import corsi
 from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment import load_experiment
 from corsi.substrate.reporting import read_report
-from tests.support.experiment_profiles import write_experiment_profile
+from tests.run.experiment_profiles import write_experiment_profile
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 

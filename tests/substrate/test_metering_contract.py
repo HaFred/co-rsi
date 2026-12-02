@@ -8,6 +8,7 @@ from corsi.kernel.recipe import RecipeError
 from corsi.substrate.metering.llm_meter import BudgetExhausted, CallContext, UsageMeter
 from tests.support.evaluation import run, setup
 from tests.support.recipe import journal, resolve
+from tests.support.recipe_components import Target
 
 
 def test_unmetered_output_is_not_a_bill_and_cannot_bypass_prior_budget():
@@ -159,7 +160,7 @@ def test_cost_limit_only_requires_prices_for_active_models(
         )
     )
     recipe_config["target"]["adapter"].update(
-        module="tests.support.priced_target", name="PricedTarget"
+        module=__name__, name="PricedTarget"
     )
     recipe_config["loop"].update(
         max_attempts=attempts, budget=dict(cost_limit="1", price_file=str(prices))
@@ -168,3 +169,9 @@ def test_cost_limit_only_requires_prices_for_active_models(
     with create_run(resolve(recipe_config, tmp_path), run_dir=directory) as prepared:
         policy = journal(directory, prepared.run_id).get("recipe:cost-policy")
         assert bool(policy["cost_limit_ignored_reason"]) is not enabled
+
+
+class PricedTarget(Target):
+    metering = "external"
+    usage_provider = "test"
+    usage_model = "priced"

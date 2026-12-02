@@ -10,7 +10,8 @@ import pytest
 from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.kernel.execution.supervisor import ProcessExecutor
 from tests.support.evaluation import run, setup
-from tests.support.kernel_runtime import spec
+from tests.kernel.runtime_scenarios import spec
+from tests.support.evaluation import Benchmark as BaseBenchmark
 
 
 def test_managed_evaluation_does_not_reapply_deadline_after_bookkeeping(tmp_path):
@@ -97,7 +98,7 @@ def test_real_grade_timeout_remains_fatal(tmp_path):
     executor = ProcessExecutor(tmp_path / "executions")
     result = executor.execute(
         "grade-timeout",
-        dict(module="tests.support.evaluation", name="SlowBenchmark"),
+        dict(module=__name__, name="SlowBenchmark"),
         "grade",
         [None, {}],
         timeout=1,
@@ -134,3 +135,11 @@ def test_current_execution_cannot_use_legacy_deadline_exception(tmp_path, deadli
     with pytest.raises(ExecutionUncertain, match="deadline"):
         executor.recover("current")
     assert (directory / "result.json").read_bytes() == before
+
+
+class SlowBenchmark(BaseBenchmark):
+    def grade(self, task, output, *, timeout):
+        import time
+
+        time.sleep(60)
+        return super().grade(task, output, timeout=timeout)

@@ -89,6 +89,8 @@ The [WorkSwarm guide](docs/en/how-to/run-in-workswarm.md) covers progress, compa
 
 ## Next steps
 
+- [Developing CO-RSI (Chinese)](docs/zh/how-to/develop-corsi.md): add algorithms, benchmarks and harnesses.
+
 - [Full SearchQA experiment](examples/searchqa_harness/README.md): evaluate a baseline and compare evolution results.
 - [CLI tutorial and custom data](docs/en/tutorial/01-first-evolution.md).
 - [More examples](examples/README.md) and [all documentation](docs/README.md).

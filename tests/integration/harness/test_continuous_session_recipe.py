@@ -43,7 +43,7 @@ class RecipeSessionDriver(SessionDriver):
                 prompt=prompt_file.read_text(),
             )
         )
-        source.write_text(source.read_text() + "# offline candidate\n")
+        source.write_text(source.read_text() + f"# offline candidate {len(history)}\n")
         write_json(checkpoint, dict(session_id=sid, history=history))
         identity = {
             key: turn[key]
@@ -65,7 +65,7 @@ class RecipeSessionDriver(SessionDriver):
 
 
 def recipe_with_continuous_session(recipe_config, tmp_path):
-    fragment = yaml.safe_load((PROJECT / "library/recipes/continuous_session.yaml").read_text())
+    fragment = yaml.safe_load((PROJECT / "examples/jiuwenswarm_harness/continuous_session.yaml").read_text())
     recipe_config["orchestrator"]["operators"]["optimize"] = fragment["orchestrator"]["operators"][
         "optimize"
     ]
@@ -105,7 +105,7 @@ def test_shipped_recipe_fragment_assembles_jiuwen_without_dispatch(
     assert not (tmp_path / "model.jsonl").exists()
     # Opt-in exports do not change the existing agentic alias.
     entry = builtin_registry().resolve("optimize", "agentic_mutator")
-    assert entry.module == "library.operators.optimize.agentic_mutator"
+    assert entry.module == "library.common.operators.optimize.agentic_mutator"
     assert entry.implementation == "AgenticMutator"
     with pytest.raises(ValueError):
         builtin_registry().resolve("optimize", "continuous_session_mutator")
@@ -137,6 +137,8 @@ def test_formal_recipe_two_turns_keep_session_and_rejected_parent(
         "rejected_gate",
         "rejected_gate",
     ]
+    candidates = [row["terminal"]["event"]["candidate"]["snapshot_id"] for row in result["attempts"]]
+    assert len(set(candidates)) == 2
     checkpoint = read_json(tmp_path / "conversation/recipe-native.json")
     assert [row["attempt_id"] for row in checkpoint["history"]] == ["attempt-0", "attempt-1"]
     assert [row["parent_snapshot"] for row in checkpoint["history"]] == [root, root]
@@ -174,7 +176,7 @@ def test_formal_ace_tally_and_curate_share_session_and_current_parent(
         ),
     )
     value["worker"] = dict(
-        client=dict(module="tests.support.method_operators", name="OfflineModel"),
+        client=dict(module="tests.integration.pipelines.instruction_playbook_worker", name="OfflineModel"),
         provider="test",
         model_name="offline",
     )
@@ -195,7 +197,7 @@ def test_formal_ace_tally_and_curate_share_session_and_current_parent(
     history = checkpoint["history"]
     assert [row["attempt_id"] for row in history] == ["attempt-0-tally", "attempt-0-curate"]
     original = (tmp_path / "seed/solver.py").read_text()
-    assert [row["parent"] for row in history] == [original, original + "# offline candidate\n"]
+    assert [row["parent"] for row in history] == [original, original + "# offline candidate 1\n"]
     assert history[0]["parent_snapshot"] == root
     attempts = {
         attempt["attempt_id"]: attempt["terminal"]["event"] for attempt in result["attempts"]

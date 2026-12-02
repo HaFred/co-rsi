@@ -2,7 +2,6 @@
 """Lab management contracts, independently authored committed-record fixtures."""
 
 import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -18,16 +17,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from tests.plugins.rsi_lab.api_module import PLUGIN, load
 from tests.support.paths import PROJECT
-
-PLUGIN = PROJECT / "plugins/rsi-lab"
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture
@@ -777,7 +768,7 @@ def test_import_v2_template_with_local_fragments_rejects_unsupported_schema_vers
     fragments.mkdir(parents=True)
     fixtures = PROJECT / "tests/fixtures/experiment-composition"
     shutil.copy2(fixtures / "datasets/sampled/searchqa.yaml", fragments / "dataset.yaml")
-    shutil.copy2(fixtures / "methods/component.yaml", fragments / "method.yaml")
+    shutil.copy2(fixtures / "evolution-policies/component.yaml", fragments / "method.yaml")
     imports = root / core.WORKSPACE_CONFIGS / "imports"
     harness = root / "config/legacy/harness/liteagent-runtime.yaml"
     config = dict(
@@ -847,7 +838,7 @@ def test_paper_recipe_from_workspace_launches_host_cli_and_rejects_binding_chang
     value, _ = core.load_mapping(config_path)
     assert (config_path.parent / value[
         "target"
-    ]["source"]).resolve() == root / template.parent / "case-0"
+    ]["source"]).resolve() == root / template.parent / "seed"
     assert value["scope"]["editable"] == ["main.tex", "sections/*.tex"]
     start = dict(experiment=generated["path"], run_name="paper", dry_run=True)
     steps = core.start_run(root, start)["commands"]
@@ -1440,7 +1431,7 @@ from pathlib import Path
 import yaml
 from corsi.run.experiment import load_legacy_experiment
 sys.path.insert(0, sys.argv[1])
-from tests.support.experiment_fixture_builder import portable_experiment
+from tests.run.experiment_fixture_materialization import portable_experiment
 
 paths = [Path(path) for path in json.load(sys.stdin)]
 documents = {path: portable_experiment(load_legacy_experiment(path), path) for path in paths}
@@ -1798,7 +1789,7 @@ def test_lab_uses_explicit_native_experiment_bindings(scope_project):
     api, _, root = scope_project
     folder = root / "experiments/searchqa"
     document = yaml.safe_load((folder / "scope-fixture.yaml").read_text())
-    recipe = yaml.safe_load((root / "library/recipes/gepa.yaml").read_text())
+    recipe = yaml.safe_load((root / "library/algorithms/gepa/recipe.yaml").read_text())
     document["orchestrator"] = recipe["orchestrator"]
     document["orchestrator"]["config"]["max_metric_calls"] = 21
     document.pop("training", None)

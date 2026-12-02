@@ -28,7 +28,6 @@ _OPERATOR_MOVES = {
     "agent_gate": ("gate", "agent_gate"),
     "experience": ("experience", "summary"),
     "resource_guard": ("filter", "resource_guard"),
-    "jiuwenswarm_guard": ("filter", "jiuwenswarm_guard"),
     "continuous_session.mutator": ("optimize", "continuous_session_mutator"),
 }
 _SPLIT_OPERATORS = {
@@ -54,17 +53,37 @@ _SPLIT_OPERATORS = {
         "MethodOptimize": ("optimize", "native_methods"),
         "HarnessOptimize": ("optimize", "native_methods"),
         "LiteAgentHarnessOptimize": ("optimize", "native_methods"),
-        "HarnessGuard": ("filter", "harness_guard"),
     },
 }
 
 
 def operator_module(module, name):
-    if not isinstance(module, str) or not module.startswith(_ADAPTER_OPERATOR_PREFIX):
+    if not isinstance(module, str):
         return module
-    old = module.removeprefix(_ADAPTER_OPERATOR_PREFIX)
-    destination = _OPERATOR_MOVES.get(old) or _SPLIT_OPERATORS.get(old, {}).get(name)
-    return "library.operators." + ".".join(destination) if destination else module
+    if module.startswith(_ADAPTER_OPERATOR_PREFIX):
+        old = module.removeprefix(_ADAPTER_OPERATOR_PREFIX)
+        destination = _OPERATOR_MOVES.get(old) or _SPLIT_OPERATORS.get(old, {}).get(name)
+        if destination:
+            module = "library.operators." + ".".join(destination)
+    if not module.startswith("library.operators."):
+        return module
+    tail = module.removeprefix("library.operators.")
+    basename = tail.rsplit(".", 1)[-1]
+    if basename.startswith("opro_") or tail.startswith("score."):
+        return module
+    if tail == "_shared.ace.playbook":
+        return "library.algorithms.ace.operators._shared.ace.playbook"
+    if basename == "paper":
+        stage = tail.split(".", 1)[0]
+        return f"library.domains.paper.paper_{stage}"
+    if tail == "experience.summary":
+        return "library.common.experience.summary"
+    if basename == "population_admission_gate":
+        return f"library.algorithms.gepa.operators.{tail}"
+    for algorithm in ("ace", "ahe", "gepa", "rrsi"):
+        if basename.startswith(algorithm + "_"):
+            return f"library.algorithms.{algorithm}.operators.{tail}"
+    return f"library.common.operators.{tail}"
 
 
 def aliases(value, names):
@@ -104,6 +123,67 @@ def keyword_aliases(**names):
     return decorate
 
 
+_PAPER_BINDINGS = {
+    ("library.domains.paper.paper_diagnose", "PaperReviewDiagnoser"): (
+        "diagnose.artifact", "ArtifactDiagnoser", "task", "diagnosis_input", "normalize_diagnosis",
+    ),
+    ("library.domains.paper.paper_optimize", "PaperSectionMutator"): (
+        "optimize.artifact", "ArtifactPatch", "task", "patch_input", "normalize_patch",
+    ),
+    ("library.domains.paper.paper_filter", "PaperIntegrityGuard"): (
+        "filter.task_function",
+        "TaskFunctionFilter",
+        "checks",
+        "check_artifact",
+        "normalize_parameters",
+    ),
+    ("library.domains.paper.paper_gate", "PaperPairedGate"): (
+        "gate.task_function", "TaskFunctionGate", "gate", "admit", "normalize_parameters",
+    ),
+}
+
+
+def paper_operator_binding(binding_reference, *, frozen):
+    """Migrate explicit Paper references for new executions, leaving archives readable."""
+    if not isinstance(binding_reference, dict):
+        return binding_reference
+    module, name = binding_reference.get("module"), binding_reference.get("name")
+    if not isinstance(module, str) or not isinstance(name, str):
+        return binding_reference
+    binding = _PAPER_BINDINGS.get((module, name))
+    if binding is None or not isinstance(binding_reference.get("config", {}), dict):
+        return binding_reference
+    if frozen:
+        from corsi.substrate.configuration import ConfigurationError
+
+        raise ConfigurationError(
+            "", "Frozen Paper binding requires the original CO-RSI version"
+        )
+    module, name, task, function, normalizer = binding
+    parameters = binding_reference.get("config", {})
+    config = dict(
+        function=dict(
+            module=f"examples.paper_refinement.{task}", name=function,
+            normalize_parameters=normalizer,
+        ),
+        parameters=parameters,
+    )
+    if name == "ArtifactDiagnoser":
+        config["output_retries"] = parameters.pop("output_retries", 1)
+        for key in ("history_enabled", "history_max_queries", "history_max_chars"):
+            if key in parameters:
+                config[key] = parameters.pop(key)
+    if name == "ArtifactPatch":
+        if "objective" not in parameters:
+            from corsi.substrate.configuration import ConfigurationError
+
+            raise ConfigurationError("objective", "Legacy Paper Optimize requires an objective")
+        config["objective"] = parameters.pop("objective")
+        if "evidence_chars" in parameters:
+            config["evidence_chars"] = parameters["evidence_chars"]
+    return dict(binding_reference, module=f"library.common.operators.{module}", name=name, config=config)
+
+
 def reference(value):
     result = deepcopy(value)
     if isinstance(result, dict) and "module" in result:
@@ -119,7 +199,7 @@ def reference(value):
     if isinstance(config, dict):
         if module.startswith("corsi.adapters.benchmarks."):
             result["config"] = aliases(config, SPLITS)
-        elif module.startswith("library.operators.") and module.rsplit(".", 1)[-1] in (
+        elif module.startswith("library.common.operators.") and module.rsplit(".", 1)[-1] in (
             "component_rca", "resource_evolution",
         ):
             config = aliases(config, {"observable_components": "readonly_components"})

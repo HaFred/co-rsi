@@ -17,7 +17,7 @@ files:
 - src/corsi/views/comparison.py
 - tests/integration/experiments/test_experiment_output.py
 - tests/integration/cli/test_cli.py
-updated: '2026-11-30'
+updated: '2026-12-01'
 designs:
 - D-20261125-1040-official-harness-integration
 - D-20261125-1923-corsi-run-views
@@ -103,7 +103,7 @@ Experiment 在内存中生成派生 Recipe，通过校验后才冻结 YAML、创
 
 标准官方镜像配方分别装配 Target 与已注册 Worker。AHE 使用 LiteAgent Worker 镜像。基线只准备 Target。容器 Worker 不加载宿主后端目录，显式本机 Worker 可通过 `agent.worker.container_image: null` 或独立的 `agent.worker.environment` 选择。冻结资源迁移沿用来源 Target 的执行契约。容器 Worker 要求 Broker 声明 `native_worker_v1`。容器连续会话要求 `native_session_v1`。
 
-旧 JiuwenSwarm SearchQA 和 HotpotQA Experiment 将空参数 `EpochBatchSampler` 占位按方法模板装配。GEPA 使用反思 minibatch，ACE 使用方法的任务流，OPRO 与 AHE 使用完整 Train，保留 Train 原顺序。旧 AHE 的等价固定 Gate 由编排器提供。已冻结 Recipe 继续使用归档身份检查。
+旧 JiuwenSwarm SearchQA 和 HotpotQA Experiment 将空参数 `EpochBatchSampler` 占位按方法模板装配。GEPA 使用反思 minibatch，ACE 使用方法的任务流，AHE 使用完整 Train，保留 Train 原顺序。OPRO 在固定完整 Train 上比较初始文本与候选。旧 AHE 的等价固定 Gate 由编排器提供。已冻结 Recipe 继续使用归档身份检查。
 
 ### 3.7 Agent 环境命令
 

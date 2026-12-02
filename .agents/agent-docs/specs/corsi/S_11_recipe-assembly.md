@@ -9,7 +9,8 @@ modules:
 - src/corsi/run
 - src/corsi/adapters
 - experiments
-- library/orchestrators
+- library/common/orchestrators
+- library/algorithms
 - src/corsi/orchestration
 files:
 - src/corsi/kernel/recipe.py
@@ -26,22 +27,23 @@ files:
 - src/corsi/run/evolution.py
 - src/corsi/run/jiuwenswarm_methods.py
 - src/corsi/run/experiment_scope.py
-- library/operators/rollout/epoch_batch.py
+- library/common/operators/rollout/epoch_batch.py
 - tests/run/test_experiment_config.py
-- tests/library/operators/rollout/test_epoch_training.py
+- tests/library/common/operators/rollout/test_epoch_training.py
 - tests/integration/recovery/test_epoch_training.py
 - src/corsi/agents/liteagent/liteagent-runtime.yaml
 - src/corsi/run/experiment_composition.py
-- library/orchestrators/recipe.py
+- src/corsi/orchestration/recipe.py
 - src/corsi/orchestration/assembly.py
 - src/corsi/kernel/component_identity.py
-- tests/run/test_native_methods.py
+- tests/run/test_evolution_recipe_binding.py
+- tests/run/test_instruction_binding.py
 - src/corsi/substrate/configuration.py
 - tests/kernel/test_recipe_registry.py
 - tests/integration/assembly/test_custom_recipe_resume.py
 - src/corsi/run/native_methods.py
 - src/corsi/run/resource_transfer.py
-updated: '2026-11-30'
+updated: '2026-12-01'
 designs:
 - D-20261120-1521-method-operator-contracts
 - D-20261123-1941-generic-artifact-operators
@@ -96,7 +98,7 @@ Recipe 保存用户选择与参数；生效配置是校验、补齐默认值和�
 - `target`：初始资产位置、受管文件及排除规则、TargetAdapter 的实现引用和参数。文件范围与访问授权分别处理。
 - `worker`：优化过程的模型后端、模型名称、服务地址、凭据引用、单次请求超时及输出上限。仅在所选算子需要模型时提供；数值计算 Target 不因此获得模型依赖。
 - `scope`：Editable、Readonly、NoAccess 路径规则。匹配、优先级与提示遵循 [S_03](S_03_surface-permissions.md)。
-- `orchestrator` 包含 `use`、`config` 和 `operators`。`use` 选择编排入口，`config` 提供该入口的参数，`operators` 绑定算子。入口名称由 [编排注册表](../../../../library/orchestrators/__init__.py) 维护，绑定及校验条件见 [§3.9](#39-显式绑定准备与冻结)。
+- `orchestrator` 包含 `use`、`config` 和 `operators`。`use` 选择编排入口，`config` 提供该入口的参数，`operators` 绑定算子。入口名称由 [编排注册表](../../../../library/common/orchestrators/__init__.py) 维护，绑定及校验条件见 [§3.9](#39-显式绑定准备与冻结)。
 - `orchestrator.operators` 为所选编排器的可配置阶段指定算子，支持 `module/name/config` 和 `use/config` 两种引用形式。各方法的可配置阶段、固定实现及校验条件见 [§3.9](#39-显式绑定准备与冻结)。
 - `loop`：尝试次数、运行种子、阶段超时、非评估阶段恢复配置、整次运行时限及累计 Token 和费用限制。预算和固定截止时间分别遵循 [S_06](S_06_call-metering.md) 与 S_07。
 - `observability`：过程事件、日志等级与保留配置，当前契约见 [S_14](S_14_runtime-logging.md)。该配置与运行行为身份分开，恢复可显式选择新的观测参数。
@@ -117,7 +119,7 @@ Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默�
 
 运行控制使用以下字段，所有时间单位均为秒：
 
-- `loop.max_attempts` 默认 `1`，为非负整数，供 default 统计尝试次数、batch 统计批次数；在这两类编排中，`0` 表示只建立正式基线。population、ACE 和 AHE 分别使用其算法配置中的额度、轮次或 max_steps 规则。RRSI 将 max_attempts 作为总候选数，要求为正且能被每轮候选数整除。
+- `loop.max_attempts` 默认 `1`，为非负整数，供 default 统计尝试次数，供 multi_candidate 和 OPRO 统计轮数。`0` 时只执行对应初始评估。population、ACE 和 AHE 分别使用其算法配置中的额度、轮次或 max_steps 规则。RRSI 将 max_attempts 作为总候选数，要求为正且能被每轮候选数整除。
 - `loop.run_seed` 默认 `0`，为整数；Benchmark 的数据种子放在其 `config`，不隐式跟随运行种子。
 - `loop.stage_timeout` 默认 `60`，为有限正数，用于非评估阶段及 Benchmark 准备调用；阶段固定时限语义见 S_07。
 - `loop.stage_overrides` 为可选映射，缺省或 `{}` 表示全部继承全局 stage_timeout。键允许 `select`、`rollout`、`diagnose`、`optimize`、`filter`、`gate`，推荐为 diagnose/optimize/filter 配置。每个值必须为只含 `timeout` 的映射；timeout 为有限正数，排除 bool。拒绝未知阶段、未知字段、空覆盖项、null、0、负数及非有限值，并定位完整字段路径。未覆盖阶段继承全局。不接受阶段 max_retries/retry/budget，不新增 preparation 配置；准备仍共用全局 stage_timeout/max_retries。此字段通过 Recipe 归一化后传入 Kernel；等于全局默认值的显式覆盖规范为继承，以保持行为身份一致。
@@ -130,7 +132,7 @@ Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默�
 
 `worker` 非空时包含 `client` 组件引用及必填 `provider`、`model_name`，后二者用于计量的提供方与请求模型标识；客户端参数定义实际调用，框架提供的客户端要求两处模型名称一致。`worker.normalization` 默认使用 S_06 的输入包含缓存、输出包含推理 Token、缺省缓存分类不推断为零的口径，对应 `input_includes_cache: true`、`output_includes_reasoning: true`、`absent_cache_is_zero: false`。内置 `AgentCoreClient` 的 `config` 要求 `model`、`client_provider`、`api_base`、`api_key_env`；`timeout` 默认 `30`，`max_tokens` 默认 `4096`，`temperature` 默认 `null`。单次输出上限与累计 Token 预算分别生效。
 
-当前入口不再接受顶层 operators、batch、population、ace、ahe。编排 use 缺省为 default，config 缺省为空；batch 的 config.candidate_count 为正整数，缺省 1，operators.score 指定共享任务选择方法。候选数量由编排决定，不调用 BatchOptimizeOperator。业务角色为 select、rollout、diagnose、optimize、filter、gate，batch 另声明 score 方法角色；TrainProbe 由 Runtime 向 Filter 提供，不是配置角色。
+当前入口不再接受顶层 operators、batch、population、ace、ahe。编排 use 缺省为 default，config 缺省为空；multi_candidate 的 config.candidate_count 为正整数，默认 1。OPRO 的 candidate_count 默认 8，绑定 diagnose、optimize 和 filter 三个阶段。Train 由 Runtime 执行，Filter 可以使用受管 TrainProbe。
 
 #### 3.1.2 Python 输入与运行入口
 
@@ -272,21 +274,19 @@ Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.ya
 
 SearchQA 正式配置和旧入口见 [SearchQA 案例](../../../../examples/searchqa_harness/README.md)。已有当前格式运行依据归档配置及运行环境恢复。
 
-profile复用native初始资源字节；旧benchmark-initial仍强制零候选。compare-flashrsi及baseline-32k公开入口已删除，必要旧协议与V1父本保存在tests/fixtures/native-baseline，不增加公开路径转发。公共Runner的评估阶段与计量分别遵循[S_07](S_07_kernel-runtime.md)和[S_06](S_06_call-metering.md)：根Validation、Train、父本重评Validation、候选Validation和选中版本Test的请求还受轮数与重试影响，预算为已观察软预算。
+profile复用native初始资源字节；旧benchmark-initial仍强制零候选。compare-flashrsi及baseline-32k公开入口已删除，必要旧协议与V1父本保存在tests/fixtures/liteagent-isolated-baseline，不增加公开路径转发。公共Runner的评估阶段与计量分别遵循[S_07](S_07_kernel-runtime.md)和[S_06](S_06_call-metering.md)：根Validation、Train、父本重评Validation、候选Validation和选中版本Test的请求还受轮数与重试影响，预算为已观察软预算。
 
 #### 3.7.5 冻结资源迁移配置
 
-`transfer_from`是可选顶层字段，相对声明文件解析并指向已完成的源run目录，要求loop.max_attempts=0。prepare使用公共read_report确认complete_read、对应方法的正常终态与selected_version，再通过SnapshotStore校验所选快照。兼容的未声明组件迁移入口只复制prompts/system.md原始字节；其他Prompt文件或组件已变化时拒绝该方式，必须显式使用transfer_resources迁移整个组件，不能声称已完整迁移。
+`transfer_from` 指向已完成的来源运行，相对于配置文件解析，要求 `loop.max_attempts: 0`。输入准备读取归档的完成状态和 `selected_version`，从快照存储取得选中的资源。省略 `transfer_resources` 时，历史入口仅允许迁移 `prompts/system.md`。若来源修改了其他资源，准备阶段要求显式声明所选组件。
 
-`transfer_resources` 选择冻结组件声明中的非空、无重复子集，必须配合 `transfer_from`；默认组件声明为 prompt、skill、tool、code、config。所选组件整体覆盖，包括新增和删除文件，漏掉任何已演进组件均拒绝。显式迁移还要求 Task 模型配置引用、执行预算及 Target 适配器一致；目标非迁移组件（包括受保护组件声明）的内容和可执行位须与源初始快照一致。
+`transfer_resources` 选择冻结资源声明中非空且不重复的组件。目标输入按选中快照覆盖这些组件，包括增删文件、文件字节和可执行位。漏选有变化的组件会失败。固定文件在目标和来源初始快照中的字节和可执行位必须一致。
 
-装配先解析 Target 的受管独立环境，再比较源与目标的完整 Target 配置，含 `source_dir`、`python_executable` 与 `environment`。JiuwenSwarm 路线显式选择 prompt、skill、config。
+装配先解析受管环境，再比较来源与目标的完整 Target 配置，包括模型引用、预算、镜像及受管路径。准备阶段还核对 Target 适配器身份。目标 Benchmark 仍按目标配置准备和评分，来源任务及评分留在原归档。
 
-`transfer-provenance.json` 保存文件摘要、源 run、根快照、`selected_version` 和 Target 配置身份。源任务、评分和反馈不复制到目标 source。源与目标快照各自记录身份，覆盖后的初始快照不能冒称为原始 source 快照。
+`transfer-provenance.json` 记录来源运行、初始和选中快照、文件摘要与可执行位、删除路径和 Target 绑定。新运行以准备后的资源创建自己的初始快照，并以评估编排执行 Test。恢复依据该运行的提交记录。 [执行与恢复](S_12_unified-cli.md#310-experiment-执行模式与最终留出)
 
-执行模式与恢复行为见 [S_12 §3.10](S_12_unified-cli.md#310-experiment-执行模式与最终留出)。
-
-SearchQA 到 NQ、SearchQA 到 TriviaQA、HotpotQA 到 MuSiQue 的配方位于 `experiments/transfer/`。单文件入口可通过 `transfer_method` 指定源方法，必须同时声明 `transfer_resources`。框架核验源 Recipe 的方法，并记录 `source_method`。省略该字段时沿用历史 V1 接受规则。
+当前配置入口与 SearchQA 到 NQ、SearchQA 到 TriviaQA、HotpotQA 到 MuSiQue 的历史配方位置见 [迁移实验说明](../../../../experiments/transfer/README.md)。单文件入口可通过 `transfer_method` 指定源方法，必须同时声明 `transfer_resources`。框架核验源 Recipe 的方法，并记录 `source_method`。省略该字段时沿用历史 V1 接受规则。
 
 `transfer_from` 采用各配方中声明的源运行路径。Compose 路径 `/work` 指向宿主 `local_runs/`。源任务完成后，目标通过 `corsi evaluate` 执行 Test。
 
@@ -318,7 +318,7 @@ AIME、SearchQA 及四种官方上下文 QA 的 Experiment 中，三个 `benchma
 
 群体使用 `orchestrator.use: artifact_group`。当前装配仍要求六个阶段绑定。Select、Rollout、Diagnose 为装配占位，群体编排直接读取任务与父阵容并构造诊断，不派发这三个算子调用。启用 `persistent_sessions` 时 Optimize 必须绑定 `artifact_single_session`。关闭后可使用 `artifact_single_agent` 或 `artifact_single_patch`。装配时并发上限须容纳声明的候选并发，已声明人数时按 `min(num_agents, optimization_workers)` 校验两项额度，省略人数时按 `optimization_workers` 校验。Tetris 的轮数与时限见 [案例 Recipe](../../../../examples/tetris_group/recipe.yaml)，轮内行为见 [S_21 群体产物编排](S_21_orchestration.md#14-群体产物编排)。
 
-GEPA、ACE 和 OPRO 的 Diagnose 与 Optimize 直接绑定具体指令算子。作者或生成的模板写入与 Target 声明一致的优化路径。AHE 直接绑定 AHEDebugger 和选定的 AHEAgenticMutator 或 AHELiteAgentMutator，Worker 按实际编辑器能力装配。Optimize 绑定可带 `workspace` 文件操作上限和注册资源校验器。绑定的实现、配置、计量声明及工作区政策进入冻结身份。
+GEPA 与 ACE 的绑定声明 Target 指令路径。OPRO Recipe 只在 Scope 声明可编辑文本，算法从初始快照解析并冻结完整集合。Harness Experiment 把 Target 登记的指令文件编译到 Scope。本地 QA OPRO 可只提供 Train 和 Test，并用同一配置通过 `evaluate` 运行 Test 基线。AHE 直接绑定 AHEDebugger 和选定的 AHEAgenticMutator 或 AHELiteAgentMutator，Worker 按实际编辑器能力装配。Optimize 绑定可带 `workspace` 文件操作上限和注册资源校验器。绑定的实现、配置、计量声明及工作区政策进入冻结身份。
 
 内核按归一化的 Worker 操作和后端解析 `worker_edit`。内置 AHE 编辑要求 LiteAgent Worker。冻结 Experiment 包含所选 Worker 的后端、镜像、启用的操作和编辑预算。操作契约见 [S_15](S_15_agent-components.md)。
 

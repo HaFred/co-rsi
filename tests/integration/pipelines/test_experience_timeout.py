@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from tests.support.experience_operator_fixtures import make
+from tests.library.common.experience.history_pipeline import make
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Managed Kernel requires POSIX")
 
@@ -22,7 +22,7 @@ class SlowExperience:
 @pytest.mark.parametrize("mode", ["facts", "model"])
 def test_timeout_preserves_failed_terminal_and_uses_factual_summary(tmp_path, mode):
     from corsi.kernel.state.experience import recover_history
-    from tests.support.operator_pipeline import spec
+    from tests.integration.pipelines.operator_pipeline import spec
 
     kernel, root = make(tmp_path, mode)
     kernel.experience = dict(

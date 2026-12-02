@@ -12,7 +12,7 @@ from tests.support.paths import PROJECT
 @pytest.fixture
 def gepa_config(recipe_config, tmp_path):
     config = recipe_config
-    overlay = yaml.safe_load((PROJECT / "library/recipes/gepa.yaml").read_text())
+    overlay = yaml.safe_load((PROJECT / "library/algorithms/gepa/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
     config["orchestrator"]["config"] = dict(overlay["orchestrator"]["config"], max_metric_calls=14)
     config["loop"].update(overlay["loop"])
@@ -21,9 +21,9 @@ def gepa_config(recipe_config, tmp_path):
     seed.write_text("root")
     config["target"]["include"] = ["prompts/system.md"]
     config["scope"]["editable"] = ["prompts/system.md"]
-    config["target"]["adapter"] = dict(module="tests.support.gepa_search", name="Target")
-    config["evaluation"]["benchmark"]["module"] = "tests.support.gepa_search"
-    config["worker"]["client"] = dict(module="tests.support.gepa_search", name="Model")
+    config["target"]["adapter"] = dict(module="tests.integration.pipelines.gepa_scoring", name="Target")
+    config["evaluation"]["benchmark"]["module"] = "tests.integration.pipelines.gepa_scoring"
+    config["worker"]["client"] = dict(module="tests.integration.pipelines.gepa_scoring", name="Model")
     return config
 
 

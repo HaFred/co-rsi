@@ -10,7 +10,7 @@ import pytest
 from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
 from corsi.adapters.benchmarks.cannbench.operator_probe import CANNProbeSession, validate_operator_request
 from corsi.contracts.validation import InvalidOperatorOutput
-from tests.support.cannbench_product import inputs
+from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
 
 @pytest.fixture(name="session")

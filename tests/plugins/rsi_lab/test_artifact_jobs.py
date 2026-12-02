@@ -105,8 +105,9 @@ def test_paper_form_allows_stage_replacement_and_narrows_scope(artifact_api):
     )
     assert preview["preview"], preview
     recipe = yaml.safe_load(preview["content"])
+    assert recipe["orchestrator"]["operators"]["filter"]["config"]["parameters"]["cache_dir"] == "paper-cache"
     assert recipe["orchestrator"]["operators"]["select"] == {"use": "latest_accepted"}
-    assert recipe["orchestrator"]["operators"]["gate"]["name"] == "PaperPairedGate"
+    assert recipe["orchestrator"]["operators"]["gate"]["use"] == "task_function_gate"
     assert recipe["evaluation"]["pairwise"]["name"] == "PaperPairwiseEvaluator"
     assert recipe["scope"]["editable"] == files
     assert {"evidence/**", "refs.bib", "main.tex", "sections/method.tex"} <= set(
@@ -120,7 +121,7 @@ def test_paper_form_allows_stage_replacement_and_narrows_scope(artifact_api):
         )
     assert request("POST", "/api/experiment", **form, editable_paths=[])["code"] == "SCOPE_REQUIRED"
     assert (
-        request("POST", "/api/experiment", **form, operators={"select": "syntax_check"})["code"]
+        request("POST", "/api/experiment", **form, operators={"select": "resource_guard"})["code"]
         == "OPERATOR_UNKNOWN"
     )
     default = request("POST", "/api/experiment", **form)
@@ -260,6 +261,18 @@ def test_group_curves_use_each_round_parent_for_rejected_and_failed_roles(artifa
         [3.5, 3.5, 4.0],
     ]
     assert curves[1]["points"][1]["candidate_score"] == 5.0
+
+
+def test_paper_preview_reads_filter_build_parameters(artifact_api, tmp_path):
+    core = artifact_api.load_core()
+    directory = tmp_path / "input"
+    directory.mkdir()
+    parameters = dict(image="tex:test", main="draft.tex", build_timeout=25, cache_dir="custom")
+    recipe = dict(orchestrator=dict(operators=dict(filter=dict(config=dict(parameters=parameters)))))
+    (directory / "recipe.yaml").write_text(yaml.safe_dump(recipe), encoding="utf-8")
+    assert core._paper_build_config(tmp_path) == dict(
+        image="tex:test", main="draft.tex", timeout=25, cache_dir=tmp_path / "custom",
+    )
 
 
 def test_paper_artifacts_skip_malformed_archive_lines(artifact_api, tmp_path):

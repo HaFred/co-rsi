@@ -32,6 +32,10 @@ generated: true
 | [experiments/harness-method-comparison](#module-experiments-harness-method-comparison) |
 | [experiments/transfer](#module-experiments-transfer) |
 | [library](#module-library) |
+| [library/algorithms](#module-library-algorithms) |
+| [library/common](#module-library-common) |
+| [library/common/operators](#module-library-common-operators) |
+| [library/domains](#module-library-domains) |
 | [library/operators](#module-library-operators) |
 | [library/operators/optimize](#module-library-operators-optimize) |
 | [library/orchestrators](#module-library-orchestrators) |
@@ -182,6 +186,8 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261117_1642_paper-artifact-refinement](F_20261117_1642_paper-artifact-refinement.md) | F | 论文文档优化场景与可选成对评测端口 | sun_yuqi | [D-20261112-2041-paper-artifact-refinement](../designs/proposals/D-20261112-2041-paper-artifact-refinement/design.md) |
+| [F_20261123_2004_generic-artifact-operators](F_20261123_2004_generic-artifact-operators.md) | F | 通用产物算子、任务知识与多 Agent 目标 | guoyork | [D-20261123-1941-generic-artifact-operators](../designs/active/D-20261123-1941-generic-artifact-operators/design.md) |
+| [F_20261201_1709_split-test-ownership](F_20261201_1709_split-test-ownership.md) | F | 演进框架测试归属与 Paper seed 迁移 | zhangzhongteng | 无独立 D：用户通过工作流新增要求确认测试和资源归属。 |
 
 <a id="module-examples-searchqa_harness"></a>
 
@@ -243,6 +249,40 @@ generated: true
 | [F_20261116_1431_evolution-orchestrator](F_20261116_1431_evolution-orchestrator.md) | F | 演进编排层实施记录 | zhangzhongteng | [D-20261116-1950-run-record-migration](../designs/archive/D-20261116-1950-run-record-migration/design.md)<br>[D-20261116-1028-evolution-orchestrator](../designs/active/D-20261116-1028-evolution-orchestrator/design.md) |
 | [F_20261117_2201_terminology-migration](F_20261117_2201_terminology-migration.md) | F | Scope、Optimize、Filter 与评估命名迁移 | zhangzhongteng | 无独立 D：按用户本次明确给出的术语、权限规则、兼容策略与六阶段执行计划实施；没有另建独立 D。 |
 | [F_20261119_1618_first-open-source-release-layout](F_20261119_1618_first-open-source-release-layout.md) | F | CO-RSI 首版开源目录与发行入口 | zhangzhongteng | 无独立 D：用户在会话中明确了首版目录、退役范围、实施批次和验收条件。 |
+
+<a id="module-library-algorithms"></a>
+
+## library/algorithms
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
+| [F_20261201_1645_resource-filter-consolidation](F_20261201_1645_resource-filter-consolidation.md) | F | ResourceGuard 与 AHE Filter 收敛 | zhangzhongteng | 无独立 D：用户在工作流设计会话确认职责、装配与验证条件。 |
+
+<a id="module-library-common"></a>
+
+## library/common
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
+
+<a id="module-library-common-operators"></a>
+
+## library/common/operators
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261123_2004_generic-artifact-operators](F_20261123_2004_generic-artifact-operators.md) | F | 通用产物算子、任务知识与多 Agent 目标 | guoyork | [D-20261123-1941-generic-artifact-operators](../designs/active/D-20261123-1941-generic-artifact-operators/design.md) |
+| [F_20261201_1645_resource-filter-consolidation](F_20261201_1645_resource-filter-consolidation.md) | F | ResourceGuard 与 AHE Filter 收敛 | zhangzhongteng | 无独立 D：用户在工作流设计会话确认职责、装配与验证条件。 |
+
+<a id="module-library-domains"></a>
+
+## library/domains
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
 
 <a id="module-library-operators"></a>
 
@@ -330,6 +370,7 @@ generated: true
 | [F_20261125_1939_corsi_run_views](F_20261125_1939_corsi_run_views.md) | F | CO-RSI 运行视图与终端进度实施 | zhangzhongteng | [D-20261125-1923-corsi-run-views](../designs/active/D-20261125-1923-corsi-run-views/design.md) |
 | [F_20261126_1623_checkpoint-branch](F_20261126_1623_checkpoint-branch.md) | F | 历史候选与轮末分支 | zhangzhongteng | 无独立 D：方案在 2026-11-26 checkpoint 设计会话确认，未登记独立 D 文档。 |
 | [F_20261126_1815_benchmark_dataset_layout](F_20261126_1815_benchmark_dataset_layout.md) | F | 独立问答数据集适配与用户切分 | zhangzhongteng | 无独立 D：设计在对话中确认。最终修订将 context_qa 的 FlashRSI 发布题池和历史切分交还实验作者。 |
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
 
 <a id="module-rsi-lab"></a>
 
@@ -529,6 +570,7 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [F_20261126_1623_checkpoint-branch](F_20261126_1623_checkpoint-branch.md) | F | 历史候选与轮末分支 | zhangzhongteng | 无独立 D：方案在 2026-11-26 checkpoint 设计会话确认，未登记独立 D 文档。 |
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
 
 <a id="module-src-corsi-contracts"></a>
 
@@ -599,6 +641,9 @@ generated: true
 | [F_20261120_1608_method_operator_contracts](F_20261120_1608_method_operator_contracts.md) | F | GEPA、ACE、AHE 的阶段装配与证据交接实施记录 | zhangzhongteng | [D-20261120-1521-method-operator-contracts](../designs/archive/D-20261120-1521-method-operator-contracts/design.md) |
 | [F_20261125_1031_shared-rollouts-incremental-context](F_20261125_1031_shared-rollouts-incremental-context.md) | F | 候选共享rollout容量与狼人杀连续会话增量观察 | guoyork | [D-20261123-1607-werewolf-harness](../designs/archive/D-20261123-1607-werewolf-harness/design.md) |
 | [F_20261125_1237_tree-parallel-exploration](F_20261125_1237_tree-parallel-exploration.md) | F | 通用演化树与六步多父本并行优化 | guoyork | [D-20261125-1157-tree-parallel-exploration](../designs/active/D-20261125-1157-tree-parallel-exploration/design.md) |
+| [F_20261201_1454_library-opro-text](F_20261201_1454_library-opro-text.md) | F | 算法库布局与 OPRO 文本搜索 | zhangzhongteng | 无独立 D：在实施交接中批准了九项方案和验收要求，未指定独立 D 文件。 |
+| [F_20261201_1645_resource-filter-consolidation](F_20261201_1645_resource-filter-consolidation.md) | F | ResourceGuard 与 AHE Filter 收敛 | zhangzhongteng | 无独立 D：用户在工作流设计会话确认职责、装配与验证条件。 |
+| [F_20261201_1709_split-test-ownership](F_20261201_1709_split-test-ownership.md) | F | 演进框架测试归属与 Paper seed 迁移 | zhangzhongteng | 无独立 D：用户通过工作流新增要求确认测试和资源归属。 |
 
 <a id="module-src-corsi-reports"></a>
 
@@ -646,6 +691,7 @@ generated: true
 | [F_20261126_1638_miniagent-baseagent](F_20261126_1638_miniagent-baseagent.md) | F | LiteAgent 接入与候选 BaseAgent 实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
 | [F_20261126_1815_benchmark_dataset_layout](F_20261126_1815_benchmark_dataset_layout.md) | F | 独立问答数据集适配与用户切分 | zhangzhongteng | 无独立 D：设计在对话中确认。最终修订将 context_qa 的 FlashRSI 发布题池和历史切分交还实验作者。 |
 | [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261201_1645_resource-filter-consolidation](F_20261201_1645_resource-filter-consolidation.md) | F | ResourceGuard 与 AHE Filter 收敛 | zhangzhongteng | 无独立 D：用户在工作流设计会话确认职责、装配与验证条件。 |
 
 <a id="module-src-corsi-substrate"></a>
 
@@ -728,6 +774,7 @@ generated: true
 | [F_20261119_2112_retire-algotune-example](F_20261119_2112_retire-algotune-example.md) | F | 退役 AlgoTune 案例与适配器 | zhangzhongteng | 无独立 D：用户在会话中确认了案例退出、SearchQA 文档主线、通用测试保留和发行验收范围。 |
 | [F_20261127_1053_skill-governance-and-unit-ci](F_20261127_1053_skill-governance-and-unit-ci.md) | F | CO-RSI 开发 Skill 与完整 UT 作业 | zhangzhongteng | 无独立 D：按设计会话确认的六步方案实施，仓内无独立 D 文件。 |
 | [F_20261130_1232_harness-runtime-liteagent](F_20261130_1232_harness-runtime-liteagent.md) | F | Harness 跨后端执行与资源迁移实施记录 | zhangzhongteng | [D-20261125-1040-official-harness-integration](../designs/active/D-20261125-1040-official-harness-integration/design.md) |
+| [F_20261201_1709_split-test-ownership](F_20261201_1709_split-test-ownership.md) | F | 演进框架测试归属与 Paper seed 迁移 | zhangzhongteng | 无独立 D：用户通过工作流新增要求确认测试和资源归属。 |
 
 <a id="module-tests-experiments-harness_method_comparison"></a>
 

@@ -4,7 +4,7 @@
 
 import pytest
 
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 
 
 def test_complete_run_is_idempotent_and_explicit_audit(tmp_path):

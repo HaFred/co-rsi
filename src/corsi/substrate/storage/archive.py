@@ -487,12 +487,24 @@ class Archive:
             "promoted",
             "admitted",
             "updated",
+            "evaluated",
             "rejected_filter",
             "rejected_gate",
         ):
             _require(
                 "parent" in event and "candidate" in event,
                 "Decision requires parent and candidate references",
+            )
+        if event["status"] == "evaluated":
+            refs = event.get("evaluation_refs", [])
+            _require(len(refs) == 1, "Evaluated candidate requires one Train report")
+            report = self._evaluation(refs[0], index)["event"]
+            _require(
+                report["snapshot"] == event["candidate"]
+                and report["purpose"] == "train"
+                and report.get("attempt_id") == event["attempt_id"]
+                and report.get("metadata", {}).get("complete"),
+                "Evaluated candidate requires its complete Train report",
             )
         if event["status"] in ("promoted", "admitted"):
             evaluations = [
@@ -628,7 +640,9 @@ class Archive:
                         "corsi: formal archive write unavailable; reload required\n"
                     )
                 except Exception as diagnostic_error:
-                    failure.add_note(f"Could not write archive diagnostic: {type(diagnostic_error).__name__}")
+                    failure.add_note(
+                        f"Could not write archive diagnostic: {type(diagnostic_error).__name__}"
+                    )
                 raise failure from exc
             self._data += payload
             index.add(record)
@@ -696,7 +710,9 @@ class Archive:
             event = record["event"]
             if not all(event.get(key) == value for key, value in filters.items()):
                 continue
-            if snapshot is None or any(event.get(key) == snapshot for key in ("snapshot", "parent", "candidate")):
+            if snapshot is None or any(
+                event.get(key) == snapshot for key in ("snapshot", "parent", "candidate")
+            ):
                 matches.append(record)
         return matches
 
@@ -720,7 +736,9 @@ class Archive:
                     "record_id", "run_id", "occurred_at", "kind", "evaluation_id",
                     "snapshot", "purpose", "metrics", "attempt_id",
                 }
-                record["event"] = {key: value for key, value in event.items() if key in visible_fields}
+                record["event"] = {
+                    key: value for key, value in event.items() if key in visible_fields
+                }
             records.append(record)
         return records
 
@@ -772,7 +790,10 @@ class Archive:
                     "run_id": self.run_id,
                     "occurred_at": datetime.now(UTC).isoformat(),
                     "kind": "corrupted_record",
-                    "reason": f"Unparsable final record at byte {offset}; original event is unconfirmed",
+                    "reason": (
+                        f"Unparsable final record at byte {offset}; "
+                        "original event is unconfirmed"
+                    ),
                     "raw": raw,
                 }
                 self._validate(event, index, internal=True)

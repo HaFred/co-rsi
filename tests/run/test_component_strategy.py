@@ -4,7 +4,7 @@
 
 from corsi.run.evolution import compile_policy
 from corsi.run.experiment import load_experiment
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 
 
 def test_public_yaml_strategy_and_full_epoch(tmp_path):

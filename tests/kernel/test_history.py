@@ -16,7 +16,7 @@ from corsi.kernel.state.history import HistoryService, WorkerHistory
 from corsi.substrate.storage._archive_storage import artifact_digest
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
-from tests.support.advanced_operators import report
+from tests.support.rollout_report import report
 
 
 @pytest.fixture

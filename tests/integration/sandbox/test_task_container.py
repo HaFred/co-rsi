@@ -16,9 +16,9 @@ import pytest
 from corsi.agents.liteagent import materialize_benchmark
 from corsi.agents.liteagent.runner import LiteAgentAdapter
 from corsi.substrate.sandbox.docker_api import DockerAPI
-from tests.support.broker_scene import experiment_broker_scene as experiment_broker_fixture
+from tests.integration.sandbox.broker_experiment import experiment_broker_scene as experiment_broker_fixture
 from tests.support.liteagent_http import provider
-from tests.support.task_container import address, assert_clean
+from tests.integration.sandbox.container_resources import address, assert_clean
 
 __all__ = ["experiment_broker_fixture"]
 
@@ -307,7 +307,7 @@ def test_file_tools_and_non_model_egress_denied(tmp_path):
 
 def test_supervisor_sigterm_reaps_task_proxy_and_network(tmp_path, monkeypatch):
     from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
-    from tests.support.container_cleanup import assert_outer_timeout_cleanup
+    from tests.integration.sandbox.container_timeout import assert_outer_timeout_cleanup
 
     assert_outer_timeout_cleanup(
         tmp_path, monkeypatch, broker_type=ExperimentBroker, image=os.environ["CORSI_TASK_IMAGE"]
