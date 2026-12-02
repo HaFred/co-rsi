@@ -11,9 +11,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$CORSI_EXTRA" ]; then \
       uv sync --locked --no-dev --no-install-project --extra "$CORSI_EXTRA"; \
     else uv sync --locked --no-dev --no-install-project; fi
-COPY docs/zh/how-to/tree-exploration.md docs/zh/how-to/tree-exploration.md
 COPY LICENSE Third_Party_Open_Source_Software_Notice.txt ./
-COPY plugins/rsi-lab/frontend/dist/fonts/*-OFL.txt plugins/rsi-lab/frontend/dist/fonts/
 COPY src ./src
 COPY library ./library
 COPY config ./config

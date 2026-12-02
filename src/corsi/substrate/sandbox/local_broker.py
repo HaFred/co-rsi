@@ -79,24 +79,37 @@ def engine():
 
 
 def source_root():
-    return SOURCE if (SOURCE / DOCKERFILE).is_file() and (SOURCE / "uv.lock").is_file() else None
+    return SOURCE if (SOURCE / "src/corsi").is_dir() else None
 
 
 def source_inputs(root):
-    inputs = ("src", "library", "config", "examples", "tools/verify_experiment_pair.py",
-              str(DOCKERFILE), "pyproject.toml", "uv.lock", ".dockerignore")
-    for name in inputs:
+    directories = ("src", "library", "config", "examples")
+    files = (
+        "pyproject.toml", "uv.lock", "LICENSE", "Third_Party_Open_Source_Software_Notice.txt",
+        ".dockerignore", DOCKERFILE.as_posix(), "tools/verify_experiment_pair.py",
+    )
+    for name in files:
         entry = root / name
-        for path in sorted(entry.rglob("*")) if entry.is_dir() else (entry,):
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+        if not entry.is_file() or entry.is_symlink():
+            raise RuntimeError(f"Required CO-RSI Docker build input is missing or not a regular file: {name}")
+        yield Path(name)
+
+    excluded_directories = {".cache", ".git", ".paper_cache", ".venv", ".venvs", "__pycache__", "local_runs"}
+    for name in directories:
+        entry = root / name
+        if not entry.is_dir() or entry.is_symlink():
+            raise RuntimeError(f"Required CO-RSI Docker build input is missing or not a directory: {name}")
+        for path in sorted(entry.rglob("*")):
+            relative = path.relative_to(root)
+            if excluded_directories.intersection(relative.parts):
                 continue
-            if path.name.endswith(".local.yaml") or path.name == "grading.ssh.yaml":
+            if path.is_symlink() or not path.is_file() or path.suffix == ".pyc":
                 continue
-            if ".paper_cache" in path.parts:
+            if path.name.endswith(".local.yaml") or path.name in {"grading.ssh.yaml", ".env"}:
                 continue
-            if path.is_symlink():
-                continue  # Docker inputs are the packaged regular files.
-            yield path.relative_to(root)
+            if path.name.startswith(".env.") and path.name != ".env.example":
+                continue
+            yield relative
 
 
 def source_digest(root):

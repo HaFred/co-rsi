@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "corsi"
 version = "0.0.1"
 license = "Apache-2.0"
-license-files = ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt", "plugins/rsi-lab/frontend/dist/fonts/*-OFL.txt"]
+license-files = ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt"]
 description = "CO-RSI operator contracts and evolution framework"
 requires-python = ">=3.11,<3.14"
 dependencies = ["openjiuwen==0.1.20.post1", "openai==3.45.0", "PyYAML>=6,<7", "python-dotenv>=1,<2", "filelock>=3.30,<4"]
@@ -52,7 +52,6 @@ packages = ["src/corsi", "library"]
 exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/sources.json", "/src/corsi/agents/jiuwenswarm/requirements-linux-py312.lock"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"docs/zh/how-to/tree-exploration.md" = "corsi/resources/docs/tree-exploration.md"
 "examples/werewolf_arena" = "examples/werewolf_arena"
 "examples/artifact_optimization/artifact_single.yaml" = "examples/artifact_optimization/artifact_single.yaml"
 "examples/artifact_optimization/artifact_group.yaml" = "examples/artifact_optimization/artifact_group.yaml"
