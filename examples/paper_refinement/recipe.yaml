@@ -1,7 +1,7 @@
 schema_version: 1
 name: paper-artifact-refinement
 target:
-  source: case-0
+  source: seed
   include:
   - main.tex
   - sections/*.tex
@@ -45,29 +45,46 @@ orchestrator:
     rollout:
       use: full_or_random_sampler
     diagnose:
-      module: library.operators.diagnose.paper
-      name: PaperReviewDiagnoser
+      use: artifact_diagnoser
+      config:
+        function:
+          module: examples.paper_refinement.task
+          name: diagnosis_input
+          normalize_parameters: normalize_diagnosis
+        output_retries: 1
     optimize:
-      module: library.operators.optimize.paper
-      name: PaperSectionMutator
+      use: artifact_patch
       config:
         objective: 在冻结证据下改进论文表达与论证
-        section_guides: true
-        self_critique: false
+        function:
+          module: examples.paper_refinement.task
+          name: patch_input
+          normalize_parameters: normalize_patch
+        parameters:
+          section_guides: true
+          self_critique: false
     filter:
-      module: library.operators.filter.paper
-      name: PaperIntegrityGuard
+      use: task_function_filter
       config:
-        image: paper-tex:min
-        cache_dir: .paper_cache
-        build_timeout: 180
-        max_diff_ratio: 0.3
+        function:
+          module: examples.paper_refinement.checks
+          name: check_artifact
+          normalize_parameters: normalize_parameters
+        parameters:
+          image: paper-tex:min
+          cache_dir: .paper_cache
+          build_timeout: 180
+          max_diff_ratio: 0.3
     gate:
-      module: library.operators.gate.paper
-      name: PaperPairedGate
+      use: task_function_gate
       config:
-        l1_min_delta: 0.0
-        accept_tie: false
+        function:
+          module: examples.paper_refinement.gate
+          name: admit
+          normalize_parameters: normalize_parameters
+        parameters:
+          l1_min_delta: 0.0
+          accept_tie: false
 loop:
   max_attempts: 3
   run_seed: 0
@@ -82,7 +99,7 @@ evaluation:
     module: corsi.adapters.benchmarks.paper.benchmark
     name: PaperJudgeBenchmark
     config:
-      paper: case-0
+      paper: seed
       judge_model_env: CORSI_JUDGE_MODEL
       max_tokens: 32000
       max_concurrency: 2

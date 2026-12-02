@@ -6,8 +6,11 @@ import pytest
 
 from corsi.contracts.models import OperatorContext
 from corsi.orchestration.runtime import OrchestrationRuntime
-from tests.support.durable_concurrency import items, select_operator
-from tests.support.kernel_runtime import make_kernel
+from tests.integration.runtime.durable_selection import items, select_operator
+from tests.kernel.runtime_scenarios import make_kernel
+import time
+from pathlib import Path
+from corsi.contracts.models import Selection
 
 
 def test_reverse_completion_is_bounded_and_returns_plan_order(tmp_path):
@@ -15,7 +18,7 @@ def test_reverse_completion_is_bounded_and_returns_plan_order(tmp_path):
         tmp_path, concurrency=dict(max_operator_calls=3, max_active_workers=2)
     )
     kernel.operators["select"] = dict(
-        module="tests.support.concurrency_operators", name="BarrierSelect"
+        module=__name__, name="BarrierSelect"
     )
     runtime = OrchestrationRuntime(kernel)
     inputs = items(runtime, root, tmp_path)
@@ -51,7 +54,7 @@ def test_waiting_filter_lends_one_execution_slot_to_probe(tmp_path):
         tmp_path, concurrency=dict(max_operator_calls=2, max_active_workers=1)
     )
     kernel.operators["filter"] = dict(
-        module="tests.support.concurrency_operators", name="ProbeFilter"
+        module=__name__, name="ProbeFilter"
     )
     runtime = OrchestrationRuntime(kernel)
     runtime.start("attempt-0")
@@ -158,7 +161,7 @@ def test_cancel_stops_queued_work_and_confirms_inflight_cleanup(tmp_path):
         cancelled=lambda: (tmp_path / "started-0").exists(),
     )
     kernel.operators["select"] = dict(
-        module="tests.support.concurrency_operators", name="BarrierSelect"
+        module=__name__, name="BarrierSelect"
     )
     runtime = OrchestrationRuntime(kernel)
     with pytest.raises(BudgetExhausted):
@@ -177,7 +180,7 @@ def test_multiple_rollouts_share_the_same_execution_quota(tmp_path):
     import json
 
     from corsi.contracts.models import TrainTask
-    from tests.support.concurrency_operators import rollout_kernel
+    from tests.integration.recovery.concurrency_controls import rollout_kernel
 
     kernel, root = rollout_kernel(tmp_path)
     runtime = OrchestrationRuntime(kernel)
@@ -213,7 +216,7 @@ def test_batch_keeps_results_without_statistics_projection(tmp_path):
         tmp_path, concurrency=dict(max_operator_calls=3, max_active_workers=2)
     )
     kernel.operators["select"] = dict(
-        module="tests.support.concurrency_operators", name="BarrierSelect"
+        module=__name__, name="BarrierSelect"
     )
     runtime = OrchestrationRuntime(kernel)
     inputs = items(runtime, root, tmp_path)
@@ -227,3 +230,27 @@ def test_batch_keeps_results_without_statistics_projection(tmp_path):
     assert kernel.archive.query(kind="call_result") == before
     assert len(kernel.archive.query(kind="recovery_recorded")) == 3
     assert not (kernel.archive.directory / "observability/consumers").exists()
+
+
+class BarrierSelect:
+    def select(self, versions, history, ctx):
+        directory = Path(ctx.config["directory"])
+        slot = ctx.config["slot"]
+        (directory / f"started-{slot}").touch()
+        if slot == 0:
+            until = time.monotonic() + 5
+            while not (directory / "started-1").exists():
+                if time.monotonic() > until:
+                    raise TimeoutError("Second call did not start concurrently")
+                time.sleep(0.01)
+            time.sleep(0.15)
+        return Selection(versions[0].snapshot_id)
+
+
+
+class ProbeFilter:
+    def check(self, parent, candidate, diff, rollout, ctx):
+        from corsi.contracts.models import Decision
+
+        report = ctx.probe.run(candidate.snapshot_id, ("train",))
+        return Decision(report["complete"], "Nested probe completed")

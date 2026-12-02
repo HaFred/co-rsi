@@ -14,7 +14,9 @@ from corsi.kernel.execution.supervisor import ProcessExecutor
 from corsi.kernel.scheduling import Coordinator
 from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.substrate.evaluation.evaluator import Evaluator, Task, Recovery
-from tests.support.parallel_rollout import Target, Benchmark
+import os
+from corsi.substrate.evaluation.evaluator import AdapterError
+from corsi.substrate.process.slots import resource_slot
 
 
 class Facts(list):
@@ -31,8 +33,8 @@ def setup(tmp_path, tasks):
     kernel = SimpleNamespace(executor=executor, stop_reason=lambda: None)
     coordinator = Coordinator(kernel, max_operator_calls=8, max_active_workers=4)
     executor.coordinator = coordinator
-    target = dict(module='tests.support.parallel_rollout', name='Target', config=dict(trace_path=trace))
-    benchmark = dict(module='tests.support.parallel_rollout', name='Benchmark', config={})
+    target = dict(module=__name__, name='Target', config=dict(trace_path=trace))
+    benchmark = dict(module=__name__, name='Benchmark', config={})
     runner = ManagedEvaluation(executor, target, benchmark)
     facts = Facts()
     evaluator = Evaluator(tuple(tasks), runner.target, runner.benchmark, facts,
@@ -87,7 +89,7 @@ def test_fatal_rollout_cancels_and_reaps_inflight_peers(tmp_path):
 def test_shared_resource_slots_bound_unrelated_processes(tmp_path):
     trace = tmp_path / 'slots.jsonl'
     processes = []
-    script = ('from tests.support.parallel_rollout import slot_job; import sys; slot_job(sys.argv[1],'
+    script = (f'from {__name__} import slot_job; import sys; slot_job(sys.argv[1],'
         '4,sys.argv[2],sys.argv[3])')
     for i in range(8):
         processes.append(subprocess.Popen([sys.executable, '-c', script, str(tmp_path / 'pool'), str(trace),
@@ -112,3 +114,51 @@ def test_rollout_and_optimize_limits_are_independent(tmp_path):
     assert config['target']['adapter']['config']['resource_slots'] == 4
     for agent in config['orchestrator']['operators']['optimize']['config']['role_agents'].values():
         assert agent['args'][agent['args'].index('--resource-slots') + 1] == '4'
+
+
+def trace(path, kind, task):
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(descriptor, (json.dumps(dict(kind=kind, task=task, at=time.monotonic())) + '\n').encode())
+    finally:
+        os.close(descriptor)
+
+
+class Target:
+    execution_timeout = 20
+
+    def __init__(self, trace_path):
+        self.trace_path = trace_path
+
+    def execute(self, snapshot_id, task, *, timeout):
+        trace(self.trace_path, 'start', task.task_id)
+        try:
+            time.sleep(task.public_input.get('delay', .5))
+            if task.public_input.get('fatal'):
+                raise AdapterError('controlled fatal', fatal=True)
+            data = task.public_input['data']
+            # Same Target interface for unrelated scalar and document tasks.
+            score = len(data) if isinstance(data, str) else data
+            return dict(status='completed', output=score, elapsed=.001)
+        finally:
+            trace(self.trace_path, 'end', task.task_id)
+
+
+class Benchmark:
+    grading_timeout = 20
+    grader_id, runtime_id = 'generic-parallel-grader', 'generic-task-runtime'
+    metrics = dict(score=dict(unit='number', direction='maximize', aggregation='mean', zero_is_failure=True))
+    failure_scores = dict(score=0.)
+
+    def grade(self, task, output, *, timeout):
+        return dict(score=float(output['output']))
+
+    def aggregate(self, scores):
+        return dict(score=sum(s['score'] for s in scores) / len(scores))
+
+
+def slot_job(directory, capacity, path, label):
+    with resource_slot(directory, capacity, deadline=time.monotonic() + 20):
+        trace(path, 'start', label)
+        time.sleep(.4)
+        trace(path, 'end', label)

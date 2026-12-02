@@ -82,13 +82,10 @@ def _compile(template, selected, declarations):
     if template.get("schema_version") == 3:
         from corsi.kernel.recipe import _operator_reference
         from corsi.kernel.registry import builtin_registry
-        from corsi.orchestration.assembly import load
 
         registry = builtin_registry()
-        kinds = getattr(load(flow.get("use", "default")), "operator_kinds", {})
         for stage, binding in effective.items():
-            kind = kinds.get(stage, stage)
-            effective[stage] = _operator_reference(binding, kind, registry)
+            effective[stage] = _operator_reference(binding, stage, registry)
     return dict(
         scope=scope,
         operators=effective,

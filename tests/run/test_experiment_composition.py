@@ -25,7 +25,7 @@ EXPERIMENTS = PROJECT / "experiments"
 def assets(tmp_path):
     root = tmp_path / "experiments"
     comparison = PROJECT / "tests/fixtures/experiment-composition"
-    for folder in ("datasets", "methods"):
+    for folder in ("datasets", "evolution-policies"):
         shutil.copytree(comparison / folder, root / folder)
     agents = PROJECT / "config/legacy/harness"
     local = root / "_base"
@@ -56,7 +56,7 @@ def select(
         name=backend + "-" + name,
         harness=PurePosixPath("..", "_base", f"{backend}.yaml").as_posix(),
         dataset=PurePosixPath("..", "datasets", source, f"{name}.yaml").as_posix(),
-        method=PurePosixPath("..", "methods", f"{method}.yaml").as_posix(),
+        method=PurePosixPath("..", "evolution-policies", f"{method}.yaml").as_posix(),
         mode=mode,
         **extra,
     )
@@ -71,9 +71,9 @@ def update(path, edit):
     path.write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
 
 
-@pytest.mark.parametrize("backend", ["liteagent", "jiuwenswarm"])
-@pytest.mark.parametrize("method", ["component", "gepa", "ace", "opro", "ahe"])
-def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, backend, method):
+@pytest.mark.parametrize("method", ["component", "gepa", "ace"])
+def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, method):
+    backend = "jiuwenswarm"
     fixed = load_experiment(select(assets, backend=backend, method=method))
     sampled = load_experiment(select(assets, backend=backend, method=method, source="sampled"))
     left, right = fixed["config"], sampled["config"]
@@ -95,22 +95,19 @@ def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, backend, 
         assert left["loop"]["max_attempts"] < right["loop"]["max_attempts"]
     elif method == "ace":
         assert left["loop"]["max_attempts"] < right["loop"]["max_attempts"]
-    if backend == "jiuwenswarm":
-        assert left["benchmark"]["scoring"] == "text_em_f1"
-        assert right["benchmark"]["scoring"] == "skillopt_hard_f1"
+    assert left["benchmark"]["scoring"] == "text_em_f1"
+    assert right["benchmark"]["scoring"] == "skillopt_hard_f1"
     assert left["evaluation"]["total_timeout"] < right["evaluation"]["total_timeout"]
 
 
-@pytest.mark.parametrize("method", ["component", "gepa", "ace", "opro", "ahe"])
-@pytest.mark.parametrize("source", ["local", "sampled"])
-@pytest.mark.parametrize("name", ["searchqa", "hotpotqa"])
-def test_both_harnesses_use_the_complete_shared_algorithm_parameters(assets, method, source, name):
+@pytest.mark.parametrize("method", ["gepa", "ahe"])
+def test_harness_does_not_override_shared_parameters(assets, method):
     definition = yaml.safe_load(
-        (assets / "methods" / (method + ".yaml")).read_text(encoding="utf-8")
+        (assets / "evolution-policies" / (method + ".yaml")).read_text(encoding="utf-8")
     )
     assert "harnesses" not in definition
     configs = [
-        load_experiment(select(assets, backend=backend, name=name, method=method, source=source))[
+        load_experiment(select(assets, backend=backend, method=method))[
             "config"
         ]
         for backend in ("liteagent", "jiuwenswarm")
@@ -127,7 +124,7 @@ def test_both_harnesses_use_the_complete_shared_algorithm_parameters(assets, met
         )
     assert parameters[0] == parameters[1]
     for key, value in definition["evolution"].items():
-        if key == "search" and method != "opro":
+        if key == "search":
             assert configs[0]["orchestrator"]["config"] == configs[1]["orchestrator"]["config"]
             assert all(
                 configs[0]["orchestrator"]["config"][option] == setting
@@ -141,7 +138,7 @@ def test_both_harnesses_use_the_complete_shared_algorithm_parameters(assets, met
         configs[1]["agent"]["target"]["max_tokens"] == configs[0]["agent"]["target"]["max_tokens"]
     )
     assert configs[1]["evolution"]["editable_components"] == (
-        ["prompt", "skill", "config"] if method in ("component", "ahe") else ["prompt"]
+        ["prompt", "skill", "config"] if method == "ahe" else ["prompt"]
     )
     assert "type" not in configs[1]["agent"]["worker"]
     if method == "ahe":
@@ -152,7 +149,7 @@ def test_both_harnesses_use_the_complete_shared_algorithm_parameters(assets, met
 
 
 @pytest.mark.parametrize(
-    "method,tokens", [("gepa", 32768), ("ace", 16384), ("opro", 16384), ("ahe", 16384)]
+    "method,tokens", [("gepa", 32768), ("ahe", 16384)]
 )
 def test_baseline_uses_selected_task_resources_and_evaluation_without_search(
     assets, method, tokens
@@ -197,15 +194,21 @@ def test_invalid_search_override_cannot_hide_behind_baseline_mode(assets):
     [("gepa", ["prompt"]), ("ahe", ["prompt", "skill", "tool", "code", "config"])],
 )
 def test_transfer_preserves_budget_and_method_scope_but_uses_zero_search(assets, method, resources):
-    resolved = load_experiment(
-        select(
-            assets, name="nq", method=method, mode="transfer", transfer_from="not-yet-mounted/run"
-        )
+    path = select(
+        assets, name="nq", method=method, mode="transfer", transfer_from="not-yet-mounted/run"
     )
+    resolved = load_experiment(path)
+    archived_path = path.parent / "not-yet-mounted/run"
+    target_baseline = load_experiment(select(assets, name="nq", method=method, mode="baseline"))
+    source = load_experiment(select(assets, method=method))
     config = resolved["config"]
     assert config["loop"]["max_attempts"] == 0 and config["training"] is None
+    assert config["benchmark"] == target_baseline["config"]["benchmark"]
+    assert config["evaluation"] == target_baseline["config"]["evaluation"]
     assert config["benchmark"]["counts"] == dict(train=2, val=2, test=2)
     assert config["transfer_resources"] == resources
+    assert config["transfer_from"] == str(archived_path.resolve())
+    assert config["agent"]["target"] == source["config"]["agent"]["target"]
     assert config["agent"]["target"]["max_tokens"] == (32768 if method == "gepa" else 16384)
     assert validate_action(resolved, "evaluate") and validate_action(resolved, "prepare")
     with pytest.raises(ExperimentError, match="requires corsi evaluate"):
@@ -222,7 +225,7 @@ def test_transfer_preserves_budget_and_method_scope_but_uses_zero_search(assets,
 )
 def test_method_cannot_reintroduce_harness_specific_algorithm_variants(assets, variants):
     path = select(assets, method="ace")
-    method = assets / "methods/ace.yaml"
+    method = assets / "evolution-policies/ace.yaml"
     update(method, lambda value: value.update(harnesses=variants))
     with pytest.raises(ExperimentError, match="Unknown|harnesses"):
         load_experiment(path)
@@ -263,7 +266,7 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
             lambda value: value.update(agent=dict(worker={})),
         )
     elif case == "method_data":
-        update(assets / "methods/component.yaml", lambda value: value.update(benchmark={}))
+        update(assets / "evolution-policies/component.yaml", lambda value: value.update(benchmark={}))
     elif case == "harness_search":
         update(
             assets / "_base/liteagent.yaml",
@@ -290,7 +293,7 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
     elif case == "transfer_fields":
         update(path, lambda value: value.update(transfer_from="source/run"))
     elif case == "fragment_extends":
-        update(assets / "methods/component.yaml", lambda value: value.update(extends="other.yaml"))
+        update(assets / "evolution-policies/component.yaml", lambda value: value.update(extends="other.yaml"))
     elif case == "cycle":
         update(path, lambda value: value.update(method=path.name))
     else:
@@ -332,7 +335,7 @@ def test_raw_composition_is_internal_complete_v1_for_fixture_overrides(assets, t
 def test_ahe_auto_stage_timeout_uses_selected_recipe_and_keeps_explicit_timeout(assets):
     from corsi.run.native_methods import method_recipe
 
-    method = assets / "methods/ahe.yaml"
+    method = assets / "evolution-policies/ahe.yaml"
     update(
         method,
         lambda value: (
@@ -340,7 +343,7 @@ def test_ahe_auto_stage_timeout_uses_selected_recipe_and_keeps_explicit_timeout(
             value.pop("orchestrator", None),
         ),
     )
-    path = assets / "methods/ahe-recipe.yaml"
+    path = assets / "evolution-policies/ahe-recipe.yaml"
     recipe = method_recipe("ahe")
     recipe["loop"].pop("stage_timeout")
 

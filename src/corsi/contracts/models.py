@@ -31,6 +31,7 @@ class Stage(StrEnum):
 class AttemptStatus(StrEnum):
     ADMITTED = "admitted"
     UPDATED = "updated"
+    EVALUATED = "evaluated"
     PROMOTED = "promoted"
     REJECTED_FILTER = "rejected_filter"
     REJECTED_GATE = "rejected_gate"
@@ -62,6 +63,17 @@ class AttemptSummary:
     status: AttemptStatus
     reason: str
     failed_stage: Stage | None = None
+
+
+def screened_versions(history):
+    """Return candidate versions with terminal evidence of formal evaluation."""
+    versions = []
+    for item in history:
+        if item.candidate_id is None:
+            continue
+        if item.status in (AttemptStatus.PROMOTED, AttemptStatus.REJECTED_GATE):
+            versions.append(item.candidate_id)
+    return tuple(versions)
 
 
 @keyword_aliases(observable_globs="readonly_globs", protected_globs="no_access_globs")

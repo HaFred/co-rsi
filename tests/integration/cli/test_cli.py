@@ -2,7 +2,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real CLI entry points, persistent operations and read-only reports."""
 
-import io
 import json
 import os
 import re
@@ -10,7 +9,6 @@ import signal
 import subprocess
 import sys
 import time
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
@@ -20,32 +18,13 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
 from corsi.substrate.storage.archive import ArchiveError
+from tests.integration.cli.commands import checked, command, contents
 from tests.support.paths import PROJECT
+from corsi.substrate.evaluation.evaluator import AdapterError
+from tests.support.recipe_components import Benchmark
+from tests.support.recipe_components import Target
 
 pytestmark = pytest.mark.usefixtures("local_component_checks")
-
-
-def command(*args, entry="inprocess"):
-    argv = list(map(str, args))
-    if entry == "inprocess":
-        from corsi.cli import main
-
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = main(argv)
-        return subprocess.CompletedProcess(argv, code, out.getvalue(), err.getvalue())
-    prefix = (
-        [sys.executable, "-m", "corsi"]
-        if entry == "module"
-        else [str(Path(sys.executable).parent / "corsi")]
-    )
-    return subprocess.run(prefix + argv, cwd=PROJECT, capture_output=True, text=True, timeout=30)
-
-
-def checked(*args, code=0, **kwargs):
-    result = command(*args, **kwargs)
-    assert result.returncode == code, result.stdout + result.stderr
-    return json.loads(result.stdout) if result.stdout.strip() else None
 
 
 @pytest.fixture
@@ -54,12 +33,6 @@ def recipe_file(recipe_config, tmp_path):
     path = tmp_path / "recipe.yaml"
     path.write_text(yaml.safe_dump(recipe_config))
     return path
-
-
-def contents(directory):
-    return {
-        str(p.relative_to(directory)): p.read_bytes() for p in directory.rglob("*") if p.is_file()
-    }
 
 
 def test_cli_prepare_run_evaluate_report_and_entrypoint_parity(recipe_file, tmp_path):
@@ -427,7 +400,7 @@ def test_completed_evaluation_survives_exhausted_deadline(recipe_file, tmp_path,
 def test_failed_scoring_is_successful_command_with_warning(recipe_config, tmp_path):
     recipe_config["loop"]["max_attempts"] = 0
     recipe_config["evaluation"]["benchmark"] = dict(
-        module="tests.support.cli", name="FailingBenchmark", config=dict(log="prepare.log")
+        module=__name__, name="FailingBenchmark", config=dict(log="prepare.log")
     )
     path = tmp_path / "recipe.yaml"
     path.write_text(yaml.safe_dump(recipe_config))
@@ -454,7 +427,7 @@ def test_failed_scoring_is_successful_command_with_warning(recipe_config, tmp_pa
 
 def test_manual_evaluation_after_run_updates_cumulative_usage(recipe_config, tmp_path):
     recipe_config["loop"]["max_attempts"] = 0
-    recipe_config["target"]["adapter"] = dict(module="tests.support.cli", name="MeteredTarget")
+    recipe_config["target"]["adapter"] = dict(module=__name__, name="MeteredTarget")
     directory = tmp_path / "run"
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=directory) as run:
         final = run.run()
@@ -551,3 +524,19 @@ def test_budget_stop_and_redacted_argument_errors(recipe_config, tmp_path, monke
         == 2
     )
     assert not (tmp_path / "missing-run").exists()
+
+
+class MeteredTarget(Target):
+    metering = "external"
+
+    def execute(self, snapshot_id, task, *, timeout):
+        result = super().execute(snapshot_id, task, timeout=timeout)
+        result["token_usage"] = dict(
+            provider="test", model="offline", usage=dict(input_tokens=4, output_tokens=2)
+        )
+        return result
+
+
+class FailingBenchmark(Benchmark):
+    def grade(self, task, output, *, timeout):
+        raise AdapterError("Invalid candidate output", retryable=False)

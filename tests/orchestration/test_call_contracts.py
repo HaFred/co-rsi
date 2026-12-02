@@ -7,7 +7,7 @@ import pytest
 from corsi.contracts.models import OperatorContext, VersionSummary
 from corsi.contracts.validation import InvalidOperatorOutput, validate_selection
 from corsi.orchestration.runtime import BoundOperator, OrchestrationRuntime
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 
 
 def selection_operator():

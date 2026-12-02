@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from tests.integration.experiments.test_experiment_output import cli
-from tests.support.experiment_profiles import write_experiment_profile
+from tests.run.experiment_profiles import write_experiment_profile
 from tests.support.liteagent_http import provider
 
 
@@ -188,3 +188,66 @@ def test_retired_grader_reports_restoration_version_when_wrapped(tmp_path, modul
     )
     result = ComponentCheck().check(binding, "benchmark", tmp_path)
     assert "Resume with the CO-RSI version that created the run" in result["error"]["reason"]
+
+
+def test_opro_uses_local_train_and_test_without_validation(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from dataclasses import replace
+
+    from corsi.agents.registry import HARNESSES
+    from corsi.run.native_methods import method_recipe
+
+    monkeypatch.setitem(
+        HARNESSES, "liteagent",
+        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
+    )
+    monkeypatch.setattr("corsi.run.broker_environment.connection", lambda *_, **__: nullcontext())
+    rows = {
+        split: [dict(qid=f"{split}-id", question=f"What is the {split} answer?",
+                     context=f"Public {split} context.", answers=["42"])]
+        for split in ("train", "test")
+    }
+    path = _config(tmp_path, "nq", "text_em_f1", rows)
+    config = yaml.safe_load(path.read_text())
+    config["mode"] = "evolution"
+    config["agent"]["resources"] = "benchmark-evolution"
+    config["agent"]["target"].update(
+        container_image="corsi-corsi:latest", enable_file_tools=True, model_only_network=True,
+    )
+    config["agent"]["worker"].update(execution="process", container_image=None, max_turns=1)
+    config["evolution"] = dict(
+        strategy="opro", objective="Improve the reusable answer format.", edit_budget=1,
+        max_evidence_chars=12000, modules={"instruction": ["prompts/system.md"]},
+        editable_components=["prompt"], readonly_components=[],
+    )
+    config["orchestrator"] = method_recipe("opro")["orchestrator"]
+    config["orchestrator"]["config"]["candidate_count"] = 1
+    config["loop"]["max_attempts"] = 1
+    path.write_text(yaml.safe_dump(config))
+
+    requests = []
+
+    def reply(response):
+        messages = str(requests[-1]["messages"])
+        if "baseline_texts" in messages:
+            assert "Public test context" not in messages
+            answer = json.dumps({"prompts/system.md": "OPRO-WINNER: follow the requested format."})
+        else:
+            answer = "42" if "OPRO-WINNER" in messages else "wrong"
+        response["choices"][0]["message"]["content"] = answer
+
+    with provider(transform=reply) as (model, recorded):
+        requests = recorded
+        _configure_provider(monkeypatch, model, tmp_path)
+        baseline = tmp_path / "baseline"
+        initial = cli("evaluate", "--config", path, "--output", baseline, "--offline")
+        assert initial["final_complete"] and initial["metrics"]["exact_match"] == 0
+        output = tmp_path / "output"
+        cli("run", "--config", path, "--output", output, "--offline", "--audit-final")
+        call_count = len(requests)
+        cli("run", "--resume", "--output", output, "--offline", "--audit-final")
+        assert len(requests) == call_count
+    report = json.loads((output / "reports/report.json").read_text())
+    assert [row["split"] for row in report["evaluations"]] == ["train", "train", "test"]
+    assert report["selected_evaluation"]["evaluation_id"] == "attempt-0-candidate-0:candidate-train"
+    assert report["evaluations"][-1]["snapshot_id"] == report["selected_version"]

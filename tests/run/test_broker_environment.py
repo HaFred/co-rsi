@@ -152,8 +152,8 @@ def test_continuous_session_broker_uses_frozen_model_and_driver_budget(monkeypat
 
 
 def test_continuous_session_model_normalizes_to_existing_gateway_identity(tmp_path):
-    from library.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
-    from tests.support.continuous_session_mutator_fixtures import config
+    from library.common.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
+    from tests.adapters.workers.continuous_session.session_inputs import config
 
     raw = dict(config(tmp_path), sandbox=dict(profile="container", image="session:test"))
     omitted = ContinuousSessionMutator.normalize_config(raw, base_dir=tmp_path)

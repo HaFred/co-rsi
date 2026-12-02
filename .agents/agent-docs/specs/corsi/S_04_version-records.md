@@ -14,7 +14,7 @@ files:
 - src/corsi/contracts/records.py
 - src/corsi/substrate/storage/run_events.py
 - src/corsi/kernel/state/journal.py
-updated: '2026-11-25'
+updated: '2026-12-01'
 designs:
 - D-20261117-1138-durable-concurrency-events
 - D-20261116-1028-evolution-orchestrator
@@ -180,3 +180,7 @@ Rollout 已写执行结果而逐题评估仍在进行时，已提交的 execute�
 ## 历史选择与轮末提交
 
 候选目录从归档投影节点。候选分支请求同时携带 `source_run_id`、`node_id` 和 `snapshot_id`，其中无变化节点可以引用父快照。轮末目录投影 `checkpoint_committed` 事件。稳定记录键为 `checkpoint:round:<轮次>`，事件引用已保存的版本化清单。清单保存下一轮位置、方法状态和依赖，重试时核对同一份轮末状态及快照集合。运行推进后，先前的清单和事件保持原始内容。 [编排边界](S_21_orchestration.md#15-轮末状态与分支导入)
+
+### OPRO 候选与选择证据
+
+`evaluated` 终态引用同一尝试和候选的完整 Train 报告，记录筛选后的测量结果。最终结果以 `selected_version` 和 `selected_evaluation` 组成选版身份，快照用于选版后的独立评测。

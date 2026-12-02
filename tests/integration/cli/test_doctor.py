@@ -34,7 +34,7 @@ def test_components_accept_method_owned_ahe_gate(tmp_path, capsys):
                 objective="Improve the test solver", optimization_object=dict(kind="harness"),
                 agent=dict(backend="command", command=sys.executable, stdin=True),
             )),
-            filter=dict(use="declared_change_paths"),
+            filter=dict(use="ahe_manifest_filter"),
         ),
     )
     path = tmp_path / "ahe.yaml"

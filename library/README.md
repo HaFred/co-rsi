@@ -8,27 +8,31 @@
 
 ```text
 library/
-├── orchestrators/
-│   ├── default.py
-│   ├── batch.py
-│   ├── evaluation.py      # Experiment 零轮配置，不装配演进算子
-│   ├── gepa/              # orchestrator.py 与 config.py
-│   ├── ace/               # orchestrator.py 与 config.py
-│   ├── ahe/               # orchestrator.py 与 config.py
-│   └── recipe.py          # 内置编排的 Recipe 配置转换与校验
-├── operators/             # select、rollout、diagnose、optimize、filter、gate、score
-│   └── _shared/           # 跨阶段的策略、格式和证据规则
-├── catalogs.py            # 可选领域算子清单
-├── specialized/           # 已有场景专用实现
-├── recipes/
-└── examples/
+├── common/
+│   ├── operators/           # 六阶段可复用策略
+│   ├── orchestrators/       # default、multi_candidate 等通用控制流
+│   ├── experience/summary.py
+│   └── recipe.example.yaml
+├── algorithms/              # GEPA、ACE、AHE、RRSI、OPRO
+│   └── <算法>/
+│       ├── recipe.yaml
+│       ├── orchestrator.py
+│       ├── config.py
+│       └── operators/
+└── domains/                 # Harness 专用实现
 ```
 
-简单编排使用单文件，GEPA、ACE、AHE 的独立配置与编排放在同一目录。算子先按角色查找，再按实现名称选择。ACE 经验编号、去重、计数和 ADD 校验位于 Optimize 实现，三个算子共同读取的格式标记与解析保留在 `operators/_shared/ace/playbook.py`。AHE 回复提取、交付过滤和声明解析位于 Optimize，声明与真实 Diff 的一致性由 Filter 判定，效果归因位于 Gate；Gate 与 Debugger 复用框架的逐任务成绩汇总。算子根层 Python 文件仅保留包初始化。单阶段规则随阶段维护，多个阶段共享的评分解释、指令上下文和资源策略放入 `_shared/`。Experiment 装配、Worker 回执和 Harness 资源校验由框架提供。
+`default` 每轮处理一个候选。`multi_candidate` 每轮共享父本、Select、Rollout 和 Diagnose，依次生成候选，分别执行 Filter 和正式 Gate。将 `loop.candidate_train` 设为 `true` 后，通过 Filter 的候选会在 Gate 前执行 Train 评估。下一轮可选择本轮任何已接纳版本。 `orchestrator: {use: multi_candidate, config: {candidate_count: 4}}`
 
-`orchestrator.use` 的 `default`、`batch`、`population`、`ace`、`ahe` 名称保持不变，`population` 加载 `gepa/orchestrator.py`；可选 `rrsi` 加载 `rrsi.py`。`orchestrators.BUILTINS` 声明模块入口；每个入口导出 `Orchestrator`、`normalize_config` 和 `prepare`，分别提供 `run(ctx)` 实例、算法参数校验，以及运行身份与版本摘要要求。编排声明可配阶段与固定绑定，批量入口另声明 score，AHE 另外校验模型要求。公共 Recipe 校验器按该声明装配。默认、批量和 GEPA 在各自入口执行正式基线初始化。
+`population` 绑定 GEPA。ACE、AHE、RRSI 和 OPRO 分别使用 `ace`、`ahe`、`rrsi` 和 `opro`。每种算法维护一份默认 Recipe，场景作者在 `examples/` 绑定具体的任务与后端。 [编排注册](common/orchestrators/__init__.py)
 
-当前算子短注册名见注册表，领域清单通过 `library.catalogs` 发布。历史 `library.ace.playbook` 和 `library.operators._ace_playbook_format` 均映射到共享格式模块。AHE 的路径比较使用 `declared_change_paths`。完整导入路径采用 `library.operators.<角色>.<实现>`。旧六步运行通过显式迁移转换路径；转换器将当前源码中的已知导入路径反向替换后核对旧摘要，导入路径等价时可更新实现身份。已核对的 ACE/AHE 算子职责调整另有绑定旧、新摘要的显式规则，目标源码再次变化或其他未知代码变化继续拒绝迁移，源运行保留原样。已使用旧编排结构创建的开发期运行仍受实现身份检查约束。
+## OPRO 文本优化
+
+用 `scope.editable` 声明 Target 实际消费的文件。框架从初始快照解析 UTF-8 文件，OPRO 将路径和完整文本作为候选。常见 Harness 场景使用该 Target 登记的系统提示词，支持多文本的 Target 可同时消费多份文件。
+
+OPRO 用同一基础快照和同一完整 Train 计划评估初始版本及后续候选。每轮的 `opro_history` 从已归档的可比评分选取前 K 条，按从差到好排列，并附上公开 Train 示例。所有 `opro_text` 调用使用同一轮输入。通过 `resource_guard` 后的完整 Train 成绩进入历史。预算结束时按 Benchmark 指标方向交付 Train 最佳版本，同分保留最早版本。最终报告以 `selected_evaluation` 指向评分证据，独立 Test 在选版之后运行。 [OPRO 配方](algorithms/opro/recipe.yaml)
+
+旧 `batch` Recipe 和冻结运行需使用原 CO-RSI 版本恢复。开启新运行时，通用多候选使用 `multi_candidate`。OPRO 使用独立的 `opro` 入口，并从 Scope 派生编辑集合。历史归档可以继续只读查看。
 
 ## 策略与配置
 
@@ -36,12 +40,12 @@ library/
 
 | module | name | 构造配置与行为 |
 | --- | --- | --- |
-| `library.operators.select.greedy_best` | `GreedyBest` | 按正式主指标选择父本；同分优先较新的接受记录，再按快照 ID 排序 |
-| `library.operators.rollout.full_or_random_sampler` | `FullOrRandomSampler` | `sample_size=None` 全量；正整数启用不放回抽样 |
-| `library.operators.diagnose.raw_passthrough` | `RawPassthrough` | 完整保存公开 Train 反馈，成功与失败项均保留 |
-| `library.operators.optimize.direct_llm_patch` | `DirectLLMPatch` | 必填 `objective`；`evidence_chars=12000` 限制每项内联输出、日志或错误文本，不截断诊断产物 |
-| `library.operators.filter.syntax_check` | `SyntaxCheck` | `required_entries={"main.py": true}` 要求入口存在且非空；false 仅要求存在；可用 `python_version=[3,13]` 核对目标解释器版本 |
-| `library.operators.gate.simple_hillclimb_gate` | `SimpleHillclimbGate` | 按原始主指标不退化接纳，同分接受 |
+| `library.common.operators.select.greedy_best` | `GreedyBest` | 按正式主指标选择父本；同分优先较新的接受记录，再按快照 ID 排序 |
+| `library.common.operators.rollout.full_or_random_sampler` | `FullOrRandomSampler` | `sample_size=None` 全量；正整数启用不放回抽样 |
+| `library.common.operators.diagnose.raw_passthrough` | `RawPassthrough` | 完整保存公开 Train 反馈，成功与失败项均保留 |
+| `library.common.operators.optimize.direct_llm_patch` | `DirectLLMPatch` | 必填 `objective`；`evidence_chars=12000` 限制每项内联输出、日志或错误文本，不截断诊断产物 |
+| `library.common.operators.filter.resource_guard` | `ResourceGuard` | `required_entries={"main.py": true}` 要求入口存在且非空；false 仅要求存在；可用 `python_version=[3,13]` 核对目标解释器版本 |
+| `library.common.operators.gate.simple_hillclimb_gate` | `SimpleHillclimbGate` | 按原始主指标不退化接纳，同分接受 |
 
 `run_seed` 与稳定 attempt 身份共同决定抽样种子。实际列表及阶段输入先持久化，重启和阶段恢复均沿用原选择。Select 输入中的 `accepted_order` 来自正式接受次序，根版本最早；最终 `selected_version` 沿用相同排序，确定后再显式调用 `kernel.audit(...)`。
 
@@ -78,13 +82,13 @@ model_config = {
 
 Benchmark 对零分表示失败的指标声明 `zero_is_failure: true`，缺失判分默认补 0。其他指标显式提供 `failure_scores`，例如耗时指标使用适当的有限惩罚值。失败规则参与评估身份；报告中 `score_source`、`failure_scored`、原始状态与实际判分覆盖率共同说明正式分数的来源。报告完整性不解除预算、取消和固定截止时间限制。
 
-在项目根目录运行 `uv run pytest tests/integration/pipelines/test_basic_operator_pipeline.py tests/library/operators/rollout/test_epoch_training.py tests/integration/recovery/test_pipeline_commit.py` 可验证基础策略及离线完整链路。测试使用确定性模型替身和真实 POSIX 受管子进程，包含响应复用、调用计量、失败批次、预算停止和晋升恢复；不证明真实模型的修改质量或真实服务可用性。提示词参考固定版本 [RSIHub A-Evolve](https://github.com/simple-agent-lab/RSIHub/blob/d6554299c58bf0fe2db04ddda0277f9db67ea680/library/operators/mutate/aevolve.py) 的证据组织和工作区边界，本实现采用单次 JSON 文件操作协议，不启动其工具循环。
+在项目根目录运行 `uv run pytest tests/integration/pipelines/test_basic_operator_pipeline.py tests/library/common/operators/rollout/test_epoch_training.py tests/integration/recovery/test_pipeline_commit.py` 可验证基础策略及离线完整链路。测试使用确定性模型替身和真实 POSIX 受管子进程，包含响应复用、调用计量、失败批次、预算停止和晋升恢复；不证明真实模型的修改质量或真实服务可用性。提示词参考固定版本 [RSIHub A-Evolve](https://github.com/simple-agent-lab/RSIHub/blob/d6554299c58bf0fe2db04ddda0277f9db67ea680/library/operators/mutate/aevolve.py) 的证据组织和工作区边界，本实现采用单次 JSON 文件操作协议，不启动其工具循环。
 
 2026-11-05 的真实模型冒烟验证使用公开要求“返回整数 2”的合成函数：模型将返回值从 1 改为 2，Validation 分数从 0 提升至 1，完成晋升及 Test 审计；重复进入已结束运行未再次调用模型。该次记录 1 次调用、1174 Token，费用估算不完整。它验证模型接入与最小闭环，不验证真实项目优化质量、独立泛化能力或真实请求下的异常恢复。
 
 ## 注册名与查询
 
-基础注册名按六个阶段分别为 `greedy_best`、`full_or_random_sampler`、`raw_passthrough`、`direct_llm_patch`、`syntax_check`、`simple_hillclimb_gate`。注册仅提供实现位置，参数默认值及检查仍由算子维护。
+基础注册名按六个阶段分别为 `greedy_best`、`full_or_random_sampler`、`raw_passthrough`、`direct_llm_patch`、`resource_guard`、`simple_hillclimb_gate`。注册仅提供实现位置，参数默认值及检查仍由算子维护。
 
 ```python
 from corsi.kernel.registry import builtin_registry
@@ -157,4 +161,4 @@ Jiuwen 会固定首次绑定的项目路径，因此 Driver 使用会话自有�
 
 RRSI 可组合失败优先采样和结构化诊断，proposer 接收摘要及全部 findings。高阶 Optimize / Filter 未提供 RRSI 专用证据，不能直接替换；其他 Gate 与 RRSI 编排规则取交集。组合边界与配置示例见上述说明。
 
-RRSI 与连续会话是独立选项。当前 `ContinuousSessionMutator` 不提供 RRSI 的提案证据，不能直接替换 `rrsi_patch`；初始化会在调用 Agent 前拒绝。单次运行也不能同时选择 RRSI、batch、population、ACE 或 AHE 多个控制器。
+RRSI 与连续会话是独立选项。当前 `ContinuousSessionMutator` 不提供 RRSI 的提案证据，不能直接替换 `rrsi_patch`；初始化会在调用 Agent 前拒绝。单次运行也不能同时选择 RRSI、multi_candidate、population、ACE 或 AHE 多个控制器。

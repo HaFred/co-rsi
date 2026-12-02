@@ -13,18 +13,19 @@ import yaml
 from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.agents.registry import HARNESSES
 from corsi.run.experiment_run import execute
-from tests.support.experiment_configs import entry
-from tests.support.experiment_fixture_builder import write_fixture
+from tests.integration.experiments.liteagent_search_fixtures import offline_scene
+from tests.run.experiment_configurations import configuration, entry, write_single_config
+from tests.run.experiment_fixture_materialization import write_fixture
 from tests.support.liteagent_http import provider
-from tests.support.native_methods import LocalMethodBenchmark
-from tests.support.resource_evolution import synthetic_source_plan
+from tests.adapters.benchmarks.synthetic_splits import LocalMethodBenchmark
+from tests.run.synthetic_benchmark_plan import synthetic_source_plan
 
 
 def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_path, monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.support.native_methods:LocalMethodTarget"),
+        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
     )
     monkeypatch.setitem(
         BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))
@@ -76,7 +77,7 @@ def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.support.native_methods:LocalMethodTarget"),
+        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
     )
     monkeypatch.setitem(
         BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))
@@ -112,9 +113,53 @@ def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp
 
         report = output / "reports/report.json"
         selected_version = json.loads(report.read_text())["selected_version"]
+        run = output / "run"
+        usage = {path.name: path.read_bytes() for path in (run / "usage").glob("*.json")}
+        assert usage
+        assert not list(run.rglob("artifacts/resource-call-*.json"))
         migrated.unlink()
         resumed, code = execute(output, resume=True, evaluate_only=None, offline=True)
         assert code == 0 and resumed["final_complete"]
         assert resumed["metrics"] == result["metrics"] and len(requests) == 1
         assert json.loads(report.read_text())["selected_version"] == selected_version
+        assert resumed["usage"] == result["usage"]
+        assert {path.name: path.read_bytes() for path in (run / "usage").glob("*.json")} == usage
+        assert not list(run.rglob("artifacts/resource-call-*.json"))
         assert (output / "README.md").is_file()
+
+
+def test_zero_attempt_ahe_runs_only_frozen_test(tmp_path, monkeypatch, offline_scene):
+    document = configuration(
+        method="ahe",
+        mode="evolution",
+        dataset="sampled",
+        overrides={
+            "benchmark": {"counts": {"train": 1, "val": 1, "test": 1}},
+            "loop": {"max_attempts": 0},
+        },
+    )
+    # The selected evaluation mode never loads an unused Worker.
+    document["agent"]["worker"] = {"backend": "absent-worker"}
+    document["recipe"] = (
+        "absent-method.yaml"  # The legacy converter discards this unused reference.
+    )
+    path = tmp_path / "evaluation.yaml"
+    write_single_config(path, document)
+    root = tmp_path / "evaluation"
+    with provider() as (llm, calls):
+        for key, value in {
+            "OPENAI_API_KEY": llm["api_key"],
+            "OPENAI_BASE_URL": llm["base_url"],
+            "MODEL_NAME": "target-test",
+            "WORKER_MODEL_NAME": "worker-test",
+        }.items():
+            monkeypatch.setenv(key, value)
+        result, code = execute(root, config=path, offline=True, evaluate_only=True)
+        assert code == 0 and result["final_complete"]
+    report = json.loads((root / "reports/report.json").read_bytes())
+    frozen = yaml.safe_load((root / "input/recipe.yaml").read_text())
+    assert report["reason"] == "evaluation_only"
+    assert report["attempts"] == [] and report["operators"] == {}
+    assert [row["split"] for row in report["evaluations"]] == ["test"]
+    assert frozen["worker"] is None and frozen["orchestrator"]["operators"] == {}
+    assert [call["model"] for call in calls] == ["target-test"]

@@ -12,14 +12,14 @@ from corsi.agents.registry import HARNESSES
 from corsi.cli import main
 from corsi.reports.comparison import check_inputs
 from corsi.run import experiment_run, harness
-from corsi.run.experiment import load_experiment, prepare_experiment
+from corsi.run.experiment import load_experiment
 from corsi.run.experiment_run import execute
-from corsi.run.resource_transfer import selected_resources
+from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from corsi.substrate.reporting import read_report
-from tests.support.experiment_configs import write_single_config
+from tests.run.experiment_configurations import write_single_config
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
-from tests.support.resource_evolution import install_synthetic_benchmark
+from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 
 
 @pytest.fixture
@@ -27,13 +27,13 @@ def offline_scene(monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.support.resource_evolution:LocalTarget"),
+        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalTarget"),
     )
     install_synthetic_benchmark(monkeypatch)
 
 
 @pytest.mark.parametrize("kind", ["skill", "joint"])
-def test_public_resource_evolution_selected_audit_transfer_cost_and_resume(
+def test_public_resource_evolution_selected_audit_cost_and_resume(
     tmp_path, monkeypatch, offline_scene, kind
 ):
     worker_requests, requests = [], []
@@ -180,30 +180,10 @@ def test_public_resource_evolution_selected_audit_transfer_cost_and_resume(
         assert next(
             e for e in updated["evaluations"] if e["evaluation_id"] == "historical-root-check"
         )["snapshot_id"] == report["root_id"]
-        requested = ["skill"] if kind == "skill" else ["prompt", "skill"]
-        provenance, files, _ = selected_resources(root / "run", requested)
-        assert files["skills/main/SKILL.md"].content.endswith(
+        store = SnapshotStore(root / "run", FileRules(lambda _: True, "test"), create=False)
+        selected = store.load(updated["selected_version"])
+        assert selected.files["skills/main/SKILL.md"].content.endswith(
             marker.encode() + (b"\n" if kind == "skill" else b"")
-        )
-        with pytest.raises(ValueError, match="omits evolved"):
-            selected_resources(root / "run", ["prompt"])
-        transfer = load_experiment(config)["config"]
-        transfer.pop("evolution")
-        transfer.update(transfer_from=str(root / "run"), transfer_resources=requested)
-        transfer["loop"]["max_attempts"] = 0
-        transfer["orchestrator"] = dict(use="evaluation", config={}, operators={})
-        transfer["training"] = None
-        transfer_path = tmp_path / "transfer.yaml"
-        transfer_path.write_text(yaml.safe_dump(transfer))
-        target_recipe = prepare_experiment(transfer_path, tmp_path / "transferred", offline=True)
-        assert (target_recipe.parent / "source/skills/main/SKILL.md").read_bytes() == files[
-            "skills/main/SKILL.md"
-        ].content
-        assert (
-            json.loads((target_recipe.parent / "transfer-provenance.json").read_text())[
-                "selected_version"
-            ]
-            == provenance["selected_version"]
         )
     assert any(
         "TEST_QUESTION" in str(r["messages"]) and marker in str(r["messages"])

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from corsi.cli import main
-from tests.support.harness import FIXTURES, prepare
+from tests.agents.smoke_recipe import FIXTURES, prepare
 
 
 class AgentDeliveryTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class AgentDeliveryTests(unittest.TestCase):
             seed = scene / "seed_liteagent/prompts/system.md"
             before = seed.read_bytes()
             os.link(seed, root / "cache-object")
-            with patch("tests.support.harness.FIXTURES", scene):
+            with patch("tests.agents.smoke_recipe.FIXTURES", scene):
                 prepare(root / "prepared")
             (root / "prepared/source/prompts/system.md").write_bytes(b"candidate")
             self.assertEqual(seed.read_bytes(), before)

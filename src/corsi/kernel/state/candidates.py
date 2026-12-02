@@ -28,21 +28,30 @@ class CandidateTree:
             parent_snapshot_id=None, snapshot_id=self.root_id, status="root",
             evaluations=[], record_ids=[], artifacts=[], stages={}, call_schema_version=1, calls=[])
         self.inherited_tree_nodes = set()
+        inherited_tree = False
         for event in self.events:
             # The inherited nodes keep evaluations attached to their original attempts.
-            if (self.inherited_tree_nodes and event["kind"] == "evaluation_recorded"
-                    and event.get("metadata", {}).get("imported_from")):
-                continue
+            inherited = inherited_tree or event.get("attempt_id") in self.inherited_tree_nodes
+            if inherited and event["kind"] == "evaluation_recorded":
+                if event.get("metadata", {}).get("imported_from"):
+                    continue
             if event["kind"] == "checkpoint_imported" and event.get("artifacts"):
-                tree = event["metadata"].get("method") == "tree_exploration"
+                method = event["metadata"].get("method")
+                inherited_tree = method == "tree_exploration"
+                inherited_lineage = inherited_tree or method == "opro"
                 path = event["artifacts"][0]["path"]
                 for node in json.loads(read_regular(archive.directory, path)):
-                    if tree:
-                        self.inherited_tree_nodes.add(node["node_id"])
-                    elif node["node_id"] == "root":
+                    if node["node_id"] == "root" and not inherited_tree:
                         continue
+                    if inherited_lineage:
+                        self.inherited_tree_nodes.add(node["node_id"])
                     self.nodes[node["node_id"]] = dict(
-                        node, record_ids=[], artifacts=[], stages={}, calls=[], call_schema_version=1
+                        node,
+                        record_ids=[],
+                        artifacts=[],
+                        stages={},
+                        calls=[],
+                        call_schema_version=1,
                     )
             attempt = event.get("attempt_id")
             if attempt is None and event["kind"] == "runtime_recorded":
@@ -54,7 +63,10 @@ class CandidateTree:
                         if node["snapshot_id"] == event["snapshot"]["snapshot_id"]:
                             node["promoted"] = True
                             break
-                if event["kind"] == "evaluation_recorded" and event["snapshot"]["snapshot_id"] == self.root_id:
+                if (
+                    event["kind"] == "evaluation_recorded"
+                    and event["snapshot"]["snapshot_id"] == self.root_id
+                ):
                     self._evaluation(self.nodes["root"], event)
                 continue
             node = self.nodes.setdefault(attempt, dict(node_id=attempt, attempt_id=attempt,
@@ -81,12 +93,16 @@ class CandidateTree:
                 and event.get("metadata", {}).get("key") == f"{attempt}:parent"
             ):
                 ref = event["artifacts"][0]
-                node["parent_snapshot_id"] = json.loads(read_regular(archive.directory, ref["path"]))["snapshot_id"]
+                node["parent_snapshot_id"] = json.loads(
+                    read_regular(archive.directory, ref["path"])
+                )["snapshot_id"]
             if event["kind"] == "stage_result":
                 metadata = event.get("metadata", {})
                 role = metadata.get("role", event["stage"])
                 node["stages"][role] = event["record_id"]
-                default_step = event["record_id"].removesuffix(":stage-result").removesuffix(":stage-failure")
+                default_step = (
+                    event["record_id"].removesuffix(":stage-result").removesuffix(":stage-failure")
+                )
                 step_id = metadata.get("step_id", default_step)
                 call = next((item for item in node["calls"] if item["step_id"] == step_id), None)
                 if call is None:
@@ -94,7 +110,11 @@ class CandidateTree:
                     node["calls"].append(call)
                 call.update(stage=event["stage"], role=role, status=event["status"],
                             record_id=event["record_id"], artifacts=event.get("artifacts", []))
-                if event["status"] == "completed" and event["stage"] in ("select", "diagnose", "optimize"):
+                if event["status"] == "completed" and event["stage"] in (
+                    "select",
+                    "diagnose",
+                    "optimize",
+                ):
                     ref = event["artifacts"][0]
                     fact = json.loads(read_regular(archive.directory, ref["path"]))
                     value = decode(fact["value"])
@@ -112,8 +132,12 @@ class CandidateTree:
                         call["snapshot_id"] = value["snapshot_id"]
             if event["kind"] == "attempt_finished":
                 node.update(status=event["status"], reason=event["reason"])
-                node["parent_snapshot_id"] = event.get("parent", {}).get("snapshot_id", node["parent_snapshot_id"])
-                node["snapshot_id"] = event.get("candidate", {}).get("snapshot_id", node["snapshot_id"])
+                node["parent_snapshot_id"] = event.get("parent", {}).get(
+                    "snapshot_id", node["parent_snapshot_id"]
+                )
+                node["snapshot_id"] = event.get("candidate", {}).get(
+                    "snapshot_id", node["snapshot_id"]
+                )
             if event["kind"] == "evaluation_recorded":
                 self._evaluation(node, event)
         producers = {self.root_id: "root"} if self.root_id else {}
@@ -158,11 +182,17 @@ class CandidateTree:
             if node.get("control"):
                 continue
             round_id = node.get("evolution_round")
-            if not round_id or round_id in committed or node["node_id"] in self.inherited_tree_nodes:
+            if (
+                not round_id
+                or round_id in committed
+                or node["node_id"] in self.inherited_tree_nodes
+            ):
                 nodes.append(node)
         return nodes
 
-    def summary(self, *, primary_metric=None, eligible_ids=(), committed_only=True):
+    def summary(
+        self, *, primary_metric=None, eligible_ids=(), committed_only=True, score_split="val"
+    ):
         """Project public search evidence for selection, with pending rounds opt-in."""
         nodes = self.committed_nodes() if committed_only else [
             node for node in self.nodes.values() if not node.get("control")
@@ -176,7 +206,10 @@ class CandidateTree:
         for node in nodes:
             score = None
             for evaluation in reversed(node["evaluations"]):
-                if evaluation["snapshot_id"] != node["snapshot_id"] or evaluation["purpose"] != "val":
+                if (
+                    evaluation["snapshot_id"] != node["snapshot_id"]
+                    or evaluation["purpose"] != score_split
+                ):
                     continue
                 if evaluation["complete"]:
                     score = evaluation["metrics"].get(primary_metric)
@@ -193,19 +226,47 @@ class CandidateTree:
             relatives = children[node["node_id"]]
             score = scores[node["node_id"]]
             parent_score = scores.get(node["parent_node_id"])
-            result.append(dict(node_id=node["node_id"], snapshot_id=node["snapshot_id"],
-                parent_snapshot_id=node["parent_snapshot_id"], parent_node_id=node["parent_node_id"],
-                status=node["status"], eligible=node["snapshot_id"] in eligible_ids,
-                direction=node.get("direction"), selection_reason=node.get("selection_reason"),
-                evolution_round=node.get("evolution_round"), slot=node.get("slot"),
-                depth=len(seen), children_count=len(relatives), visits=len(relatives),
-                failed_children=sum(n["status"] in ("failed", "rejected_filter") for n in relatives),
-                score=score, improvement=(score - parent_score if type(score) in (int, float)
-                    and type(parent_score) in (int, float) else None),
-                evaluations=[{k: e[k] for k in ("evaluation_id", "snapshot_id", "purpose", "complete", "metrics")}
-                             for e in node["evaluations"]]))
+            result.append(
+                dict(
+                    node_id=node["node_id"],
+                    snapshot_id=node["snapshot_id"],
+                    parent_snapshot_id=node["parent_snapshot_id"],
+                    parent_node_id=node["parent_node_id"],
+                    status=node["status"],
+                    eligible=node["snapshot_id"] in eligible_ids,
+                    direction=node.get("direction"),
+                    selection_reason=node.get("selection_reason"),
+                    evolution_round=node.get("evolution_round"),
+                    slot=node.get("slot"),
+                    depth=len(seen),
+                    children_count=len(relatives),
+                    visits=len(relatives),
+                    failed_children=sum(
+                        n["status"] in ("failed", "rejected_filter") for n in relatives
+                    ),
+                    score=score,
+                    improvement=(
+                        score - parent_score
+                        if type(score) in (int, float) and type(parent_score) in (int, float)
+                        else None
+                    ),
+                    evaluations=[
+                        dict(
+                            evaluation_id=e["evaluation_id"],
+                            snapshot_id=e["snapshot_id"],
+                            purpose=e["purpose"],
+                            complete=e["complete"],
+                            metrics=e["metrics"],
+                        )
+                        for e in node["evaluations"]
+                    ],
+                )
+            )
         import hashlib
-        revision = hashlib.sha256(json.dumps(result, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+        revision = hashlib.sha256(
+            json.dumps(result, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
         return dict(schema_version=1, revision=revision, root_snapshot_id=self.root_id,
                     primary_metric=primary_metric, nodes=result)
 

@@ -11,7 +11,7 @@ import yaml
 
 from corsi.agents.jiuwenswarm import materialize_benchmark
 from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
-from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
+from tests.integration.sandbox.jiuwenswarm_broker import jiuwenswarm_broker
 from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(

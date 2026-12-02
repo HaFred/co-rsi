@@ -35,7 +35,11 @@ def make_task(task_id, question, context, answers, scoring):
     return dict(
         task_id=required_text(task_id, "id"),
         group=digest("".join(unicodedata.normalize("NFKC", question).casefold().split()).encode()),
-        prompt=prefix + "Return only the short answer.\n\nContext:\n" + context + "\n\nQuestion:\n" + question,
+        prompt=prefix
+        + "Return only the short answer.\n\nContext:\n"
+        + context
+        + "\n\nQuestion:\n"
+        + question,
         expected=encode(answers).decode(),
         grading=scoring,
     )
@@ -68,8 +72,6 @@ def validate(config):
     files = options.get("splits") if isinstance(options, dict) else None
     if not isinstance(files, dict) or "test" not in files or files.keys() - set(SPLITS):
         raise ValueError("Local QA requires options.splits.test and accepts train and val")
-    if "train" in files and "val" not in files:
-        raise ValueError("Local QA with Train requires a Validation file")
     for split, path in files.items():
         required_text(path, f"{split} path")
 
@@ -168,7 +170,9 @@ def verify_local_dataset(path, scoring):
     invalid_membership = "Invalid QA dataset membership or files"
     if not isinstance(members, dict) or "test" not in members or members.keys() - set(SPLITS):
         raise ValueError(invalid_membership)
-    if not isinstance(checksums, dict) or checksums.keys() != {f"{split}.jsonl" for split in members}:
+    if not isinstance(checksums, dict) or checksums.keys() != {
+        f"{split}.jsonl" for split in members
+    }:
         raise ValueError(invalid_membership)
     splits = {}
     for split in members:

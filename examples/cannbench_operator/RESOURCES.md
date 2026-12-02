@@ -1,36 +1,17 @@
-# CANNBench 专用算子
+# CANNBench 产物算子与任务资源
 
-默认配方使用 LiteAgent 查证并形成诊断，使用独立的 WorkSwarm 会话交付源码。两个阶段通过一份绑定父本的报告交接。
+固定算子产物配方从 [task/operators.yaml](task/operators.yaml) 装配。诊断与优化通过通用 Agent 算子调用独立会话，任务目标和知识来自只读上下文。
 
-| 阶段 | 注册名 | 实现 | 专用规则 |
-|---|---|---|---|
-| diagnose | `cannbench_plan` | `CANNBenchDiagnoser` | 只读父本，结合逐例反馈/历史/知识形成具体方案 |
-| optimize | `cannbench_implement` | `CANNBenchMutator` | 校验父本绑定的方案，再由独立会话实现 |
-| optimize | `cannforge_product` | `CannforgeProductMutator` | 固定算子、CANN 知识卡、完整源码交付 |
-| filter | `cannbench_product` | `ProductFilter` | 要求 build.sh/setup.py/cann_bench 接口 |
-| gate | `cannbench_product` | `ProductGate` | 官方正确性、同条件比较、默认 1.5% 评分增益 |
+| 阶段 | 注册名 | 任务材料 |
+| --- | --- | --- |
+| Diagnose | `artifact_agent_diagnoser` | [诊断目标](task/DIAGNOSIS.md) |
+| Optimize | `artifact_agent` | [交付要求](task/IMPLEMENT.md) |
+| Filter | `task_function_filter` | [确定性检查](checks.py) |
+| Gate | `task_function_gate` | [正式结果准入](gate.py) |
 
-显式加载专用目录：
+任务检查要求有效的 `build.sh`、`setup.py` 与 `cann_bench` 入口。Benchmark 使用官方评测确认正确性与分数，任务 Gate 判断可比条件与相对增益。诊断模型可通过 `--diagnosis-model` 单独设置。 [产物契约](../../.agents/agent-docs/specs/corsi/S_17_cannbench-product-tuning.md)
 
-```python
-from library.operators._domain_registry import cannbench_registry
-from corsi.kernel.recipe import load_recipe
-
-catalog = cannbench_registry()
-specialized = catalog.list(scope="specialized")
-generic = catalog.list(scope="generic")
-recipe = load_recipe("recipe.yaml", registry=catalog)
-```
-
-该目录包含默认通用注册项以便组装完整链路，五项专用算子标记为 `scope="specialized"`。单独 `builtin_registry()` 只含通用项。配方按阶段引用 `library.operators.<阶段>.cannbench`。
-
-## 默认两阶段 Agent
-
-`cannbench_product.build_recipe` 装配 `CANNBenchDiagnoser` 和 `CANNBenchMutator`。诊断可按需查询阶段历史、准备好的知识卡、Scope 可见的父本和受限测量。返回的 `DiagnosisReport` 使用 `summary` 提供可读摘要，`findings` 保存证据引用，`plan` 保存选定方案。
-
-实施阶段校验候选父本及方案执行字段。模型接收选定方向、数据流、实施步骤、约束和资料引用。平台按真实源码差异生成候选，再由 Filter、Benchmark 和 Gate 检查与接纳。默认配方、历史查询和测量参数见[现行契约](../../.agents/agent-docs/specs/corsi/S_17_cannbench-product-tuning.md)。
-
-`--model` 配置实现模型。省略 `--diagnosis-model` 时使用相同的模型名称，两个会话各自启动。CLI 默认诊断 1800 秒、实施 2400 秒。容器接入和模型配置见[运行镜像](../../containers/cannbench/README.md)。
+环境说明优化入口 [cannbench.py](cannbench.py) 使用通用基础算子的注册名动态生成 Recipe，只允许修改 `brief.md`。
 
 ## 950DT / Ascend C 资源
 

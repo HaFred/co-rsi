@@ -27,7 +27,9 @@ def read_report(directory):
         raise ValueError("No readable committed run identity") from exc
     snapshots = {}
     if (directory / "snapshots").is_dir():
-        snapshots[run_id] = SnapshotStore(directory, FileRules(lambda _: True, "report"), create=False)
+        snapshots[run_id] = SnapshotStore(
+            directory, FileRules(lambda _: True, "report"), create=False
+        )
     archive = Archive(directory, run_id, snapshots=snapshots, read_only=True)
     rows = archive.history()
     runtime = {}
@@ -35,13 +37,23 @@ def read_report(directory):
         event = row["event"]
         if event["kind"] == "runtime_recorded" and "key" in event.get("metadata", {}):
             reference = event["artifacts"][0]
-            runtime[event["metadata"]["key"]] = canonical(json.loads(read_regular(directory, reference["path"])))
+            runtime[event["metadata"]["key"]] = canonical(
+                json.loads(read_regular(directory, reference["path"]))
+            )
     identity = runtime.get("recipe:identity")
     if identity is None:
         raise ValueError("No committed Recipe identity")
     final = runtime.get("run:finished")
-    state = "stopped" if final is not None else (
-        "started" if "run" in runtime else "prepared" if "recipe:prepared" in runtime else "preparing"
+    state = (
+        "stopped"
+        if final is not None
+        else (
+            "started"
+            if "run" in runtime
+            else "prepared"
+            if "recipe:prepared" in runtime
+            else "preparing"
+        )
     )
     budget = identity["config"]["loop"]["budget"]
     meter = UsageMeter(run_id, lambda _: None, price_file=directory / "preparation/prices.yaml",
@@ -63,17 +75,39 @@ def read_report(directory):
             "complete", "coverage", "planned", "valid", "failure_scored", "warning",
             "errors", "cancelled", "not_started", "denominator", "conditions",
         )
-        evaluations.append(dict(
-            evaluation_id=event["evaluation_id"], snapshot_id=event["snapshot"]["snapshot_id"],
-            split=event["purpose"], invocation=event.get("metadata", {}).get("invocation", "kernel"),
-            metrics=event["metrics"],
-            failures=[dict(task_id=item["task_id"], repetition=item["repetition"], status=item["status"],
-                           stage=item.get("failed_stage"), retries=item.get("retries", 0),
-                           cause=next((call.get("failure_facts", {}).get("output", {}).get("failure_kind")
-                                       for call in reversed(item["calls"]) if call.get("error")), None))
-                      for item in (report or {}).get("items", []) if item["status"] != "graded"],
-            **({key: report.get(key) for key in report_fields} if report else event.get("metadata", {})),
-        ))
+        evaluations.append(
+            dict(
+                evaluation_id=event["evaluation_id"],
+                snapshot_id=event["snapshot"]["snapshot_id"],
+                split=event["purpose"],
+                invocation=event.get("metadata", {}).get("invocation", "kernel"),
+                metrics=event["metrics"],
+                failures=[
+                    dict(
+                        task_id=item["task_id"],
+                        repetition=item["repetition"],
+                        status=item["status"],
+                        stage=item.get("failed_stage"),
+                        retries=item.get("retries", 0),
+                        cause=next(
+                            (
+                                call.get("failure_facts", {}).get("output", {}).get("failure_kind")
+                                for call in reversed(item["calls"])
+                                if call.get("error")
+                            ),
+                            None,
+                        ),
+                    )
+                    for item in (report or {}).get("items", [])
+                    if item["status"] != "graded"
+                ],
+                **(
+                    {key: report.get(key) for key in report_fields}
+                    if report
+                    else event.get("metadata", {})
+                ),
+            )
+        )
     recorded_ids = {evaluation["evaluation_id"] for evaluation in evaluations}
     for key, request in runtime.items():
         if key.startswith("manual-evaluation:") and request["evaluation_id"] not in recorded_ids:
@@ -86,8 +120,14 @@ def read_report(directory):
             call_artifacts[event["call_id"]] = event["artifacts"][1:]
     from corsi.kernel.state.candidates import CandidateTree
     from corsi.kernel.state.versions import version_state
-    tree = CandidateTree(archive).summary(primary_metric=identity["config"].get("evaluation", {}).get("primary_metric"),
-                                        eligible_ids=version_state(archive)["population"])
+    train_search = flow.get("use") == "opro"
+    tree = CandidateTree(archive).summary(
+        primary_metric=identity["config"].get("evaluation", {}).get("primary_metric"),
+        eligible_ids=final["versions"]
+        if train_search and final
+        else version_state(archive)["population"],
+        score_split="train" if train_search else "val",
+    )
     return dict(
         run_id=run_id,
         evolution_tree=tree,
@@ -102,11 +142,16 @@ def read_report(directory):
         ),
         root_id=runtime.get("recipe:root", {}).get("root_id"),
         selected_version=final.get("selected_version") if final else None,
+        **({"selected_evaluation": final["selected_evaluation"]}
+           if final and "selected_evaluation" in final else {}),
         versions=[r["event"]["snapshot"] for r in archive.query(kind="snapshot_recorded")],
         accepted_versions=archive.accepted_versions(),
-        attempts=[dict(attempt_id=r["event"]["attempt_id"], **archive.attempt(r["event"]["attempt_id"]))
-                  for r in archive.query(kind="attempt_started")],
-        evaluations=evaluations, usage=meter.summary(),
+        attempts=[
+            dict(attempt_id=r["event"]["attempt_id"], **archive.attempt(r["event"]["attempt_id"]))
+            for r in archive.query(kind="attempt_started")
+        ],
+        evaluations=evaluations,
+        usage=meter.summary(),
         **({"search": final["search"]} if final and "search" in final else {}),
     )
 

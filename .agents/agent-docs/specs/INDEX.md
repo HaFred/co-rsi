@@ -19,8 +19,10 @@ generated: true
 | [examples/werewolf_arena](#module-examples-werewolf_arena) |
 | [experiments](#module-experiments) |
 | [library](#module-library) |
+| [library/algorithms](#module-library-algorithms) |
+| [library/common/operators](#module-library-common-operators) |
+| [library/common/orchestrators](#module-library-common-orchestrators) |
 | [library/operators](#module-library-operators) |
-| [library/orchestrators](#module-library-orchestrators) |
 | [plugins/rsi-lab](#module-plugins-rsi-lab) |
 | [rsi-lab](#module-rsi-lab) |
 | [src/corsi](#module-src-corsi) |
@@ -81,6 +83,33 @@ generated: true
 | [S_08_basic-operators](corsi/S_08_basic-operators.md) | S | 六步算子策略规约 | zhangzhongteng | — |
 | [S_19_agentic-mutator](corsi/S_19_agentic-mutator.md) | S | 通用 Agentic Mutator 与专用算子分类 | guoyork | — |
 
+<a id="module-library-algorithms"></a>
+
+## library/algorithms
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [S_11_recipe-assembly](corsi/S_11_recipe-assembly.md) | S | Recipe、Experiment 配置与公共装配规约 | zhangzhongteng | — |
+| [S_21_orchestration](corsi/S_21_orchestration.md) | S | 演进编排接口规约 | zhangzhongteng | — |
+
+<a id="module-library-common-operators"></a>
+
+## library/common/operators
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [S_21_orchestration](corsi/S_21_orchestration.md) | S | 演进编排接口规约 | zhangzhongteng | — |
+| [S_23_paper-refinement](corsi/S_23_paper-refinement.md) | S | 论文优化与裁决规约 | zhangzhongteng | — |
+
+<a id="module-library-common-orchestrators"></a>
+
+## library/common/orchestrators
+
+| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
+|---|---|---|---|---|
+| [S_11_recipe-assembly](corsi/S_11_recipe-assembly.md) | S | Recipe、Experiment 配置与公共装配规约 | zhangzhongteng | — |
+| [S_21_orchestration](corsi/S_21_orchestration.md) | S | 演进编排接口规约 | zhangzhongteng | — |
+
 <a id="module-library-operators"></a>
 
 ## library/operators
@@ -88,17 +117,6 @@ generated: true
 | ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
 |---|---|---|---|---|
 | [S_17_cannbench-product-tuning](corsi/S_17_cannbench-product-tuning.md) | S | 固定 CANNBench 算子产物调优 | guoyork | — |
-| [S_21_orchestration](corsi/S_21_orchestration.md) | S | 演进编排接口规约 | zhangzhongteng | — |
-| [S_23_paper-refinement](corsi/S_23_paper-refinement.md) | S | 论文优化与裁决规约 | zhangzhongteng | — |
-
-<a id="module-library-orchestrators"></a>
-
-## library/orchestrators
-
-| ID / 文档 | 类型 | 标题 | 作者 | 关联 D |
-|---|---|---|---|---|
-| [S_11_recipe-assembly](corsi/S_11_recipe-assembly.md) | S | Recipe、Experiment 配置与公共装配规约 | zhangzhongteng | — |
-| [S_21_orchestration](corsi/S_21_orchestration.md) | S | 演进编排接口规约 | zhangzhongteng | — |
 
 <a id="module-plugins-rsi-lab"></a>
 

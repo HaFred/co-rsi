@@ -8,15 +8,11 @@
 
 ## 操作指南
 
-- [为已有 Target 接入问答任务](zh/how-to/add-benchmark.md)
-- [接入 Harness](zh/how-to/add-harness.md)
+- [开发 CO-RSI：算法、Benchmark 与 Harness](zh/how-to/develop-corsi.md)
 - [六步并行优化与通用演化树](zh/how-to/tree-exploration.md)
 - [安装 CO-RSI](zh/how-to/install.md)
 - [查看、恢复和比较已有运行](zh/how-to/manage-runs.md)
 - [在 WorkSwarm 中完成 SearchQA 实验](zh/how-to/run-in-workswarm.md)
-- [接入新算法：从步骤拆分到配方验证](zh/how-to/add-algorithm.md)
-- [开发 Operator：实现、绑定并验证一个阶段策略](zh/how-to/write-operator.md)
-- [开发 Orchestrator：组织阶段、结束轮次并验证恢复](zh/how-to/write-orchestrator.md)
 
 ## 参考
 

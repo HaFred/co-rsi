@@ -40,7 +40,7 @@ orchestrator:
             allow_local_execution: true
             shell_type: bash
     filter:
-      use: syntax_check
+      use: resource_guard
     gate:
       use: group_lexicographic
       config:

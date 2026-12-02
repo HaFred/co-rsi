@@ -12,6 +12,9 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.paths import PROJECT
+from pathlib import Path
+from tests.integration.pipelines.two_train_tasks import Benchmark as Benchmark
+from tests.support.recipe_components import Target as BaseTarget
 
 
 # Both protocol classes retain an activation recovery; shared mutation/Gate
@@ -33,13 +36,13 @@ def test_ahe_declines_then_keeps_harm_and_resumes_without_reediting(
     first_edit, second_edit = (3, 2) if mixed else (2, 3)
     final_attribution = "INEFFECTIVE" if mixed else "HARMFUL"
     config = recipe_config
-    overlay = yaml.safe_load((PROJECT / "library/recipes/ahe.yaml").read_text(encoding="utf-8"))
+    overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text(encoding="utf-8"))
     config["orchestrator"] = overlay["orchestrator"]
     config["orchestrator"]["config"] = dict(
         overlay["orchestrator"]["config"], max_steps=4, target_score=2.0
     )
-    config["target"]["adapter"] = dict(module="tests.support.ahe_search", name="Target")
-    config["evaluation"]["benchmark"]["module"] = "tests.support.ahe_search"
+    config["target"]["adapter"] = dict(module=__name__, name="Target")
+    config["evaluation"]["benchmark"]["module"] = __name__
     log, agent = tmp_path / "agent.jsonl", tmp_path / "edit.py"
     agent.write_text(
         """import json,sys
@@ -76,7 +79,7 @@ risk_tasks=['train-1'])]))+'</MANIFEST>')
             repr(
                 "manifest is not valid JSON"
                 if invalid_delivery == "malformed"
-                else "Declared paths differ from actual changes"
+                else "AHE manifest paths differ from actual diff"
             ),
         )
         .replace("if step==2 and MIXED", f"if step==2 and {mixed}")
@@ -128,7 +131,11 @@ risk_tasks=['train-1'])]))+'</MANIFEST>')
         call = journal.get("call:attempt-1:filter:identity")
         assert decode(call["input"])["artifacts"]["manifest"].call_key == "attempt-1:optimize"
         args = decode(journal.get("attempt-1:filter:start:0")["args"])
-        assert args[-1].inputs == {"declared_paths": ["solver.py"]}
+        inputs = args[-1].inputs
+        assert set(inputs) == {"declared_paths", "candidate_values", "reference_values"}
+        assert inputs["declared_paths"] == ["solver.py"]
+        assert inputs["candidate_values"] == dict(args[1].files)
+        assert dict(args[0].files) in inputs["reference_values"]
         refs = published["call_artifacts"]["attempt-2:gate"]
         attribution = json.loads((directory / refs[0]["path"]).read_text())
         assert attribution["changes"][0]["verdict"] == final_attribution
@@ -208,14 +215,14 @@ def test_ahe_uses_primary_direction_after_committed_reports(
     target_score = maximize_threshold if maximize else minimize_threshold
     source = tmp_path / config["target"]["source"]
     (source / "solver.py").write_text(f"def solve():\n    return {baseline}\n")
-    overlay = yaml.safe_load((PROJECT / "library/recipes/ahe.yaml").read_text())
+    overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
     config["orchestrator"]["config"].update(
         max_steps=1, target_score=target_score, use_debugger=False
     )
-    config["target"]["adapter"] = dict(module="tests.support.ahe_search", name="Target")
+    config["target"]["adapter"] = dict(module=__name__, name="Target")
     config["evaluation"]["benchmark"].update(
-        module="tests.support.ahe_search", name="Benchmark" if maximize else "MinimizeBenchmark"
+        module=__name__, name="Benchmark" if maximize else "MinimizeBenchmark"
     )
     manifest = dict(
         failure_evidence=["Train feedback"],
@@ -249,3 +256,37 @@ def test_ahe_uses_primary_direction_after_committed_reports(
     )
     if expected_attempts:
         assert report["call_artifacts"]["attempt-0:gate"]
+
+
+class Target(BaseTarget):
+    def execute(self, snapshot_id, task, *, timeout):
+        directory = Path(self.runtime["directory"])
+        text = (
+            SnapshotStore(directory, FileRules(lambda _: True, "test"))
+            .load(snapshot_id)
+            .files["solver.py"]
+            .content.decode()
+        )
+        if not (task.split == "train"):
+            raise AssertionError("AHE must never score Gate or Test")
+        score = int(
+            ("return 1" not in text) if task.task_id == "train-0" else "return 3" not in text
+        )
+        with (directory / "target-calls.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(
+                json.dumps(dict(snapshot=snapshot_id, split=task.split, score=score)) + "\n"
+            )
+        return dict(status="completed", output=score, elapsed=0.01)
+
+
+class MinimizeBenchmark(Benchmark):
+    failure_scores = {"score": 2}
+    metrics = {
+        "score": dict(Benchmark.metrics["score"], direction="minimize", zero_is_failure=False)
+    }
+
+    @classmethod
+    def prepare(cls, config, context):
+        result = super().prepare(config, context)
+        result["conditions"]["failure_scores"] = cls.failure_scores
+        return result

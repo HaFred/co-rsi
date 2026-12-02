@@ -437,8 +437,15 @@ def _validate_config(value, path, sources):
     from corsi.adapters.benchmarks.pinned_data import full_pool
 
     counts = benchmark.get("counts")
+    policy = value.get("evolution")
+    strategy = policy.get("strategy") if isinstance(policy, dict) else None
+    local_train_search = benchmark.get("source") == "local" and strategy == "opro"
     if benchmark.get("source") == "local":
-        if not evaluation_only and not {"train", "val"} <= benchmark["options"]["splits"].keys():
+        splits = benchmark["options"]["splits"].keys()
+        if local_train_search:
+            if not evaluation_only and "train" not in splits:
+                raise ExperimentError("Local QA OPRO requires a Train file")
+        elif (not evaluation_only or "train" in splits) and not {"train", "val"} <= splits:
             raise ExperimentError("Local QA evolution requires Train and Validation files")
     else:
         minimum = 0 if benchmark["name"] == "hello_world" else 1
@@ -489,7 +496,7 @@ def _validate_config(value, path, sources):
                 value["loop"].pop(field, None)
         else:
             method_operators = configure(value, sources=sources)
-    if not counts["train"] or not counts["val"]:
+    if not counts["train"] or (not local_train_search and not counts["val"]):
         if value.get("loop", {}).get("max_attempts") != 0 or value.get("training") is not None:
             raise ExperimentError(
                 "Evaluation-only datasets require zero evolution and training: null"
@@ -524,7 +531,7 @@ def _validate_config(value, path, sources):
         rollout = value["orchestrator"]["operators"].get("rollout", {})
         _validate_operator_binding("rollout", rollout, partial=not single_file)
         if single_file and (rollout.get("module"), rollout.get("name")) != (
-            "library.operators.rollout.epoch_batch",
+            "library.common.operators.rollout.epoch_batch",
             "EpochBatchSampler",
         ):
             raise ExperimentError(
@@ -540,7 +547,7 @@ def _validate_config(value, path, sources):
             if any(expected[key] != val for key, val in rollout["config"].items()):
                 raise ExperimentError("Rollout parameters must match training and benchmark.seed")
         value["orchestrator"]["operators"]["rollout"] = dict(
-            module="library.operators.rollout.epoch_batch",
+            module="library.common.operators.rollout.epoch_batch",
             name="EpochBatchSampler",
             config=dict(training, seed=benchmark["seed"]),
             **({"metering": rollout["metering"]} if "metering" in rollout else {}),

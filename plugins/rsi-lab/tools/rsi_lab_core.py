@@ -598,7 +598,7 @@ def _experiment_method(config: dict[str, Any]) -> str | None:
     flow = config.get("orchestrator") or {}
     if (
         flow.get("use") == "artifact_group"
-        or flow.get("module") == "library.orchestrators.artifact_group"
+        or flow.get("module") == "library.common.orchestrators.artifact_group"
     ):
         return "artifact_group"
     method = config.get("method") or (config.get("evolution") or {}).get("strategy")
@@ -886,10 +886,12 @@ def list_operators(root: Path) -> list[dict[str, Any]]:
     definitions: dict[tuple[str, str], Path] = {}
     exports: dict[tuple[str, str], Path] = {}
     for stage in STAGES:
-        directory = root / "library" / "operators" / stage
-        if not directory.is_dir():
-            directory = root / "library" / stage
-        for path in sorted(directory.glob("*.py")):
+        library = root / "library"
+        paths = list((library / "common" / "operators" / stage).glob("*.py"))
+        paths.extend((library / "algorithms").glob(f"*/operators/{stage}/*.py"))
+        # Older configured checkouts can still publish their operator catalog.
+        paths.extend((library / "operators" / stage).glob("*.py"))
+        for path in sorted(paths):
             if path.name.startswith("_"):
                 continue
             classes, symbols = _module_symbols(path)
@@ -978,13 +980,19 @@ def list_scenarios(root: Path) -> list[dict[str, Any]]:
 
 
 def list_recipes(root: Path) -> list[dict[str, Any]]:
-    """List the reusable operator pipelines under ``library/recipes``."""
-    recipes_dir = root / "library" / "recipes"
-    if not recipes_dir.is_dir():
-        return []
+    """List bundled method recipes and the common examples."""
+    library = root / "library"
+    paths = [
+        *library.glob("algorithms/*/recipe.yaml"),
+        *library.glob("common/**/*.example.yaml"),
+    ]
     return [
-        {"name": path.name, "path": _relative_to(root, path), "bytes": path.stat().st_size}
-        for path in sorted(recipes_dir.glob("*.yaml"))
+        {
+            "name": path.parent.name + ".yaml" if path.name == "recipe.yaml" else path.name,
+            "path": _relative_to(root, path),
+            "bytes": path.stat().st_size,
+        }
+        for path in sorted(paths)
     ]
 
 
@@ -1230,10 +1238,10 @@ def _apply_artifact_overrides(
 def artifact_method(root: Path, method: str) -> dict[str, Any]:
     if (
         method not in ("artifact_single", "artifact_group")
-        or not (root / f"library/recipes/{method}.yaml").is_file()
+        or not (root / f"examples/artifact_optimization/{method}.yaml").is_file()
     ):
         raise LabError("METHOD_INVALID", "该产物任务没有所选方法模板")
-    return load_mapping(root / f"library/recipes/{method}.yaml")[0]
+    return load_mapping(root / f"examples/artifact_optimization/{method}.yaml")[0]
 
 
 def _artifact_method_manifest(root: Path, manifest: dict[str, Any], method: str) -> dict[str, Any]:
@@ -1884,7 +1892,7 @@ METHOD_DESCRIPTIONS = {
 def list_method_templates(root: Path) -> list[dict[str, Any]]:
     presets = {}
     for key in METHOD_DESCRIPTIONS:
-        path = root / "library" / "recipes" / f"{key}.yaml"
+        path = root / "library" / "algorithms" / key / "recipe.yaml"
         if path.is_file():
             preset, _parser = load_mapping(path)
             presets[key] = preset
@@ -1913,7 +1921,7 @@ print(json.dumps({key: operator_slots(use)[1] for key, use in json.load(sys.stdi
             fixed_operator_stages=list(fixed_by_method.get(key, {})),
         ))
     for method in ("artifact_single", "artifact_group"):
-        if not (root / f"library/recipes/{method}.yaml").is_file():
+        if not (root / f"examples/artifact_optimization/{method}.yaml").is_file():
             continue
         preset = artifact_method(root, method)
         bindings = _operator_bindings(preset)
@@ -4671,7 +4679,7 @@ def save_experiment_yaml(root: Path, payload: dict[str, Any], *, surface=None) -
 def _paper_config(root, destination, name, settings):
     recipe, _ = load_mapping(root / PAPER_TEMPLATE)
     recipe["name"] = name
-    paper = os.path.relpath(root / PAPER_TEMPLATE.parent / "case-0", destination).replace(
+    paper = os.path.relpath(root / PAPER_TEMPLATE.parent / "seed", destination).replace(
         os.sep, "/"
     )
     recipe["target"]["source"] = paper
@@ -4897,7 +4905,7 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         ):
             if (inherited.get("benchmark") or {}).get("name") == "searchqa":
                 preset = _operator_bindings(
-                    load_mapping(root / "library" / "recipes" / "gepa.yaml")[0]
+                    load_mapping(root / "library" / "algorithms" / "gepa" / "recipe.yaml")[0]
                 )
                 for stage, binding in preset.items():
                     selected = _describe_operator(bindings.get(stage))
@@ -5512,7 +5520,7 @@ _PAPER_IMAGE_DIGESTS: dict[str, tuple[float, str]] = {}
 _PAPER_COMPILE_SCRIPT = """
 import json, sys
 from pathlib import Path
-from library.operators.filter import _paper_latex as latex
+from examples.paper_refinement import _paper_latex as latex
 r = latex.build(Path(sys.argv[1]), image=sys.argv[2], timeout=float(sys.argv[3]),
                 cache_dir=Path(sys.argv[4]), main=sys.argv[5])
 print(json.dumps({"key": r.key, "ok": r.ok}))
@@ -5539,6 +5547,7 @@ def _paper_build_config(run_root: Path) -> dict[str, Any]:
             )
             guard = bindings.get("filter") or {}
             config = dict(guard.get("config") or {}) if isinstance(guard, dict) else {}
+            config = config.get("parameters", config)
         except Exception:  # noqa: BLE001 - a broken recipe only loses the overrides
             config = {}
     return {

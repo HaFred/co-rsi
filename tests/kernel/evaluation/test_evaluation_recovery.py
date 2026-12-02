@@ -8,6 +8,7 @@ import pytest
 
 from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.substrate.evaluation.evaluator import AdapterError
+from tests.support.evaluation import Target
 
 
 @pytest.mark.parametrize(
@@ -32,7 +33,7 @@ def test_managed_error_transport_preserves_recovery_facts(tmp_path, retryable, f
     runner = ManagedEvaluation(
         ProcessExecutor(tmp_path / "executions"),
         dict(
-            module="tests.support.evaluation",
+            module=__name__,
             name="FailingTarget",
             config=dict(retryable=retryable, fatal=fatal),
         ),
@@ -47,3 +48,19 @@ def test_managed_error_transport_preserves_recovery_facts(tmp_path, retryable, f
         runner.recover("failure")
     assert (recovered.value.retryable, recovered.value.fatal) == (retryable, fatal)
     assert recovered.value.facts == error.facts
+
+
+class FailingTarget(Target):
+    """Importable error source for the real managed-call transport contract."""
+
+    def __init__(self, *, retryable=False, fatal=False):
+        super().__init__()
+        self.retryable, self.fatal = retryable, fatal
+
+    def execute(self, snapshot_id, task, *, timeout):
+        raise AdapterError(
+            "controlled failure",
+            retryable=self.retryable,
+            fatal=self.fatal,
+            facts={"cause": "test", "attempted": True},
+        )

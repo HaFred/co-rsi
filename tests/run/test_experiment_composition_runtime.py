@@ -9,7 +9,7 @@ import yaml
 
 from corsi.run import experiment_run
 from corsi.run.resource_transfer import source_method
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 
 
 def managed(root, resolved):

@@ -20,7 +20,7 @@ files:
 designs:
 - D-20261118-1003-rsi-lab-paper-artifact
 - D-20261119-1954-rsi-lab-cannbench-product
-updated: '2026-11-24'
+updated: '2026-12-01'
 ---
 
 # RSI Lab 产物 Recipe 接入契约
@@ -65,7 +65,7 @@ prepare_seed 在 context/ 放入统一任务知识与目标；实际 CLI 准备�
 
 ### 通用群体方法与任务表单
 
-library/recipes/artifact_group.yaml 注册为 artifact 专用方法模板 artifact_group，独立于游戏；方法只提供群体编排与执行默认值。任务须提供 context/task.json 多角色目标/编辑范围及 Target/Benchmark 群体评价接口。单体任务未声明多角色时方法显示不兼容。config/official_cases.json 登记 examples/tetris_group/rsi-lab-artifact.yaml，默认提供原六方向俄罗斯方块任务；任务仍拥有知识、规则、指标和原生运行镜像。
+examples/artifact_optimization/artifact_group.yaml 注册为 artifact 专用方法模板 artifact_group，独立于游戏；方法只提供群体编排与执行默认值。任务须提供 context/task.json 多角色目标/编辑范围及 Target/Benchmark 群体评价接口。单体任务未声明多角色时方法显示不兼容。config/official_cases.json 登记 examples/tetris_group/rsi-lab-artifact.yaml，默认提供原六方向俄罗斯方块任务；任务仍拥有知识、规则、指标和原生运行镜像。
 
 POST /api/experiment 的产物表单支持 method=artifact_group、orchestrator_config 和 operator_configs（按阶段的 JSON 参数补丁），以及并发字段 max_operator_calls/max_active_workers。参数逐层合并、拒绝明文凭据，预览/保存/启动共用同一路径；运行状态目录按 manifest.run_paths 固定到当前 /work 内。input_fingerprint=task_snapshot 在装配时按声明纳入的任务文件生成摘要。恢复继续使用原冻结输入。表单隐藏群体 Recipe 中未派发调用的 Select、Rollout、Diagnose 绑定。可选执行策略和参数来自运行时注册表及方法模板。 [群体绑定规则](../corsi/S_11_recipe-assembly.md#39-显式绑定准备与冻结)
 
@@ -79,7 +79,7 @@ POST /api/experiment 的产物表单支持 method=artifact_group、orchestrator_
 
 artifact_single 是通用单体产物方法。manifest 可通过 method_operators.<method> 覆盖任务的阶段绑定，并通过 method_runtime.<method> 覆盖该方法的运行资源映射（字段整体替换，不保留失效的原算子参数路径）。预览、保存、启动使用相同装配。方法目录输出任务方法阶段名，前端据此展示实际 Filter/Gate。
 
-论文任务使用 task_function_filter / task_function_gate，配置 function.module/name 与 parameters；任务函数返回 Decision。Filter 参数与 check 端口一致，Gate 函数接受 candidate_val、parent_val、pairwise、ctx 及 parameters，保留普通和成对评价端口。通用算子不解释论文字段、Rubric 或编译协议。可信任务函数遵守重试和权限约束，异常作为受管失败，不能据异常晋升。论文 task 函数使用原完整性检查和 L1/L2 规则，默认专用 Recipe 不变。已有运行继续使用冻结配置，新绑定只作用于新运行。
+Paper 正式 Recipe 绑定 `artifact_diagnoser`、`artifact_patch`、`task_function_filter` 和 `task_function_gate`。选择通用单体 Agent 方法时，诊断和优化使用受管 Agent 协议，继续按同一任务 Filter、Gate 和 Benchmark 验证。生成配置把 `orchestrator.operators.filter.config.parameters.cache_dir` 指向本次运行的缓存，论文预览读取同一配置。已有预览可读取旧配方的平铺缓存字段。 [论文优化与裁决规约](../corsi/S_23_paper-refinement.md)
 
 
 目录查询在 Windows 宿主也须能加载 Harness 配置、编排元数据及方法范围；POSIX 锁与运行迁移依赖仅在执行相应能力时导入。配置查询不代表宿主支持 POSIX 受管执行，真实运行仍由 Linux 容器承担。回归见 B_20261124_1453_windows-harness-catalog。
@@ -95,8 +95,6 @@ artifact_single 是通用单体产物方法。manifest 可通过 method_operator
 ### 单体方法与任务函数装配
 
 artifact_single 是通用单体产物方法。manifest 可通过 method_operators.<method> 覆盖任务的阶段绑定，并通过 method_runtime.<method> 覆盖该方法的运行资源映射（字段整体替换，不保留失效的原算子参数路径）。预览、保存、启动使用相同装配。方法目录输出任务方法阶段名，前端据此展示实际 Filter/Gate。
-
-论文任务使用 task_function_filter / task_function_gate，配置 function.module/name 与 parameters；任务函数返回 Decision。Filter 参数与 check 端口一致，Gate 函数接受 candidate_val、parent_val、pairwise、ctx 及 parameters，保留普通和成对评价端口。通用算子不解释论文字段、Rubric 或编译协议。可信任务函数遵守重试和权限约束，异常作为受管失败，不能据异常晋升。论文 task 函数使用原完整性检查和 L1/L2 规则，默认专用 Recipe 不变。已有运行继续使用冻结配置，新绑定只作用于新运行。
 
 
 目录查询在 Windows 宿主也须能加载 Harness 配置、编排元数据及方法范围；POSIX 锁与运行迁移依赖仅在执行相应能力时导入。配置查询不代表宿主支持 POSIX 受管执行，真实运行仍由 Linux 容器承担。回归见 B_20261124_1453_windows-harness-catalog。

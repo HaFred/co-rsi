@@ -39,7 +39,6 @@ METHODS = dict(
     benchmark="grade",
     client="invoke",
     experience="summarize",
-    batch_score="plan_scores",
     pairwise="compare",
 )
 
@@ -219,7 +218,6 @@ class ComponentCheck:
                 benchmark=2,
                 client=0,
                 experience=2,
-                batch_score=3,
                 pairwise=2,
             )[kind]
             keywords = {"timeout": 1} if kind in ("target", "benchmark") else {}
@@ -329,12 +327,10 @@ def _normalize_components(
     components: bool = True,
     cancelled=lambda: False,
     required_operators,
-    operator_kinds=None,
 ) -> ResolvedRecipe:
     if registry is None:
         registry = builtin_registry()
     errors, implementations, resources = [], {}, {}
-    operator_kinds = operator_kinds or {}
 
     def checked(path, action):
         try:
@@ -529,7 +525,7 @@ def _normalize_components(
         references.append(("worker.client", worker, "client", "client"))
     if operators:
         references.extend(
-            (f"operators.{k}", operators, k, operator_kinds.get(k, k)) for k in operators
+            (f"operators.{k}", operators, k, k) for k in operators
         )
     if experience:
         references.append(("experience.operator", experience, "operator", "experience"))
@@ -684,7 +680,7 @@ def _normalize_components(
 
 def normalize_recipe(mapping, *, base_dir, validation_timeout=20, registry=None,
                      components=True, cancelled=lambda: False, frozen=False):
-    from library.orchestrators.recipe import normalize_recipe as normalize_builtin_recipe
+    from corsi.orchestration.recipe import normalize_recipe as normalize_builtin_recipe
 
     return normalize_builtin_recipe(mapping, base_dir=base_dir,
         validation_timeout=validation_timeout, registry=registry, components=components,

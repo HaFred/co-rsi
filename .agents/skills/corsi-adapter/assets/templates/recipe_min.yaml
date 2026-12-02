@@ -17,7 +17,7 @@ operators:
   mutate:
     use: direct_llm_patch
     config: {objective: Preserve the answer text.}
-  guardrail: {use: syntax_check}
+  guardrail: {use: resource_guard}
   gate: {use: simple_hillclimb_gate}
 loop:
   max_attempts: 0

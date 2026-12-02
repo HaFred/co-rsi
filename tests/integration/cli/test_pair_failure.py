@@ -4,7 +4,7 @@
 
 import pytest
 
-from tests.support.pair_archive import pair as pair_fixture
+from tests.reports.pair_archive import pair as pair_fixture
 
 __all__ = ["pair_fixture"]
 

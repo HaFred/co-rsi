@@ -58,7 +58,7 @@ B becomes the next parent. The historical best remains 0.800.
 
 ## Adjust parameters
 
-Copy the existing recipe before changing it. Parameters below belong to `orchestrator.config`, except `loop.max_attempts`. Check the resolved configuration with `corsi agent plan`. Defaults and validation are defined in the [orchestrator](../../../library/orchestrators/rrsi.py).
+Copy the existing recipe before changing it. Parameters below belong to `orchestrator.config`, except `loop.max_attempts`. Check the resolved configuration with `corsi agent plan`. Defaults and validation are defined in the [orchestrator](../../../library/algorithms/rrsi/orchestrator.py).
 
 | Parameters | Defaults or example values | Effect |
 | --- | --- | --- |
@@ -93,6 +93,6 @@ In the A/B example, B is `selected_version`, while the earlier version scoring 0
 
 Resume with `uv run corsi run --resume --output ./runs/searchqa-rrsi --audit-final`. The framework reuses committed steps and round decisions. See [execution and recovery](execution-and-recovery.md).
 
-To replace stage implementations, follow the [Operator guide](../how-to/write-operator.md) and [Orchestrator guide](../how-to/write-orchestrator.md).
+To replace stage implementations, follow the [Operator guide](../../zh/how-to/develop-corsi.md) and [Orchestrator guide](../../zh/how-to/develop-corsi.md).
 
 For the method's background, see the [RRSI paper v3](https://arxiv.org/abs/2609.24972v3) and its [upstream implementation](https://github.com/google-research/rrsi).

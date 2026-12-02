@@ -9,22 +9,22 @@ modules:
 - src/corsi/adapters
 - src/corsi/kernel
 files:
-- library/operators/optimize/agentic_mutator.py
-- library/operators/diagnose/agentic_diagnoser.py
-- library/operators/optimize/agentic_mutator.py
-- library/operators/diagnose/agentic_diagnoser.py
+- library/common/operators/optimize/agentic_mutator.py
+- library/common/operators/diagnose/agentic_diagnoser.py
+- library/common/operators/optimize/agentic_mutator.py
+- library/common/operators/diagnose/agentic_diagnoser.py
 - src/corsi/adapters/workers/agentic/cli.py
 - src/corsi/adapters/workers/agentic/workspace.py
 - src/corsi/kernel/registry.py
 - src/corsi/kernel/execution/worker_model.py
-- library/operators/optimize/continuous_session_mutator.py
-- library/operators/optimize/continuous_session_mutator.py
+- library/common/operators/optimize/continuous_session_mutator.py
+- library/common/operators/optimize/continuous_session_mutator.py
 - src/corsi/adapters/workers/continuous_session/manager.py
 - src/corsi/adapters/workers/continuous_session/dispatch.py
 - src/corsi/adapters/workers/continuous_session/drivers/base.py
 - src/corsi/adapters/workers/continuous_session/drivers/registry.py
 - src/corsi/adapters/workers/continuous_session/drivers/jiuwenswarm.py
-updated: '2026-11-25'
+updated: '2026-12-01'
 designs:
 - D-20261109-1727-agentic-mutator
 - D-20261114-1532-corsi-sandbox
@@ -43,7 +43,7 @@ CANNBench 默认使用 ArtifactAgentDiagnoser / ArtifactAgent，按冻结任务�
 
 ## 通用入口与默认配置
 
-默认注册名 optimize/agentic_mutator，对应 library.operators.optimize.agentic_mutator.AgenticMutator；retry_safe=false，不需要 worker.model。objective 默认保持现有行为与公共接口、依据任务/诊断/经验改进产物，用户可覆盖，但不能覆盖平台交付协议和 Scope。默认后端 workswarm，command/model/provider 留空时分别采用后端可执行名和后端自身模型配置。timeout=1200 秒，max_product_bytes=64 MiB，max_log_bytes=1 MiB（每文件），最多归档 64 个会话文件。示例位于 library/recipes/agentic.yaml。
+默认注册名 optimize/agentic_mutator，对应 library.operators.optimize.agentic_mutator.AgenticMutator；retry_safe=false，不需要 worker.model。objective 默认保持现有行为与公共接口、依据任务/诊断/经验改进产物，用户可覆盖，但不能覆盖平台交付协议和 Scope。默认后端 workswarm，command/model/provider 留空时分别采用后端可执行名和后端自身模型配置。timeout=1200 秒，max_product_bytes=64 MiB，max_log_bytes=1 MiB（每文件），最多归档 64 个会话文件。示例位于 examples/jiuwenswarm_harness/agentic.yaml。
 
 agent 包含 backend、command、args、model、provider、env、stdin。backend 为 workswarm/codex/pi/command，env 仅接受变量名称，内置协议禁止直接在参数传递 --api-key/--password/--token/--authorization。可执行文件需预先安装，不自动安装或修改认证配置。额外配置由用户的 Agent profile 或 wrapper 承担。
 
@@ -147,7 +147,7 @@ run/preflight 时限、max_turns、max_tokens 与环境变量名列表。模型�
 `best_effort` 表示恢复 Jiuwen 原生历史并验证持久消息数，不保证模型收到完整且未经压缩的历史。
 当前 Driver 不具备完整消息观测及压缩控制能力，故 `full_required` 派发前拒绝。
 时限包含源码检查、原生查询、模型/API 等待、进程退出和清理；外层 Optimize/stage/total 时限仍有权提前终止。
-配置示例与各层时限开销见 `library/recipes/continuous_session.yaml` 和 `library/README.md`。
+配置示例与各层时限开销见 `examples/jiuwenswarm_harness/continuous_session.yaml` 和 `library/README.md`。
 
 
 原生超时且协议未提供可验证会话身份时，仅在每次 ProcessRun 都明确 process_exited/scope_assigned/scope_closed=true 且 cleanup_error=null 后，才将当前运行持有且设备号/inode 未变化的 native 目录原子移入同级 failed-turns/ 留存。失败回执声明 reset_session=true 与 safe_to_resume=true；SessionManager 复核停止证据后清除原生会话 ID，保留失败 attempt 并递增序号，使下一新 attempt 从当前父版本建立新原生会话。归档失败、目录替换或停止未确认仍 blocked。此路径不重放同一 attempt，不接纳失败候选，不删训练/历史证据，也不自动修补旧 blocked 状态。

@@ -12,6 +12,8 @@ import yaml
 
 from corsi.kernel.recipe import RecipeError, load_recipe, normalize_recipe
 from tests.support.recipe import resolve
+import time
+from tests.support.recipe_components import Target
 
 
 @pytest.mark.unit
@@ -114,13 +116,15 @@ def test_independent_errors_and_plugin_path(recipe_config, tmp_path):
 
 
 def test_checker_timeout_and_capabilities(recipe_config, tmp_path):
-    recipe_config["target"]["adapter"]["name"] = "SlowTarget"
+    adapter = recipe_config["target"]["adapter"]
+    original = dict(adapter)
+    adapter.update(module=__name__, name="SlowTarget")
     with pytest.raises(RecipeError) as raised:
         normalize_recipe(recipe_config, base_dir=tmp_path, validation_timeout=0.5)
     assert any(
         e["path"] == "target.adapter" and "timed out" in e["reason"] for e in raised.value.errors
     )
-    recipe_config["target"]["adapter"]["name"] = "Target"
+    adapter.update(original)
     recipe_config["worker"] = None
     with pytest.raises(RecipeError, match="Required capabilities"):
         resolve(recipe_config, tmp_path)
@@ -152,7 +156,7 @@ def test_uncertain_checker_preserves_evidence(recipe_config, tmp_path, monkeypat
 def test_baseline_cannot_enable_unsupported_capabilities(recipe_config, tmp_path):
     recipe_config["loop"]["max_attempts"] = 0
     recipe_config["orchestrator"]["operators"]["diagnose"] = dict(
-        module="tests.support.recipe_components", name="UnsupportedDiagnose"
+        module="tests.kernel.recipe_checks", name="UnsupportedDiagnose"
     )
     with pytest.raises(RecipeError, match="operators.diagnose"):
         resolve(recipe_config, tmp_path)
@@ -200,7 +204,7 @@ def test_runtime_preflight_failure_stops_before_component_checks(
 @pytest.mark.unit
 @pytest.mark.usefixtures("configuration_checks")
 @pytest.mark.parametrize("components", [False, True])
-@pytest.mark.parametrize("guardrail", ["syntax_check", "gepa_minibatch_guard"])
+@pytest.mark.parametrize("guardrail", ["resource_guard", "gepa_minibatch_guard"])
 def test_removed_probe_gate_role_is_rejected_before_preparation(
     recipe_config, tmp_path, guardrail, components
 ):
@@ -242,3 +246,17 @@ def test_concurrency_rejects_invalid_limits_or_conflicting_aliases(recipe_config
     recipe_config["loop"]["concurrency"] = value
     with pytest.raises(RecipeError):
         resolve(recipe_config, tmp_path)
+
+
+class SlowTarget(Target):
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        time.sleep(60)
+        return {}
+
+
+@pytest.mark.unit
+def test_retired_batch_recipe_is_rejected(recipe_config, tmp_path):
+    recipe_config["orchestrator"]["use"] = "batch"
+    with pytest.raises(RecipeError, match="batch orchestrator was retired"):
+        normalize_recipe(recipe_config, base_dir=tmp_path, frozen=True)

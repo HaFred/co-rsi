@@ -7,12 +7,14 @@ import yaml
 from corsi.doctor import diagnose, failed, input_resource_checks
 from corsi.kernel.recipe import RecipeError, load_recipe
 from tests.support.recipe import make_config
+from corsi.substrate.configuration import fields
+from tests.support.recipe_components import Target
 
 
 def recipe(tmp_path, name, config):
     value = make_config(tmp_path)
     value["target"]["adapter"] = dict(
-        module="tests.support.resource_components", name=name, config=config
+        module=__name__, name=name, config=config
     )
     path = tmp_path / "recipe.yaml"
     path.write_text(yaml.safe_dump(value))
@@ -217,3 +219,40 @@ def test_native_backend_still_checks_its_declared_runtime_fields(tmp_path):
     result = next(c for c in environment_checks(config) if c["id"] == "agent.backend")
     assert result["status"] == "fail"
     assert "python_executable" in result["evidence"]["missing"]
+
+
+class DeclaredTarget(Target):
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        result = fields(config, dict(train="subset-name", kind="file"), ("dataset_path",))
+        result["dataset_path"] = str((base_dir / result["dataset_path"]).resolve())
+        return result
+
+    @classmethod
+    def input_resources(cls, config):
+        return [dict(field="dataset_path", path=config["dataset_path"], kind=config["kind"])]
+
+
+class NoInputs(Target):
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(
+            config,
+            dict(
+                train="subset-name",
+                manifest="logical-name",
+                environment="production",
+                source_dir="logical-dataset",
+                python_executable="runtime-label",
+            ),
+        )
+
+    @classmethod
+    def input_resources(cls, config):
+        return []
+
+
+class BadDeclaration(Target):
+    @classmethod
+    def input_resources(cls, config):
+        return [dict(field="dataset", path="relative.json", kind="file")]

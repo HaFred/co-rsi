@@ -11,33 +11,11 @@ import time
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 
-import pytest
-
 from corsi.substrate.sandbox.broker import Broker
 from corsi.substrate.sandbox.docker_api import DockerError
 from corsi.substrate.sandbox.service import handler
 
 SECRET = "test-broker-secret-" * 3
-
-
-class NativeWorkerRecoveryProbe:
-    @staticmethod
-    def run(image, marker=None):
-        import asyncio
-        from pathlib import Path
-
-        from corsi.adapters.workers.client import AgentClient
-
-        worker = AgentClient(
-            container_image=image, reasoning_effort="high", max_turns=1, timeout=30
-        )
-        result = asyncio.run(worker.invoke(instruction="Answer with 42."))
-        if result["error"]:
-            raise RuntimeError(result["error"])
-        if marker is not None:
-            Path(marker).write_text(result["sandbox"]["execution_id"])
-            time.sleep(60)
-        return result["output"].strip()
 
 
 def request():
@@ -126,17 +104,6 @@ class Engine:
                 "corsi-gateway-audit.json", b'{"records":[],"violations":[],"stopped":false}'
             )
         return json.dumps(resource).encode()
-
-
-@pytest.fixture
-def broker(tmp_path):
-    return Broker(
-        tmp_path,
-        SECRET,
-        {"model": dict(llm=dict(api_key="gateway-only-secret"))},
-        ["local:test"],
-        engine=Engine(),
-    )
 
 
 @contextmanager

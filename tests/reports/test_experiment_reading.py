@@ -14,7 +14,7 @@ from corsi.contracts.models import FileState
 from corsi.reports import catalog as catalog
 from corsi.reports.reading import changes, overview, score, score_protocol
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
-from tests.support.pair_archive import pair as pair_fixture
+from tests.reports.pair_archive import pair as pair_fixture
 from tests.support.paths import PROJECT
 
 __all__ = ["pair_fixture"]

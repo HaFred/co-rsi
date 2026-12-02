@@ -159,7 +159,7 @@ def test_failed_managed_call_preserves_trusted_bill(method, provider):
 
 def test_executor_returns_audit_after_confirmed_process_timeout(tmp_path):
     from corsi.kernel.execution.supervisor import ProcessExecutor
-    from tests.support.kernel_runtime import spec
+    from tests.kernel.runtime_scenarios import spec
 
     executor = ProcessExecutor(tmp_path / "executions")
     result = executor.execute(

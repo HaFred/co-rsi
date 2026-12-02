@@ -9,8 +9,8 @@ from corsi.kernel.runtime import Kernel
 from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
-from tests.support.kernel_runtime import Benchmark as BaseBenchmark
-from tests.support.kernel_runtime import Operators as BaseOperators
+from tests.kernel.runtime_scenarios import Benchmark as BaseBenchmark
+from tests.kernel.runtime_scenarios import Operators as BaseOperators
 
 
 class Operators(BaseOperators):
@@ -56,7 +56,7 @@ def make_kernel(directory, *, use="population"):
         kind="instruction", paths=["main.py"]
     )
     operators["rollout"] = dict(
-        module="library.operators.rollout.gepa_minibatch_sampler",
+        module="library.algorithms.gepa.operators.rollout.gepa_minibatch_sampler",
         name="GEPAMinibatchSampler",
         config={},
         retry_safe=True,

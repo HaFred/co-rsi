@@ -23,7 +23,7 @@ SearchQA 的 `-full` 配方使用已发布的完整题池。抽样和全量各�
 | 条件 | 当前入口 | 可比较的范围 |
 | --- | --- | --- |
 | 发布题池抽样 | 上表的 SearchQA 抽样条件 | 按输入 manifest 核对同组抽样成员与顺序。 |
-| SearchQA 完整发布题池 | 上表的五份 SearchQA 全量配方 | 使用 skillopt2000 与 skillopt_hard_f1。OPRO 当前配置为 3 步、每步 4 个候选，AHE 为 3 步、debugger 最多 8 题，交付按当前通用编排。 |
+| SearchQA 完整发布题池 | 上表的五份 SearchQA 全量配方 | 使用 skillopt2000 与 skillopt_hard_f1。OPRO 当前配置为 3 轮、每轮 4 个候选，AHE 为 3 步、debugger 最多 8 题，交付按当前通用编排。 |
 | FlashRSI 固定成员 | 已退役的 SearchQA、HotpotQA 固定组件配方及冻结迁移 | 固定源集为 100 Train、50 Gate、300 Test。SearchQA 用 text_em_f1，HotpotQA 用 hotpot_answer_em_f1。迁移的 NQ、TriviaQA、MuSiQue 只有 Test，分别为 75、75、30 题。该组结果属于历史实验条件。 |
 
 ### 历史基线与主表对照
@@ -45,7 +45,7 @@ SearchQA 的 `-full` 配方使用已发布的完整题池。抽样和全量各�
 
 ## 2 装配并运行
 
-Jiuwen抽样使用32/16/32、seed42，保留本批已验证条件：component为batch8/4次，GEPA为1 epoch/reflection3/最多11次，ACE为1 epoch/batch8，OPRO为4轮×4候选并使用完整Train32评分，AHE为4步/debugger8/已有LiteAgent编辑器30轮。普通Worker输出32768/600秒，AHE编辑阶段为1200秒；Target输出16384/300秒/10轮/11次HTTP。模型引用`MODEL_NAME`、`WORKER_MODEL_NAME`，累计Token/费用限额为null。prompt/skill/config是当前真实加载范围，不开放tool/code。
+Jiuwen 抽样使用 32/16/32 和 seed 42，当前配方保留题集与候选额度：component为batch8/4次，GEPA为1 epoch/reflection3/最多11次，ACE为1 epoch/batch8，OPRO为4轮×4候选并使用完整Train32评分，AHE为4步/debugger8/已有LiteAgent编辑器30轮。普通Worker输出32768/600秒，AHE编辑阶段为1200秒；Target输出16384/300秒/10轮/11次HTTP。模型引用`MODEL_NAME`、`WORKER_MODEL_NAME`，累计Token/费用限额为null。prompt/skill/config是当前真实加载范围，不开放tool/code。
 
 这些YAML已迁入schema3，直接声明远程当前编排与算子；不恢复旧方法包装器。历史批次验证针对其冻结代码与镜像，新合并版本须重建镜像并使用新输出目录；不能将旧结果直接称为新版本真实验证。
 
@@ -77,3 +77,5 @@ uv run corsi run \
 ## 3 比较结果
 
 打开每次运行的 `README.md`，确认 Test 已完成，再比较最终分数、失败数和已知 Token。`changes.md` 展示选中版本改动。用镜像内的 `/opt/corsi-build/tools/verify_experiment_pair.py` 核验基线和候选的配对条件。 [冻结迁移实验](../transfer/README.md)
+
+当前 OPRO 条件在相同完整 Train 计划上评估初始文本和候选。最终 Test 比较采用 Train 最佳文本，既往实验仍按其归档中的编排与评测条件解释。

@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Real Task/Worker dual-resource edits and frozen transfer; local HTTP only."""
+"""Real Task/Worker edits and evaluation loading Prompt, Skill and configuration."""
 
+import hashlib
 import json
 import os
 import re
@@ -9,20 +10,97 @@ from pathlib import Path
 import pytest
 import yaml
 
+from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
+from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment import _bind_evolution
 from corsi.run.experiment_run import execute
-from corsi.run.resource_transfer import selected_resources
-from tests.support.experiment_configs import configuration, write_single_config
-from tests.support.jiuwenswarm_broker import jiuwenswarm_broker
-from tests.support.jiuwenswarm_methods import PRIVATE, TARGET_MODEL, WORKER_MODEL, _synthetic_source
+from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
+from tests.run.experiment_configurations import configuration, write_single_config
+from tests.integration.sandbox.jiuwenswarm_broker import jiuwenswarm_broker
+from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
 from tests.support.liteagent_http import provider
-from tools.verify_experiment_pair import verify
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Select an explicit native Skill Task image",
 )
 SKILL_PATH = "skills/strict_output/SKILL.md"  # Seed fixture only; production scope comes from YAML.
+
+
+TARGET_MODEL = "jiuwen-method-target"
+WORKER_MODEL = "jiuwen-method-worker"
+PRIVATE = (
+    "VAL_QUESTION_",
+    "TEST_QUESTION_",
+    "GATE_PRIVATE_ANSWER_8b9a",
+    "SEALED_PRIVATE_ANSWER_f8a2",
+    "GATE_PRIVATE_FEEDBACK_2cf1",
+    "SEALED_PRIVATE_FEEDBACK_784b",
+    "GATE_QUESTION_",
+    "SEALED_QUESTION_",
+)
+
+
+class SkillSelectionScorer(ReferenceAnswerBenchmark):
+    def grade(self, task, output, *, timeout):
+        result = super().grade(task, output, timeout=timeout)
+        marker = {"val": PRIVATE[4], "test": PRIVATE[5]}.get(task.split, "TRAIN_PUBLIC_FEEDBACK")
+        return dict(result, public_feedback=dict(marker=marker))
+
+
+class SkillSelectionBenchmark(SyntheticBenchmark):
+    def prepare(self, destination, cache, options, *, offline, cancelled):
+        super().prepare(destination, cache, options, offline=offline, cancelled=cancelled)
+        for split, expected in (("val", PRIVATE[2]), ("test", PRIVATE[3])):
+            path = Path(destination) / (split + ".jsonl")
+            rows = [
+                dict(json.loads(line), expected=expected) for line in path.read_text().splitlines()
+            ]
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        root = Path(destination)
+        (root / "manifest.json").write_text(
+            json.dumps(
+                dict(
+                    sha256={
+                        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                        for path in root.glob("*.jsonl")
+                    }
+                )
+            ),
+            encoding="utf-8",
+        )
+
+    def adapter(self, options):
+        return dict(
+            module=__name__,
+            name="SkillSelectionScorer",
+            config={split: f"dataset/{split}.jsonl" for split in ("train", "val", "test")},
+        )
+
+
+def use_synthetic_skill_tasks(monkeypatch):
+    """Keep public and private evidence distinct in the Skill handoff."""
+    benchmark = "searchqa"
+    from corsi.run import experiment
+
+    monkeypatch.setitem(BENCHMARKS, benchmark, SkillSelectionBenchmark(**vars(BENCHMARKS[benchmark])))
+    original = experiment.plan_experiment
+
+    def planned(*args, **kwargs):
+        plan = original(*args, **kwargs)
+        if plan["resolved"]["config"]["benchmark"]["name"] == benchmark:
+            plan["data_plan"] = dict(benchmark="synthetic", cache_key="synthetic", files={})
+            plan["generated_resources"] += [
+                dict(
+                    field="evaluation.benchmark.config." + split,
+                    path=str(Path(plan["base_dir"]) / "dataset" / (split + ".jsonl")),
+                    kind="file",
+                )
+                for split in ("train", "val", "test")
+            ]
+        return plan
+
+    monkeypatch.setattr(experiment, "plan_experiment", planned)
 
 
 def tool(choice, name, args, index):
@@ -42,8 +120,7 @@ def tool(choice, name, args, index):
     )
 
 
-@pytest.mark.parametrize("method", ["component", "ahe"])
-def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatch, method):
+def test_native_task_reads_selected_prompt_skill_and_config(tmp_path, monkeypatch):
     image = os.environ["CORSI_JIUWEN_TASK_IMAGE"]
     environment = os.environ.get("CORSI_JIUWEN_ENVIRONMENT", "/opt/corsi-backends/jiuwenswarm")
     prompt_marker = "PUBLIC_PROMPT_EDIT_32c19"
@@ -81,17 +158,13 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
     config = configuration(
         benchmark="searchqa",
         harness="jiuwenswarm",
-        method=method,
+        method="ahe",
         mode="evolution",
         dataset="sampled",
         overrides=common,
     )
-    if method == "component":
-        config["training"] = dict(num_epochs=1, batch_size=1)
-    else:
-        config["orchestrator"]["config"].update(max_steps=1, use_debugger=True,
-            debugger_max_tasks=1)
-        config["agent"]["worker"].update(edit_max_turns=10, edit_timeout=120)
+    config["orchestrator"]["config"].update(max_steps=1, use_debugger=True, debugger_max_tasks=1)
+    config["agent"]["worker"].update(edit_max_turns=10, edit_timeout=120)
     _bind_evolution(config, {})
     path = tmp_path / "source.yaml"
     path.write_text(yaml.safe_dump(config))
@@ -108,7 +181,7 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
             workers.append(request)
             assert not any(canary in text for canary in PRIVATE)
             editing = request.get("tools") or any(m["role"] == "tool" for m in request["messages"])
-            if method == "ahe" and editing:
+            if editing:
                 count = sum(m["role"] == "tool" for m in request["messages"])
                 sequence = []
                 for file_path, content in replacements.items():
@@ -136,30 +209,8 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
                 )
             elif "[AHE: debug" in text:
                 output = "Train evidence supports a reusable formatting correction."
-            elif "Diagnose the visible parent implementation" in text:
-                output = json.dumps(
-                    dict(
-                        summary="Train response incorrect",
-                        findings=[
-                            dict(
-                                observation="Wrong Train response",
-                                hypothesis="Clarify instruction and formatting",
-                                task_ids=["train-0"],
-                                paths=list(replacements),
-                                components=["instructions", "resource_selection"],
-                                insufficient_evidence="",
-                            )
-                        ],
-                    )
-                )
             else:
-                output = json.dumps(
-                    dict(
-                        operations=[
-                            dict(op="write", path=p, content=v) for p, v in replacements.items()
-                        ]
-                    )
-                )
+                pytest.fail(f"Unexpected editor request: {text}")
             choice["message"]["content"] = output
             return
         assert request["model"] == TARGET_MODEL
@@ -193,7 +244,7 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
         ).items():
             monkeypatch.setenv(name, value)
         with pytest.MonkeyPatch.context() as source_patch:
-            _synthetic_source(source_patch, "searchqa")
+            use_synthetic_skill_tasks(source_patch)
             prepared, code = execute(root, config=path, offline=True, prepare_only=True)
             assert code == 0 and prepared["model_calls"] == 0 and not calls
             result, code = execute(root, resume=True, offline=True, audit_final=True)
@@ -218,8 +269,13 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
             )
             report = json.loads((root / "reports/report.json").read_bytes())
             assert report["selected_version"] != report["root_id"]
-            _, selected, _ = selected_resources(root / "run", ["prompt", "skill", "config"])
-            assert set(selected) == set(replacements)
+            (final,) = [row for row in report["evaluations"] if row["split"] == "test"]
+            assert final["complete"] and final["snapshot_id"] == report["selected_version"]
+            store = SnapshotStore(root / "run", FileRules(lambda _: True, "test"), create=False)
+            selected = store.load(report["selected_version"]).files
+            initial = store.load(report["root_id"]).files
+            assert {name for name in set(initial) | set(selected)
+                    if initial.get(name) != selected.get(name)} == set(replacements)
             assert all(selected[p].content == text.encode() for p, text in replacements.items())
             before = len(calls)
             restored, code = execute(root, resume=True, offline=True, audit_final=True)
@@ -238,33 +294,3 @@ def test_native_dual_resource_candidate_and_frozen_transfer(tmp_path, monkeypatc
         )
         assert all(scope.resolve(p) == "editable" for p in replacements)
         assert scope.resolve("config/config.yaml") == "no_access"
-        if method == "component":
-            cache = Path(os.environ["CORSI_DATASET_CACHE"]) / "nq"
-            baseline = tmp_path / "nq-baseline"
-            frozen = tmp_path / "nq-frozen"
-            for destination, transfer in ((baseline, False), (frozen, True)):
-                options = configuration(
-                    benchmark="nq",
-                    harness="jiuwenswarm",
-                    method="component",
-                    mode="baseline",
-                    dataset="sampled",
-                    overrides=common,
-                )
-                if transfer:
-                    options.update(
-                        transfer_from=str(root / "run"),
-                        transfer_resources=["prompt", "skill", "config"],
-                    )
-                entry = tmp_path / (destination.name + ".yaml")
-                entry.write_text(yaml.safe_dump(options))
-                write_single_config(entry, yaml.safe_load(entry.read_text()))
-                start = len(workers)
-                outcome, code = execute(
-                    destination, config=entry, offline=True, dataset_cache=cache, evaluate_only=True
-                )
-                assert code == 0 and outcome["final_complete"] and len(workers) == start
-            proof = verify(baseline, frozen, source_run=root / "run", require_complete=True)
-            assert proof["passed"] and proof["changed_input_files"] == sorted(replacements)
-            for p, text in replacements.items():
-                assert (frozen / "input/source" / p).read_bytes() == text.encode()

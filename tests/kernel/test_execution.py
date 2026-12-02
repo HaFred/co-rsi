@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from corsi.kernel.execution.supervisor import ExecutionUncertain, ProcessExecutor
-from tests.support.kernel_runtime import spec
+from tests.kernel.runtime_scenarios import spec
 
 
 def running(pid):

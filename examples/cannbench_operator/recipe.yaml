@@ -52,7 +52,7 @@ orchestrator:
       config:
         objective: 只改 brief.md，让 cannforge 的算子 agent 更容易一次做对、一次把基线跑出来。
     filter:
-      use: syntax_check
+      use: resource_guard
       config:
         required_entries:
           brief.md: true

@@ -14,7 +14,7 @@ from corsi.kernel import assembly
 from corsi.kernel.assembly import RunConflict, create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.kernel.state.journal import Journal
-from tests.support.rrsi import recipe
+from tests.integration.pipelines.rrsi_recipe import recipe
 
 
 def replace_source_fingerprint(tmp_path, monkeypatch, module_name):
@@ -32,8 +32,8 @@ def test_rrsi_initialization_persists_fingerprints_and_reuses_them_on_resume(tmp
     ) as run:
         assert run._kernel.journal.get("run") is None
         components = (
-            ("policy", "library._rrsi"),
-            ("controller", "library.orchestrators.rrsi"),
+            ("policy", "library.algorithms.rrsi.operators._rrsi"),
+            ("controller", "library.algorithms.rrsi.orchestrator"),
         )
         expected = {
             key: hashlib.sha256(Path(importlib.import_module(name).__file__).read_bytes()).hexdigest()
@@ -49,7 +49,7 @@ def test_rrsi_initialization_persists_fingerprints_and_reuses_them_on_resume(tmp
     assert not (tmp_path / "worker.jsonl").exists()
 
 
-@pytest.mark.parametrize("module_name", ["library._rrsi", "library.orchestrators.rrsi"])
+@pytest.mark.parametrize("module_name", ["library.algorithms.rrsi.operators._rrsi", "library.algorithms.rrsi.orchestrator"])
 def test_changed_rrsi_strategy_is_rejected_between_init_and_first_run(
     tmp_path, monkeypatch, module_name
 ):
@@ -59,7 +59,7 @@ def test_changed_rrsi_strategy_is_rejected_between_init_and_first_run(
     ):
         before = (directory / assembly.recipe_identity_path()).read_bytes()
     changed = replace_source_fingerprint(tmp_path, monkeypatch, module_name)
-    role = "policy" if module_name == "library._rrsi" else "controller"
+    role = "policy" if module_name == "library.algorithms.rrsi.operators._rrsi" else "controller"
     assert changed != json.loads(before)["orchestrator_implementation"][role]
     with pytest.raises(RunConflict, match="Frozen orchestration implementation differs"):
         with resume_run(directory):
@@ -75,7 +75,7 @@ def test_rrsi_strategy_change_during_preparation_is_rejected(tmp_path, monkeypat
     def change_after_prepare(self, key, value):
         saved = original(self, key, value)
         if key == "recipe:prepared":
-            replace_source_fingerprint(tmp_path, monkeypatch, "library._rrsi")
+            replace_source_fingerprint(tmp_path, monkeypatch, "library.algorithms.rrsi.operators._rrsi")
         return saved
 
     monkeypatch.setattr(Journal, "put", change_after_prepare)

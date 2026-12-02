@@ -17,22 +17,6 @@ class Target:
         return {"output": task.public_input, "elapsed": 0.1, "status": "completed"}
 
 
-class FailingTarget(Target):
-    """Importable error source for the real managed-call transport contract."""
-
-    def __init__(self, *, retryable=False, fatal=False):
-        super().__init__()
-        self.retryable, self.fatal = retryable, fatal
-
-    def execute(self, snapshot_id, task, *, timeout):
-        raise AdapterError(
-            "controlled failure",
-            retryable=self.retryable,
-            fatal=self.fatal,
-            facts={"cause": "test", "attempted": True},
-        )
-
-
 class Benchmark:
     grading_timeout = 2
     grader_id = "grader-v1"
@@ -60,14 +44,6 @@ class Benchmark:
     @staticmethod
     def aggregate(scores):
         return {"score": sum(s["score"] for s in scores) / len(scores)}
-
-
-class SlowBenchmark(Benchmark):
-    def grade(self, task, output, *, timeout):
-        import time
-
-        time.sleep(60)
-        return super().grade(task, output, timeout=timeout)
 
 
 def setup(split="train", failures=0, save=None):

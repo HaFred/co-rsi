@@ -20,8 +20,8 @@ import yaml
 from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment_run import execute
 from corsi.substrate.sandbox.docker_api import DockerAPI
-from tests.support.experiment_configs import configuration, write_single_config
-from tests.support.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
+from tests.run.experiment_configurations import configuration, write_single_config
+from tests.integration.sandbox.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(

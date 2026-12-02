@@ -39,4 +39,4 @@ Archive 写入失败后，`reload()` 重新检查状态。仅尾行损坏时，�
 
 以只调用 Select 的编排器为例。若在 `attempt-0:select` 已提交、本轮还未收尾时中断，恢复前能看到该调用的 `call_result`，尚未看到 `attempt_finished`。恢复后应看到同一调用的 `recovery_recorded` 且 `action: reused`，随后才出现本轮 `no_change` 终态。`attempt-0:select:start:0` 仍只有一次，说明框架继续完成了轮次，Select 沿用了原结果。
 
-运行中断时从原输出目录恢复。各场景的恢复命令见 CLI 使用指南。 [轮内恢复示例](../how-to/write-orchestrator.md#select-已提交本轮尚未收尾) · [CLI 恢复流程](../how-to/manage-runs.md#恢复或另开一次运行)
+运行中断时从原输出目录恢复。各场景的恢复命令见 CLI 使用指南。 [编排接口与行为要求](../how-to/develop-corsi.md#15-接口与行为要求) · [CLI 恢复流程](../how-to/manage-runs.md#恢复或另开一次运行)

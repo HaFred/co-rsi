@@ -11,12 +11,12 @@ import time
 import pytest
 
 from corsi.kernel.execution.supervisor import ExecutionUncertain
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
 
 
 def launch(directory, **options):
     return subprocess.Popen(
-        [sys.executable, "-m", "tests.support.kernel_runtime", str(directory), json.dumps(options)],
+        [sys.executable, "-m", "tests.kernel.runtime_scenarios", str(directory), json.dumps(options)],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

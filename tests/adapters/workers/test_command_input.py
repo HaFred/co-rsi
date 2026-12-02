@@ -8,8 +8,8 @@ import sys
 import pytest
 
 from corsi.contracts.models import DiagnosisReport
-from library.operators.optimize.agentic_mutator import AgenticMutator
-from tests.support.candidate_factory import candidate, context
+from library.common.operators.optimize.agentic_mutator import AgenticMutator
+from tests.adapters.workers.candidate_workspace import candidate, context
 
 
 @pytest.fixture

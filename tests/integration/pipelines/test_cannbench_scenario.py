@@ -35,21 +35,34 @@ def make_dataset(root):
     return root
 
 
-def test_stub_recipe_runs_every_stage_and_is_idempotent(tmp_path):
+def test_generated_stub_recipe_loads_and_baseline_is_idempotent(tmp_path, monkeypatch):
+    import corsi.kernel.recipe as recipe_module
     from corsi.kernel.assembly import create_run, resume_run
+    from corsi.kernel.registry import builtin_registry
     from examples.cannbench_operator.cannbench import build_recipe
 
-    dataset = make_dataset(tmp_path / "data")
-    recipe = build_recipe(
-        dataset,
-        Path("examples/cannbench_operator/seed"),
-        mode="stub",
-        levels=[1],
-        train=0,
-        gate=2,
-        test=1,
-        max_attempts=0,
-    )
+    normalize = recipe_module.normalize_recipe
+    registry = builtin_registry()
+
+    def check_generated_bindings(config, **kwargs):
+        for stage, binding in config["orchestrator"]["operators"].items():
+            entry = registry.resolve(stage, binding["use"])
+            assert entry.module.startswith("library.common.operators.")
+        return normalize(config, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recipe_module, "normalize_recipe", check_generated_bindings)
+        dataset = make_dataset(tmp_path / "data")
+        recipe = build_recipe(
+            dataset,
+            Path("examples/cannbench_operator/seed"),
+            mode="stub",
+            levels=[1],
+            train=0,
+            gate=2,
+            test=1,
+            max_attempts=0,
+        )
     with create_run(recipe, run_dir=tmp_path / "run") as run:
         result = run.run()
         assert result["reason"] == "attempt_limit"

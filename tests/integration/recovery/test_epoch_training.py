@@ -3,6 +3,7 @@
 """Complete epoch coverage, deterministic recovery, and YAML compilation."""
 
 import pytest
+from tests.support.recipe_components import Benchmark
 
 
 @pytest.mark.usefixtures("direct_evaluation")
@@ -12,10 +13,10 @@ def test_public_runner_epoch_tail_no_cross_split_and_resume(recipe_config, tmp_p
     from corsi.substrate.reporting import read_report
 
     recipe_config["evaluation"]["benchmark"].update(
-        module="tests.support.epoch_benchmark", name="EpochBenchmark"
+        module=__name__, name="EpochBenchmark"
     )
     recipe_config["orchestrator"]["operators"]["rollout"] = dict(
-        module="library.operators.rollout.epoch_batch",
+        module="library.common.operators.rollout.epoch_batch",
         name="EpochBatchSampler",
         config=dict(batch_size=2, num_epochs=2, seed=42),
     )
@@ -77,7 +78,7 @@ def test_journal_reuses_pre_move_epoch_identity(tmp_path, key):
     from tests.support.recipe import journal
 
     previous = dict(module="corsi.adapters.operators.epoch_batch", name="EpochBatchSampler")
-    current = dict(previous, module="library.operators.rollout.epoch_batch")
+    current = dict(previous, module="library.common.operators.rollout.epoch_batch")
     if key == "recipe:identity":
 
         def identity(binding):
@@ -104,3 +105,14 @@ def test_journal_reuses_pre_move_epoch_identity(tmp_path, key):
     assert path.read_text() == payload
     with pytest.raises(ValueError, match="Runtime identity conflict"):
         restored.put(key, identity(dict(current, name="OtherSampler")))
+
+
+class EpochBenchmark(Benchmark):
+    @classmethod
+    def prepare(cls, config, context):
+        result = super().prepare(config, context)
+        original = next(task for task in result["tasks"] if task["split"] == "train")
+        result["tasks"] = [t for t in result["tasks"] if t["split"] != "train"] + [
+            dict(original, task_id=f"train-{i}", content_id=f"train-content-{i}") for i in range(3)
+        ]
+        return result

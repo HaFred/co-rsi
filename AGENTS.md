@@ -8,9 +8,9 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 
 | 要改变的行为 | 维护位置 |
 | --- | --- |
-| 选父本、抽取训练题、诊断、修改候选、初筛或准入 | `library/operators/<阶段>/` |
-| 决定阶段顺序、分支、循环和停止条件 | `library/orchestrators/` |
-| 使用论文或 CANNBench 等领域知识指导演进 | `library/operators/<阶段>/` |
+| 选父本、抽取训练题、诊断、修改候选、初筛或准入 | `library/common/operators/<阶段>/` 或 `library/algorithms/<算法>/operators/` |
+| 决定阶段顺序、分支、循环和停止条件 | `library/common/orchestrators/` 或 `library/algorithms/<算法>/orchestrator.py` |
+| 使用论文或 CANNBench 等领域知识指导演进 | `library/domains/<领域>/` 或场景目录 |
 | 维护扩展共用接口、数据模型和记录 | `src/corsi/contracts/` |
 | 执行候选 | `src/corsi/adapters/targets/` |
 | 准备任务并评分 | `src/corsi/adapters/benchmarks/` |
@@ -26,16 +26,16 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 | 维护公共默认配置 | `config/` |
 | 接入 WorkSwarm 前端、选择模板、管理用户运行工作区 | `plugins/rsi-lab/` |
 
-每个内置 Operator 在算法库有唯一的实现位置。注册名供用户选择，Recipe 负责绑定。`EpochBatchSampler` 由 `library/operators/rollout/` 维护，SearchQA 默认演进配置选用这项通用采样策略。[采样实现](library/operators/rollout/epoch_batch.py) · [案例演进配置](examples/searchqa_harness/searchqa.yaml)
+每个内置 Operator 在算法库有唯一的实现位置。注册名供用户选择，Recipe 负责绑定。`EpochBatchSampler` 由 `library/common/operators/rollout/` 维护，SearchQA 默认演进配置选用这项通用采样策略。[采样实现](library/common/operators/rollout/epoch_batch.py) · [案例演进配置](examples/searchqa_harness/searchqa.yaml)
 
 ## 2. 跨模块职责边界
 
-- **Orchestrator 与受管调用**。`library/orchestrators/` 决定步骤怎样组合。 `src/corsi/orchestration/` 绑定算子并通过框架执行这些步骤。
+- **Orchestrator 与受管调用**。`library/common/orchestrators/` 或 `library/algorithms/<算法>/orchestrator.py` 决定步骤怎样组合。 `src/corsi/orchestration/` 绑定算子并通过框架执行这些步骤。
 - **研究定义与运行能力**。`experiments/` 保存对照条件和复现配置。 `src/corsi/run/` 负责准备、启动和恢复运行。
 
-- **Optimize 与 Worker**。Optimize 根据诊断制定修改任务，并解释候选改动。Worker 负责启动后端、管理会话、交接工作区和取回回执。以 JiuwenSwarm Optimize 重试为例，重新制定修改方案归 Optimize，重连同一次调用归 Worker，平台重启后判定是否重新派发归内核的运行恢复逻辑。[连续会话策略](library/operators/optimize/continuous_session_mutator.py) · [会话管理](src/corsi/adapters/workers/continuous_session/manager.py)
+- **Optimize 与 Worker**。Optimize 根据诊断制定修改任务，并解释候选改动。Worker 负责启动后端、管理会话、交接工作区和取回回执。以 JiuwenSwarm Optimize 重试为例，重新制定修改方案归 Optimize，重连同一次调用归 Worker，平台重启后判定是否重新派发归内核的运行恢复逻辑。[连续会话策略](library/common/operators/optimize/continuous_session_mutator.py) · [会话管理](src/corsi/adapters/workers/continuous_session/manager.py)
 - **Benchmark 与 Gate**。CANNBench 的领域策略根据性能反馈决定下一轮优化哪个环节。Benchmark 负责上传候选、执行官方测量、核对报告与当前候选的身份并提取分数。Gate 消费评分并作准入决策。[CANNBench Gate](examples/cannbench_operator/gate.py) · [CANNBench Benchmark](src/corsi/adapters/benchmarks/cannbench/product.py)
-- **Filter 与 Scope**。候选筛选规则归 `library/operators/filter/`。底座对所有算子和编排方式强制执行文件访问限制，更换 Filter 后同一 Scope 继续生效。[Scope 执行](src/corsi/substrate/storage/scope_guard.py)
+- **Filter 与 Scope**。通用候选筛选归 `library/common/operators/filter/`，算法或领域专用筛选随其实现维护。底座对所有算子和编排方式强制执行文件访问限制，更换 Filter 后同一 Scope 继续生效。[Scope 执行](src/corsi/substrate/storage/scope_guard.py)
 
 ## 3. 核心组件的新增与变更
 
@@ -46,7 +46,7 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 | Harness | 在对应实现维护种子、提示词、技能、来源和环境声明。在注册项中明确支持 Target、Worker 或两种角色。 | 通过公开名称选择 Harness，在声明的环境中完成对应角色的一次调用。 |
 | Benchmark | 按数据集维护输入解释、任务构造、评分协议、来源与注册项。实验作者管理实验成员、切分和迁移关系。 | 仓外安装后可选择该 Benchmark，准备预期任务并由指定评分器生成结果。 |
 
-接入入口可查阅[Operator 开发指南](docs/zh/how-to/write-operator.md)、[Orchestrator 开发指南](docs/zh/how-to/write-orchestrator.md)、[算子注册表](src/corsi/kernel/registry.py)、[编排器入口](library/orchestrators/__init__.py)、[Harness 接入规范](src/corsi/agents/AGENTS.md)和 [Benchmark 注册表](src/corsi/adapters/benchmarks/registry.py)。
+新增算法（Operator 与 Orchestrator）、Benchmark 和 Harness 的目录规范与接入步骤，统一参阅[开发 CO-RSI](docs/zh/how-to/develop-corsi.md)。
 
 正式支持项即使没有首页案例，也要更新[正式支持清单](docs/zh/reference/supported-components.md)和 [wheel 资源清单](pyproject.toml)。
 
@@ -63,8 +63,8 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 
 | 改动 | 验证入口 | 关键断言 |
 | --- | --- | --- |
-| 算法与编排 | `uv run pytest tests/integration/pipelines/test_basic_operator_pipeline.py tests/library/operators/rollout/test_epoch_training.py tests/integration/recovery/test_epoch_training.py` | 相同输入产生预期阶段结果，正式配方的归档记录所选实现和裁决。 |
-| Harness 与 Benchmark | `uv run pytest tests/run/test_harness_selection.py tests/experiments/harness_method_comparison/test_benchmark_pairs.py tests/adapters/workers/continuous_session/ tests/library/operators/optimize/test_continuous_session_mutator.py` | 所选 Harness 执行指定候选，Benchmark 按声明准备任务和评分，Worker 失败时的副作用符合约定。 |
+| 算法与编排 | `uv run pytest tests/integration/pipelines/test_basic_operator_pipeline.py tests/library/common/operators/rollout/test_epoch_training.py tests/integration/recovery/test_epoch_training.py` | 相同输入产生预期阶段结果，正式配方的归档记录所选实现和裁决。 |
+| Harness 与 Benchmark | `uv run pytest tests/run/test_harness_selection.py tests/experiments/harness_method_comparison/test_benchmark_pairs.py tests/adapters/workers/continuous_session/ tests/library/common/operators/optimize/test_continuous_session_mutator.py` | 所选 Harness 执行指定候选，Benchmark 按声明准备任务和评分，Worker 失败时的副作用符合约定。 |
 | CLI、插件与恢复 | `uv run pytest tests/integration/cli/test_cli.py::test_prepare_resumes_before_recipe_identity_is_published tests/plugins/rsi_lab/test_rsi_lab.py`。前端用 `node --test tests/plugins/rsi_lab/rsi_lab_frontend.cjs`。 | 用户入口选择预期配置。身份写入前中断时可用原 Recipe 继续准备，已提交步骤沿用原调用记录。 |
 | 打包与资源迁移 | `uv build` 后[在仓外安装 wheel](docs/zh/how-to/install.md#使用-pip-安装)。将 `CORSI_INSTALLED_PYTHON` 指向该环境的 Python，从源码根运行 `uv run pytest tests/integration/packaging/test_agent_package.py`。未设置该变量时，用例会跳过。 | 从已安装包加载内置案例配置和运行资源，用本地模型替身执行仓外 Recipe 并恢复。分别记录加载结果与运行终态。 |
 

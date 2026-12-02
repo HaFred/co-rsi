@@ -6,8 +6,8 @@ import os
 
 import pytest
 
-from library.operators.optimize.agentic_mutator import AgenticMutator
-from tests.support.candidate_factory import alive, config
+from library.common.operators.optimize.agentic_mutator import AgenticMutator
+from tests.adapters.workers.candidate_workspace import alive, config
 
 
 @pytest.fixture
@@ -54,14 +54,14 @@ if backend=='pi': print(json.dumps({'type':'error' if mode=='protocol_error' els
 
 @pytest.mark.skipif(os.name != "posix", reason="Kernel requires POSIX")
 def test_kernel_records_unknown_usage_and_resume_does_not_dispatch_again(tmp_path, script):
-    from tests.support.operator_pipeline import make_kernel, spec
+    from tests.integration.pipelines.operator_pipeline import make_kernel, spec
 
     kernel, root = make_kernel(tmp_path, max_attempts=2)
     kernel.model = None
     kernel.config["model"] = None
     cfg = AgenticMutator.normalize_config(config(script), base_dir=None)
     kernel.operators["optimize"] = spec(
-        "library.operators.optimize.agentic_mutator", "AgenticMutator", **cfg
+        "library.common.operators.optimize.agentic_mutator", "AgenticMutator", **cfg
     )
     result = kernel.run(root)
     assert result["attempts"][0]["terminal"]["event"]["status"] == "promoted"
@@ -75,7 +75,7 @@ def test_kernel_records_unknown_usage_and_resume_does_not_dispatch_again(tmp_pat
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX parent-death supervision")
 def test_outer_stage_timeout_also_kills_nested_agent_children(tmp_path, script, monkeypatch):
-    from tests.support.operator_pipeline import make_kernel, spec
+    from tests.integration.pipelines.operator_pipeline import make_kernel, spec
 
     pid_file = tmp_path / "child.pid"
     monkeypatch.setenv("AGENTIC_TEST_PID_FILE", str(pid_file))
@@ -85,7 +85,7 @@ def test_outer_stage_timeout_also_kills_nested_agent_children(tmp_path, script, 
     kernel.config["stage_timeout"] = 5
     cfg = AgenticMutator.normalize_config(config(script, mode="hang", timeout=60), base_dir=None)
     kernel.operators["optimize"] = spec(
-        "library.operators.optimize.agentic_mutator", "AgenticMutator", **cfg
+        "library.common.operators.optimize.agentic_mutator", "AgenticMutator", **cfg
     )
     result = kernel.run(root)
     terminal = result["attempts"][0]["terminal"]["event"]

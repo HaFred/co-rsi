@@ -7,7 +7,8 @@ import pytest
 from corsi.adapters.targets.paper import PaperSnapshotTarget, assemble, includes
 from corsi.contracts.models import FileState
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
-from tests.support.paper_inputs import case_files, make_paper_run
+from tests.adapters.benchmarks.paper.prepared_run import make_paper_run
+from tests.examples.paper_refinement.seed_files import case_files
 
 SECTIONS = [
     f"sections/{n}.tex" for n in ("introduction", "related", "method", "experiments", "conclusion")

@@ -47,14 +47,14 @@ orchestrator:
     select:
       use: greedy_best
     rollout:
-      module: library.operators.rollout.epoch_batch
+      module: library.common.operators.rollout.epoch_batch
       name: EpochBatchSampler
       config:
         num_epochs: 1
         batch_size: 8
         seed: 42
     diagnose:
-      module: library.operators.diagnose.component_rca
+      module: library.common.operators.diagnose.component_rca
       name: ComponentDiagnose
       config:
         policy:
@@ -97,7 +97,7 @@ orchestrator:
           config:
             - agent.yaml
     optimize:
-      module: library.operators.optimize.component_rca
+      module: library.common.operators.optimize.component_rca
       name: ComponentOptimize
       config:
         policy:
@@ -141,14 +141,14 @@ orchestrator:
             - agent.yaml
         resource_validator: corsi.agents.components:validate_agent
     filter:
-      module: library.operators.filter.resource_guard
+      module: library.common.operators.filter.resource_guard
       name: ResourceGuard
       config:
         required_entries:
           prompts/system.md: true
           skills/main/SKILL.md: true
     gate:
-      module: library.operators.gate.agent_gate
+      module: library.common.operators.gate.agent_gate
       name: AgentGate
       config:
         require_strict_improvement: true

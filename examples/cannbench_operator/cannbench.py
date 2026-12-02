@@ -26,12 +26,12 @@ OBJECTIVE_TEMPLATE = """只修改 brief.md：它是 cannforge 启动时附加给
 不要把某一道题的实现细节写成其他题目的硬性门槛。"""
 
 OPERATORS = {
-    "select": ("greedy_best", "GreedyBest"),
-    "rollout": ("full_or_random_sampler", "FullOrRandomSampler"),
-    "diagnose": ("raw_passthrough", "RawPassthrough"),
-    "optimize": ("direct_llm_patch", "DirectLLMPatch"),
-    "filter": ("syntax_check", "SyntaxCheck"),
-    "gate": ("simple_hillclimb_gate", "SimpleHillclimbGate"),
+    "select": "greedy_best",
+    "rollout": "full_or_random_sampler",
+    "diagnose": "raw_passthrough",
+    "optimize": "direct_llm_patch",
+    "filter": "resource_guard",
+    "gate": "simple_hillclimb_gate",
 }
 
 
@@ -40,10 +40,7 @@ def implementation(module, name, **config):
 
 
 def _operators(operator_hint):
-    operators = {
-        stage: implementation(f"library.operators.{stage}.{module}", name)
-        for stage, (module, name) in OPERATORS.items()
-    }
+    operators = {stage: dict(use=name) for stage, name in OPERATORS.items()}
     operators["optimize"]["config"] = dict(
         objective=OBJECTIVE_TEMPLATE.format(operator=operator_hint)
     )
@@ -217,7 +214,9 @@ def _split(value):
 def main(argv=None):
     args = _parser().parse_args(argv)
     if os.name != "posix":
-        sys.stdout.write("corsi: CANNBench runs require POSIX (Linux or the corsi-framework container)\n")
+        sys.stdout.write(
+            "corsi: CANNBench runs require POSIX (Linux or the corsi-framework container)\n"
+        )
         return 2
     from corsi.kernel.assembly import create_run, resume_run
     from corsi.run.model_options import model_from_env

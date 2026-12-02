@@ -7,7 +7,7 @@ import yaml
 
 from corsi.reports import publication as output
 from corsi.run import experiment_run as workflow
-from tests.support.experiment_profiles import write_experiment_profile
+from tests.run.experiment_profiles import write_experiment_profile
 
 pytestmark = pytest.mark.unit
 

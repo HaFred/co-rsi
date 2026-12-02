@@ -32,7 +32,7 @@ files:
 - tests/integration/harness/test_jiuwenswarm_output.py
 - tests/adapters/broker/test_jiuwenswarm_broker.py
 - tests/substrate/sandbox/test_jiuwenswarm_gateway_stream.py
-- tests/run/test_jiuwenswarm_experiment.py
+- tests/experiments/harness_method_comparison/test_jiuwenswarm_baseline_protocol.py
 - tests/run/test_jiuwenswarm_methods.py
 - tests/integration/harness/test_jiuwenswarm_client.py
 - tests/integration/harness/test_jiuwenswarm_ahe_boundary.py

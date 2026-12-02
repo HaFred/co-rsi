@@ -162,9 +162,16 @@ def _validate_prepared(value, directory, config):
         tasks.append(task)
         ids.add(task.task_id)
     splits = {task.split for task in tasks}
-    searching = bool(config["loop"]["max_attempts"])
-    valid_splits = {"train",
-        "val"} <= splits if searching else "val" in splits or splits == {"test"}
+    from corsi.orchestration.assembly import required_training_splits
+
+    use = config["orchestrator"]["use"]
+    required = required_training_splits(use)
+    if use == "evaluation":
+        valid_splits = bool({"val", "test"} & splits)
+    elif config["loop"]["max_attempts"] or "val" not in required:
+        valid_splits = required <= splits
+    else:
+        valid_splits = "val" in splits or splits == {"test"}
     if not valid_splits:
         raise RunConflict("Prepared benchmark lacks required task splits")
     conditions = value["conditions"]
@@ -350,7 +357,9 @@ class PreparedRun:
     def run(self):
         self._check()
         flow = self._identity["config"]["orchestrator"]
-        train_only = flow["use"] == "ahe" or (
+        from corsi.orchestration.assembly import required_training_splits
+
+        train_only = "val" not in required_training_splits(flow["use"]) or flow["use"] == "ahe" or (
             flow["use"] == "ace" and flow["config"]["mode"] == "online"
         )
         required_split = "train" if train_only else "val"
@@ -393,10 +402,9 @@ class PreparedRun:
     def evolution_tree(self, *, committed_only=True):
         """Public ancestry and exploration metrics, including existing serial runs."""
         self._check()
-        from corsi.kernel.state.candidates import CandidateTree
-        return CandidateTree(self._kernel.archive).summary(
-            primary_metric=self._kernel.config["primary_metric"],
-            eligible_ids=self.version_state()["population"], committed_only=committed_only)
+        from corsi.orchestration.runtime import OrchestrationRuntime
+
+        return OrchestrationRuntime(self._kernel).evolution_tree(committed_only=committed_only)
 
     def audit(self, snapshot_id, *, evaluation_id="test-audit"):
         self._check()
@@ -637,16 +645,12 @@ def _assemble(
     if experience:
         experience = dict(experience, operator=bound(experience["operator"], "experience.operator"))
     flow = config["orchestrator"]
-    flow_kind, flow_options = flow["use"], dict(flow["config"])
-    if "score" in flow["operators"]:
-        flow_options["score"] = bound(flow["operators"]["score"], "orchestrator.operators.score")
     kernel = Kernel(
         archive,
         store,
         {
             k: bound(v, f"orchestrator.operators.{k}")
             for k, v in flow["operators"].items()
-            if k != "score"
         },
         target,
         grader,
@@ -660,7 +664,7 @@ def _assemble(
         meter=meter,
         model=config["worker"],
         experience=experience,
-        orchestrator=dict(use=flow_kind, config=flow_options),
+        orchestrator=dict(use=flow["use"], config=flow["config"]),
         **({"pairwise": pairwise} if pairwise is not None else {}),
         cancelled=cancelled,
         events=events,

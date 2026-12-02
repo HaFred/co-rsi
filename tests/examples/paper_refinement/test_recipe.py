@@ -1,11 +1,11 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Paper recipe end to end with fake judges and an offline worker (I-08)."""
+"""Validate shipped and historical Paper Recipe bindings."""
 
 import pytest
 import yaml
 
-from corsi.kernel.recipe import normalize_recipe
+from corsi.kernel.recipe import RecipeError, normalize_recipe
 from tests.support.paths import PROJECT
 
 SCENARIO = PROJECT / "examples" / "paper_refinement"
@@ -19,3 +19,40 @@ def test_recipe_normalizes_as_shipped():
     assert "api_key:" not in text  # keys via env only
     assert yaml.safe_load(text)["evaluation"]["pairwise"]["name"] == "PaperPairwiseEvaluator"
     assert normalize_recipe(yaml.safe_load(text), base_dir=SCENARIO) is not None
+
+
+def test_legacy_paper_component_references_load_as_generic():
+    value = yaml.safe_load((SCENARIO / "recipe.yaml").read_text())
+    operators = value["orchestrator"]["operators"]
+    historical = {
+        "diagnose": ("library.operators.diagnose.paper", "PaperReviewDiagnoser", {}),
+        "optimize": (
+            "library.specialized.paper_artifact.mutator", "PaperSectionMutator",
+            dict(objective="Focused edits", max_patch_lines=23, evidence_chars=4000),
+        ),
+        "filter": (
+            "library.domains.paper.paper_filter", "PaperIntegrityGuard",
+            dict(compile=False, cache_dir="paper-cache"),
+        ),
+        "gate": (
+            "library.domains.paper.paper_gate", "PaperPairedGate",
+            dict(accept_tie=True, l1_min_delta=0.2),
+        ),
+    }
+    for stage, (module, name, settings) in historical.items():
+        operators[stage] = dict(module=module, name=name, config=settings)
+    with pytest.raises(RecipeError, match="Frozen Paper binding requires the original CO-RSI version"):
+        normalize_recipe(value, base_dir=SCENARIO, components=False, frozen=True)
+    normalized = normalize_recipe(value, base_dir=SCENARIO)
+    operators = normalized.config["orchestrator"]["operators"]
+    assert {stage: operators[stage]["name"] for stage in historical} == {
+        "diagnose": "ArtifactDiagnoser", "optimize": "ArtifactPatch",
+        "filter": "TaskFunctionFilter", "gate": "TaskFunctionGate",
+    }
+    diagnose, patch, checks, gate = (operators[stage]["config"] for stage in historical)
+    assert diagnose["output_retries"] == 1
+    assert patch["objective"] == "Focused edits" and patch["evidence_chars"] == 4000
+    assert patch["parameters"]["max_patch_lines"] == 23
+    assert checks["parameters"]["compile_latex"] is False
+    assert checks["parameters"]["cache_dir"] == str(SCENARIO / "paper-cache")
+    assert gate["parameters"] == dict(accept_tie=True, l1_min_delta=0.2)

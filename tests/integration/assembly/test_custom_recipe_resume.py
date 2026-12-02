@@ -11,6 +11,7 @@ from corsi.kernel.assembly import RunConflict, create_run, resume_run
 from corsi.kernel.recipe import load_recipe, normalize_recipe
 from corsi.kernel.registry import builtin_registry
 from tests.support.recipe import journal
+from library.common.operators.rollout.full_or_random_sampler import FullOrRandomSampler
 
 
 @pytest.mark.usefixtures("local_component_checks")
@@ -19,7 +20,7 @@ def test_custom_yaml_pipeline_resume_and_changed_mapping(recipe_config, tmp_path
     registry.register(
         "rollout",
         "custom",
-        module="library.operators.rollout.full_or_random_sampler",
+        module="library.common.operators.rollout.full_or_random_sampler",
         implementation="FullOrRandomSampler",
     )
     recipe_config["orchestrator"]["operators"]["rollout"] = {"use": "custom"}
@@ -34,7 +35,7 @@ def test_custom_yaml_pipeline_resume_and_changed_mapping(recipe_config, tmp_path
         assert result["usage"]["known_tokens"] == 30
     saved = journal(directory, run_id).get("recipe:identity")
     assert saved["config"]["orchestrator"]["operators"]["rollout"] == {
-        "module": "library.operators.rollout.full_or_random_sampler",
+        "module": "library.common.operators.rollout.full_or_random_sampler",
         "name": "FullOrRandomSampler",
         "config": {"sample_size": None},
         "metering": "none",
@@ -54,7 +55,7 @@ def test_custom_yaml_pipeline_resume_and_changed_mapping(recipe_config, tmp_path
     changed_registry.register(
         "rollout",
         "custom",
-        module="tests.support.registry_components",
+        module=__name__,
         implementation="AlternateSampler",
     )
     changed = normalize_recipe(
@@ -66,3 +67,7 @@ def test_custom_yaml_pipeline_resume_and_changed_mapping(recipe_config, tmp_path
     with resume_run(directory) as restored:
         assert restored.run() == result
     assert len((tmp_path / "model.jsonl").read_text().splitlines()) == 1
+
+
+class AlternateSampler(FullOrRandomSampler):
+    """Same interface under a different implementation identity."""

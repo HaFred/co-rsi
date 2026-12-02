@@ -5,7 +5,7 @@
 import pytest
 
 from corsi.adapters.benchmarks.registry import BENCHMARKS
-from tests.support.experiment_configs import configuration
+from tests.run.experiment_configurations import configuration
 
 
 @pytest.mark.parametrize("name", set(BENCHMARKS) - {"hello_world"})

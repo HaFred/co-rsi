@@ -14,7 +14,7 @@ from corsi.adapters.workers.client import AgentClient
 from corsi.adapters.workers.jiuwenswarm import JiuwenSwarmBrokerWorker
 from corsi.adapters.workers.workspace.staging import ScopeSpec
 from corsi.substrate.metering.external_usage import UsageStats
-from tests.support.jiuwenswarm_broker_fixtures import llm
+from tests.agents.jiuwenswarm.broker_payload import llm
 
 
 def test_factory_defaults_to_container_and_honors_explicit_process(monkeypatch):
@@ -131,3 +131,14 @@ def test_broker_failure_or_cancellation_never_writes_back(tmp_path, monkeypatch,
     assert (tmp_path / "editable.txt").read_text() == "before"
     assert not worker.records[-1]["committed"]
     assert not worker.records[-1]["written_paths"]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("prompt_profile", "qa_text_v1"), ("prompt_profile_identity", {"profile": "qa_text_v1"})],
+)
+def test_target_profile_never_becomes_a_worker_option(tmp_path, field, value):
+    with pytest.raises(ValueError, match="Worker option|trusted native profile"):
+        AgentClient.normalize_config(
+            dict(backend="jiuwenswarm", **{field: value}), base_dir=tmp_path
+        )

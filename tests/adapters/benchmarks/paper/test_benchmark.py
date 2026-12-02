@@ -13,7 +13,7 @@ from corsi.adapters.benchmarks.paper.pairwise_evaluator import PaperPairwiseEval
 from corsi.adapters.targets.paper import PaperSnapshotTarget
 from corsi.substrate.configuration import ConfigurationError
 from corsi.substrate.evaluation.evaluator import AdapterError
-from tests.support.paper_inputs import CASE, RUN_ID, make_paper_run
+from tests.adapters.benchmarks.paper.prepared_run import CASE, RUN_ID, make_paper_run
 
 SECTIONS = [
     f"sections/{n}.tex" for n in ("introduction", "related", "method", "experiments", "conclusion")

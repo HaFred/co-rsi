@@ -42,7 +42,7 @@ def freeze(platform, root):
     session = fragment["orchestrator"]["operators"]["optimize"]["config"]["session"]
     session.update(directory=str(root / "sessions"), input_fingerprint=digest.hexdigest())
     # Model credentials are process environment only; never include values in Recipe.
-    fragment["orchestrator"]["operators"]["filter"] = dict(use="syntax_check")
+    fragment["orchestrator"]["operators"]["filter"] = dict(use="resource_guard")
 
     def ref(name):
         return dict(module="examples.artifact_optimization.tetris_task", name=name)

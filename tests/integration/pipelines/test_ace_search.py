@@ -1,39 +1,18 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import json
+from pathlib import Path
 
 import pytest
-import yaml
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.execution.supervisor import decode
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
-from library.operators._shared.ace.playbook import MARKER
-from tests.support.paths import PROJECT
-
-
-def ace_recipe(recipe_config, tmp_path, mode):
-    config = recipe_config
-    overlay = yaml.safe_load((PROJECT / "library/recipes/ace.yaml").read_text())
-    config["orchestrator"] = overlay["orchestrator"]
-    config["orchestrator"]["config"] = dict(
-        overlay["orchestrator"]["config"], mode=mode, eval_steps=1
-    )
-    path = "prompts/system.md"
-    seed = tmp_path / "seed" / path
-    seed.parent.mkdir(parents=True)
-    original = (
-        "Keep native behavior" + MARKER + "[prob-00001] helpful=0 harmful=0 :: Check inputs\n"
-    )
-    seed.write_text(original)
-    config["target"]["include"] = [path]
-    config["scope"]["editable"] = [path]
-    config["target"]["adapter"] = dict(module="tests.support.ace_search", name="Target")
-    config["evaluation"]["benchmark"]["module"] = "tests.support.ace_search"
-    config["worker"]["client"] = dict(module="tests.support.ace_search", name="Model")
-    return config
+from library.algorithms.ace.operators._shared.ace.playbook import MARKER
+from tests.integration.pipelines.ace_recipe import ace_recipe
+from library.algorithms.ace.operators.rollout.ace_task_stream_sampler import ACETaskStreamSampler
 
 
 @pytest.mark.parametrize("mode", ["offline", "online"])
@@ -122,7 +101,7 @@ def test_first_rollout_failure_retains_ace_attempt_parent(recipe_config, tmp_pat
     config = ace_recipe(recipe_config, tmp_path, "online")
     config["orchestrator"]["config"]["max_steps"] = 1
     config["orchestrator"]["operators"]["rollout"] = dict(
-        module="tests.support.ace_search", name="FailingRollout"
+        module=__name__, name="FailingRollout"
     )
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=tmp_path / "run") as run:
         result = run.run()
@@ -137,10 +116,9 @@ def test_first_rollout_failure_retains_ace_attempt_parent(recipe_config, tmp_pat
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_ace_reuses_committed_reflection_after_source_change(recipe_config, tmp_path, monkeypatch):
-    from pathlib import Path
-
+    
     from corsi.substrate.storage.archive import Archive
-    from library.operators._shared.ace import playbook
+    from library.algorithms.ace.operators._shared.ace import playbook
 
     config = ace_recipe(recipe_config, tmp_path, "online")
     directory = tmp_path / "run"
@@ -185,3 +163,8 @@ def test_ace_reuses_committed_reflection_after_source_change(recipe_config, tmp_
     assert requests[:len(committed)] == committed
     assert all(requests.count(request) == 1 for request in committed)
     assert originals and all(path.read_bytes() == value for path, value in originals.items())
+
+
+class FailingRollout(ACETaskStreamSampler):
+    def plan_rollout(self, parent, tasks, cached, ctx):
+        raise ValueError("Unusable initial rollout")

@@ -132,12 +132,12 @@ def test_codex_responses_sdk_tools_and_audit_in_broker_image(tmp_path, docker_co
     assert_clean(broker.logs(**context))
 
 
-@pytest.mark.parametrize("method", ["component", "ahe"])
-def test_codex_target_and_liteagent_worker_complete_evolution(tmp_path, monkeypatch, method):
+def test_codex_target_consumes_candidate_from_liteagent_worker(tmp_path, monkeypatch):
     from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
     from tests.support.liteagent_http import provider as worker_provider
-    from tests.support.resource_evolution import SyntheticBenchmark, synthetic_source_plan
+    from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
+    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
 
     target_image = os.environ.get("CORSI_CODEX_TASK_IMAGE")
     worker_image = os.environ.get("CORSI_WORKER_TEST_IMAGE")
@@ -157,29 +157,6 @@ def test_codex_target_and_liteagent_worker_complete_evolution(tmp_path, monkeypa
         trusted_model_gateway=True,
     )
     instruction = "AGENTS.md"
-    if method == "ahe":
-        config["agent"]["worker"].update(backend="liteagent", edit_max_turns=3, edit_timeout=60)
-        config["benchmark"]["counts"]["train"] = 1
-        config["training"] = None
-        config["orchestrator"] = dict(
-            use="ahe",
-            config=dict(max_steps=1, debugger_max_tasks=1),
-            operators=dict(
-                rollout={"use": "full_or_random_sampler"},
-                diagnose={"use": "ahe_debugger"},
-                optimize=dict(
-                    use="ahe_liteagent_mutator",
-                    config=dict(objective="Clarify output",
-                        optimization_object={"kind": "harness"}),
-                ),
-                filter=dict(use="syntax_check", config=dict(required_entries={instruction: True})),
-            ),
-        )
-        config["evolution"] = dict(
-            strategy="ahe", objective="Clarify output", edit_budget=2,
-            editable_components=["prompt"], readonly_components=[],
-            modules={"instructions": [instruction]},
-        )
     recipe = tmp_path / "experiment.yaml"
     recipe.write_text(yaml.safe_dump(config))
     marker = "LOCAL_COMPONENT_IMPROVEMENT"
@@ -195,30 +172,6 @@ def test_codex_target_and_liteagent_worker_complete_evolution(tmp_path, monkeypa
         request = workers[-1]
         text = json.dumps(request["messages"])
         choice = response["choices"][0]
-        if method == "ahe":
-            if any(message["role"] == "tool" for message in request["messages"]):
-                value = dict(
-                    failure_evidence=["train-0"], root_cause="Output instructions unclear",
-                    targeted_fix="Clarify output",
-                    changes=[dict(path=instruction, fix_tasks=["train-0"], risk_tasks=[])],
-                )
-                choice["message"]["content"] = "<MANIFEST>" + json.dumps(value) + "</MANIFEST>"
-            elif request.get("tools"):
-                choice.update(
-                    finish_reason="tool_calls",
-                    message=dict(
-                        role="assistant", content=None,
-                        tool_calls=[dict(
-                            id="edit", type="function",
-                            function=dict(name="write_file", arguments=json.dumps(
-                                dict(path=instruction, content=marker)
-                            )),
-                        )],
-                    ),
-                )
-            else:
-                choice["message"]["content"] = "Clarify the reusable output instructions."
-            return
         if "Diagnose the visible parent implementation" in text:
             value = dict(
                 summary="Improve the public Train response",

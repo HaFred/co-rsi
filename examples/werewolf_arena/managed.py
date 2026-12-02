@@ -38,15 +38,24 @@ def project(directory):
         if not facts or facts[-1]['kind'] != 'report':
             return None
         value = facts[-1]['report']
-        return dict(complete=value['complete'], balanced_win_rate=value['metrics'].get(role + '.balanced_win_rate'))
+        return dict(
+            complete=value["complete"],
+            balanced_win_rate=value["metrics"].get(role + ".balanced_win_rate"),
+        )
+
     index = 0
     while archive.get(f'runtime:attempt-{index}-group:finished'):
         value = journal.get(f'attempt-{index}-group:finished')
         decisions = {}
         for role, row in value['decisions'].items():
-            decisions[role] = dict(promoted=row['status'] == 'promoted', delivery=dict(status=row['status']),
-                baseline=scores('baseline' if index == 0 else f'attempt-{index}-group:baseline', role),
-                score=scores(f'attempt-{index}-agent-{role}:group-val', role))
+            decisions[role] = dict(
+                promoted=row["status"] == "promoted",
+                delivery=dict(status=row["status"]),
+                baseline=scores(
+                    "baseline" if index == 0 else f"attempt-{index}-group:baseline", role
+                ),
+                score=scores(f"attempt-{index}-agent-{role}:group-val", role),
+            )
         rounds.append(dict(round=index + 1, decisions=decisions))
         index += 1
     result = dict(rounds=rounds)
@@ -55,30 +64,84 @@ def project(directory):
     return result
 
 
-def recipe(source, *, rounds=10, games=6, optimize_seconds=1800, decision_seconds=120,
-           game_seconds=3600, optimizer_workers=2, rollout_workers=1, mode='native', role_agents=None):
+def recipe(
+    source,
+    *,
+    rounds=10,
+    games=6,
+    optimize_seconds=1800,
+    decision_seconds=120,
+    game_seconds=3600,
+    optimizer_workers=2,
+    rollout_workers=1,
+    mode="native",
+    role_agents=None,
+):
     if games < len(LANES) or games % len(LANES) or rounds < 1:
-        raise ValueError('Positive rounds and a multiple of the task seat count formal games required')
+        raise ValueError(
+            "Positive rounds and a multiple of the task seat count formal games required"
+        )
     agents = {}
     resource_directory = str(Path(source).resolve().parent / 'rollout-resources')
     for lane in LANES:
         name = lane['id']
-        agents[name] = dict(backend='command', command=sys.executable, args=[
-            '-m', 'corsi.adapters.workers.native_edit', '--backend', lane['backend'],
-            '--workspace', '{workspace}', '--prompt-file', '{prompt_file}', '--state-dir', '{state_dir}',
-            '--agent-id', name, '--editable', f'agents/{name}/harness.json',
-            '--seconds', str(optimize_seconds), '--tools-file', 'context/worker.json',
-            '--resource-directory', resource_directory, '--resource-slots', str(rollout_workers)],
-            env=['PYTHONPATH', 'PYTHONDONTWRITEBYTECODE', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'MODEL_NAME',
-                 'CORSI_JIUWEN_BACKEND'])
+        agents[name] = dict(
+            backend="command",
+            command=sys.executable,
+            args=[
+                "-m",
+                "corsi.adapters.workers.native_edit",
+                "--backend",
+                lane["backend"],
+                "--workspace",
+                "{workspace}",
+                "--prompt-file",
+                "{prompt_file}",
+                "--state-dir",
+                "{state_dir}",
+                "--agent-id",
+                name,
+                "--editable",
+                f"agents/{name}/harness.json",
+                "--seconds",
+                str(optimize_seconds),
+                "--tools-file",
+                "context/worker.json",
+                "--resource-directory",
+                resource_directory,
+                "--resource-slots",
+                str(rollout_workers),
+            ],
+            env=[
+                "PYTHONPATH",
+                "PYTHONDONTWRITEBYTECODE",
+                "OPENAI_API_KEY",
+                "OPENAI_BASE_URL",
+                "MODEL_NAME",
+                "CORSI_JIUWEN_BACKEND",
+            ],
+        )
 
     def ref(name):
         return dict(module='examples.werewolf_arena.task_adapter', name=name)
-    return dict(schema_version=1, name='werewolf-harness-group',
-        target=dict(source=str(Path(source).resolve()), include=['agents/**', 'context/**'],
-            adapter=dict(ref('Target'), config=dict(mode=mode, decision_seconds=decision_seconds,
-                game_seconds=game_seconds, resource_directory=resource_directory, resource_slots=rollout_workers))),
-        scope=dict(editable=['agents/**/harness.json'], readonly=['context/**']),
+    return dict(
+        schema_version=1,
+        name="werewolf-harness-group",
+        target=dict(
+            source=str(Path(source).resolve()),
+            include=["agents/**", "context/**"],
+            adapter=dict(
+                ref("Target"),
+                config=dict(
+                    mode=mode,
+                    decision_seconds=decision_seconds,
+                    game_seconds=game_seconds,
+                    resource_directory=resource_directory,
+                    resource_slots=rollout_workers,
+                ),
+            ),
+        ),
+        scope=dict(editable=["agents/**/harness.json"], readonly=["context/**"]),
         orchestrator=dict(
             use='artifact_group',
             config=dict(
@@ -96,26 +159,42 @@ def recipe(source, *, rounds=10, games=6, optimize_seconds=1800, decision_second
                         role_agents=role_agents or agents,
                     ),
                 ),
-                filter=dict(use='syntax_check'),
+                filter=dict(use='resource_guard'),
                 gate=dict(
-                    use='group_lexicographic',
-                    config=dict(criteria=[dict(metric='{agent}.balanced_win_rate', direction='maximize')]),
+                    use="group_lexicographic",
+                    config=dict(
+                        criteria=[dict(metric="{agent}.balanced_win_rate", direction="maximize")]
+                    ),
                 ),
             ),
         ),
-        loop=dict(max_attempts=rounds, stage_timeout=optimize_seconds + 180, max_retries=0,
-            concurrency=dict(max_operator_calls=max(optimizer_workers, rollout_workers),
-                             max_active_workers=max(optimizer_workers * 2, rollout_workers, 4))),
-        evaluation=dict(benchmark=dict(ref('Benchmark'), config=dict(cohorts=games // len(LANES))),
-            primary_metric=LANES[0]['id'] + '.balanced_win_rate', execution_timeout=game_seconds + 30,
-            grading_timeout=15, total_timeout=max((game_seconds + 60) * games, 600), recovery=dict(max_retries=0)))
+        loop=dict(
+            max_attempts=rounds,
+            stage_timeout=optimize_seconds + 180,
+            max_retries=0,
+            concurrency=dict(
+                max_operator_calls=max(optimizer_workers, rollout_workers),
+                max_active_workers=max(optimizer_workers * 2, rollout_workers, 4),
+            ),
+        ),
+        evaluation=dict(
+            benchmark=dict(ref("Benchmark"), config=dict(cohorts=games // len(LANES))),
+            primary_metric=LANES[0]["id"] + ".balanced_win_rate",
+            execution_timeout=game_seconds + 30,
+            grading_timeout=15,
+            total_timeout=max((game_seconds + 60) * games, 600),
+            recovery=dict(max_retries=0),
+        ),
+    )
 
 
 async def evolve(output, *, rounds=10, optimize_seconds=1800, evaluation_games=6,
                  decision_seconds=120, game_seconds=3600, stop=None, on_progress=None, on_game=None,
                  match_workers=1, optimizer_workers=2, warmup_from=None):
     if warmup_from is not None:
-        raise ValueError('Legacy warmup reuse is not a managed group resume; use the saved Recipe run instead')
+        raise ValueError(
+            "Legacy warmup reuse is not a managed group resume; use the saved Recipe run instead"
+        )
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     source = output / 'task'
@@ -124,9 +203,16 @@ async def evolve(output, *, rounds=10, optimize_seconds=1800, evaluation_games=6
     runtime = json.loads(runtime_file.read_text(encoding='utf-8'))
     runtime.update(decision_seconds=decision_seconds, game_seconds=game_seconds)
     runtime_file.write_text(json.dumps(runtime, ensure_ascii=False, indent=2), encoding='utf-8')
-    config = recipe(source, rounds=rounds, games=evaluation_games, optimize_seconds=optimize_seconds,
-        decision_seconds=decision_seconds, game_seconds=game_seconds, optimizer_workers=optimizer_workers,
-        rollout_workers=match_workers)
+    config = recipe(
+        source,
+        rounds=rounds,
+        games=evaluation_games,
+        optimize_seconds=optimize_seconds,
+        decision_seconds=decision_seconds,
+        game_seconds=game_seconds,
+        optimizer_workers=optimizer_workers,
+        rollout_workers=match_workers,
+    )
     path = output / 'recipe.yaml'
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding='utf-8')
     report = dict(status='running', rounds=[], active=dict(phase='managed_prepare'),

@@ -34,11 +34,11 @@ def validate_scoped_resources(files, changed, *, parent=None, editable=None):
             prompts.update(selections.get("prompts", {}))
             for path in prompts.values():
                 # Hidden fixed files are not part of this Guardrail's view.
-                # Declared editable prompt paths, including future paths, are.
+                # Resolved editable and readonly paths count even when absent.
                 visible = (
                     path in parent
                     or path in files
-                    or editable(path) == "editable"
+                    or editable(path) in ("editable", "readonly")
                 )
                 if visible and not files.get(path):
                     raise ValueError("Selected prompt missing or empty: " + path)

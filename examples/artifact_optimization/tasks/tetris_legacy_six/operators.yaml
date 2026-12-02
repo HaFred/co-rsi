@@ -35,7 +35,7 @@ orchestrator:
             tools: [read_file, write_file, list_files, bash]
             allow_local_execution: true  # Opt-in only for the dedicated experiment container.
             shell_type: bash
-    filter: {use: syntax_check}  # Generic validity only; training evidence is audited by the task.
+    filter: {use: resource_guard}  # Generic validity only; training evidence is audited by the task.
     gate:
       use: group_lexicographic
       config:

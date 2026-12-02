@@ -23,7 +23,7 @@ def test_legacy_binding_exports_still_accept_original_keywords():
         require_active_benchmark(reference=wrapped)
 
     operators = {
-        "rollout": {"module": "library.operators.rollout.epoch_batch", "name": "EpochBatchSampler"},
+        "rollout": {"module": "library.common.operators.rollout.epoch_batch", "name": "EpochBatchSampler"},
         "gate": {"use": "ahe_attribution_gate"},
     }
     normalize_legacy_jiuwen_bindings(experiment={

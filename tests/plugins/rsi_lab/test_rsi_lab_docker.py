@@ -2,7 +2,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Opt-in real Docker acceptance through the Lab request router.
 
-CORSI_LAB_TEST_IMAGE=corsi-rsi-lab:acceptance python -m pytest tests/plugins/test_rsi_lab_docker.py
+CORSI_LAB_TEST_IMAGE=corsi-rsi-lab:acceptance python -m pytest tests/plugins/rsi_lab/test_rsi_lab_docker.py
 No credentials, dataset download, real model, or production registry changes.
 """
 
@@ -59,9 +59,10 @@ def test_concurrent_interrupt_resume_and_cold_gateway_view(tmp_path, monkeypatch
         PROJECT / "library", root / "library", ignore=shutil.ignore_patterns("__pycache__")
     )
     shutil.copy(
-        PROJECT / "tests/support/rsi_lab_acceptance.py", root / "library/rsi_lab_acceptance.py"
+        Path(__file__).with_name("docker_acceptance_components.py"),
+        root / "library/rsi_lab_acceptance.py",
     )
-    with (root / "library/orchestrators/__init__.py").open("a") as stream:
+    with (root / "library/common/orchestrators/__init__.py").open("a") as stream:
         stream.write('\nBUILTINS["lab_acceptance"] = "library.rsi_lab_acceptance"\n')
     (root / "examples").mkdir()
     shutil.copy(

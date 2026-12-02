@@ -4,7 +4,7 @@ title: Agent 正式接入组件规约
 type: S
 author: longyongliu
 author_email: longyongliu@huawei.com
-updated: '2026-11-30'
+updated: '2026-12-01'
 modules:
 - src/corsi/agents
 - src/corsi/adapters/targets/harness
@@ -27,7 +27,7 @@ files:
 - src/corsi/substrate/sandbox/gateways/messages.py
 - src/corsi/adapters/workers/codex.py
 - src/corsi/substrate/sandbox/gateways/responses.py
-- library/operators/filter/codex.py
+- library/common/operators/filter/resource_guard.py
 - src/corsi/agents/jiuwenswarm/runtime/run_agent.py
 - src/corsi/agents/jiuwenswarm/runtime/output.py
 - src/corsi/agents/jiuwenswarm/runtime/profile.py
@@ -62,12 +62,12 @@ files:
 - src/corsi/agents/liteagent/runner.py
 - src/corsi/adapters/workers/workspace/candidate_bridge.py
 - src/corsi/adapters/workers/client.py
-- library/operators/diagnose/native_agent.py
-- library/operators/optimize/native_agent.py
+- library/common/operators/diagnose/native_agent.py
+- library/common/operators/optimize/native_agent.py
 - src/corsi/adapters/workers/response.py
 - src/corsi/orchestration/worker_capability.py
 - src/corsi/orchestration/native_worker.py
-- library/operators/gate/agent_gate.py
+- library/common/operators/gate/agent_gate.py
 - src/corsi/run/harness.py
 - src/corsi/agents/assets.py
 - src/corsi/agents/environment.py
@@ -214,7 +214,7 @@ run/preflight 时限、max_turns、max_tokens 与环境变量名列表。模型�
 `best_effort` 表示恢复 Jiuwen 原生历史并验证持久消息数，不保证模型收到完整且未经压缩的历史。
 当前 Driver 不具备完整消息观测及压缩控制能力，故 `full_required` 派发前拒绝。
 时限包含源码检查、原生查询、模型/API 等待、进程退出和清理；外层 Optimize/stage/total 时限仍有权提前终止。
-配置示例与各层时限开销见 `library/recipes/continuous_session.yaml` 和 `library/README.md`。
+配置示例与各层时限开销见 `examples/jiuwenswarm_harness/continuous_session.yaml` 和 `library/README.md`。
 
 已派发调用的恢复须沿原原生会话与已核对身份；新逻辑尝试仍须通过 Manager 的状态和重复身份检查。后端协议支持重连时，由 Worker 核对回执并在原调用身份下重连。当前 Jiuwen Driver 通过已确认回执复用原生会话处理下一轮；已派发且终态不明的 attempt 保持 blocked。Kernel 的重派许可独立按 S_07 检查。 [会话管理器](../../../../src/corsi/adapters/workers/continuous_session/manager.py) · [Driver 测试](../../../../tests/adapters/workers/continuous_session/test_continuous_session_driver.py) · [进程恢复测试](../../../../tests/integration/recovery/test_continuous_session.py)
 
@@ -328,7 +328,7 @@ Target按agent.yaml的skills选择零个/多个原生Skill，tools只准入已�
 
 qa_skill_v1保留identity/safety/output/memory_forbidden，选中Skill时另保留原生skills段。部署清单及准备与执行身份还包含 `runtime/skill_tools.py`。Task manifest冻结本次复制的Skill文件集合、每份原字节SHA及实际工具集合。库根的原生skills_state.json不是Skill资源，不进入白名单，也不可读。实际读取和模型输入前重复比较；允许合法assistant/tool对话，公开题面、原生Safety和完整系统提示仍按§12核验。
 
-原生工具前置Rail只准入已公布的本次Skill文件绝对路径，拒绝其他文件、../、符号链接和篡改。拒绝使用逐调用skip/force-finish，标记失败审计，最终工具输入transform再次校验并AbortError阻断。JiuwenResourceGuard按可见Scope检查资源语法、Skill名称与所在目录一致、有效description/正文以及受限agent选择，不额外固定两个文件；LF/CRLF解析不改变字节。组件/AHE补丁阶段由可信装配指定resource_backend=jiuwenswarm，使用对应agent.yaml契约，Worker或候选不能用字段切换校验器；LiteAgent缺省形态不变。AHE依原Scope支持增删并保留manifest/Diff校验。GEPA/ACE/OPRO仍仅修改单一instruction对象。
+原生工具前置Rail只准入已公布的本次Skill文件绝对路径，拒绝其他文件、../、符号链接和篡改。拒绝使用逐调用skip/force-finish，标记失败审计，最终工具输入transform再次校验并AbortError阻断。ResourceGuard 绑定 JiuwenSwarm 后按可见 Scope检查资源语法、Skill名称与所在目录一致、有效description/正文以及受限agent选择，不额外固定两个文件；LF/CRLF解析不改变字节。组件/AHE补丁阶段由可信装配指定resource_backend=jiuwenswarm，使用对应agent.yaml契约，Worker或候选不能用字段切换校验器；LiteAgent缺省形态不变。AHE依原Scope支持增删并保留manifest/Diff校验。当前 GEPA、ACE 和 OPRO Harness Experiment 开放 Target 注册的单一指令文件。OPRO 的直接 Recipe 支持 Target 消费的多文件 Scope。
 
 沿用原六Benchmark及三条transfer入口，不保留独立*-skill Harness/Benchmark配置。迁移显式选择实际组件，当前模板为prompt/skill/config，复制选中资源原字节及来源；目标只评分Test、零Worker。新条件须使用相同资源、工具、数据、模型和预算的独立基线，旧qa_text_v1成绩不替代。设计依据为[JiuwenSwarm 资源加载](../../designs/active/D-20261125-1040-official-harness-integration/design.md#31-liteagent-与-jiuwenswarm-的资源加载)。
 

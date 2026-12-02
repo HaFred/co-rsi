@@ -18,10 +18,10 @@ from corsi.substrate.sandbox.docker_api import DockerAPI, DockerError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
-from tests.support.experiment_configs import write_config
+from tests.run.experiment_configurations import write_config
 from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
-from tests.support.task_container import address
+from tests.integration.sandbox.container_resources import address
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a prepared Docker image"
@@ -249,7 +249,7 @@ def test_managed_native_worker_recovery_uses_execution_ownership(
             }.items():
                 monkeypatch.setenv(name, value)
             executor = ProcessExecutor(tmp_path / "executions")
-            operator = dict(module="tests.support.sandbox_broker", name="NativeWorkerRecoveryProbe")
+            operator = dict(module=__name__, name="NativeWorkerRecoveryProbe")
             marker = tmp_path / "delivery-taken"
             args = [image, str(marker)] if recovery_point == "delivery" else [image]
 
@@ -410,7 +410,8 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
 
     from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
-    from tests.support.resource_evolution import SyntheticBenchmark, synthetic_source_plan
+    from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
+    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
     from tools.verify_experiment_pair import verify
 
     dataset = {}
@@ -644,3 +645,23 @@ for path in Path('/state').glob('*.json'):
             assert_removed(DockerAPI(), record["resources"])
         if not automatic:
             assert (worker_receipts > 0) == container_worker
+
+
+class NativeWorkerRecoveryProbe:
+    @staticmethod
+    def run(image, marker=None):
+        import asyncio
+        from pathlib import Path
+
+        from corsi.adapters.workers.client import AgentClient
+
+        worker = AgentClient(
+            container_image=image, reasoning_effort="high", max_turns=1, timeout=30
+        )
+        result = asyncio.run(worker.invoke(instruction="Answer with 42."))
+        if result["error"]:
+            raise RuntimeError(result["error"])
+        if marker is not None:
+            Path(marker).write_text(result["sandbox"]["execution_id"])
+            time.sleep(60)
+        return result["output"].strip()

@@ -7,10 +7,14 @@ import json
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
-from tests.support.advanced_operators import advanced_config
+from tests.integration.pipelines.advanced_pipeline import advanced_config
 from tests.support.recipe import journal
+from pathlib import Path
+from corsi.contracts.models import Decision
+from corsi.substrate.configuration import fields
+from library.common.operators.gate.retention_cost_gate import RetentionCostGate
 
-MODULE = "tests.support.pairwise_hook"
+MODULE = __name__
 
 
 def paired_config(recipe_config, *, outcome="candidate_win", gate="PairedGate"):
@@ -88,3 +92,56 @@ def test_gate_without_decide_paired_falls_back_to_decide(recipe_config, tmp_path
         result = run.run()
     assert result["attempts"][0]["terminal"]["event"]["status"] == "promoted"
     assert len(calls(tmp_path / "run")) == 1
+
+
+class Evaluator:
+    retry_safe = True
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, dict(outcome="candidate_win"))
+
+    @classmethod
+    def from_runtime(cls, config, runtime):
+        return cls(runtime["directory"], config["outcome"], runtime["benchmark_config"])
+
+    def __init__(self, directory, outcome, benchmark_config):
+        self.directory, self.outcome, self.benchmark_config = (
+            Path(directory),
+            outcome,
+            benchmark_config,
+        )
+
+    def compare(self, parent, candidate, *, context):
+        with (self.directory / "pairwise-calls.jsonl").open("a") as stream:
+            stream.write(
+                json.dumps(
+                    dict(
+                        parent=parent,
+                        candidate=candidate,
+                        context=context,
+                        benchmark_config=self.benchmark_config,
+                    )
+                )
+                + "\n"
+            )
+        return dict(
+            outcome=self.outcome,
+            token_usage=dict(
+                provider="test",
+                model="pairwise",
+                usage=dict(input_tokens=5, output_tokens=5),
+                granularity="aggregate",
+                call_count=2,
+            ),
+        )
+
+
+class PairedGate(RetentionCostGate):
+    """Retention Gate that additionally requires the pairwise outcome ``candidate_win``."""
+
+    def decide_paired(self, candidate_gate, parent_gate, pairwise, ctx):
+        if pairwise["outcome"] != "candidate_win":
+            return Decision(False, "reject:pairwise=" + pairwise["outcome"])
+        decision = self.decide(candidate_gate, parent_gate, ctx)
+        return Decision(decision.accepted, decision.reason + ";pairwise=" + pairwise["outcome"])

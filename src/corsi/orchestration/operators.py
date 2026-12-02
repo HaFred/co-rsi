@@ -6,7 +6,7 @@ import json
 from functools import partial
 
 from corsi.contracts.interfaces import DiagnoseContext, FilterContext, GateContext, OptimizeContext
-from corsi.contracts.models import VersionSummary, ScopeView
+from corsi.contracts.models import VersionSummary, ScopeView, screened_versions
 from corsi.contracts.validation import (
     InvalidEvaluationResult,
     validate_selection, validate_rollout_plan, validate_diagnosis,
@@ -67,13 +67,20 @@ class OperatorBindings:
                                                       evaluation_id=plan.reuse_result_id))
             # Preserve the established reference consumed by history queries.
             if key == f"{item['attempt']}:rollout":
-                kernel.journal.put(f"{item['attempt']}:rollout-reference",
-                                   dict(run_id=kernel.archive.run_id, evaluation_id=plan.reuse_result_id))
+                kernel.journal.put(
+                    f"{item['attempt']}:rollout-reference",
+                    dict(run_id=kernel.archive.run_id, evaluation_id=plan.reuse_result_id),
+                )
         else:
             evaluation_id = (f"{item['attempt']}:train" if key == f"{item['attempt']}:rollout"
                              else f"{key}:train")
-            report = kernel.evaluate(item.get("evaluation_id", evaluation_id), item["parent"],
-                                      "train", item.get("evaluation_attempt", item["attempt"]), plan.task_ids)
+            report = kernel.evaluate(
+                item.get("evaluation_id", evaluation_id),
+                item["parent"],
+                "train",
+                item.get("evaluation_attempt", item["attempt"]),
+                plan.task_ids,
+            )
         validate_train_feedback(report, parent_id=item["parent"], conditions=report["conditions"])
         return report
 
@@ -87,20 +94,32 @@ class OperatorBindings:
         parent = self.kernel.snapshots.load(item["parent"])
         view = self.kernel.snapshots.view(parent, self.kernel.scope)
         report = item["report"]
-        validate_train_feedback(report, parent_id=parent.snapshot_id, conditions=report["conditions"])
-        limited = getattr(operator_class(self.kernel.operators["diagnose"]), "train_only_context", False)
+        validate_train_feedback(
+            report, parent_id=parent.snapshot_id, conditions=report["conditions"]
+        )
+        limited = getattr(
+            operator_class(self.kernel.operators["diagnose"]), "train_only_context", False
+        )
         inputs = dict(item["ctx"].inputs)
         if "joint_branches" in item:
             branches, views, indices = [], [], {}
             for row in item["joint_branches"]:
                 source = self.kernel.snapshots.load(row["parent"])
-                validate_train_feedback(row["report"], parent_id=source.snapshot_id, conditions=report["conditions"])
+                validate_train_feedback(
+                    row["report"], parent_id=source.snapshot_id, conditions=report["conditions"]
+                )
                 if source.snapshot_id not in indices:
                     indices[source.snapshot_id] = len(views)
                     views.append(self.kernel.snapshots.view(source, self.kernel.scope))
-                branches.append(dict(branch_slot=row["branch_slot"], parent=row["parent"],
-                    view_index=indices[source.snapshot_id], selection_reason=row["selection_reason"],
-                    feedback=operator_feedback(row["report"])))
+                branches.append(
+                    dict(
+                        branch_slot=row["branch_slot"],
+                        parent=row["parent"],
+                        view_index=indices[source.snapshot_id],
+                        selection_reason=row["selection_reason"],
+                        feedback=operator_feedback(row["report"]),
+                    )
+                )
             shared = set()
             for path, content in view.files.items():
                 if not path.startswith("context/"):
@@ -108,34 +127,58 @@ class OperatorBindings:
                 if all(branch_view.files.get(path) == content for branch_view in views):
                     shared.add(path)
             compact = tuple(
-                ScopeView(branch_view.snapshot_id, {
-                    path: content for path, content in branch_view.files.items() if path not in shared
-                })
+                ScopeView(
+                    branch_view.snapshot_id,
+                    {
+                        path: content
+                        for path, content in branch_view.files.items()
+                        if path not in shared
+                    },
+                )
                 for branch_view in views
             )
-            inputs.update(joint_branches=branches, joint_parent_views=compact, joint_shared_context=True)
-        ctx = DiagnoseContext(call_id=item["attempt"], config=self._operator_config(item, "diagnose"),
-                              experiences=() if limited else self.kernel.experiences(), inputs=inputs)
+            inputs.update(
+                joint_branches=branches, joint_parent_views=compact, joint_shared_context=True
+            )
+        ctx = DiagnoseContext(
+            call_id=item["attempt"],
+            config=self._operator_config(item, "diagnose"),
+            experiences=() if limited else self.kernel.experiences(),
+            inputs=inputs,
+        )
         return item["attempt"], [view, operator_feedback(item["report"]), ctx], parent
 
     def _validate_diagnose(self, value, item):
         parent = self.kernel.snapshots.load(item["parent"])
-        result = validate_diagnosis(value, parent_id=item["parent"],
-                                 task_ids=tuple(t[0] for t in item["report"]["conditions"]["tasks"]),
-                                 paths=tuple(self.kernel.snapshots.view(parent, self.kernel.scope).files))
+        result = validate_diagnosis(
+            value,
+            parent_id=item["parent"],
+            task_ids=tuple(t[0] for t in item["report"]["conditions"]["tasks"]),
+            paths=tuple(self.kernel.snapshots.view(parent, self.kernel.scope).files),
+        )
         if "joint_branches" in item:
             validate_joint_diagnosis(result, item["joint_branches"])
         return result
 
     def _optimize(self, item):
-        limited = getattr(operator_class(self.kernel.operators["optimize"]), "train_only_context", False)
-        ctx = OptimizeContext(call_id=item["attempt"],
-                            config=dict(
-                                self._operator_config(item, "optimize"), scope=json.dumps(self.kernel.config["scope"])
-                            ),
-                            history=() if limited else item["history"],
-                            experiences=() if limited else self.kernel.experiences(), inputs=item["ctx"].inputs)
-        return item["attempt"], [None, item["diagnosis"], ctx], self.kernel.snapshots.load(item["parent"])
+        limited = getattr(
+            operator_class(self.kernel.operators["optimize"]), "train_only_context", False
+        )
+        ctx = OptimizeContext(
+            call_id=item["attempt"],
+            config=dict(
+                self._operator_config(item, "optimize"),
+                scope=json.dumps(self.kernel.config["scope"]),
+            ),
+            history=() if limited else item["history"],
+            experiences=() if limited else self.kernel.experiences(),
+            inputs=item["ctx"].inputs,
+        )
+        return (
+            item["attempt"],
+            [None, item["diagnosis"], ctx],
+            self.kernel.snapshots.load(item["parent"]),
+        )
 
     def _filter(self, item):
         kernel = self.kernel
@@ -144,23 +187,39 @@ class OperatorBindings:
         parent_view = kernel.snapshots.view(parent, kernel.scope)
         candidate_view = kernel.snapshots.view(candidate, kernel.scope)
         inputs = dict(item["ctx"].inputs)
-        if getattr(operator_class(kernel.operators["filter"]), "comparison_inputs", False):
+        if self.compares_candidate_values():
             inputs.update(self._comparison_inputs(item, candidate_view))
         diff = decode(item["mutation"]["diff"])
         feedback = validation_feedback if item.get("group_validation") else operator_feedback
         report = feedback(item["report"])
         context = FilterContext(
             call_id=item["attempt"], config=item["ctx"].config, inputs=inputs,
-            history=kernel.change_history(item["history"]),
+            scope=kernel.scope.spec, history=kernel.change_history(item["history"]),
         )
         return item["attempt"], [parent_view, candidate_view, diff, report, context], parent
 
+    def compares_candidate_values(self):
+        binding = self.kernel.operators["filter"]
+        return getattr(operator_class(binding), "comparison_inputs", False)
+
     def _comparison_inputs(self, item, candidate):
         kernel = self.kernel
-        refs = item.get("comparison_versions", (item["parent"],))
+        # Preserve explicit method reference sets. Generic flows compare against
+        # the parent and prior candidates that reached formal evaluation.
+        refs = item.get("comparison_versions")
+        if refs is None:
+            refs = (
+                kernel.journal.get("run")["root_id"], item["parent"],
+                *screened_versions(item["history"]),
+            )
+        refs = tuple(dict.fromkeys((*refs, *item.get("screened_siblings", ()))))
         views = [kernel.snapshots.view(kernel.snapshots.load(ref), kernel.scope) for ref in refs]
-        obj = kernel.operators["optimize"].get("config", {}).get("optimization_object", {})
-        paths = obj.get("paths")
+        paths = item.get("comparison_paths")
+        obj = (
+            kernel.operators["optimize"].get("config", {}).get("optimization_object", {})
+            if paths is None else {}
+        )
+        paths = obj.get("paths", paths)
         if paths is None:
             paths = set().union(candidate.files, *(view.files for view in views))
         paths = sorted(path for path in paths if kernel.scope.resolve(path) == "editable")
@@ -174,19 +233,27 @@ class OperatorBindings:
                 result[path] = content
             return result
 
-        return dict(candidate_values=values(candidate), reference_values=[values(view) for view in views])
+        return dict(
+            candidate_values=values(candidate), reference_values=[values(view) for view in views]
+        )
 
     def _gate(self, item):
         child, parent = item["child_report"], item["parent_report"]
         feedback = validation_feedback
         if item.get("full_feedback", False):
-            validate_train_feedback(parent, parent_id=item["parent"], conditions=parent["conditions"])
-            validate_train_feedback(child, parent_id=child["snapshot_id"], conditions=parent["conditions"])
+            validate_train_feedback(
+                parent, parent_id=item["parent"], conditions=parent["conditions"]
+            )
+            validate_train_feedback(
+                child, parent_id=child["snapshot_id"], conditions=parent["conditions"]
+            )
             if not parent["complete"] or not child["complete"]:
                 raise InvalidEvaluationResult("Train Gate requires complete comparable feedback")
             feedback = operator_feedback
         context = item["ctx"]
-        gate_context = GateContext(call_id=context.call_id, config=context.config, inputs=context.inputs)
+        gate_context = GateContext(
+            call_id=context.call_id, config=context.config, inputs=context.inputs
+        )
         args = [feedback(child), feedback(parent), gate_context]
         paired = self.kernel.config.get("pairwise")
         if paired is not None:

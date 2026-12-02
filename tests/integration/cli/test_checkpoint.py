@@ -9,16 +9,17 @@ import os
 import pytest
 import yaml
 
-from tests.integration.cli.test_cli import checked, contents
-from tests.integration.pipelines.test_gepa_search import gepa_config as gepa_config
+from tests.integration.cli.commands import checked, contents
+from tests.integration.pipelines.gepa_scoring import gepa_config as gepa_config
+from corsi.substrate.configuration import fields
+from tests.support.recipe_components import Benchmark, Target
 
 
 @pytest.mark.usefixtures("local_component_checks")
-def test_batch_checkpoint_and_candidate_branch(recipe_config, tmp_path):
+def test_multi_candidate_checkpoint_and_candidate_branch(recipe_config, tmp_path):
     recipe_config["loop"]["max_attempts"] = 2
-    recipe_config["orchestrator"]["use"] = "batch"
+    recipe_config["orchestrator"]["use"] = "multi_candidate"
     recipe_config["orchestrator"]["config"] = {"candidate_count": 2}
-    recipe_config["orchestrator"]["operators"]["score"] = {"use": "full_train_batch_scorer"}
     recipe = tmp_path / "recipe.yaml"
     recipe.write_text(yaml.safe_dump(recipe_config))
     source = tmp_path / "source"
@@ -84,7 +85,7 @@ def test_checkpoint_commit_window_and_destination_conflict(recipe_config, tmp_pa
     source = tmp_path / "source"
     destination = tmp_path / "destination"
     recipe_config["orchestrator"]["operators"]["optimize"] = {
-        "module": "tests.support.recipe_components", "name": "WorkspaceEdit",
+        "module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit",
     }
     recipe = normalize_recipe(recipe_config, base_dir=tmp_path)
     with create_run(recipe, run_dir=source) as run:
@@ -129,7 +130,7 @@ def test_checkpoint_commit_window_and_destination_conflict(recipe_config, tmp_pa
         overrides=dict(
             loop=dict(max_attempts=2),
             orchestrator=dict(
-                use="batch", operators=dict(score=dict(use="full_train_batch_scorer")),
+                use="multi_candidate",
             ),
         ),
     )
@@ -159,7 +160,7 @@ def test_storage_is_bound_to_selected_round(recipe_config, tmp_path):
     source = tmp_path / "long-run"
     recipe_config["loop"].update(max_attempts=80, total_timeout=None)
     recipe_config["orchestrator"]["operators"]["optimize"] = {
-        "module": "tests.support.recipe_components", "name": "WorkspaceEdit",
+        "module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit",
     }
     (tmp_path / "seed/solver.py").write_text("def solve():\n    return 3\n")
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
@@ -204,11 +205,11 @@ def test_method_branch_matches_natural_continuation(method, request, tmp_path):
     if method == "population":
         config = request.getfixturevalue("gepa_config")
     elif method == "ace":
-        from tests.integration.pipelines.test_ace_search import ace_recipe
+        from tests.integration.pipelines.ace_recipe import ace_recipe
 
         config = ace_recipe(request.getfixturevalue("recipe_config"), tmp_path, "online")
     else:
-        from tests.support.rrsi import recipe
+        from tests.integration.pipelines.rrsi_recipe import recipe
 
         config = recipe(tmp_path)
     source = tmp_path / "natural"
@@ -247,15 +248,14 @@ def test_method_branch_matches_natural_continuation(method, request, tmp_path):
 
 
 @pytest.mark.usefixtures("local_component_checks")
-def test_batch_overrides_candidate_count_and_regrades_only_inherited_pool(recipe_config, tmp_path):
+def test_multi_candidate_overrides_candidate_count_and_regrades_only_inherited_pool(recipe_config, tmp_path):
     from corsi.checkpoint import branch, catalog
     from corsi.kernel.assembly import create_run, resume_run
     from corsi.kernel.recipe import normalize_recipe
 
     flow = recipe_config["orchestrator"]
-    flow["use"], flow["config"] = "batch", {"candidate_count": 4}
-    flow["operators"]["score"] = {"use": "full_train_batch_scorer"}
-    flow["operators"]["optimize"] = {"module": "tests.support.recipe_components", "name": "WorkspaceEdit"}
+    flow["use"], flow["config"] = "multi_candidate", {"candidate_count": 4}
+    flow["operators"]["optimize"] = {"module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit"}
     source = tmp_path / "source"
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
         run.run()
@@ -265,7 +265,7 @@ def test_batch_overrides_candidate_count_and_regrades_only_inherited_pool(recipe
     overrides = dict(
         orchestrator=dict(config=dict(candidate_count=8)),
         loop=dict(max_attempts=2),
-        evaluation=dict(benchmark=dict(module="tests.support.recipe_components", name="AlternateBenchmark",
+        evaluation=dict(benchmark=dict(module=__name__, name="AlternateBenchmark",
                                   config=dict(log=str(tmp_path / "new-prepare.log")))),
     )
     preview = branch.preview(source, selection=point, overrides=overrides)
@@ -286,20 +286,19 @@ def test_batch_overrides_candidate_count_and_regrades_only_inherited_pool(recipe
 
 
 @pytest.mark.usefixtures("local_component_checks")
-def test_batch_uses_current_consumer_conditions_after_same_binding_upgrade(recipe_config, tmp_path, monkeypatch):
+def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upgrade(recipe_config, tmp_path, monkeypatch):
     from corsi.checkpoint import branch, catalog
     from corsi.kernel.assembly import create_run, resume_run
     from corsi.kernel.recipe import normalize_recipe
     from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 
     monkeypatch.delenv("CORSI_TEST_GRADER_REVISION", raising=False)
-    recipe_config["evaluation"]["benchmark"]["name"] = "VersionedBenchmark"
-    recipe_config["target"]["adapter"]["name"] = "VersionedTarget"
+    recipe_config["evaluation"]["benchmark"].update(module=__name__, name="VersionedBenchmark")
+    recipe_config["target"]["adapter"].update(module=__name__, name="VersionedTarget")
     flow = recipe_config["orchestrator"]
-    flow["use"], flow["config"] = "batch", {"candidate_count": 2}
-    flow["operators"]["score"] = {"use": "full_train_batch_scorer"}
+    flow["use"], flow["config"] = "multi_candidate", {"candidate_count": 2}
     flow["operators"]["optimize"] = {
-        "module": "tests.support.recipe_components", "name": "WorkspaceEdit",
+        "module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit",
     }
     source = tmp_path / "source"
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
@@ -353,14 +352,14 @@ def test_tree_checkpoint_preserves_frontier_lineage_and_next_round(recipe_config
     from corsi.kernel.execution.supervisor import decode
     from corsi.kernel.recipe import normalize_recipe
 
-    components = "tests.support.recipe_components"
+    components = __name__
     recipe_config["target"]["adapter"] = dict(module=components, name="TreeScoreTarget")
     recipe_config["loop"].update(max_attempts=2, concurrency=dict(max_operator_calls=2, max_active_workers=2))
     flow = recipe_config["orchestrator"]
     flow.update(use="tree_exploration", config=dict(parents_per_round=2, optimization_workers=2))
     flow["operators"].update(
         select=dict(use="batch_function_selector", config=dict(
-            count=2, function=dict(module="library.operators.select.quality_exploration", name="select_parents"),
+            count=2, function=dict(module="library.common.operators.select.quality_exploration", name="select_parents"),
         )),
         rollout=dict(use="cached_failure_sampler", config=dict(
             sample_size=1, exploration_fraction=0.0, success_threshold=2.0,
@@ -441,3 +440,94 @@ def test_tree_checkpoint_preserves_frontier_lineage_and_next_round(recipe_config
         assert new_root.parent_id is None
         run.run()
         assert run._kernel.journal.get("round-0:plan")["versions"] == [run.root_id]
+
+
+class AlternateBenchmark(Benchmark):
+    grader_id = "recipe-test-alternate-grader"
+
+
+
+class VersionedBenchmark(Benchmark):
+    def __init__(self):
+        import os
+
+        self.revision = os.environ.get("CORSI_TEST_GRADER_REVISION")
+        if self.revision == "changed-conditions":
+            self.grader_id += "-new-protocol"
+
+    def grade(self, task, output, *, timeout):
+        if self.revision == "compatible-upgrade":
+            return {"score": float(output["output"])}
+        return super().grade(task, output, timeout=timeout)
+
+    @classmethod
+    def prepare(cls, config, context):
+        prepared = super().prepare(config, context)
+        prepared["conditions"]["grader_id"] = cls().grader_id
+        return prepared
+
+    @classmethod
+    def from_runtime(cls, config, runtime):
+        instance = super().from_runtime(config, runtime)
+        if instance.grader_id != runtime["conditions"]["grader_id"]:
+            raise ValueError("Grader no longer consumes these prepared resources")
+        return instance
+
+
+
+class VersionedTarget(Target):
+    @property
+    def allow_failure_scores(self):
+        import os
+
+        return os.environ.get("CORSI_TEST_GRADER_REVISION") == "changed-target"
+
+
+
+class TreeScoreTarget(Target):
+    def execute(self, snapshot_id, task, *, timeout):
+        import re
+
+        from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
+
+        snapshots = SnapshotStore(self.runtime["directory"], FileRules(lambda _: True, "tree-test"))
+        solver = snapshots.load(snapshot_id).files["solver.py"]
+        score = int(re.search(rb"return (\d+)", solver).group(1))
+        return dict(status="completed", output=score, elapsed=0.01)
+
+
+
+class TreeJointDiagnosis:
+    joint_parents = True
+    provided_plan_formats = ("joint-diagnosis-v1",)
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, {})
+
+    def diagnose(self, parent, rollout, ctx):
+        from corsi.contracts.models import DiagnosisReport
+
+        comparison = "Compare each parent's public Train report"
+        directions = [
+            dict(
+                branch_slot=row["branch_slot"], parent_snapshot_id=row["parent"],
+                direction=f"Explore slot {row['branch_slot']}",
+                rationale="Different solver alternatives", verification_plan="Score solver",
+            )
+            for row in ctx.inputs["joint_branches"]
+        ]
+        return DiagnosisReport(parent.snapshot_id, comparison, plan=json.dumps(
+            dict(format="joint-diagnosis-v1", comparison=comparison, directions=directions),
+        ))
+
+
+
+class TreeSlotEdit:
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, {})
+
+    def optimize(self, candidate, diagnosis, ctx):
+        if ctx.call_id == "attempt-0-branch-0":
+            candidate.write_bytes("solver.py", b"def solve():\n    return 2\n")

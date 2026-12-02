@@ -13,7 +13,7 @@ import yaml
 from corsi.cli import main
 from corsi.run import experiment_run as workflow
 from corsi.run.experiment import load_experiment
-from tests.support.harness import prepare
+from tests.agents.smoke_recipe import prepare
 from tests.support.liteagent_http import provider
 
 

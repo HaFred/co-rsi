@@ -12,9 +12,9 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.sandbox.docker_api import DockerAPI
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
-from library.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
+from library.common.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
 from tests.integration.sandbox.test_experiment_broker import assert_removed
-from tests.support.continuous_session_mutator_fixtures import config
+from tests.adapters.workers.continuous_session.session_inputs import config
 from tests.support.sandbox_broker import SECRET, service
 
 
@@ -50,7 +50,7 @@ def container_run(tmp_path, recipe_config, monkeypatch):
     operators = recipe_config["orchestrator"]["operators"]
     operators["filter"]["config"]["required_entries"] = {"main.py": True}
     operators["optimize"] = {
-        "module": "library.operators.optimize.continuous_session_mutator",
+        "module": "library.common.operators.optimize.continuous_session_mutator",
         "name": "ContinuousSessionMutator",
         "config": dict(
             config(tmp_path),

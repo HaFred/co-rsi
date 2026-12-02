@@ -4,6 +4,7 @@
 
 import hashlib
 import time
+from pathlib import Path
 
 import pytest
 
@@ -22,7 +23,7 @@ def test_worker_events_arrive_during_execution_and_all_end_paths(tmp_path, mode)
     cancel = False
     iterator = executor.iterate(
         "execution",
-        dict(module="tests.support.concurrency_operators", name="EventWorker"),
+        dict(module=__name__, name="EventWorker"),
         "work",
         [str(tmp_path), mode],
         timeout=5,
@@ -148,3 +149,23 @@ def test_failed_destination_does_not_acknowledge_a_buffered_identity(tmp_path, m
     restarted = RunEvents(Archive(events.archive.directory, "run"))
     collect_worker_events(restarted, directory, context)
     assert len(restarted.query_events()) == 1
+
+
+class EventWorker:
+    def work(self, directory, mode):
+        import os
+
+        from corsi.substrate.telemetry.runtime_logging import emit
+
+        directory = Path(directory)
+        emit("worker_ready", message="visible before result")
+        if mode == "no_result":
+            os._exit(31)
+        if mode == "failed":
+            raise RuntimeError("Expected worker failure")
+        until = time.monotonic() + 10
+        while not (directory / "release").exists():
+            if time.monotonic() > until:
+                raise TimeoutError("Parent did not observe Worker event")
+            time.sleep(0.01)
+        return "done"

@@ -17,6 +17,10 @@ from corsi.substrate.metering.external_agent_meter import BoundExternalAgent
 from corsi.substrate.metering.llm_meter import CallContext, UsageMeter, UsageRecorder
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
+import os
+import sys
+from pathlib import Path
+from corsi.substrate.process.supervision import ProcessRun
 
 
 def configuration():
@@ -96,11 +100,11 @@ def test_terminated_call_receipt_records_unknown_usage_once(tmp_path):
 
 def test_supervised_hard_timeout_keeps_unknown_worker_receipt(tmp_path):
     config = configuration()
-    config["model"]["client"] = dict(module="tests.support.external_agent", name="HangingAgent")
+    config["model"]["client"] = dict(module=__name__, name="HangingAgent")
     executor = ProcessExecutor(tmp_path / "executions")
     result = executor.execute(
         "interrupted-worker",
-        dict(module="library.operators.diagnose.native_agent", name="NativeDiagnose"),
+        dict(module="library.common.operators.diagnose.native_agent", name="NativeDiagnose"),
         "diagnose",
         [
             ScopeView("parent", {}),
@@ -145,14 +149,14 @@ def test_outer_timeout_reaps_detached_native_agent_group(tmp_path):
     config = configuration()
     pid_file = tmp_path / "agent.pid"
     config["model"]["client"] = dict(
-        module="tests.support.external_agent",
+        module=__name__,
         name="ProcessAgent",
         config=dict(pid_file=str(pid_file)),
     )
     executor = ProcessExecutor(tmp_path / "executions")
     result = executor.execute(
         "outer-timeout",
-        dict(module="library.operators.diagnose.native_agent", name="NativeDiagnose"),
+        dict(module="library.common.operators.diagnose.native_agent", name="NativeDiagnose"),
         "diagnose",
         [
             ScopeView("parent", {}),
@@ -180,3 +184,26 @@ def test_unknown_usage_does_not_block_next_external_call(tmp_path):
     asyncio.run(wrapped.invoke(operation="second"))
     assert len(calls) == 2
     assert wrapped.meter.summary()["incomplete_usage"] == 2
+
+
+class HangingAgent:
+    usage_protocol = "corsi.external-agent.v1"
+
+    async def invoke(self, **kwargs):
+        await asyncio.sleep(60)
+
+
+class ProcessAgent(HangingAgent):
+    def __init__(self, pid_file):
+        self.pid_file = pid_file
+
+    async def invoke(self, **kwargs):
+        code = ("import os,time,pathlib; pathlib.Path(__import__('sys').argv[1]).write_text(str(os.getpid())); "
+            "time.sleep(60)")
+        await ProcessRun().execute(
+            [sys.executable, "-c", code, self.pid_file],
+            b"",
+            cwd=Path.cwd(),
+            env=dict(os.environ),
+            timeout=60,
+        )

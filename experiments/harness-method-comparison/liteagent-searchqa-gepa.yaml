@@ -68,7 +68,7 @@ orchestrator:
           paths:
             - prompts/system.md
         history_enabled: false
-      module: library.operators.diagnose.gepa_reflection_diagnoser
+      module: library.algorithms.gepa.operators.diagnose.gepa_reflection_diagnoser
       name: GEPAReflectionDiagnoser
     optimize:
       config:
@@ -77,7 +77,7 @@ orchestrator:
           kind: instruction
           paths:
             - prompts/system.md
-      module: library.operators.optimize.gepa_instruction_mutator
+      module: library.algorithms.gepa.operators.optimize.gepa_instruction_mutator
       name: GEPAInstructionMutator
       workspace:
         max_operations: 4

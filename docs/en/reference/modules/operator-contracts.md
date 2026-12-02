@@ -123,14 +123,6 @@ mutate(self, *args, **kwargs)
 optimize(self, candidate: CandidateWorkspace, diagnosis: DiagnosisReport, ctx: OptimizeContext) -> None
 ```
 
-### BatchScoreOperator
-
-Choose one shared Train task set for the submitted batch.
-
-```python
-plan_scores(self, candidates: tuple[str, ...], train_tasks: tuple[TrainTask, ...], ctx: OperatorContext) -> dict
-```
-
 ### FilterOperator
 
 Check whether a candidate may proceed to formal evaluation.

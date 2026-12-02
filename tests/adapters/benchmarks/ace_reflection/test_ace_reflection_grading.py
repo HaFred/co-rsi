@@ -90,7 +90,7 @@ def test_original_and_unicode_reflected_train_use_same_private_answer(scene):
 
 
 def test_current_ace_retry_tasks_retain_identity_and_private_grading_integrity(scene):
-    from library.orchestrators.ace.orchestrator import _retry_tasks
+    from library.algorithms.ace.orchestrator import _retry_tasks
 
     grader, tasks = scene
     before_tasks = deepcopy(tasks)

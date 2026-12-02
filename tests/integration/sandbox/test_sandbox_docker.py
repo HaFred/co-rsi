@@ -19,7 +19,7 @@ import pytest
 from corsi.substrate.sandbox.broker import Broker
 from corsi.substrate.sandbox.docker_api import DockerAPI, DockerError
 from corsi.substrate.sandbox.payload import decode_files
-from tests.support.container_cleanup import assert_outer_timeout_cleanup
+from tests.integration.sandbox.container_timeout import assert_outer_timeout_cleanup
 
 
 @pytest.mark.skipif(

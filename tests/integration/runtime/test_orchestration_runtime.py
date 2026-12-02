@@ -4,7 +4,9 @@
 
 from corsi.contracts.models import OperatorContext
 from corsi.orchestration.runtime import OrchestrationRuntime
-from tests.support.kernel_runtime import make_kernel
+from tests.kernel.runtime_scenarios import make_kernel
+from corsi.contracts.models import DiagnosisReport
+from tests.kernel.runtime_scenarios import Operators
 
 
 def test_map_mutations_use_independent_workspaces_and_reuse_results(tmp_path):
@@ -35,10 +37,10 @@ def test_map_mutations_use_independent_workspaces_and_reuse_results(tmp_path):
 
 
 def test_three_diagnoses_keep_three_angles_in_each_result(tmp_path):
-    from tests.support.kernel_runtime import spec
+    from tests.kernel.runtime_scenarios import spec
 
     kernel, root = make_kernel(tmp_path)
-    kernel.operators["diagnose"] = spec("MultiAngleDiagnoser", tmp_path / "ops.log")
+    kernel.operators["diagnose"] = dict(spec("MultiAngleDiagnoser", tmp_path / "ops.log"), module=__name__)
     runtime = OrchestrationRuntime(kernel)
     runtime.start("attempt-0")
     report = runtime.evaluate("diagnostic-input", root.snapshot_id, "train")
@@ -65,10 +67,10 @@ def test_three_diagnoses_keep_three_angles_in_each_result(tmp_path):
 
 def test_three_mutations_keep_successes_when_middle_call_fails(tmp_path):
     from corsi.contracts.models import DiagnosisReport
-    from tests.support.kernel_runtime import spec
+    from tests.kernel.runtime_scenarios import spec
 
     kernel, root = make_kernel(tmp_path)
-    kernel.operators["optimize"] = spec("SlotMutator", tmp_path / "ops.log")
+    kernel.operators["optimize"] = dict(spec("SlotMutator", tmp_path / "ops.log"), module=__name__)
     runtime = OrchestrationRuntime(kernel)
     runtime.start("attempt-0")
     inputs = [
@@ -123,3 +125,29 @@ def test_repeated_rollout_calls_have_independent_evaluation_identity(tmp_path):
     before = (tmp_path / "eval.log").read_bytes()
     runtime.map(runtime.operators.rollout, inputs=[item, item], keys=keys)
     assert (tmp_path / "eval.log").read_bytes() == before
+
+
+class MultiAngleDiagnoser(Operators):
+    def diagnose(self, parent, rollout, ctx):
+        from corsi.contracts.models import DiagnosticFinding
+
+        self.record("diagnose")
+        findings = tuple(
+            DiagnosticFinding(
+                f"Observation {angle}", f"Hypothesis {angle}", ("train",), ("main.py",), (), ""
+            )
+            for angle in range(3)
+        )
+        return DiagnosisReport(parent.snapshot_id, "Three angles", findings)
+
+
+
+class SlotMutator(Operators):
+    def optimize(self, candidate, diagnosis, ctx):
+        self.record("optimize")
+        if ctx.config["slot"] == 1:
+            raise ValueError("Second proposal failed")
+        candidate.write_bytes(
+            "main.py",
+            candidate.read_bytes("main.py") + f"# proposal {ctx.config['slot']}\n".encode(),
+        )

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
-from tests.support.operator_pipeline import make_kernel
+from tests.integration.pipelines.operator_pipeline import make_kernel
 
 
 @pytest.mark.parametrize("fail_all", [False, True])
@@ -118,7 +118,7 @@ def test_managed_workspace_counts_each_write_and_commits_only_complete_batch(
 
     recipe_config["worker"] = None
     recipe_config["orchestrator"]["operators"]["optimize"] = {
-        "module": "tests.support.recipe_components",
+        "module": "tests.integration.cli.workspace_edit",
         "name": "WorkspaceEdit",
         "config": {"fail_after_first": outcome == "failure"},
         "workspace": {"max_operations": 1 if outcome == "limit" else 2},

@@ -5,7 +5,7 @@
 import pytest
 import yaml
 
-from tests.support.experiment_fixture_builder import write_fixture
+from tests.run.experiment_fixture_materialization import write_fixture
 from corsi.run.experiment import builtin_experiment, load_experiment, plan_experiment
 from tests.support.paths import PROJECT
 

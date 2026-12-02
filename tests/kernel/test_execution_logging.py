@@ -7,8 +7,10 @@ import hashlib
 import pytest
 
 from corsi.kernel.execution.supervisor import ProcessExecutor
+import os
+import sys
 
-SPEC = dict(module="tests.support.logging_components", name="LogProducer")
+SPEC = dict(module=__name__, name="LogProducer")
 
 
 def execution_dir(tmp_path, identity="call"):
@@ -81,3 +83,45 @@ def test_multiline_private_value_is_redacted_before_line_splitting(tmp_path, mon
     assert result["status"] == "completed"
     text = (execution_dir(tmp_path) / "worker.log").read_text()
     assert text == "[REDACTED]\nend marker\n"
+
+
+class LogProducer:
+    @staticmethod
+    def output(count=1, fail=False):
+        from openjiuwen.core.common.logging.manager import LogManager
+
+        logger = LogManager.get_logger("corsi-test-dynamic")
+        secret = os.environ.get("TEST_API_KEY", "dummy")
+        logger.info("SDK marker %s", secret)
+        logger.info('{"nested": {"api_key": "undeclared-test-credential"}}')
+        try:
+            raise ValueError(secret)
+        except ValueError:
+            logger.exception("SDK exception marker")
+        os.write(1, ("split " + secret[:5]).encode())
+        os.write(1, (secret[5:] + "\n").encode())
+        sys.stderr.write("stderr marker " + secret + "\n")
+        for _ in range(count):
+            sys.stdout.write("x" * 4096 + "\n")
+        if fail:
+            raise ValueError("business failure")
+        return "finished"
+
+    @staticmethod
+    def multiline():
+        secret = os.environ["TEST_PRIVATE_KEY"]
+        for chunk in secret:
+            os.write(1, chunk.encode())
+        os.write(1, b"\nend marker\n")
+        return True
+
+    @staticmethod
+    def terminate():
+        sys.stdout.write("flushed before exit\n")
+        sys.stdout.flush()
+        os._exit(3)
+
+    @staticmethod
+    def oversized():
+        os.write(1, b"x" * 200000 + b"\nkept tail\n")
+        return True

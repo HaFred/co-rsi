@@ -248,7 +248,7 @@ orchestrator:
             - MODEL_NAME
             - CORSI_JIUWEN_BACKEND
     filter:
-      use: syntax_check
+      use: resource_guard
     gate:
       use: group_lexicographic
       config:

@@ -1,5 +1,5 @@
 # Regression fixture for a supported alternative strategy; not a user experiment.
-extends: ../native-baseline/searchqa.yaml
+extends: ../liteagent-isolated-baseline/searchqa.yaml
 name: searchqa-skill-fast-smoke
 agent:
   resources: benchmark-evolution

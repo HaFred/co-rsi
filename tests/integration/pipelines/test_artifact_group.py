@@ -9,10 +9,17 @@ import pytest
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
-from tests.support.continuous_session_mutator_fixtures import config as session_config
-from tests.support.continuous_session_mutator_fixtures import (
+from tests.adapters.workers.continuous_session.session_inputs import config as session_config
+from tests.adapters.workers.continuous_session.session_inputs import (
     fixture_import_path as fixture_import_path,
 )
+import re
+import time
+from pathlib import Path
+from corsi.adapters.workers.continuous_session.manager import read_json
+from corsi.adapters.workers.continuous_session.manager import write_json
+from corsi.substrate.configuration import fields
+from tests.fixtures.continuous_session_driver import OfflineSessionDriver
 
 
 @pytest.mark.usefixtures("local_component_checks", "fixture_import_path")
@@ -37,12 +44,12 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
     )
     session = session_config(tmp_path)["session"]
     session.update(
-        adapter=dict(module="tests.support.artifact_group", name="Driver"),
+        adapter=dict(module=__name__, name="Driver"),
         driver=dict(trace=str(tmp_path / "turns.jsonl"), env_names=["PYTHONPATH"]),
     )
 
     def ref(name):
-        return dict(module="tests.support.artifact_group", name=name)
+        return dict(module=__name__, name=name)
 
     config = dict(
         schema_version=1,
@@ -59,7 +66,7 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
                 optimize=dict(
                     use="artifact_single_session", config=dict(session=session, timeout=45)
                 ),
-                filter=dict(use="syntax_check"),
+                filter=dict(use="resource_guard"),
                 gate=dict(
                     use="group_lexicographic",
                     config=dict(criteria=[dict(metric="{agent}.rank", direction="minimize")]),
@@ -146,3 +153,157 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
         calls = [json.loads(line) for line in (output / "task-calls.jsonl").read_text().splitlines()]
         assert len(calls) == 12
         assert all(row["plan"]["round"] == 1 for row in calls)
+
+
+class Driver(OfflineSessionDriver):
+    def normalize_config(self, config):
+        value = fields(config, dict(env_names=["PYTHONPATH"]), ("trace",))
+        return value
+
+    def run_turn(self, turn, workspace, prompt_file, state_dir):
+        config = self.normalize_config(turn["driver"])
+        prompt = prompt_file.read_text()
+        if not ("TASK CONTEXT" in prompt):
+            raise AssertionError
+        index, role = re.search(r"attempt-(\d+)-agent-([abc])", turn["attempt_id"]).groups()
+        path = Path(turn["directory"]) / "native.json"
+        previous = (
+            read_json(path)
+            if path.exists()
+            else {"history": [], "session": "group-session-" + role}
+        )
+        if not (turn["previous_session_id"] == (previous["session"] if previous["history"] else None)):
+            raise AssertionError
+        before = {name: (workspace / f"agents/{name}.txt").read_text() for name in "abc"}
+        # A real rendezvous proves all three managed calls are in flight together.
+        ready = Path(config["trace"]).parent / "ready" / index
+        ready.mkdir(parents=True, exist_ok=True)
+        (ready / role).touch()
+        until = time.monotonic() + 20
+        while len(list(ready.iterdir())) < 3 and time.monotonic() < until:
+            time.sleep(0.02)
+        if not (len(list(ready.iterdir())) == 3):
+            raise AssertionError("Group workers were serialized")
+        target = workspace / f"agents/{role}.txt"
+        target.write_text(
+            str(int(before[role]) - 1)
+            if role == "a"
+            else str(int(before[role]) + 1)
+            if role == "b"
+            else "invalid"
+        )
+        entry = dict(
+            role=role,
+            round=int(index),
+            before=before,
+            sequence=turn["sequence"],
+            session=previous["session"],
+        )
+        previous["history"].append(entry)
+        write_json(path, previous)
+        with open(config["trace"], "a") as log:
+            log.write(json.dumps(entry) + "\n")
+        receipt = {
+            key: turn[key]
+            for key in ("schema", "scope_id", "binding", "backend", "attempt_id", "sequence")
+        }
+        receipt.update(
+            status="completed",
+            dispatched=True,
+            safe_to_resume=True,
+            native_session_id=previous["session"],
+            resumed=len(previous["history"]) > 1,
+            history_evidence=dict(prior_turns=len(previous["history"]) - 1),
+            lifecycle=dict(process_exited=True),
+        )
+        write_json(Path(turn["receipt_path"]), receipt)
+        return dict(status="completed", native_session_id=previous["session"])
+
+
+class Target:
+    execution_timeout = 10
+    retry_safe = True
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, {})
+
+    def __init__(self):
+        self.directory = None
+
+    @classmethod
+    def from_runtime(cls, config, runtime):
+        value = cls()
+        value.directory = Path(runtime["directory"])
+        return value
+
+    def execute(self, snapshot_id, task, *, timeout):
+        store = SnapshotStore(self.directory, FileRules(lambda _: True, "group-test"), create=False)
+        with store.materialize(store.load(snapshot_id)) as workspace:
+            values = {name: (workspace / f"agents/{name}.txt").read_text() for name in "abc"}
+        with (self.directory / "task-calls.jsonl").open("a") as log:
+            log.write(
+                json.dumps(
+                    dict(
+                        snapshot=snapshot_id,
+                        values=values,
+                        plan=task.public_input["optimization_group"],
+                    )
+                )
+                + "\n"
+            )
+        if "invalid" in values.values():
+            return dict(status="failed", output=None, elapsed=0.001)
+        return dict(status="completed", output=values, elapsed=0.001)
+
+
+class Benchmark:
+    grading_timeout = 10
+    retry_safe = True
+    grader_id, runtime_id = "group-offline-grader", "group-offline-runtime"
+    metrics = {
+        name + ".rank": dict(
+            unit="rank", direction="minimize", aggregation="mean", zero_is_failure=False
+        )
+        for name in "abc"
+    }
+    failure_scores = {name + ".rank": 999.0 for name in "abc"}
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, {})
+
+    @classmethod
+    def prepare(cls, config, context):
+        return dict(
+            schema_version=1,
+            tasks=[
+                dict(
+                    task_id="arena-" + split,
+                    content_id="arena-v1-" + split,
+                    split=split,
+                    public_input={},
+                )
+                for split in ("train", "val")
+            ],
+            public_artifacts=[],
+            private_artifacts=[],
+            conditions=dict(
+                grader_id=cls.grader_id,
+                runtime_id=cls.runtime_id,
+                metrics=cls.metrics,
+                failure_scores=cls.failure_scores,
+                execution={},
+                grading={},
+            ),
+        )
+
+    @classmethod
+    def from_runtime(cls, config, runtime):
+        return cls()
+
+    def grade(self, task, output, *, timeout):
+        return {name + ".rank": float(output["output"][name]) for name in "abc"}
+
+    def aggregate(self, scores):
+        return {name: sum(row[name] for row in scores) / len(scores) for name in self.metrics}

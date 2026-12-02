@@ -4,7 +4,7 @@
 
 from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
 from examples.cannbench_operator.cannbench_product import prepare_seed
-from tests.support.cannbench_product import inputs
+from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
 
 def test_seed_imports_source_and_freezes_specs(tmp_path):

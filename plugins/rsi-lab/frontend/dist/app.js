@@ -305,7 +305,7 @@ function renderEvolutionTree(svg, tree) {
   low -= margin; high += margin;
   const x = n => left + n.round / maxRound * (right-left);
   const y = n => bottom - (n.score-low)/(high-low)*(bottom-top);
-  const statusName = n => ({root:"初始父本",admitted:"已保留",promoted:"已晋升",failed:"失败",rejected_filter:"筛选未通过",rejected_gate:"未保留",no_change:"无改动",running:"进行中"}[n.status] || n.status);
+  const statusName = n => ({root:"初始父本",admitted:"已保留",promoted:"已晋升",evaluated:"已完成训练评估",failed:"失败",rejected_filter:"筛选未通过",rejected_gate:"未保留",no_change:"无改动",running:"进行中"}[n.status] || n.status);
   const label = n => n.node_id === "root" ? "初始父本" : n.node_id.replace(/^attempt-(\d+)-branch-(\d+)$/, (_,r,b) => `第 ${Number(r)+1} 轮 · 分支 ${Number(b)+1}`);
   const score = n => Number.isFinite(n.score) ? METRIC_NUMBER.format(n.score) : "待测评";
   const selected = n => !!n.snapshot_id && n.snapshot_id === tree.selected_version;
@@ -1070,12 +1070,9 @@ const BUNDLED_METHOD_TEMPLATES = [
     "label": "OPRO",
     "description": "适合能够重复打分的问答、推理或代码生成任务。利用候选提示词的历史成绩，批量搜索更好的系统提示词。",
     "operators": {
-      "select": "greedy_best",
-      "rollout": "full_or_random_sampler",
       "diagnose": "opro_history",
-      "optimize": "opro_instruction",
-      "filter": "syntax_check",
-      "gate": "simple_hillclimb_gate"
+      "optimize": "opro_text",
+      "filter": "resource_guard"
     }
   },
   {
@@ -1098,7 +1095,7 @@ const BUNDLED_METHOD_TEMPLATES = [
       "rollout": "full_or_random_sampler",
       "diagnose": "ahe_debugger",
       "optimize": "ahe_agentic_mutator",
-      "filter": "declared_change_paths",
+      "filter": "ahe_manifest_filter",
       "gate": "ahe_attribution_gate"
     }
   }

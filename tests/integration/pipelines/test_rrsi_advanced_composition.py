@@ -11,7 +11,7 @@ from corsi.kernel.execution.supervisor import decode
 from corsi.kernel.recipe import normalize_recipe
 from corsi.orchestration.runtime import OrchestrationRuntime
 from corsi.substrate.metering.llm_meter import UsageRecorder
-from tests.support.rrsi import recipe
+from tests.integration.pipelines.rrsi_recipe import recipe
 
 
 def mixed_recipe(tmp_path, **worker_options):

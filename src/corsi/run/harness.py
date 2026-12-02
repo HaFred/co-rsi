@@ -240,19 +240,15 @@ def bind_scoped_filter(operators, backend):
 
     filter_binding = operators.get("filter", {})
     module = operator_module(filter_binding.get("module"), filter_binding.get("name"))
-    defaults = {
-        "library.operators.filter.resource_guard": "liteagent",
-        "library.operators.filter.harness_guard": "liteagent",
-        "library.operators.filter.codex": "codex",
-        "library.operators.filter.jiuwenswarm_guard": "jiuwenswarm",
+    resource_bindings = {
+        ("library.common.operators.filter.resource_guard", "ResourceGuard"),
+        ("library.algorithms.ahe.operators.filter.ahe_manifest_filter", "AHEManifestFilter"),
     }
-    default = defaults.get(module)
-    if filter_binding.get("use") == "resource_guard":
-        default = "liteagent"
-    if default is not None:
+    if (module, filter_binding.get("name")) in resource_bindings or filter_binding.get("use") in (
+        "resource_guard", "ahe_manifest_filter",
+    ):
         options = filter_binding.get("config", {})
-        if "backend" in options or backend != default:
-            filter_binding["config"] = dict(options, backend=backend)
+        filter_binding["config"] = dict(options, backend=backend)
 
 
 def bind_target_scoped_filter(target, operators):

@@ -13,7 +13,7 @@ from corsi.adapters.targets.harness import jiuwenswarm as entry
 from corsi.agents.jiuwenswarm import materialize_smoke
 from corsi.agents.jiuwenswarm import runner as native
 from corsi.substrate.metering.external_usage import UsageStats
-from tests.support.jiuwenswarm_broker_fixtures import llm, task_payload
+from tests.agents.jiuwenswarm.broker_payload import llm, task_payload
 
 
 @pytest.fixture

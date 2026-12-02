@@ -6,7 +6,7 @@ import pytest
 
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
-from tests.support.advanced_operators import advanced_config
+from tests.integration.pipelines.advanced_pipeline import advanced_config
 from tests.support.recipe import journal
 
 pytestmark = pytest.mark.usefixtures("local_component_checks")

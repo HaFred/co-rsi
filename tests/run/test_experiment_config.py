@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from corsi.run.experiment import ExperimentError, load_experiment
-from tests.support.experiment_profiles import write_experiment_profile
+from tests.run.experiment_profiles import write_experiment_profile
 
 pytestmark = pytest.mark.unit
 
@@ -121,7 +121,7 @@ def test_standalone_configuration_requires_all_six_operator_bindings(tmp_path):
 )
 def test_experiment_concurrency_reaches_compiled_recipe(tmp_path, concurrency):
     from corsi.run.experiment import plan_experiment
-    from tests.support.experiment_configs import configuration, write_single_config
+    from tests.run.experiment_configurations import configuration, write_single_config
 
     config = tmp_path / "concurrency.yaml"
     value = configuration(benchmark="aime", mode="baseline", dataset="sampled")
@@ -143,7 +143,7 @@ def test_experiment_concurrency_reaches_compiled_recipe(tmp_path, concurrency):
 def test_experiment_rejects_invalid_concurrency(tmp_path, value):
     import yaml
 
-    from tests.support.experiment_configs import write_config
+    from tests.run.experiment_configurations import write_config
 
     config = write_config(
         tmp_path / "invalid.yaml", benchmark="aime", mode="baseline", dataset="sampled"

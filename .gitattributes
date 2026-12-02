@@ -11,7 +11,7 @@ config/**/*.py text eol=lf
 # Fixed paper rubric and seed fingerprints.
 src/corsi/adapters/benchmarks/paper/judge/prompts/paper_scoring_rubric.md text eol=lf
 src/corsi/adapters/benchmarks/paper/judge/prompts/paper_scoring_experiment_rigor.md text eol=lf
-examples/paper_refinement/case-0/sections/introduction.tex text eol=lf
+examples/paper_refinement/seed/sections/introduction.tex text eol=lf
 # Managed backend input fingerprints.
 src/corsi/agents/jiuwenswarm/sources.json text eol=lf
 src/corsi/agents/jiuwenswarm/requirements-linux-py312.lock text eol=lf

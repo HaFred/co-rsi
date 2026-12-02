@@ -11,7 +11,7 @@ from corsi.agents.jiuwenswarm import materialize_smoke
 from corsi.agents.jiuwenswarm import runner as native
 from corsi.substrate.sandbox.client import SandboxError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
-from tests.support.jiuwenswarm_broker_fixtures import llm, task_payload
+from tests.agents.jiuwenswarm.broker_payload import llm, task_payload
 from tests.support.sandbox_broker import SECRET, Engine, request, service
 
 

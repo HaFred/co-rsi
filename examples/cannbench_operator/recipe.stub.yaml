@@ -34,7 +34,7 @@ orchestrator:
       config:
         objective: 只改 brief.md。当前是 stub 流程验证，不需要真实改动。
     filter:
-      use: syntax_check
+      use: resource_guard
       config:
         required_entries:
           brief.md: true

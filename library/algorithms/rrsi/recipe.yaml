@@ -1,0 +1,23 @@
+# Merge into a complete Recipe, specializing components and objective for the Target.
+orchestrator:
+  use: rrsi
+  config:
+    feedback_scope: val_aggregates
+  operators:
+    select:
+      use: latest_accepted
+    rollout:
+      use: full_or_random_sampler
+    diagnose:
+      use: raw_passthrough
+    optimize:
+      use: rrsi_patch
+      config:
+        objective: Improve task performance by making small, measurable edits.
+    filter:
+      use: rrsi_critic
+    gate:
+      use: rrsi_gate
+loop:
+  max_attempts: 2
+  run_seed: 42

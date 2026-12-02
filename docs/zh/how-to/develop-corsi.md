@@ -1,0 +1,287 @@
+# 开发 CO-RSI
+
+CO-RSI 通过 Recipe 组合演进策略、任务评分和执行后端。新增能力时，先确定要改变哪一部分，再在对应模块实现并注册。本文沿仓库中的 GEPA、SearchQA 和 JiuwenSwarm 三个案例，介绍 Operator、Orchestrator、Benchmark 和 Harness 的开发方式。
+
+| 要改变的行为 | 扩展对象 | 案例 |
+| --- | --- | --- |
+| 如何选择父本、诊断失败、修改和筛选候选 | Operator | GEPA 的 Pareto 选择 |
+| 如何组织阶段、维护种群、结束迭代 | Orchestrator | GEPA 的 population 编排 |
+| 如何准备任务、解释输出并评分 | Benchmark | SearchQA |
+| 如何执行候选或完成编辑任务 | Harness 的 Target / Worker 接入 | JiuwenSwarm |
+
+以下路径相对仓库根目录。先按[安装指南](install.md#从源码安装)准备开发环境；接口与执行机制可查阅[模块参考](../reference/README.md)和[受管执行与恢复](../explanation/execution-and-recovery.md)。
+
+## 1 新增算法：Operator 与 Orchestrator
+
+```text
+library/
+├── common/
+│   ├── operators/{select,rollout,diagnose,optimize,filter,gate}/
+│   ├── orchestrators/                  # 通用阶段组合
+│   ├── experience/                     # 共用历史整理能力
+│   └── recipe.example.yaml             # 通用配方示例
+└── algorithms/gepa/
+    ├── config.py                       # 参数和运行条件校验
+    ├── orchestrator.py                 # 种群、循环和停止条件
+    ├── operators/
+    │   ├── select/gepa_pareto_selector.py
+    │   ├── rollout/gepa_minibatch_sampler.py
+    │   ├── diagnose/gepa_reflection_diagnoser.py
+    │   ├── optimize/gepa_instruction_mutator.py
+    │   ├── filter/gepa_minibatch_guard.py
+    │   └── gate/population_admission_gate.py
+    └── recipe.yaml                     # 默认策略绑定
+src/corsi/
+├── contracts/interfaces.py             # 各阶段接口
+├── kernel/registry.py                  # Operator 短名注册
+└── orchestration/                      # Recipe 装配和受管阶段调用
+tests/library/
+├── common/                             # 通用策略测试
+└── algorithms/gepa/                    # GEPA 策略与编排测试
+```
+
+### 1.1 先确定策略与流程的分工
+
+Operator 决定一个阶段怎样处理输入，Orchestrator 决定何时调用这个阶段。只替换诊断或修改策略时，可以复用现有编排；需要种群维护、特殊分支或不同停止条件时，再实现编排器。算法专有实现放在 `algorithms/<算法>/`，可独立复用的策略放在 `common/`。
+
+六类算子是可用的扩展接口，算法只实现需要定制的部分。GEPA 在六个阶段都有专有策略，其他算法可以直接绑定通用算子，或由编排跳过不需要的阶段。各阶段输入输出以 [interfaces.py](../../../src/corsi/contracts/interfaces.py) 为准。
+
+| 阶段 | 策略负责的问题 | 主要方法 |
+| --- | --- | --- |
+| Select | 本轮从哪个版本开始 | `select` |
+| Rollout | 用哪些训练任务产生反馈 | `plan_rollout` |
+| Diagnose | 从反馈形成什么修改依据 | `diagnose` |
+| Optimize | 怎样修改候选工作区 | `optimize` |
+| Filter | 候选改动是否符合筛选规则 | `check` |
+| Gate | 根据评分作出什么准入决定 | `decide` |
+
+GEPA 的一次普通迭代是：从种群选择父本，在训练小批次上收集反馈，形成反思并修改指令，通过小批次筛选后再按验证成绩作准入决定。编排器处理满分提前结束、预算耗尽和最终选版。阅读 [GEPA 编排实现](../../../library/algorithms/gepa/orchestrator.py) 可以把这些动作与阶段调用对应起来。
+
+### 1.2 实现阶段策略
+
+以 [GEPAParetoSelector](../../../library/algorithms/gepa/operators/select/gepa_pareto_selector.py) 为例，输入 `versions` 包含各候选的总分、逐题成绩及评估条件身份，输出 `Selection` 指明父本。它先拒绝缺少逐题成绩或评估条件不同的输入，再根据每道题的领先候选构造前沿，按配置种子选择父本。
+
+新增 Select 策略时，继承 `SelectOperator`，实现 `select(versions, history, ctx)` 并返回 `Selection`。配置在 `normalize_config` 中校验，随机性来自显式种子。
+
+其他阶段同样遵守输入输出契约。Diagnose 通过 `DiagnosisReport` 交付修改依据；Optimize 通过传入的 `CandidateWorkspace` 修改文件。读写权限以 Recipe 的 Scope 为准。若两个阶段约定专用计划格式，声明 `provided_plan_formats` 和 `required_plan_format`，让装配阶段检查匹配关系。
+
+
+下面保留一个可独立实现的 Filter 示例。将它放到 `library/common/operators/filter/prompt_length.py`，按 UTF-8 字节数检查候选提示词：
+
+```python
+from corsi.contracts.interfaces import FilterOperator
+from corsi.contracts.models import Decision
+from corsi.substrate.configuration import fields, integer
+
+
+class PromptLengthLimit(FilterOperator):
+    retry_safe = True
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        result = fields(config, {"max_bytes": 2048})
+        integer(result["max_bytes"], "max_bytes", 1)
+        return result
+
+    def __init__(self, max_bytes=2048):
+        self.max_bytes = max_bytes
+
+    def check(self, parent, candidate, diff, rollout, ctx):
+        prompt = candidate.files.get("prompts/system.md")
+        if not prompt:
+            return Decision(False, "System prompt is missing")
+        size = len(prompt)
+        return Decision(size <= self.max_bytes, f"System prompt is {size} bytes")
+```
+
+这里的 `retry_safe` 表达该实现只读固定输入、重复调用没有外部副作用。上限为 3 时，UTF-8 编码的 `好` 通过，`好!` 超出上限，缺失或空内容也会被拒绝。
+
+### 1.3 通过受管调用组织流程
+
+[GEPA config.py](../../../library/algorithms/gepa/config.py) 校验反思批次、预算和选择策略，并在 `prepare` 中核对任务及评分条件。其编排模块导出 `Orchestrator = PopulationOrchestrator`，由统一入口加载。
+
+下面摘录 GEPA 的父本选择调用。编排使用 Recipe 绑定的阶段对象，并把本轮输入交给 runtime：
+
+```python
+choice = runtime.call(
+    runtime.operators.select,
+    key=f"{attempt}:select",
+    stage_input=dict(
+        attempt=attempt,
+        versions=runtime.versions(versions),
+        history=tuple(history),
+        ctx=ctx,
+    ),
+)
+parent = choice.parent_id
+runtime.register_parent(attempt, parent)
+```
+
+同一逻辑步骤使用稳定的 `key`，使恢复能够定位已提交调用。GEPA 通过 `runtime.terminal` 读取轮次结果、`runtime.commit_round` 保存种群与历史，并在结束时选择最佳版本。新增编排时要明确每条分支的轮次终态和停止结果，复用框架的执行、快照与恢复能力。
+
+### 1.4 注册并装配 Recipe
+
+Operator 短名登记在 [builtin_registry](../../../src/corsi/kernel/registry.py)，映射到模块和类；Recipe 也支持显式 `module`、`name` 引用。Orchestrator 短名登记在 [BUILTINS](../../../library/common/orchestrators/__init__.py)。当前 `population` 对应 `library.algorithms.gepa.orchestrator`，因此算法目录名和公开编排名并不相同。
+
+[GEPA recipe.yaml](../../../library/algorithms/gepa/recipe.yaml) 保存算法默认组合。以下为绑定部分的摘录：
+
+```yaml
+orchestrator:
+  use: population
+  operators:
+    select: {use: gepa_pareto_selector}
+    rollout: {use: gepa_minibatch_sampler}
+    diagnose: {use: gepa_reflection}
+    optimize: {use: gepa_instruction}
+    filter: {use: gepa_minibatch_guard}
+    gate: {use: population_admission_gate}
+```
+
+实际配置还需使用该文件中的编排参数和算子配置。`library` 下的 Recipe 是策略装配片段；完整运行还需要任务资源、Scope、Target、Benchmark 及必要的模型或 Worker 配置。算法参数与任务后端分别绑定，便于复用算法实现。
+
+自定义实现可在完整配置的阶段绑定中直接使用模块和类名。例如，将 Filter 绑定替换为：
+
+```yaml
+filter:
+  module: library.common.operators.filter.prompt_length
+  name: PromptLengthLimit
+  config: {max_bytes: 2048}
+```
+
+需要通过 Python API 注入短名时，使用阶段注册表：
+
+```python
+from corsi.kernel.registry import builtin_registry
+from corsi.kernel.recipe import load_recipe
+
+registry = builtin_registry()
+registry.register(
+    "filter", "prompt_length", module="library.common.operators.filter.prompt_length",
+    implementation="PromptLengthLimit",
+)
+recipe = load_recipe("recipe.yaml", registry=registry)
+```
+
+独立 JSON Playbook 也可通过阶段绑定组合：在 `default` 编排下选择 `ace_reflection` 和 `ace_playbook`，分别配置 `optimization_object: {kind: playbook, paths: [knowledge/playbook.json]}`，诊断配置的 `components.playbook` 指向同一文件，Scope 开放相应资源。默认 ACE 配方则使用指令中的 Playbook；按任务选择对应资源形式。
+
+### 1.5 接口与行为要求
+
+Operator 的输入输出应符合阶段接口，配置在装配时完成校验。Orchestrator 通过受管 runtime 调用阶段，为逻辑步骤使用稳定的调用键，并明确各分支的终态和停止条件。开发者根据自己的策略保证实现与这些约定一致。
+
+## 2 新增 Benchmark：以 SearchQA 为例
+
+```text
+src/corsi/adapters/benchmarks/
+├── registry.py                         # 名称、数据入口与评分协议
+├── reference_answer.py                 # 参考答案型任务的公共评分执行
+└── searchqa/
+    ├── data.py                         # 来源校验、任务转换与清单
+    ├── benchmark.py                    # SearchQA / SearchQAText
+    └── assets/source.json              # 来源、许可和文件身份
+src/corsi/views/reading.py               # 报告指标展示
+examples/searchqa_harness/searchqa.yaml  # 使用该任务的运行配置
+tests/adapters/benchmarks/searchqa/
+└── test_searchqa_scenario.py            # 数据准备、协议和评分
+```
+
+### 2.1 把数据转换为可核对的任务
+
+Benchmark 负责从输入数据准备任务，并根据 Target 的执行结果评分。SearchQA 将原始问题及上下文转换为公开 `prompt`，把参考答案保存为 `expected`，再由 `ReferenceAnswerBenchmark` 将答案写入私有工件。Target 获得作答输入，评分端读取参考答案。
+
+[SearchQA data.py](../../../src/corsi/adapters/benchmarks/searchqa/data.py) 提供来源读取、数据生成及清单验证。新增数据集时实现相应数据入口，并明确任务 ID、原始字段到任务的转换、采样种子和成员顺序。生成的清单记录来源、成员、评分协议与文件摘要，使准备和恢复可以核对同一组输入。实验配置决定所选切分与规模，数据模块执行转换和校验。
+
+### 2.2 实现评分协议
+
+[SearchQA](../../../src/corsi/adapters/benchmarks/searchqa/benchmark.py) 复用 `ReferenceAnswerBenchmark` 的任务准备、答案隔离与评分执行，提供自己的 `score_answer`、指标定义、失败分数和 `grader_id`。其 `prepare` 会检查冻结数据的评分协议与所选评分器一致。
+
+例如参考答案为 `New York`、预测为 `York` 时，`skillopt_hard_f1` 的 Hard 为 0，词级 F1 为 2/3。评分器将具体任务的判断转成声明过的指标，框架再按指标定义汇总结果。
+
+新任务适用参考答案型协议时，优先复用这个基类；需要执行性能测量或其他领域评分时，实现对应 Benchmark 接口。两种方式都应声明指标方向、聚合方式和失败分数，并区分有效的零分与执行失败。
+
+### 2.3 注册数据与评分器
+
+[Benchmark 注册表](../../../src/corsi/adapters/benchmarks/registry.py) 将名称绑定到数据模块、评分模块及协议类。沿 SearchQA 的结构新增 `my_qa` 时，登记形式如下；模块和类需要先实现：
+
+```python
+"my_qa": Benchmark(
+    "corsi.adapters.benchmarks.my_qa.data",
+    "corsi.adapters.benchmarks.my_qa.benchmark",
+    {"my_protocol": "MyQA"},
+    source="my_source_v1",
+),
+```
+
+配置中的 `benchmark.name`、`source`、`scoring` 应与注册内容一致。当前报告层还通过 [score_protocol](../../../src/corsi/views/reading.py) 解释主指标，新增协议时同步其展示规则。来源声明、运行资源及许可随模块维护；正式支持项同步[支持清单](../reference/supported-components.md)与 [wheel 资源配置](../../../pyproject.toml)。
+
+### 2.4 接口与行为要求
+
+数据准备应保持任务身份、成员和评分协议一致；评分结果应符合声明的指标、聚合方式与失败分数。开发者根据任务特点保证数据转换与评分正确，并将所需资源纳入发布包。
+
+## 3 新增 Harness：以 JiuwenSwarm 为例
+
+```text
+src/corsi/
+├── agents/
+│   ├── registry.py                     # 名称、角色与运行入口
+│   └── jiuwenswarm/
+│       ├── __init__.py                  # 配置、初始资源和资源校验
+│       ├── runner.py                    # 加载候选并执行后端
+│       ├── environment.py               # 环境安装、读取与检查
+│       ├── resources.yaml               # 可演进资源类别
+│       ├── sources.json                # 上游来源
+│       ├── seed/                       # 初始候选材料
+│       └── runtime/                    # 后端运行代码
+└── adapters/
+    ├── targets/harness/
+    │   ├── agent.py                    # 公共 AgentTarget
+    │   └── jiuwenswarm.py              # JiuwenSwarm 容器任务入口
+    └── workers/jiuwenswarm.py           # Worker 调用与编辑回执
+tests/
+├── agents/jiuwenswarm/                  # 资源加载、环境和后端运行
+└── adapters/workers/jiuwenswarm/        # 编辑、Broker 和回执行为
+```
+
+### 3.1 确定 Target 与 Worker 角色
+
+Target 执行被评估的候选，Worker 接受诊断或修改任务并返回结果。一个 Harness 可以支持其中一个角色，也可以同时支持两个。JiuwenSwarm 的注册项同时提供任务 runner 和 Worker，因此做题者与修改者可以分别选择后端。
+
+新增 Harness 时，先复用公共 `AgentTarget` 和现有 Worker 执行设施，再补充后端实际需要的入口。角色接口的绑定由适配器处理，后端资源与环境逻辑随 `agents/<后端>/` 维护。具体约定见 [Harness 模块规范](../../../src/corsi/agents/AGENTS.md)。
+
+### 3.2 从初始资源到候选执行
+
+JiuwenSwarm 的 `materialize_benchmark` 准备初始目录，`resources.yaml` 声明 `prompt`、`skill` 等资源类别。实验可以进一步缩小允许修改的路径。准备后的候选由框架管理版本，runner 每次读取实际被评估版本中的资源。
+
+以系统提示词为例：初始 `prompts/system.md` 内容为 A；Optimize 将候选中的内容改为 B；评估该候选时，`JiuwenSwarmAdapter` 从传入的候选目录读取 B，将它交给上游作为指令，再传入当前题目。若 runner 仍读取种子 A，算法产生的修改就不会影响执行。[资源准备](../../../src/corsi/agents/jiuwenswarm/__init__.py) · [任务 runner](../../../src/corsi/agents/jiuwenswarm/runner.py)
+
+新 runner 应遵循公共任务调用约定，接收候选目录、问题、工作目录及执行上下文，返回答案、轨迹、用量和错误。JiuwenSwarm 在 `arun_task` 中实现异步执行，公共 runner 基类提供同步调用。用量按实际调用返回，超时和取消时完成所启动资源的清理。
+
+### 3.3 注册资源、环境和执行入口
+
+在 [Harness 注册表](../../../src/corsi/agents/registry.py) 参照 `jiuwenswarm` 填写所支持能力。下表列出理解其接入所需的主要字段，其他字段按新后端的实际能力选择。
+
+| 字段 | JiuwenSwarm 案例中的作用 |
+| --- | --- |
+| `resources` | 调用 `materialize_benchmark` 准备初始资源 |
+| `resource_manifest` | 指向 `jiuwenswarm/resources.yaml` |
+| `task` | 加载 `runner:JiuwenSwarmAdapter` |
+| `candidate_check` | 检查完整候选能否被后端加载 |
+| `scoped_resource_check` | 检查 Filter 可见资源中的后端特有约束 |
+| `container_entry` | 指向 `adapters.targets.harness.jiuwenswarm:main` |
+| `worker` | 选择 `JiuwenSwarmBrokerWorker` |
+| `environment_setup` | 显式准备受管环境 |
+| `environment_load` | 规划时读取元数据及路径 |
+| `environment_check` | 核对环境依赖、源码和可执行条件 |
+
+后端资源检查只表达资源格式和加载条件。通用修改权限、语法和去重规则由 [ResourceGuard](../../../library/common/operators/filter/resource_guard.py) 处理，底座 Scope 约束继续独立生效。环境安装与普通配置规划分别处理：安装通过显式 setup 执行，规划读取已准备的元数据。
+
+### 3.4 接入编辑能力
+
+JiuwenSwarm 的 [Worker 适配器](../../../src/corsi/adapters/workers/jiuwenswarm.py) 提供编辑调用和回执处理；其 Broker Worker 通过容器任务执行。Worker 接收允许编辑的工作区和任务，返回实际修改及执行记录。算法 Optimize 决定修改目标和要求，Worker 负责后端调用与工作区交接。
+
+新增 Worker 时，复用现有暂存、受管执行和回执机制，按契约写回允许路径内的改动并返回执行状态。真实后端需要的依赖锁、镜像入口及来源说明随实现交付。Target 与 Worker 可以使用不同后端，角色选择示例见 [JiuwenSwarm 配置](../../../experiments/harness-method-comparison/jiuwenswarm-searchqa-component-prompt.yaml)。
+
+### 3.5 接口与行为要求
+
+Harness 应加载实际选中的候选资源，按 Target 或 Worker 接口返回输出、用量和执行状态，并遵守编辑权限及进程清理约定。开发者负责所接后端的行为正确性。
+
+本文的目录与源码链接以仓库实现为例；Recipe 摘录需合入完整配置，自定义模块和资源需在实际运行环境中可用。示例用于说明扩展接口，开发者应根据自己的实现、依赖和部署方式完成验证。

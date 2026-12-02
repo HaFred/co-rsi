@@ -60,7 +60,7 @@ B 成为下一轮父版本，历史最高分仍为 0.800。
 
 ## 调整参数
 
-除 `loop.max_attempts` 外，下表参数均位于 `orchestrator.config`。先复制现有配方，再调整参数并用 `corsi agent plan` 检查。默认值见[编排器配置](../../../library/orchestrators/rrsi.py)。
+除 `loop.max_attempts` 外，下表参数均位于 `orchestrator.config`。先复制现有配方，再调整参数并用 `corsi agent plan` 检查。默认值见[编排器配置](../../../library/algorithms/rrsi/orchestrator.py)。
 
 ### 候选与编辑预算
 
@@ -122,6 +122,6 @@ Train 用于诊断，Validation 汇总用于跨轮选择，Test 用于最终评�
 
 中断后执行 `uv run corsi run --resume --output ./runs/searchqa-rrsi --audit-final`。框架复用已提交步骤和轮决议，详细条件见[执行与恢复](execution-and-recovery.md)。
 
-需要替换阶段实现时，参见[Operator 开发指南](../how-to/write-operator.md)和[Orchestrator 开发指南](../how-to/write-orchestrator.md)。
+需要替换阶段实现时，参见[开发 CO-RSI](../how-to/develop-corsi.md)。
 
 进一步了解方法来源，可阅读 [RRSI 论文 v3](https://arxiv.org/abs/2609.24972v3)及其[上游实现](https://github.com/google-research/rrsi)。

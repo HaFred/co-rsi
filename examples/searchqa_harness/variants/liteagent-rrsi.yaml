@@ -63,7 +63,7 @@ orchestrator:
       config:
         sample_size: 8
     diagnose:
-      module: library.operators.diagnose.native_agent
+      module: library.common.operators.diagnose.native_agent
       name: NativeDiagnose
     optimize:
       use: rrsi_patch

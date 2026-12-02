@@ -2,9 +2,10 @@
 """Interpret historical component bindings and reject retired QA execution."""
 
 _LAYOUT_MODULES = {
-    "library.ace.playbook": "library.operators._shared.ace.playbook",
-    "library.operators._ace_playbook_format": "library.operators._shared.ace.playbook",
-    "library.operators._domain_registry": "library.catalogs",
+    "library.ace.playbook": "library.algorithms.ace.operators._shared.ace.playbook",
+    "library.operators._ace_playbook_format": (
+        "library.algorithms.ace.operators._shared.ace.playbook"
+    ),
     "corsi.adapters.benchmarks.searchqa": "corsi.adapters.benchmarks.searchqa.benchmark",
     "corsi.adapters.benchmarks.aime": "corsi.adapters.benchmarks.aime.benchmark",
     "corsi.adapters.benchmarks.context_qa": "corsi.adapters.benchmarks.context_qa.grading",
@@ -27,9 +28,10 @@ _LAYOUT_MODULES = {
     "library.specialized.paper_artifact.benchmark": "corsi.adapters.benchmarks.paper.benchmark",
     "library.specialized.paper"
     "_artifact.pairwise_evaluator": "corsi.adapters.benchmarks.paper.pairwise_evaluator",
-    "library.specialized.paper_artifact.diagnoser": "library.operators.diagnose.paper",
-    "library.specialized.paper_artifact.mutator": "library.operators.optimize.paper",
-    "library.specialized.paper_artifact.gate": "library.operators.gate.paper",
+    "library.specialized.paper_artifact.diagnoser": "library.domains.paper.paper_diagnose",
+    "library.specialized.paper_artifact.mutator": "library.domains.paper.paper_optimize",
+    "library.specialized.paper_artifact.guardrail": "library.domains.paper.paper_filter",
+    "library.specialized.paper_artifact.gate": "library.domains.paper.paper_gate",
 }
 
 
@@ -71,15 +73,16 @@ def normalize_legacy_jiuwen_bindings(experiment):
     if not isinstance(rollout, dict):
         return
     legacy_rollout = dict(
-        module="library.operators.rollout.epoch_batch", name="EpochBatchSampler"
+        module="library.common.operators.rollout.epoch_batch", name="EpochBatchSampler"
     )
-    if rollout not in (legacy_rollout, dict(legacy_rollout, config={})):
+    from corsi.compatibility import reference
+
+    if reference(rollout) not in (legacy_rollout, dict(legacy_rollout, config={})):
         return
     samplers = {
         ("ahe", "ahe"): "full_or_random_sampler",
         ("gepa", "population"): "gepa_minibatch_sampler",
         ("ace", "ace"): "ace_task_stream_sampler",
-        ("opro", "batch"): "full_or_random_sampler",
     }
     strategy = (experiment.get("evolution") or {}).get("strategy")
     sampler = samplers.get((strategy, flow.get("use")))
@@ -90,8 +93,14 @@ def normalize_legacy_jiuwen_bindings(experiment):
         return
     gate = operators.get("gate")
     legacy_gate = dict(
-        module="library.operators.gate.ahe_attribution_gate", name="AHEAttributionGate"
+        module="library.algorithms.ahe.operators.gate.ahe_attribution_gate",
+        name="AHEAttributionGate",
     )
     fixed_gate = {"use": "ahe_attribution_gate"}
-    if gate in (legacy_gate, dict(legacy_gate, config={}), fixed_gate, dict(fixed_gate, config={})):
+    if reference(gate) in (
+        legacy_gate,
+        dict(legacy_gate, config={}),
+        fixed_gate,
+        dict(fixed_gate, config={}),
+    ):
         del operators["gate"]

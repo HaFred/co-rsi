@@ -9,7 +9,7 @@ import pytest
 
 from corsi.adapters.shared.native_options import native_options
 from corsi.adapters.workers.client import AgentClient
-from tests.support.jiuwenswarm_options_fixtures import native
+from tests.adapters.jiuwenswarm_options import native
 
 
 def test_worker_gateway_options_are_not_forwarded_to_native_worker():

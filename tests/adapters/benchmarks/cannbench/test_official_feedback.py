@@ -111,7 +111,7 @@ def test_official_product_grade_projects_cases_and_compile_failure(tmp_path, mon
     from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
     from corsi.adapters.shared.project_bundle import digest, pack
     from corsi.substrate.evaluation.evaluator import AdapterError, Task
-    from tests.support.cannbench_product import inputs
+    from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
     dataset, source, _ = inputs(tmp_path)
     (dataset / "tasks/level1/exp/cases.yaml").write_text(

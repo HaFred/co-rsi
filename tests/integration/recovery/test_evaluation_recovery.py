@@ -6,7 +6,7 @@ import pytest
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import load_recipe
 from corsi.substrate.reporting import read_report
-from tests.support.evaluation_recovery_fixtures import environment, recipe
+from tests.integration.recovery.evaluation_recovery_recipe import environment, recipe
 from tests.support.liteagent_http import provider
 
 

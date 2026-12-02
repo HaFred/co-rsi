@@ -18,12 +18,12 @@
 | Worker 派发、回收与工作区写回 | [adapters/workers/](adapters/workers) |
 | Broker、进程监督和共享选项 | [adapters/broker/](adapters/broker)、[adapters/process/](adapters/process) 和 [adapters/shared/](adapters/shared) |
 | Harness 的种子、runner、profile 和资源 | [agents/](agents)，具体用例见 [Harness 专项验证](#harness-专项验证) |
-| 算子与编排器策略 | [library/operators/](library/operators) 按阶段查找，[library/orchestrators/](library/orchestrators) 按策略查找 |
+| 算子与编排器策略 | [library/common/](library/common) 按阶段和通用编排查找，[library/algorithms/](library/algorithms) 按算法查找 |
 | 运行准备、预检与归档读取 | [run/](run)、[doctor/](doctor) 和 [reports/](reports) |
 | 官方配方、研究对照与 RSI Lab | [examples/](examples)、[experiments/](experiments) 和 [plugins/rsi_lab/](plugins/rsi_lab) |
-| 测试支持 | [共享组件](support)、[测试材料](fixtures)、[公共 fixture](conftest.py)（配置校验、主机自检、直接评估） |
+| 测试支持 | [跨模块替身](support)、[测试材料](fixtures)、[公共 fixture](conftest.py)（配置校验、主机自检、直接评估） |
 
-单文件 fixture 就近定义，同目录共享时放入该目录的 `conftest.py`，保留原有作用域。部分恢复样本固定了支持模块的源码摘要，新增场景使用独立模块。受管组件使用完整模块名，仓库资源通过 `tests.support.paths.PROJECT` 定位。
+单文件专用辅助随测试定义。同一测试模块共享的 pytest fixture 归就近的 `conftest.py`，普通调用和独立进程共用的组件按职责放在对应测试目录。受管组件使用完整模块名。变更绑定前核对 YAML、子进程入口以及容器和仓外安装的文件复制路径。仓库资源通过 `tests.support.paths.PROJECT` 定位。
 
 ## 按场景查找
 
@@ -54,10 +54,11 @@
 | 源码构建与发布 | [agents/test_node_source_publication.py](agents/test_node_source_publication.py)、[agents/codex/test_source_target.py](agents/codex/test_source_target.py)、[agents/jiuwenswarm/test_source_target.py](agents/jiuwenswarm/test_source_target.py) | 同一输入复用产物，源码变化改变产物身份，损坏或缺失回执失败。原生执行从同一候选读取源码和外围资源，用独立标记核对实际请求。共享 Node 发布机制在公共用例验证，各后端验证自己的编译产物、加载和运行。 |
 | 工具服务与模型出口 | [LiteAgent 进程用例](agents/liteagent/test_builtin_liteagent.py)、[模型出口审计](substrate/sandbox/test_model_gateway_prompt_audit.py) | 从实际运行进程触发工具，确认服务替身收到调用、工具失败进入轨迹，模型调用数和计量不包含工具 HTTP 请求。取消用例检查隔离进程退出及保留的事件。 |
 | Worker、会话与文件写回 | [adapters/workers/](adapters/workers)、[integration/sandbox/](integration/sandbox) | 从公开 Worker 入口验证 ask/edit、写回范围、计量及取消。多轮用例检查同一原生线程的历史、隔离和关闭后的行为。 |
-| Scope 资源校验 | [Codex Filter 用例](library/operators/filter/test_codex_resources.py) | 直接 Recipe 与实验装配都按所选 Target 派发专属规则。Scope 可见文件与启动完整性各自验证。 |
+| OPRO | [搜索与最终评估](integration/pipelines/test_opro_search.py) · [轮中恢复](integration/recovery/test_opro_search.py) | 固定 Train、完整文本去重、历史顺序、最早最优和计量复用。 |
+| Scope 资源校验 | [Filter 派发](library/common/operators/filter/test_resource_filter_dispatch.py)、[Codex 装配](run/test_codex_filter_binding.py)、[LiteAgent 引用](agents/liteagent/test_scoped_prompt_references.py) | 直接 Recipe 与实验装配都按所选 Target 派发专属规则。Scope 可见文件与启动完整性各自验证。 |
 | 狼人杀会话 | [游戏会话用例](examples/werewolf_arena/test_liteagent_conversation.py) | 从游戏会话进入，核对玩家历史接续、跨玩家隔离、回执落盘、关闭和取消后的派发行为。 |
 | 子进程启动 | [Codex runner](agents/codex)、[JiuwenSwarm Target](agents/jiuwenswarm)、[连续会话 Worker](adapters/workers/continuous_session/test_continuous_session_jiuwenswarm.py) | 从实际调用方启动脚本。Codex 核对隔离参数、标准输入输出、退出状态和所选二进制。JiuwenSwarm 核对部署路径、运行与查询操作。 |
-| 容器入口与角色交接 | [角色交接](adapters/targets/harness/test_native_role_handoff.py)、[Broker](adapters/broker) | 执行 Broker 生成的命令，核对 Target、Worker ask/edit 的工作区、工具权限、拒绝回执及源码产物。历史镜像验证入口回退。 |
+| 容器入口与角色交接 | [角色交接](adapters/targets/harness/test_runner_role_handoff.py)、[Broker](adapters/broker) | 执行 Broker 生成的命令，核对 Target、Worker ask/edit 的工作区、工具权限、拒绝回执及源码产物。历史镜像验证入口回退。 |
 | 冻结身份与恢复 | [JiuwenSwarm 源码 Target](agents/jiuwenswarm/test_source_target.py)、[镜像身份](agents/jiuwenswarm/test_task_profile_identity.py) | 旧记录按原路径和摘要恢复同一产物键，新准备登记 `runtime/run_agent.py`。镜像身份不匹配时在调用模型前失败。 |
 
 ## 运行测试

@@ -14,9 +14,11 @@ import time
 import pytest
 import yaml
 
-from tests.plugins.rsi_lab.test_rsi_lab import PLUGIN, load
+from tests.plugins.rsi_lab.api_module import PLUGIN, load
 from tests.support.paths import PROJECT
 from tests.support.recipe import make_config
+from corsi.substrate.evaluation.evaluator import AdapterError
+from tests.support.recipe_components import Benchmark
 
 
 def _run_in_terminal(command, *, interrupt_at=None):
@@ -63,7 +65,9 @@ def test_live_run_views_resume_counts(tmp_path, monkeypatch, repetitions):
     run = root / "local_runs/slow/run"
     config = make_config(root)
     config["loop"]["max_attempts"] = 0
-    config["evaluation"]["benchmark"]["name"] = "MixedSlowGrader" if repetitions == 3 else "SlowGrader"
+    config["evaluation"]["benchmark"].update(
+        module=__name__, name="MixedSlowGrader" if repetitions == 3 else "SlowGrader"
+    )
     config["evaluation"]["repetitions"] = repetitions
     recipe = root / "recipe.yaml"
     recipe.write_text(yaml.safe_dump(config))
@@ -149,3 +153,29 @@ def test_cli_links_parent_and_candidate_evaluations_to_gate(tmp_path):
     assert "父本成绩 score=1 · 候选成绩 score=1" in gate
     assert terminal["reason"] in gate
     assert report["final_audit"]["complete"]
+
+
+class SlowGrader(Benchmark):
+    @classmethod
+    def prepare(cls, config, context):
+        result = super().prepare(config, context)
+        template = next(task for task in result["tasks"] if task["split"] == "val")
+        result["tasks"] = [task for task in result["tasks"] if task["split"] != "val"]
+        result["tasks"].extend(
+            dict(template, task_id=f"val-{index}", content_id=f"content-val-{index}")
+            for index in range(8)
+        )
+        return result
+
+    def grade(self, task, output, *, timeout):
+        time.sleep(0.5)
+        return super().grade(task, output, timeout=timeout)
+
+
+
+class MixedSlowGrader(SlowGrader):
+    def grade(self, task, output, *, timeout):
+        time.sleep(0.25)
+        if task.task_id == "val-2" and task.repetition == 2:
+            raise AdapterError("fixture grading failure")
+        return {"score": 0 if task.task_id == "val-0" else output["output"]}

@@ -60,7 +60,7 @@ def test_source_configuration_freezes_image_and_environment(tmp_path, monkeypatc
         pre_rename_runtime_identity,
     )
     from corsi.agents.jiuwenswarm.runner import JiuwenSwarmSourceAdapter
-    from tests.support.jiuwenswarm_broker_fixtures import llm
+    from tests.agents.jiuwenswarm.broker_payload import llm
 
     assert "runtime/run_agent.py" in frozen["runtime_identity"]["runtime_files"]
     assert "runtime/entry.py" not in frozen["runtime_identity"]["runtime_files"]
@@ -90,7 +90,7 @@ def test_public_source_adapter_uses_each_selected_snapshot(tmp_path, monkeypatch
     from corsi.adapters.targets.harness import source as bridge
     from corsi.agents.jiuwenswarm.runner import JiuwenSwarmSourceAdapter
     from corsi.substrate.metering.external_usage import UsageStats
-    from tests.support.jiuwenswarm_broker_fixtures import llm
+    from tests.agents.jiuwenswarm.broker_payload import llm
 
     observed = []
 

@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from tests.support.operator_pipeline import make_kernel
+from tests.integration.pipelines.operator_pipeline import make_kernel
 
 
 @pytest.mark.parametrize("point", ["optimize:result", "promotion:committed"])
@@ -18,7 +18,7 @@ def test_default_pipeline_crash_resume_reuses_model_output_and_usage(tmp_path, p
         [
             sys.executable,
             "-m",
-            "tests.support.operator_pipeline",
+            "tests.integration.pipelines.operator_pipeline",
             str(tmp_path),
             json.dumps(dict(crash=point)),
         ],

@@ -19,7 +19,7 @@ NATIVE_TYPES = {
     WORKER_TYPE,
 }
 CONTINUOUS_SESSION = (
-    "library.operators.optimize.continuous_session_mutator", "ContinuousSessionMutator"
+    "library.common.operators.optimize.continuous_session_mutator", "ContinuousSessionMutator"
 )
 
 BROKER_ENV = "CORSI_BROKER_URL", "CORSI_BROKER_SECRET_FILE"
