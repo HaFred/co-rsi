@@ -87,7 +87,7 @@ corsi run --resume --output ./run-b
 
 ## 使用自己的问答数据
 
-在已有 Experiment 中替换整个 `benchmark` 配置。基线或冻结迁移可只提供 Test。提供 Train 时同时提供 Validation，演进配置使用全部三个切分。每个路径相对于声明它的 YAML。JSONL 每行放一条记录，框架按文件行序登记任务。需要逐条向模型发送时，将评估并发设为 1。框架按输入派生题量，如配置显式声明 `counts`，准备时核对实际题量。训练采样可使用 `seed`，缺省为 `0`。
+在已有 Experiment 中替换整个 `benchmark` 配置。基线或冻结迁移可只提供 Test。普通演进配置使用 Train、Validation、Test 三个切分；本地 OPRO 使用 Train/Test，Validation 可省略。其他方法提供 Train 时同时提供 Validation。每个路径相对于声明它的 YAML。JSONL 每行放一条记录，框架按文件行序登记任务。需要逐条向模型发送时，将评估并发设为 1。框架按输入派生题量，如配置显式声明 `counts`，准备时核对实际题量。训练采样可使用 `seed`，缺省为 `0`。
 
 ```yaml
 benchmark:

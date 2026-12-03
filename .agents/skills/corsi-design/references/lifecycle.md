@@ -1,87 +1,13 @@
-# 设计与交付生命周期
+# 模块文档生命周期
 
-设计资产根目录为 `.agents/agent-docs/designs/`。本文件统一定义字段与状态；
-`corsi-design` 负责方案形成和日期评审；`corsi-dev` 维护开发交接及设计的必要管理字段。F/B 建档或续写统一按 [开发记录](../../corsi-dev/references/development-memory.md) 判断。
-本规则不改变用户指令或仓库的提交、PR 权限。
+模块以独立职责、代码归属和维护边界划分。新增策略或调整已有实现时，从负责该行为的模块找现有 Design 和 Spec。涉及多个模块时分别更新各方拥有的内容，并通过入口和交接记录串起流程。
 
-## 标识与文档结构
+| 文档 | 创建与更新时机 | 归属调整 |
+| --- | --- | --- |
+| Design | 独立维护的模块首次建档时创建，日期标识沿用首次建立日期。机制、责任或权威数据来源变化后，按交付状态修订同一份 Design。 | 模块拆分、合并或退役时，将有效机制和入口交给接续模块，更新地图及入链。 |
+| Spec | 对一项独立逻辑的当前保证建档，例如独立的调用协议、持久化格式或恢复生命周期。保证变化时原地修订，编号不变；新增 Spec 在平铺目录分配全局新编号，通过 `modules` 及模块 Design 表达归属。 | 按调用方、权威状态与更新节奏判断是否有独立逻辑。主题变长时先整理小节。 |
+| Note | 实际取舍、隐蔽根因或可复用的恢复与迁移步骤值得长期保留时创建。同一问题的新证据续写原文，日期不变。 | Note 平铺，通过 `modules` 及相关 Design 链接归属。重大设计选择反转时另建 Note，关联旧 Note，写明适用范围与变更依据。独有信息已承接并修复入链后，可合并删除或冻结归档。 |
 
-新设计目录及 frontmatter `id` 均为 `D-YYYYMMDD-HHMM-<slug>`，例如
-`D-20261021-1530-message-routing`。使用 Asia/Singapore、精确到分钟，slug 为小写英文短横线主题。
-同一分钟不同主题各自独立；完整标识重名时确认是否同一设计，不能覆盖、分配递增号或修改历史编号。
-已有 `SDD-NNNN` 继续有效，文件名与引用保持不变，`REGISTRY.md` 仅保留旧编号台账。
-按完整标识引用，索引提供当前路径，不以阶段路径作为永久标识。
+待确认方案在讨论、开发交接或已有的方案载体中维护。实际批准时记录确认结论与仍待验证的条件。交付时根据实现和验证修订当前 Design 与 Spec，实施差异交给 PR 检视。Note 随相关变更接受常规检视，生命周期无需单独审批。冻结时保留稳定路径，标注冻结范围、原因与接续资料。
 
-每个阶段目录下的设计文件夹含 `design.md` 和可选 `assets/`。
-设计文件之间标识唯一。
-旧格式散落资料保留原位置，见 designs 的 `legacy-documents.md`，不伪造状态或补造历史审批。
-
-## Frontmatter
-
-| 字段 | 约定 |
-|---|---|
-| `id` | 新分钟时间标识，或历史 SDD 标识 |
-| `title`、`slug` | 中文标题与英文主题；slug 对应目录主题 |
-| `stage` | 相对设计资产根目录的阶段：proposals / active / archive |
-| `status` | 与阶段对应的状态，见下表 |
-| `author` | 创建文档时的仓库 Git 账号，配套 author_email；历史未知作者须明确标注 |
-| `reviewers` | 真实参与者；进入评审时填写，未知时不得冒充已评审 |
-| `created`、`updated` | YYYY-MM-DD；updated 不早于 created |
-| 评审日期 | 正文按 YYYY-MM-DD 记录评审主题、真实参与者、结论及修改依据；同步 updated，不再递增版本 |
-| `domain` | memory / scheduler / messaging / protocol / harness / security / observability / core / tooling |
-| `modules` | 填写本设计涉及的模块目录。仓内目录使用相对仓库根目录的路径，例如 `[plugins/rsi-lab, src/corsi/run]`；跨仓目录保留仓库前缀。索引按所列模块分组展示，未填写时归入“未分类”。 |
-| `tags`、`related` | 可选主题标签、相关但不替代的完整设计标识 |
-| `supersedes`、`superseded-by` | 可选替代关系；确认替代后双向关联 |
-| `approved-date` | 实际批准日期；不能以生成文档或开始编码推断批准 |
-| `archived-date` | 设计资产归档管理日期，不作为实际交付证据 |
-| `scope`、`plan` | 设计范围与可选计划入口；作者、评审人、状态及日期始终以设计为管理字段来源 |
-
-新设计不填写 version 或 implementation，不将 PR / commit、实施结果、验证证据或交付遗留写入设计。
-历史文档原有版本、日期和实现字段保留兼容，不在本次批量改写。
-
-## 状态与阶段
-
-| 阶段 | 合法状态 | 维护阶段 |
-|---|---|---|
-| proposals | draft / in-review / changes-requested / approved / rejected | corsi-design |
-| active | in-development / on-hold | corsi-dev |
-| archive | shipped / superseded / abandoned | corsi-dev；方向替代交回 corsi-design |
-
-- `draft → in-review ⇄ changes-requested`，评审后进入 approved 或 rejected。
-- 用户或实际评审者明确确认后记录 approved、approved-date 和评审结论。
-- 实际开工后 `approved → in-development`，移动 proposals → active，同步 stage、status 与 updated；实际开工记录纳入执行计划或开发交接。
-- `in-development ⇄ on-hold`；交付确认后进入 shipped，移动 active → archive。
-- 开发终止可进入 abandoned，移动 active → archive，说明原因和未完成部分。
-- 确认已交付方案被整体替代后，原 D 转为 `superseded`，见[日期评审与开发交接](#日期评审与开发交接)。
-- rejected 留在 proposals，不冒充已交付归档。
-
-移动时同步状态、stage、日期和索引；已跟踪路径使用 `git mv`，未跟踪路径使用普通移动，
-这不代表已经获准提交。附件随设计移动，标识不变。
-
-## 日期评审与开发交接
-
-设计文档是开发前的设计资产。每次实质评审或目标方案修订按日期追加记录，说明参与者、
-主题、结论、原因与受影响章节，更新 updated；同一天可有多条不同主题记录，不分配轮次或递增版本。
-作者、评审人、阶段、状态与日期保留在设计 frontmatter，执行计划及已有开发记录引用该来源。
-
-设计确认后交给开发实施。设计维护验证方案及通过条件。符合建档条件时，F 或 B 记录实际决定、验证证据和遗留，并引用关联设计标识。免建时在开发交接中记录验证证据。
-目标方案需要改变时返回设计阶段确认，并按日期修订。
-
-沿用现有 proposals / active / archive 布局维护设计资产的流转管理信息；archive 不增加 implementation 必填条件。
-已归档的模块方案继续演进时，在原 D 中修订。链接或事实表述可直接更正。调整已确认的设计决定时，更新对应章节，注明变更范围、修订日期和确认依据，保留仍然有效的约定及原批准结论和验证计划的历史语境。新的模块级方案整体接替原方案时，新建 D，通过 `supersedes` 和 `superseded-by` 双向关联。
-
-## 决策关系与历史边界
-
-记录续写、局部替代及完整替代的判据见 [决策归属与替代](decision-records.md)。
-仅局部实施变化时不把整个旧设计判为无效；正式方向替代仍遵循本文件的确认、字段与状态规则。
-当前契约在 spec 维护。
-
-## 内容归属与工具
-
-设计记录问题、方案和决策依据；specs 维护当前契约；features 记录特性落地过程；bugfix 留存故障证据。
-开发计划维护依赖、进展与交付条件。相互引用，不复制多份状态或契约。
-所有新文档以分钟时间标识为准，模板中的历史编号示例不构成新取号要求。
-
-索引生成器在 `.agents/skills/corsi-design/scripts/generate_index.py`，支持显式 `--root`。
-复用 core 的 `.venv` 与 PyYAML，不安装钩子或增加 CI 门禁。
-可选 frontmatter 工具保留为参考，不要求自动执行；禁止静态检查时不执行。
+迁移前的阶段式 Design、F/B 和 INDEX 通过 Git 历史追溯；当前模块使用稳定路径。内容合并或退役前核对独有信息的承接位置、原署名及所有入链，再删除重复文件。 [模块地图](../../../agent-docs/README.md)

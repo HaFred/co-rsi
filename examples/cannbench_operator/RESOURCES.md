@@ -9,7 +9,7 @@
 | Filter | `task_function_filter` | [确定性检查](checks.py) |
 | Gate | `task_function_gate` | [正式结果准入](gate.py) |
 
-任务检查要求有效的 `build.sh`、`setup.py` 与 `cann_bench` 入口。Benchmark 使用官方评测确认正确性与分数，任务 Gate 判断可比条件与相对增益。诊断模型可通过 `--diagnosis-model` 单独设置。 [产物契约](../../.agents/agent-docs/specs/corsi/S_17_cannbench-product-tuning.md)
+任务检查要求有效的 `build.sh`、`setup.py` 与 `cann_bench` 入口。Benchmark 使用官方评测确认正确性与分数，任务 Gate 判断可比条件与相对增益。诊断模型可通过 `--diagnosis-model` 单独设置。 [产物契约](../../.agents/agent-docs/specs/S-17-cannbench-product-tuning.md)
 
 环境说明优化入口 [cannbench.py](cannbench.py) 使用通用基础算子的注册名动态生成 Recipe，只允许修改 `brief.md`。
 

@@ -1,0 +1,101 @@
+---
+title: CO-RSI 实验目录与阅读层设计
+author: longyongliu
+author_email: longyongliu@huawei.com
+type: D
+id: D-20261109-run-views
+modules:
+- run-views
+files:
+- src/corsi/views/records.py
+- src/corsi/views/publication.py
+- src/corsi/views/progress.py
+- src/corsi/views/comparison.py
+- src/corsi/run/terminal_progress.py
+sources:
+- id: D-20261109-1053-corsi-readable-experiments
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 27c56b83b83b5d549e182c592adfd8edfc4250c4
+- id: D-20261125-1923-corsi-run-views
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 205932481e7a8f6197782ad28b4b17221ec8a589
+- id: D-20261111-1538-corsi-readable-artifacts
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 8735cb7bbaebd99ab246faa98f64b016e6ab531b
+- id: F_20261125_1939_corsi_run_views
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: eebd8049271a6695f7823bb98108ea78dc18b213
+- id: B_20261113_1101_final-report-publication
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 33b004faa67da3372a4613a25dc4d233d5cefe0f
+---
+
+# CO-RSI 实验目录与阅读层设计
+
+运行目录保存可独立核对的输入、正式事实和派生阅读页。维护者从实验首页定位结果，再回到归档确认该结果由哪一份配置、候选和评估产生。
+
+[归档事实](../../specs/S-04-version-records.md) · [用量解释](../../specs/S-06-call-metering.md#外部-agent-派发与阅读层解释) · [冻结输入](../../specs/S-11-recipe-assembly.md#5-新建与恢复) · [报告重建与发布](../../specs/S-12-unified-cli.md#312-报告发布与完成标记)
+
+## 代码入口
+
+从仓库根目录定位本模块实现：
+
+```text
+.
+├── src/corsi/views/records.py
+├── src/corsi/views/publication.py
+├── src/corsi/views/progress.py
+├── src/corsi/views/comparison.py
+└── src/corsi/run/terminal_progress.py
+```
+
+## 工作区、正式归档与派生产物
+
+| 层 | 位置和职责 |
+| --- | --- |
+| 用户工作区 | RSI Lab 持有生成的配置、作业状态、日志和运行路径。一次作业可包含结构化 Experiment 子目录；直接 Recipe 入口可直接生成归档。 |
+| Experiment 输入 | reports/experiment.yaml 与 reports/experiment.json 保存冻结的展开配置和来源，input/ 保存准备后 Recipe、资源与数据计划，reports/input.json 记录 Recipe 摘要。 |
+| 正式运行 | run/ 下保存 archive.jsonl、快照和调用产物；直接 Recipe 输出时以其运行根为准。报告和恢复共读同一组事实。 |
+| 派生阅读层 | 实验 README、changes.md、reports/report.json、评估与演进摘要、配对与批次报告。读取同一归档可再生成，发布注意保护人工维护页面。 |
+
+[Experiment 运行](../../../../src/corsi/run/experiment_run.py) · [发布](../../../../src/corsi/views/publication.py) · [产品工作区](../D-20261123-rsi-lab/design.md)
+
+## 一次发布怎样确定完成
+
+准备发布后首先可以读到输入和未完成状态。内核运行写尝试、候选和评估；结果汇总读取归档的终止原因、选中版本与 Test 覆盖，匹配选中快照后才提供最终指标。要求最终审计时，运行正常结束且审计完整、报告可读才返回成功。判断最终成绩时检查完整读取、适用的结束原因、评测快照匹配 selected_version，以及 complete 与覆盖条件；失败计分保留分母和实际覆盖。reports/summary.md 是兼容入口。运行阶段先发布最终阅读页，再发布 logs/last-command.json 的阶段 completed 并退出，作业退出与最终审计完成分别据各自事实展示。 [报告读取](../../../../src/corsi/substrate/reporting.py) · [结果发布](../../../../src/corsi/views/publication.py) · [CLI 契约](../../specs/S-12-unified-cli.md)
+
+阅读页可从入选快照和父本重建文件变化；比较报告先核对分割成员、模型和评分条件，然后展示成功、失败和未知用量。保留阶段日志和归档便于排查，人工页面与生成页按所有权隔离。验收时从一次完成和一次提前停止的归档重建页面，核对缺 Test、旧入口兼容、失败原因和选中快照。
+
+论文的 TeX 差异以正式快照和父本为输入，PDF 与页面图片是派生文件。实验详情怎样选择候选及显示构建见 [论文候选预览](../D-20261123-rsi-lab/design.md)。
+
+
+## 进度读取
+
+CLI 与 RSI Lab 在各自消费进程内调用 `corsi.views`，共享结构化数据，分别渲染。过程事件丢失时，从已持久化的 plan、item 和 report 恢复可确认题量。全部有效采样完成评分后才计入已评题数；失败与有效采样分别统计。终端 TTY 原地更新，管道追加，JSON 单独输出到 stdout，详细诊断留在运行日志。读取和缓存不得改写运行事实。
+
+## 行为契约与经验
+
+- [报告、发布与进度契约](../../specs/S-27-reports-and-progress.md)
+
+
+
+## 报告发布与完成标记
+
+最终报告在 RunSession 结束后、成功完成标记之前发布。这样下游看到完成时可以读取对应报告，而不必靠额外等待猜测汇总是否结束；发布失败保留失败状态。当前保证见 [S-27](../../specs/S-27-reports-and-progress.md)。
+
+## 来源与署名
+
+原署名与原文 Git blob 保存在 frontmatter 的 `sources`；可用 `git show <git_blob>` 读取。历史验证不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `D-20261109-1053-corsi-readable-experiments` | longyongliu | longyongliu@huawei.com |
+| `D-20261125-1923-corsi-run-views` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `D-20261111-1538-corsi-readable-artifacts` | longyongliu | longyongliu@huawei.com |
+| `F_20261125_1939_corsi_run_views` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261113_1101_final-report-publication` | longyongliu | longyongliu@huawei.com |

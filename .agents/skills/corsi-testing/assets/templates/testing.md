@@ -30,7 +30,7 @@ related: []              # Related designs; both D-prefixed and legacy SDD IDs a
 
 ## 1. 转测范围
 
-<本次转测的功能范围，实际依据的需求、D、S 或 F。说明哪些功能点纳入转测、哪些排除。>
+<本次转测的功能范围，实际依据的需求、Design、Spec、Note 或 PR。说明哪些功能点纳入转测、哪些排除。>
 
 ## 2. 测试环境
 
@@ -94,7 +94,7 @@ related: []              # Related designs; both D-prefixed and legacy SDD IDs a
 
 | 缺陷编号 | 严重程度 | 描述 | 状态 | 关联用例 | 修复依据与复测结果 |
 |---|---|---|---|---|---|
-| BUG-001 | 致命/严重/一般/提示 | <描述> | 新建/修复中/已修复/延期 | <用例编号> | <已有 B、修复记录或回归证据，复测轮次及结果> |
+| BUG-001 | 致命/严重/一般/提示 | <描述> | 新建/修复中/已修复/延期 | <用例编号> | <相关 Note、修复记录或回归证据，复测轮次及结果> |
 
 ## 7. 风险与遗留
 
@@ -118,4 +118,4 @@ related: []              # Related designs; both D-prefixed and legacy SDD IDs a
 
 ## 10. 参考与关联设计
 
-<按完整标识引用关联设计（D-日期-时分-主题或历史 SDD）、spec、feature、实际实现版本和证据。>
+<引用关联模块 Design、Spec、相关 Note、实际实现版本和证据，沿用历史设计的原标识。>

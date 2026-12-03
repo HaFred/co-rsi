@@ -1,0 +1,260 @@
+---
+id: D-20261123-rsi-lab
+type: D
+title: RSI Lab 模块设计
+author: zhangzhongteng
+author_email: zhangzhongteng1@huawei.com
+modules:
+- rsi-lab
+files:
+- plugins/rsi-lab/tools/rsi_lab_core.py
+- plugins/rsi-lab/tools/rsi_lab_api.py
+- plugins/rsi-lab/tools/rsi_lab_records.py
+- src/corsi/views/records.py
+- plugins/rsi-lab/frontend/dist/app.js
+- src/corsi/run/experiment_scope.py
+sources:
+- id: D-20261123-1634-rsi-lab-module
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 697e333ca5b79ac90d979bf0ae80321a15712132
+- id: D-20261123-1840-rsi-lab-native-sessions
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 8f05f76be0a467301d6c0d97206eeada5f510150
+- id: D-20261118-1509-rsi-lab-harness-base
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: b6c78b2fafe0d878020e3a00b84a04109fe932c6
+- id: D-20261117-1936-rsi-lab-yaml-editor
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: bb063c4ca4789dffd7423fe099c58f5c186209f7
+- id: D-20261118-1003-rsi-lab-paper-artifact
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 136f1479ee504298eb824cb6a3b00c15151e4f88
+- id: D-20261118-1707-rsi-lab-experiment-assistant
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 8c3346781654b6de8e34f80b827cd4f8c350ee60
+- id: D-20261119-1954-rsi-lab-cannbench-product
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 7ac950462eea68b35182f26e9645d845d3509b13
+- id: D-20261123-1644-rsi-lab-external-run-control
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: b33173e00d5cab5e9be84266ac23daf8cbf3ffae
+- id: D-20261117-2021-rsi-lab-editable-scope
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 86f0dfb049bd2ca48b3771fd5a6a9dd0d6916331
+- id: F_20261118_1723_rsi-lab-experiment-assistant
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 9217022db20d19e54f16cbf130b92751770317b3
+- id: F_20261117_2030_rsi-lab-editable-scope
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: c8df4bc8e48b6db11a110363273e376fcf333568
+- id: F_20261117_1930_rsi-lab-theme
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 5bc030b3871bc2be345474f1f80c1ac6f45d3328
+- id: F_20261118_1509_rsi-lab-harness-base
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 671234372e0beaa4cacd653d1b253def074af12f
+- id: F_20261123_1707_rsi-lab-external-run-control
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 8567d9fc3d2d41ecc9a4cb785abd4bd4cb7c66ae
+- id: F_20261119_2019_rsi-lab-cannbench-product
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: aa2d70a3b83b2bb61ca397077056dbc383a99ce0
+- id: F_20261119_1119_rsi-lab-harness-scope
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 0acff4616b4f921cda6939c1a11da9c05d43001b
+- id: F_20261117_1945_rsi-lab-yaml-editor
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 30f9129b03ece657804e952ef7e85e29de6bde73
+- id: F_20261123_1850_rsi-lab-native-sessions
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: cedfaebd1ad2e970342ea43b194e7fa21326c7e6
+- id: F_20261117_1739_rsi-lab-package
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 55340c0db52a22a49bd729e47bf9887a149f3940
+- id: F_20261118_1059_rsi-lab-artifact-recipes
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: bd3af4638090dd1f80b7f584cc65ee466dba5436
+- id: B_20261123_1542_coding-standards-rsi-lab-entrypoints
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 86dce7dac9c6f9da92a5bbb0a3aec0f370ded816
+- id: B_20261118_1732_rsi-lab-dataset-validation-handoff
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: d47695b4242d4cf5c82dcb9d8155fa208575da01
+- id: B_20261118_1548_rsi-lab-jiuwenswarm-method-catalog
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 90969da6b9ca72e58b350bc103159f167dde278c
+- id: B_20261118_1241_rsi-lab-gateway-artifact-catalog
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: a5c5bed419c47f8e2094e5872ab6183406b9d476
+- id: B_20261124_0955_rsi-lab-input-boundaries
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: aadfe5139ebe50a2b6e03cfe3ad322b126ef821a
+- id: B_20261123_1746_rsi-lab-host-integration
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 01c1bc9835ec8005ee71da70f82243d09c2b8aef
+- id: B_20261123_1707_rsi-lab-external-run-control
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 78943bc78a79a87591bc7dd8da8335727e92e9c4
+---
+
+# RSI Lab 模块设计
+
+RSI Lab 将用户确认的实验配置交给 Runner，持续读取归档并展示状态、成绩和选中版本。前端负责选择和预览，插件保存配置和组织作业，框架解析配方、裁定 Scope 并执行。 [插件入口](../../../../plugins/rsi-lab/README.md)
+
+[产物模板](../../specs/S-26-artifact-recipes.md) · [方法与 Scope](../../specs/S-30-harness-base.md) · [作业运行与控制](../../specs/S-33-run-control.md)
+
+## 职责与代码组织
+
+```text
+plugins/rsi-lab/
+├── frontend/dist/           # 页面与宿主桥接
+├── tools/rsi_lab_api.py     # 公开 HTTP 动作路由
+├── tools/rsi_lab_core.py    # 工作区、作业控制、同步与派生缓存
+├── tools/rsi_lab_records.py # 加载框架共享的 records 投影
+└── tools/rsi_lab_cli.cjs    # 外部脚本经在线 Gateway 发起控制
+src/corsi/views/records.py   # 框架的公共运行记录投影，不归插件重复实现
+```
+
+| 数据 | 事实归属 | Lab 的处理 |
+| --- | --- | --- |
+| 配置草稿、用户确认与作业绑定 | Lab 工作区 | 保存确认版本、原配置引用和实际执行身份 |
+| 业务结果、版本和用量 | 框架正式归档 | 只读投影，不凭页面状态补写结果 |
+| 执行活跃状态 | 容器或受管进程观测 | 与业务终态分别展示 |
+| 同步镜像、详情缓存与概览快照 | Lab 派生资料 | 可重建，失败时保留最后成功结果及时间 |
+
+## 选择模板与确定 Scope
+
+首页先读取平台连接设置并开放概览与实验记录。完整模板及环境检查在后台加载，新建和数据集导入等目录就绪后开放。这样已有作业的查询无需等待模板装配。 [首页加载契约](../../specs/S-26-artifact-recipes.md#首页连接与目录就绪)
+
+用户选择场景、Harness 或产物、任务模板和方法。Harness 底座取自实际展开的模板 agent.backend，切换底座会切换可用模板，候选编辑器按独立 Optimize 配置选择。方法兼容与 Scope 从框架查询取得：模板资源声明、方法要求、不可访问规则与用户收窄请求共同决定范围。指令方法展示固定路径；AHE 可在模板开放范围内选择路径。冻结评估可以展示资源而不授予编辑权。插件校验生成前后 Scope 一致，框架在运行时执行。 [Scope 查询](../../../../src/corsi/run/experiment_scope.py) · [Harness 契约](../../specs/S-30-harness-base.md)
+
+## 编辑 YAML、生成工作区并启动
+
+以选研究配方并切换方法为例，表单生成草稿，高级编辑器校验并应用 YAML；选择恢复表单时改用表单输入。预览可在保存前完成，原模板保留，凭据由独立环境设置提供。
+
+1. 用户应用 YAML 并确认生成后，`save_experiment_yaml` 将原文保存到宿主的 `local_runs/.rsi_lab/configs/generated/<实验名>.yaml`。
+2. 首次启动时，插件为准备阶段构造 `corsi prepare --config /opt/corsi/local_runs/.rsi_lab/configs/generated/<实验名>.yaml --output /work/experiment`，Runner 解析并冻结配置，再生成 `input/recipe.yaml`。
+3. 随后的运行和中断恢复沿用 `/work/experiment`，使用 `--resume` 读取 `reports/experiment.yaml`，核对 `reports/experiment.json` 与已发布的 `input/recipe.yaml`。 [启动参数](../../../../plugins/rsi-lab/tools/rsi_lab_core.py) · [冻结配置读取](../../../../src/corsi/run/experiment_run.py) · [Recipe 装配](../D-20261105-recipe-assembly/design.md)
+
+### 原生会话与实验助手
+
+用户从新建页打开助手并描述实验。插件用当前连接的宿主身份经注入的 Agent 客户端创建原生项目和持久会话，保存宿主返回的两份 ID。相同任务的后续反馈复用这些 ID，并通过原生 Gateway 提交聊天。选择宿主持久会话让桌面端可以按原 ID 找到同一规划任务，并沿原交互通道处理审批、取消或续接。
+
+规划任务在工作区返回结构化方案或澄清问题。插件通过与页面相同的预览入口校验方案。用户要求修订时暂停确认，新方案成功生成后只接受最新版本。用户确认该版本后，插件保存对应运行配置并按既有启动入口提交作业。重复确认返回同一个运行。会话 ID 定位对话，运行名定位作业和结果。宿主会话适配在补充设计维护，助手的方案版本及确认契约由 S-32 维护。 [原生会话补充设计](design.md) · [实验助手契约](../../specs/S-32-experiment-assistant.md)
+
+## 产物模板与专用 Runner
+
+通用产物入口从受信任运行时的声明发现模板，将模板路径、支持的算子、编辑文件和参数交给表单。插件限定覆盖范围，确认后生成实际 Recipe，通过运行容器初始化并执行。论文模板配置编译、证据和评估端口，通用 Runner 使用该 Recipe 启动。 [产物契约](../../specs/S-26-artifact-recipes.md) · [论文模板](../../../../examples/paper_refinement/rsi-lab-artifact.yaml) · [论文设计](../D-20261112-paper-refinement/design.md)
+
+CANNBench 源码优化复用产物入口，使用受信任模板绑定专用 Runner、种子和本地资源。预览只检查条件并列缺项，正式启动使用专用容器及卷，验证机执行官方测量；凭据和挂载由本地受信配置决定。插件投影作业进度和评估事实，恢复使用同一运行身份和卷，导出选中快照。 [专用 Runner](../../../../plugins/rsi-lab/tools/rsi_lab_cannbench_runtime.py) · [平台契约](../../specs/S-17-cannbench-product-tuning.md)
+
+## 读取运行进度与结果
+
+插件分别展示实际执行状态、归档结果和最后成功同步时间。分数、尝试、选中版本和导出文件来自框架归档与快照；CANNBench 使用对应的公开投影。进程退出可以改变执行状态，正式结果仍以归档终态为准。验收走完选择研究配方、切换方法、编辑 YAML、确认、启动和查看结果，核对生成配置、冻结配置、正式记录和页面指标。产物入口分别检查论文的通用 Recipe 和 CANNBench 专用启动。 [记录读取](../../../../plugins/rsi-lab/tools/rsi_lab_records.py) · [工作区与报告](../D-20261109-run-views/design.md)
+
+### 详情摘要与按需读取
+
+当前记录读取器由 `rsi_lab_records.py` 加载框架的 `src/corsi/views/records.py`，不在插件再维护一份评分与用量解释。列表不为了轮询复制完整容器归档，详情首页使用轻量摘要；用户展开调用时再按正式引用和摘要读取输入、结果或 Agent 日志分页。
+
+```mermaid
+flowchart TD
+    A[打开运行详情] --> B[读取本地归档或同步摘要依赖]
+    B --> C[按签名复用或构造轻量摘要]
+    C --> D[展示阶段、成绩、用量与执行状态]
+    D --> E{用户展开调用记录}
+    E --> F[由 call_id 查正式产物引用]
+    F --> G[核对路径与 SHA256，按页读取]
+```
+
+概览过期时可先返回最近成功快照，再后台单次刷新；删除或接管使快照失效，旧后台任务不能跨 generation 重新发布旧结果。详情契约见 [S-34](../../specs/S-34-result-reading.md)，性能原因与历史测量见 [按需读取 N](../../notes/N-20261126-lazy-run-detail.md)。
+
+### 启动或接管，再控制作业
+
+Lab 启动时保存运行名、配置引用和可控制的执行身份。外部脚本也经同一个在线 Gateway 启动，避免两个进程竞争同一作业记录。已有容器可由用户显式接管。Lab 验证容器内目录的框架身份，并绑定 Docker 返回的完整 ID。同名容器重建后会取得新 ID，旧作业的控制操作仍指向原 ID。
+
+1. 列表和详情分别展示 Docker 或宿主的执行观测、框架业务终态以及最近成功的同步结果。容器可能已确认退出，页面同时展示上次成功同步的分数和时间。
+2. 停止通过前置检查后，插件先写入停止意图，再由后台控制原执行。确认退出才写 `stopped`。恢复自建作业时跳过插件 prepare，交给框架按原目录和冻结输入继续。接管作业须核对原框架入口，再按原 ID 恢复。已提交步骤的复用由运行底座裁定。
+3. 删除接管作业只处理绑定容器、插件镜像和登记，保留宿主源目录与外部卷。容器退出一时无法核实时，页面保留相应的执行观测。同步失败继续展示最近成功镜像及错误，下一次同步可重试。
+
+验收分别使用 Lab 启动和外部接管，检查执行身份、停止受理和实际退出是否能在页面区分，恢复是否使用原执行入口，并在同步失败时核对页面保留的结果时间。 [作业控制规约](../../specs/S-33-run-control.md) · [运行底座](../D-20261105-kernel-runtime/design.md)
+
+### 查看论文候选的 TeX 差异和 PDF
+
+打开产物实验详情，进入「论文产物」，选中根稿或候选快照，再选择文件查看相对父稿的 TeX 差异。在同一候选下打开 PDF 预览，可查看现有构建。无缓存时可请求编译该快照，页面显示构建状态、可用页面和 PDF 下载入口。产物导出仍由归档的选中版本决定。 [预览接口](../../specs/S-26-artifact-recipes.md#论文候选预览) · [快照与构建身份](../D-20261112-paper-refinement/design.md)
+
+
+## 来源署名
+
+本文迁自原 RSI Lab 模块设计，保留其 author 与 author_email。详情懒读及概览缓存内容承接 [B_20261126_1033](../../notes/N-20261126-lazy-run-detail.md)，原作者为 guoyork（yongkang_guo@pku.edu.cn）；对应独立 N 保留该署名。原生会话的既有补充设计仍保留其原署名与历史依据。
+
+## 行为契约与经验
+
+- [RSI Lab 产物 Recipe 接入契约](../../specs/S-26-artifact-recipes.md)
+- [RSI Lab 结果读取与缓存规约](../../specs/S-34-result-reading.md)
+- [运行详情为何使用轻量摘要与按需读取](../../notes/N-20261126-lazy-run-detail.md)
+
+
+## 宿主生命周期与输入边界
+
+安装升级保留实例配置；模块缓存按安装路径与源码内容隔离，只发布初始化完成的模块，运行实例仍按宿主生命周期重载。外部执行经公开 adopt 核验并登记，查询与控制共用完整身份；单一 Gateway 管理作业文件，不依赖外部脚本直接改内部状态。归档对象、CLI 帧及原生会话回执在各自输入边界验证，部分会话创建成功后仅继续未完成步骤。当前保证见 [S-32](../../specs/S-32-experiment-assistant.md)、[S-33](../../specs/S-33-run-control.md) 和 [S-34](../../specs/S-34-result-reading.md)。
+
+## 来源与署名
+
+原署名与原文 Git blob 保存在 frontmatter 的 `sources`；可用 `git show <git_blob>` 读取。历史验证不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `D-20261123-1634-rsi-lab-module` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `D-20261123-1840-rsi-lab-native-sessions` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261118-1509-rsi-lab-harness-base` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261117-1936-rsi-lab-yaml-editor` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261118-1003-rsi-lab-paper-artifact` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261118-1707-rsi-lab-experiment-assistant` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261119-1954-rsi-lab-cannbench-product` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261123-1644-rsi-lab-external-run-control` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261117-2021-rsi-lab-editable-scope` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261118_1723_rsi-lab-experiment-assistant` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261117_2030_rsi-lab-editable-scope` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261117_1930_rsi-lab-theme` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261118_1509_rsi-lab-harness-base` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261123_1707_rsi-lab-external-run-control` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261119_2019_rsi-lab-cannbench-product` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261119_1119_rsi-lab-harness-scope` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261117_1945_rsi-lab-yaml-editor` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261123_1850_rsi-lab-native-sessions` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261117_1739_rsi-lab-package` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261118_1059_rsi-lab-artifact-recipes` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261123_1542_coding-standards-rsi-lab-entrypoints` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261118_1732_rsi-lab-dataset-validation-handoff` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261118_1548_rsi-lab-jiuwenswarm-method-catalog` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261118_1241_rsi-lab-gateway-artifact-catalog` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261124_0955_rsi-lab-input-boundaries` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261123_1746_rsi-lab-host-integration` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261123_1707_rsi-lab-external-run-control` | guoyork | yongkang_guo@pku.edu.cn |

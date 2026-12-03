@@ -52,6 +52,13 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 
 ## 4. 代码风格与命名
 
+开发和检视代码时遵循 openJiuwen 编程规范，保持代码风格统一。
+
+- Python 遵循 [PEP 8](https://pep8.org/)。
+- JavaScript 遵循 [openJiuwen JavaScript 编码规范](https://gitcode.com/openjiuwen/community/tree/main/contribute/style-guide/openJiuwen-JavaScript-coding-style-guide.md)。
+
+本仓库的命名与接口约定如下。
+
 - 公共类型、配置键、注册项和记录使用 Scope、Optimize、Filter 等正式术语。Experiment 使用 v3 参数结构。恢复依据归档中的绑定、阶段输入和调用键，源码变化不改变已提交的结果。
 - 类名描述具体行为，目录表达组件角色。命名参照同阶段算子或同类适配器。
 - 公共扩展点说明输入、输出、失败条件和副作用。
@@ -59,7 +66,7 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 
 ## 5. 测试与验证
 
-在开源仓根[安装开发依赖](docs/zh/how-to/install.md#从源码安装)，按改动选择行为测试。本地协作禁止运行 Ruff、Pylint、mypy、ESLint、Prettier 等格式化或静态检查工具。
+在开源仓根[安装开发依赖](docs/zh/how-to/install.md#从源码安装)，按改动选择行为测试。
 
 | 改动 | 验证入口 | 关键断言 |
 | --- | --- | --- |
@@ -74,45 +81,17 @@ CO-RSI 通过配方装配一次演进。Orchestrator 安排步骤，Operator 决
 
 提交前核对暂存差异、移动与删除项及第三方许可。凭据、用户运行配置和本地归档留在工作目录。交付说明写清用户可见变化和实际验证结果。涉及配置或持久化兼容性时，说明对旧配置和已有运行的影响。
 
+
 ## AI coding 流程与文档基础设施
 
-本仓库项目级 skill 维护在 `.agents/skills/`，按当前任务阶段读取：
+本仓库项目级 Skill 维护在 `.agents/skills/`，按当前任务阶段读取：
 
-- `.agents/skills/corsi-coding-flow/SKILL.md`：需求、设计、开发、检视与交付的流程入口。
-- `.agents/skills/corsi-design/SKILL.md`：仅设计阶段，包含设计概览、架构和特性方案参考。
-- `.agents/skills/corsi-dev/SKILL.md`：开发、测试、契约同步及 feature / bugfix 记忆维护。
-- `.agents/skills/corsi-review/SKILL.md`：代码检视入口；按 CO-RSI 职责边界、模块 AGENTS/spec 审视工作区、提交或分支差异，核对跨层影响、兼容与回归证据并交接复查，不限定 PR 场景。
-- `.agents/skills/corsi-testing/SKILL.md`：独立撰写与维护转测文档，输出暂存本地被忽略的 designs/testing/，不进入设计生命周期或索引。
+- [corsi-coding-flow](.agents/skills/corsi-coding-flow/SKILL.md)：编码开发前必须读取的流程入口，负责需求、设计、开发、检视与交付的阶段路由。
+- [corsi-design](.agents/skills/corsi-design/SKILL.md)：分析待决设计与取舍，维护模块 D 文档，形成可交给开发的已确认方案。
+- [corsi-dev](.agents/skills/corsi-dev/SKILL.md)：落实已确认方案和目标明确的修复，执行行为验证，同步受影响的 D、S，并按长期价值维护 N。
+- [corsi-review](.agents/skills/corsi-review/SKILL.md)：只读检视工作区、提交或分支候选，核对职责边界、契约、兼容与回归证据，交接修复与复查。
+- [corsi-testing](.agents/skills/corsi-testing/SKILL.md)：需要独立转测资料时使用，负责测试范围、用例、结果与交接。
 
-**编码开发必须使用 corsi-coding-flow**：凡是实现特性、修复缺陷、重构或补写测试等改动代码的任务，动手前先读取
-`.agents/skills/corsi-coding-flow/SKILL.md`，按其阶段路由与强制要求选择 corsi-design / corsi-dev 等阶段 skill，不得跳过直接改代码。
+**静态检查与格式化**：检视保持只读。开发时可对受影响的代码运行静态检查和格式检查，格式化或自动修复仅限本次改动；工具无法限定范围时，先检查，再定向修改。
 
-实际资产位于 `.agents/agent-docs/` 的 `designs/`、`specs/`、`features/`、`bugfix/`。
-新 design 使用 `D-YYYYMMDD-HHMM-<slug>`；feature / bugfix 使用 `F_` / `B_` 加 `YYYYMMDD_HHMM` 和主题。时间均采用 Asia/Singapore，
-精确到分钟；历史编号不调整，spec 沿用原命名规则。具体位置与交接规则见对应 skill。
-不运行格式化工具或静态检查，不运行 ruff、pylint、mypy、make check 或 make format。
-
-
-## D / F / B / S 文档约定
-
-文档根目录为 `.agents/agent-docs/`；元数据、作者与索引规则见 `.agents/skills/corsi-design/references/document-metadata.md`。
-
-| 类型 | 用途 | 位置 |
-|---|---|---|
-| D | 开发前方案、取舍与真实评审/确认 | `designs/proposals/` → `active/` → `archive/`，保留 D/SDD 标识 |
-| F | 实际实施、开发决策、设计偏差、验证与遗留 | 新文件直接放 `features/F_YYYYMMDD_HHMM_<slug>.md`，不再分模块子目录 |
-| B | 故障现象、根因、修复决策与回归证据 | `bugfix/<module>/B_YYYYMMDD_HHMM_<slug>.md` |
-| S | 当前有效契约、接口、状态与不变量 | `specs/<module>/S_NN_<slug>.md`，沿用已有编号 |
-
-受管文档（含说明与生成索引）必须有 YAML frontmatter。生成索引固定使用 author: sync_documents.py，不含 author_email；源文档 author 使用创建时仓库有效的 Git user.name，author_email 使用对应 user.email；后续普通修改不覆盖原作者。
-不再使用 owner 字段；历史 owner 就是 author，迁移时优先将原值保留为 author，不丢失或用 Git 推断值覆盖。只有原 owner/author 均不存在且无法可靠追溯时才以 null 和 author_note 明示；模板占位在创建时由工具填入。
-F/B 必须显式声明 designs；有 D 填完整标识列表，无独立 D 填 [] 并写 design_note，历史待核实用 null 并说明。
-modules/files 记录实际模块和代码范围，不能用作者表示长期维护权或把历史设计当成当前实现事实。
-写作、修改、迁移文档后在本任务中自动执行：
-
-```bash
-python .agents/skills/corsi-design/scripts/sync_documents.py --document <本次新建文档路径>
-```
-
-执行 Python 前按本仓要求初始化环境；仅刷新索引时省略 --document。工具维护根总索引及 D/F/B/S 分类索引，F 平铺后通过作者、模块、文件和关联 D 定位，不手工改索引。
-这项同步是写作收尾，不安装 watcher/Git hook，不授权提交；检视阶段保持候选只读。转测资料继续由 corsi-testing 独立管理，不进入正式索引。
+模块文档从[模块地图](.agents/agent-docs/README.md)进入。

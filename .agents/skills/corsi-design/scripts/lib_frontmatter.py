@@ -1,234 +1,130 @@
 # coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""swarm-design-docs 共享库：扫描 / 解析 design.md 的 frontmatter，并集中定义 Schema 常量。
-
-被 validate_frontmatter.py 与 generate_index.py 复用。无副作用、仅依赖标准库 + PyYAML。
-All document paths are relative to the design asset root, overridable with --root.
-"""
+"""Parse and validate document metadata independently of the file system and Git."""
 
 from __future__ import annotations
 
-import datetime as _dt
 import re
-from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import yaml
 
-# --------------------------------------------------------------------------- #
-# Schema 常量（与 plan / CONTRIBUTING.md 的 Frontmatter Schema 一一对应）
-# --------------------------------------------------------------------------- #
-
-STAGES: tuple[str, ...] = ("proposals", "active", "archive")
-
-# status 枚举 ↔ stage 映射（顺序即索引内的展示顺序）
-STATUS_BY_STAGE: dict[str, tuple[str, ...]] = {
-    "proposals": ("draft", "in-review", "changes-requested", "approved", "rejected"),
-    "active": ("in-development", "on-hold"),
-    "archive": ("shipped", "superseded", "abandoned"),
-}
-
-ALL_STATUSES: tuple[str, ...] = tuple(s for stage in STAGES for s in STATUS_BY_STAGE[stage])
-
-# 顶部必填字段（implementation / *-date 等为「条件必填」，在校验器内按规则单独判断）
-REQUIRED_FIELDS: tuple[str, ...] = (
-    "id",
-    "title",
-    "slug",
-    "status",
-    "stage",
-    "author",
-    "created",
-    "updated",
-    "domain",
-)
-
-# draft 之外的所有状态都已进入评审，要求 reviewers 非空
-REVIEWERS_REQUIRED_STATUSES: frozenset[str] = frozenset(s for s in ALL_STATUSES if s != "draft")
-
-DOMAINS: tuple[str, ...] = (
-    "memory",
-    "scheduler",
-    "messaging",
-    "protocol",
-    "harness",
-    "security",
-    "observability",
-    "core",
-    "tooling",
-)
-
-IMPLEMENTATION_STATUSES: tuple[str, ...] = (
-    "not-started",
-    "in-progress",
-    "shipped",
-    "partially-shipped",
-    "abandoned",
-)
-
-ID_RE = re.compile(r"^(?:SDD-\d{4}|D-\d{8}-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*)$")
-SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-FOLDER_RE = re.compile(r"^(SDD-\d{4}|D-\d{8}-\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)$")
-
-REGISTRY_FILE = "REGISTRY.md"
-INDEX_FILE = "INDEX.md"
-DESIGN_FILE = "design.md"
-
-# 各 stage 目录对应的文档文件名
-DOC_FILE_BY_STAGE: dict[str, str] = {
-    "proposals": DESIGN_FILE,
-    "active": DESIGN_FILE,
-    "archive": DESIGN_FILE,
-}
-
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.DOTALL)
+_FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?(?:\n|\Z)", re.M | re.S)
+_COMMON_FIELDS = ("title", "type", "author", "author_email")
+_MANAGED_FIELDS = _COMMON_FIELDS + ("id", "modules", "files")
+_LEGACY_DESIGN_DIRS = {"proposals", "active", "archive"}
+_MODULE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_SPEC_NAME = re.compile(r"S-(0[1-9]|[1-9][0-9]+)-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+_DATED_NAME = re.compile(r"([DN])-([0-9]{8})-([a-z0-9]+(?:-[a-z0-9]+)*)")
 
 
-# --------------------------------------------------------------------------- #
-# 数据结构
-# --------------------------------------------------------------------------- #
-
-
-@dataclass
-class DocRecord:
-    """Store the scan result for a single design document."""
-
-    path: Path  # 文档绝对路径
-    rel_path: str  # 相对仓库根（用于报告 / 索引链接），始终用 "/" 分隔
-    stage_dir: str  # 所在顶层目录名（proposals/active/archive）
-    folder: str  # Stable legacy or timestamp-based design folder name.
-    folder_id: str | None  # New IDs include the topic to distinguish same-minute designs.
-    folder_slug: str | None  # 由文件夹名解析出的 slug；不合规则为 None
-    doc_file: str  # Design document filename.
-    body: str = ""  # frontmatter 之后的正文
-    fm: dict[str, Any] = field(default_factory=dict)  # 解析出的 frontmatter
-    parse_error: str | None = None  # 解析失败原因；非 None 时 fm 不可信
-
-
-# --------------------------------------------------------------------------- #
-# 解析 / 扫描
-# --------------------------------------------------------------------------- #
-
-
-def repo_root() -> Path:
-    """Return the integrated design asset root independently of the working directory."""
-    return Path(__file__).resolve().parents[3] / "agent-docs" / "designs"
-
-
-def split_frontmatter(text: str) -> tuple[str | None, str]:
-    """拆出 (frontmatter 原文, 正文)。无 frontmatter 时返回 (None, 全文)。"""
-    m = _FRONTMATTER_RE.match(text)
-    if not m:
-        return None, text
-    return m.group(1), text[m.end() :]
-
-
-def parse_frontmatter(text: str) -> tuple[dict[str, Any], str, str | None]:
-    """解析 frontmatter 文本。
-
-    返回 (fm_dict, body, error)。error 非 None 时 fm_dict 为空。
-    """
-    raw, body = split_frontmatter(text)
-    if raw is None:
-        return {}, body, "缺少 YAML frontmatter（文件需以 '---' 开头）"
+def dated_topic(name: str, kind: str) -> str:
+    """Validate a dated document name and return its module or topic."""
+    match = _DATED_NAME.fullmatch(name)
+    if match is None or match[1] != kind:
+        raise ValueError(f"use {kind}-YYYYMMDD-<module or topic>")
     try:
-        data = yaml.safe_load(raw)
-    except yaml.YAMLError as exc:  # noqa: BLE001 - 转成可读消息
-        return {}, body, f"frontmatter YAML 解析失败：{exc}"
-    if data is None:
-        return {}, body, "frontmatter 为空"
-    if not isinstance(data, dict):
-        return {}, body, "frontmatter 顶层必须是键值映射"
-    return data, body, None
+        datetime.strptime(match[2], "%Y%m%d")
+    except ValueError as exc:
+        raise ValueError("document date must be a valid YYYYMMDD date") from exc
+    return match[3]
 
 
-def iter_docs(root: Path | None = None, stage: str | None = None) -> list[DocRecord]:
-    """Read legacy and D-prefixed designs from the supported lifecycle stages.
+def parse_frontmatter(text: str) -> tuple[dict, str]:
+    """Return the YAML mapping and the Markdown body."""
+    match = _FRONTMATTER.match(text)
+    if match is None:
+        if text.split("\n", 1)[0].rstrip() == "---":
+            raise ValueError("unclosed frontmatter")
+        return {}, text
+    metadata = yaml.safe_load(match.group(1))
+    if metadata is None:
+        metadata = {}
+    if not isinstance(metadata, dict):
+        raise ValueError("frontmatter must be a mapping")
+    return metadata, text[match.end():]
 
-    A supplied stage restricts discovery to that stage. Each folder contains
-    design.md, and results are ordered by stage and folder name.
-    """
-    root = root or repo_root()
-    stages = (stage,) if stage else STAGES
-    records: list[DocRecord] = []
-    for stage_dir in stages:
-        base = root / stage_dir
-        if not base.is_dir():
+
+def is_legacy(path: Path, committed_text: str) -> bool:
+    """Recognize historical layouts and Specs predating the current schema."""
+    parts = path.parts
+    if len(parts) > 1 and parts[0] in {"features", "bugfix"}:
+        return True
+    if len(parts) > 1 and parts[0] == "designs":
+        return len(parts) == 2 or parts[1] in _LEGACY_DESIGN_DIRS
+    if len(parts) > 1 and parts[0] == "specs":
+        committed, _ = parse_frontmatter(committed_text)
+        return any(field not in committed for field in _MANAGED_FIELDS)
+    return False
+
+
+def validate_metadata(path: Path, metadata: dict, *, legacy: bool) -> list[str]:
+    """Validate the selected source and return its declared repository file paths."""
+    for field in ("author", "author_email", "author_note"):
+        value = metadata.get(field)
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"{field} must be a nonempty string or null")
+
+    for field in ("modules", "files", "designs"):
+        value = metadata.get(field)
+        if value is None and legacy:
             continue
-        doc_file = DOC_FILE_BY_STAGE.get(stage_dir, DESIGN_FILE)
-        for folder_path in sorted(p for p in base.iterdir() if p.is_dir()):
-            doc_path = folder_path / doc_file
-            if not doc_path.is_file():
-                # 没有对应文档文件的文件夹由校验器单独报告，这里跳过非候选目录
-                if not folder_path.name.startswith(("SDD-", "D-")):
-                    continue
-            folder = folder_path.name
-            fm_match = FOLDER_RE.match(folder)
-            folder_id = None
-            if fm_match:
-                folder_id = folder if folder.startswith("D-") else fm_match.group(1)
-            folder_slug = fm_match.group(2) if fm_match else None
-            rec = DocRecord(
-                path=doc_path,
-                rel_path=str(doc_path.relative_to(root)).replace("\\", "/"),
-                stage_dir=stage_dir,
-                folder=folder,
-                folder_id=folder_id,
-                folder_slug=folder_slug,
-                doc_file=doc_file,
-            )
-            if not doc_path.is_file():
-                rec.parse_error = f"文件夹缺少 {doc_file}"
-            else:
-                text = doc_path.read_text(encoding="utf-8")
-                fm, body, err = parse_frontmatter(text)
-                rec.fm, rec.body, rec.parse_error = fm, body, err
-            records.append(rec)
-    records.sort(key=lambda r: (STAGES.index(r.stage_dir), r.folder))
-    return records
-
-
-def load_registry(root: Path | None = None) -> tuple[list[str], list[str]]:
-    """解析 REGISTRY.md 的 id 列。
-
-    返回 (ids_in_file_order, warnings)。文件缺失返回 ([], [warning])。
-    仅提取每行第一列中匹配 ^SDD-\\d{4}$ 的单元格，对表格写法宽容。
-    """
-    root = root or repo_root()
-    path = root / REGISTRY_FILE
-    if not path.is_file():
-        return [], [f"未找到 {REGISTRY_FILE}（历史台账缺失；新文档使用分钟时间标识）"]
-    ids: list[str] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line.startswith("|"):
+        if field not in metadata:
             continue
-        first = line.strip("|").split("|", 1)[0].strip().strip("`")
-        if ID_RE.match(first):
-            ids.append(first)
-    return ids, []
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            raise ValueError(f"{field} must be a list of nonempty strings")
+
+    if legacy:
+        owner = metadata.get("owner")
+        if owner is not None and (not isinstance(owner, str) or not owner.strip()):
+            raise ValueError("historical owner must be a nonempty string or null")
+        if owner is not None and metadata.get("author") not in (None, owner):
+            raise ValueError("author conflicts with historical owner")
+    else:
+        validate_current_metadata(path, metadata)
+    return metadata.get("files") or []
 
 
-def as_date(value: Any) -> _dt.date | None:
-    """把 frontmatter 中的日期（PyYAML 可能已解析为 date，或仍是字符串）转为 date。
-
-    非法返回 None。
-    """
-    if isinstance(value, _dt.date) and not isinstance(value, _dt.datetime):
-        return value
-    if isinstance(value, _dt.datetime):
-        return value.date()
-    if isinstance(value, str):
-        try:
-            return _dt.date.fromisoformat(value.strip())
-        except ValueError:
-            return None
-    return None
-
-
-def coerce_str(value: Any) -> str:
-    """把标量安全转为字符串用于正则比较（日期等会被还原为 ISO 文本）。"""
-    if isinstance(value, _dt.date):
-        return value.isoformat()
-    return str(value)
+def validate_current_metadata(path: Path, metadata: dict) -> None:
+    """Check explicit fields and their relation to a current document's location."""
+    parts = path.parts
+    section = parts[0] if len(parts) > 1 else ""
+    expected_type = {"designs": "D", "specs": "S", "notes": "N"}.get(section, "reference")
+    if section in {"features", "bugfix"}:
+        raise ValueError("this path is reserved for historical documents")
+    if "owner" in metadata:
+        raise ValueError("use author instead of the historical owner field")
+    required = _COMMON_FIELDS if expected_type == "reference" else _MANAGED_FIELDS
+    missing = [field for field in required if field not in metadata]
+    if missing:
+        raise ValueError(f"missing required fields: {', '.join(missing)}")
+    if not isinstance(metadata["title"], str) or not metadata["title"].strip():
+        raise ValueError("title must be a nonempty string")
+    if metadata["author"] is None and metadata.get("author_note") is None:
+        raise ValueError("author is null; record the reason in author_note")
+    if metadata["type"] != expected_type:
+        raise ValueError(f"type must be {expected_type}")
+    if expected_type == "reference":
+        return
+    if not metadata["modules"] or any(not _MODULE.fullmatch(item) for item in metadata["modules"]):
+        raise ValueError("modules must contain module keys in kebab-case")
+    module = parts[1]
+    if expected_type == "D":
+        if len(parts) != 3 or path.name != "design.md":
+            raise ValueError("use designs/D-YYYYMMDD-<module>/design.md")
+        topic = dated_topic(module, "D")
+        if metadata["id"] != module or metadata["modules"] != [topic]:
+            raise ValueError("module Design requires matching id and modules")
+        return
+    if expected_type == "S":
+        if len(parts) != 2 or not _SPEC_NAME.fullmatch(path.name):
+            raise ValueError("use specs/S-NN-<topic>.md with a positive, zero-padded number")
+    else:
+        if len(parts) != 2 or path.suffix != ".md":
+            raise ValueError("use notes/N-YYYYMMDD-<topic>.md")
+        dated_topic(path.stem, "N")
+    if metadata["id"] != path.stem:
+        raise ValueError(f"{expected_type} id must match the filename stem")

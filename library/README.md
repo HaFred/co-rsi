@@ -36,7 +36,7 @@ OPRO 用同一基础快照和同一完整 Train 计划评估初始版本及后�
 
 ## 策略与配置
 
-算子配置使用 [S_11 的 Recipe 引用](../.agents/agent-docs/specs/corsi/S_11_recipe-assembly.md#322-算子引用与冻结身份)，支持 `module/name/config` 和加载时展开的 `use/config`。算子目录见 [S_01](../.agents/agent-docs/specs/corsi/S_01_operator-contracts.md#8-算子注册与查询)。表中构造配置放入 `config`，未列出的阶段无需构造参数。Kernel 使用 `primary_metric` 指定 Benchmark 已声明的主指标，方向来自该指标的 `direction`，并向 Select 和 Gate 传入同一份设置。
+算子配置使用 [S-11 的 Recipe 引用](../.agents/agent-docs/specs/S-11-recipe-assembly.md#322-算子引用与冻结身份)，支持 `module/name/config` 和加载时展开的 `use/config`。算子目录见 [S-01](../.agents/agent-docs/specs/S-01-operator-contracts.md#8-算子注册与查询)。表中构造配置放入 `config`，未列出的阶段无需构造参数。Kernel 使用 `primary_metric` 指定 Benchmark 已声明的主指标，方向来自该指标的 `direction`，并向 Select 和 Gate 传入同一份设置。
 
 | module | name | 构造配置与行为 |
 | --- | --- | --- |

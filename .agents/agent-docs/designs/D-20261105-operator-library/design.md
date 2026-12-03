@@ -1,0 +1,157 @@
+---
+title: 算子策略库设计
+author: zhangzhongteng
+author_email: zhangzhongteng1@huawei.com
+type: D
+id: D-20261105-operator-library
+modules:
+- operator-library
+files:
+- src/corsi/kernel/registry.py
+- library/common/operators/optimize/agentic_mutator.py
+- library/common/operators/rollout/epoch_batch.py
+- library/common/operators/filter/resource_guard.py
+- library/algorithms/opro/orchestrator.py
+sources:
+- id: S_08_basic-operators
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 12f2cf4769dce1a3c3caf95ab9e09272a84fda3d
+- id: D-20261123-1941-generic-artifact-operators
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 392c22a2868b10e5475b27b8240e9967bbf1f164
+- id: D-20261105-1420-basic-operators
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: ca50413a6d12ca2269490ef97f357eab60e93293
+- id: F_20261123_2004_generic-artifact-operators
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: de87c803f3c1f0c53ea9b8b5506e1e5de239de1d
+- id: F_20261120_1608_method_operator_contracts
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: ee2f0fbba0e3e128deaaa5d20cc274e8cbf564fb
+- id: F_20261105_1957_operator-strategies
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 0bd6873e1bbe3c63fc75ae52f9ce7a6f6acdca3b
+- id: F_20261201_1645_resource-filter-consolidation
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: f94cdba01fb7d2f81151aa8057ece81bfecd04e0
+- id: F_20261201_1454_library-opro-text
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 0ef63de3e6d3c6cb7f653050fe9fd2394d921078
+- id: F_20261119_1136_operator-library-ownership
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 208fe6b359758dd4ae25d7563a897e45b466a8a8
+- id: F_20261105_1718_operator-registry
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: c931a7813b2c5560f65e4edcce787b4e252b9c48
+- id: F_20261111_1739_rrsi-platform
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: a3d2be58658faa4ffcb60b051aa0f2130aab7a04
+- id: B_20261124_1600_diagnosis-report-initialization
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: d7cb50af55841c98c917538ec6ee7d924db567b7
+- id: B_20261123_1954_opro-train-evidence
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: b24307c878e0942cbe1b503cdd05348ff5325750
+- id: B_20261116_1530_rrsi-experience-projection
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: a0fa64f7cde5f0ccf69c8640588c236765546a3e
+- id: B_20261112_1526_rrsi-rejection-and-positive-cost
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: 8cc4e206f523ffe08dbbcfb0234feed317a3c235
+- id: B_20261116_1007_rrsi-initialization-and-input-boundaries
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: 54c409a47948fff3c1b2dca820209773fea6082d
+---
+
+# 算子策略库设计
+
+算子库按阶段和算法维护策略。通用算子交付声明结果，框架独立检查候选、执行身份和访问权限。
+
+## 职责与代码
+
+通用与算法专属阶段策略、领域任务函数。跨模块接口沿所属 Spec 维护。
+
+```text
+./
+├── src/corsi/kernel/
+│   └── registry.py  # 内置注册目录
+└── library/
+    ├── common/operators/
+    │   ├── optimize/
+    │   │   └── agentic_mutator.py  # 外部编辑模板
+    │   ├── rollout/
+    │   │   └── epoch_batch.py  # 轮内训练采样
+    │   └── filter/
+    │       └── resource_guard.py  # 资源合法性筛选
+    └── algorithms/opro/
+        └── orchestrator.py  # OPRO 编排
+```
+
+[registry.py](../../../../src/corsi/kernel/registry.py) · [agentic_mutator.py](../../../../library/common/operators/optimize/agentic_mutator.py) · [epoch_batch.py](../../../../library/common/operators/rollout/epoch_batch.py) · [resource_guard.py](../../../../library/common/operators/filter/resource_guard.py) · [orchestrator.py](../../../../library/algorithms/opro/orchestrator.py)
+
+## 机制与交接
+
+```mermaid
+flowchart TD
+公开反馈 --> Diagnose
+Diagnose --> Optimize
+Optimize --> 实际候选
+实际候选 --> Filter
+Filter --> 正式评估与Gate
+```
+
+通用策略位于 common，GEPA、ACE、AHE、OPRO、RRSI 等方法实现随 algorithms 维护，领域知识和任务函数随案例维护。Agentic 模板负责暂存、进程、交付协议与真实 Diff；领域任务不复制这套执行循环。Filter 提供策略判断，不能替代 Scope、正式评估或 Gate。
+
+## 行为契约与经验
+
+- [压缩后空交付的识别](../../notes/N-20261126-compaction-empty-delivery.md)
+
+- [六步算子策略规约](../../specs/S-08-basic-operators.md)
+- [通用 Agentic Mutator 与专用算子分类](../../specs/S-19-agentic-mutator.md)
+- [AHE 诊断摘要截断丢失失败轨迹与总诊断](../../notes/N-20261125-ahe-evidence-truncation.md)
+- [原生组件诊断混用路径引用及JSON代码块导致尝试失败](../../notes/N-20261119-component-diagnosis-envelope.md)
+- [共享只读任务文件导致Agent不可读与探针提前拒绝](../../notes/N-20261125-shared-context-probe-validation.md)
+
+
+## 反馈与晋升的事实边界
+
+RRSI 将筛选拒绝保存为公开回执，使下一轮能避开已拒思路；未测候选不生成收益或成本，任意 Gate/异常正文不直接进入提示词。相对成本比较要求有效正分母，不能以 epsilon 或 Worker Token 伪造测量。轮决议提交后才投影经验，避免同轮兄弟候选提前看到尚未提交的拒绝反馈；恢复只使用已提交轮次。具体字段与输入边界由 [S-01](../../specs/S-01-operator-contracts.md)、[S-07](../../specs/S-07-kernel-runtime.md) 和 [S-08](../../specs/S-08-basic-operators.md) 维护。
+
+## 来源与署名
+
+原署名与原文 Git blob 保存在 frontmatter 的 `sources`；可用 `git show <git_blob>` 读取。历史验证不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `S_08_basic-operators` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `D-20261123-1941-generic-artifact-operators` | guoyork | yongkang_guo@pku.edu.cn |
+| `D-20261105-1420-basic-operators` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261123_2004_generic-artifact-operators` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261120_1608_method_operator_contracts` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261105_1957_operator-strategies` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261201_1645_resource-filter-consolidation` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261201_1454_library-opro-text` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261119_1136_operator-library-ownership` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261105_1718_operator-registry` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261111_1739_rrsi-platform` | yumotu | 924602224@qq.com |
+| `B_20261124_1600_diagnosis-report-initialization` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261123_1954_opro-train-evidence` | longyongliu | longyongliu@huawei.com |
+| `B_20261116_1530_rrsi-experience-projection` | yumotu | 924602224@qq.com |
+| `B_20261112_1526_rrsi-rejection-and-positive-cost` | yumotu | 924602224@qq.com |
+| `B_20261116_1007_rrsi-initialization-and-input-boundaries` | yumotu | 924602224@qq.com |

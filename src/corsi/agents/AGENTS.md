@@ -100,4 +100,4 @@ Target 按 `agent.backend` 和 `agent.environment` 读取环境。JiuwenSwarm �
 
 源码实验使用独立的 Target 注册名，准备时绑定固定来源、依赖和构建身份；只有显式 setup 才获取或安装。source_environment_check 允许 agent check 检查已准备的源码目录，不将源码后端误判为需要本地解释器的固定环境后端。源码 Target 不自动提供 Worker，配方须单独选择修改者。
 
-候选源码产物由可信准备入口发布，Broker 与 Task 核对同一身份后只读挂载到任务。已登记产物丢失或损坏不能静默重建替换；稳定逻辑调用与恢复复用仍由内核负责。JiuwenSwarm 的具体身份、发布和兼容契约见[Agent 组件规约](../../../.agents/agent-docs/specs/corsi/S_15_agent-components.md#jiuwenswarm-统一-broker-worker-与源码-target)。
+候选源码产物由可信准备入口发布，Broker 与 Task 核对同一身份后只读挂载到任务。已登记产物丢失或损坏不能静默重建替换；稳定逻辑调用与恢复复用仍由内核负责。JiuwenSwarm 的具体身份、发布和兼容契约见[Agent 组件规约](../../../.agents/agent-docs/specs/S-15-agent-components.md#jiuwenswarm-统一-broker-worker-与源码-target)。
