@@ -1,13 +1,13 @@
+# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Editable prompt, memory selection and decision transformation, bounded by the host."""
+import asyncio
 import hashlib
 import json
 import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-
-
 def dumps(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
 
@@ -21,17 +21,27 @@ def publish(path, value):
 
 
 def baseline(lane):
-    return validate(json.loads((ROOT.parents[
-        1
-    ] / 'agents' / lane['id'] / 'harness.json').read_text(encoding='utf-8')))
+    return load(ROOT.parents[1] / 'agents' / lane['id'])
+
+
+def load(directory):
+    """Resolve the optional optimized instruction before hashing or execution.
+
+    The JSON retains memory and transformation code; system.md, when present,
+    supplies the entire native system instruction (including ACE's suffix).
+    """
+    directory = Path(directory)
+    product = json.loads((directory / 'harness.json').read_text(encoding='utf-8'))
+    instruction = directory / 'system.md'
+    if instruction.is_file():
+        product['system'] = instruction.read_text(encoding='utf-8')
+    return validate(product)
 
 
 def validate(product):
-    if not isinstance(product, dict) or set(product) != {'schema', 'system', 'source',
-        'memory_events'}:
+    if not isinstance(product, dict) or set(product) != {'schema', 'system', 'source', 'memory_events'}:
         raise ValueError('Product requires schema, system, source and memory_events')
-    if product['schema'] != 1 or not isinstance(product['system'],
-        str) or not 1 <= len(product['system']) <= 16000:
+    if product['schema'] != 1 or not isinstance(product['system'], str) or not 1 <= len(product['system']) <= 16000:
         raise ValueError('Invalid system prompt')
     if not isinstance(product['source'], str) or not 1 <= len(product['source']) <= 64000:
         raise ValueError('Invalid source')
@@ -46,25 +56,18 @@ def digest(product):
 
 def runtime_fingerprint():
     """Bind scores to the trusted rule/runner implementation used by this run."""
-    names = (
-        'game.py', 'arena.py', 'players.py', 'conversation.py', 'liteagent_conversation.py',
-        'codex_conversation.py', 'codex_text_gateway.py', 'context.py', 'harness.py',
-        'harness-host.mjs',
-    )
+    names = ('game.py', 'arena.py', 'players.py', 'conversation.py', 'liteagent_conversation.py',
+             'codex_conversation.py', 'codex_text_gateway.py', 'context.py', 'harness.py', 'harness-host.mjs')
     return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in names}
 
 
 async def transform(product, method, payload, timeout=10):
     from corsi.substrate.process.supervision import ProcessRun
     run = ProcessRun()
-    env = {'PATH': os.environ.get('PATH', '')}
-    if 'SystemRoot' in os.environ:
-        env['SystemRoot'] = os.environ['SystemRoot']
     raw, _ = await run.execute(
-        ['node', '--experimental-vm-modules', '--max-old-space-size=64',
-            str(ROOT / 'harness-host.mjs')],
+        ['node', '--experimental-vm-modules', '--max-old-space-size=64', str(ROOT / 'harness-host.mjs')],
         dumps({'source': product['source'], 'method': method, 'input': payload}).encode(),
-        cwd=ROOT, env=env,
+        cwd=ROOT, env={'PATH': os.environ.get('PATH', ''), **({'SystemRoot': os.environ['SystemRoot']} if 'SystemRoot' in os.environ else {})},
         timeout=timeout, output_limit=128 * 1024, fail_on_output_limit=True)
     if run.process.returncode:
         raise ValueError('harness_transform_failed')
@@ -101,7 +104,6 @@ def _action_before_invalid_memory(text):
     if not text.startswith('{') or not text.endswith('}'):
         return None
     decoder = json.JSONDecoder()
-
     def member(position):
         position += len(text[position:]) - len(text[position:].lstrip())
         key, position = decoder.raw_decode(text, position)
@@ -158,9 +160,7 @@ def parse_answer(text, *, on_repair=None):
             error = error or exc
             # A complete action/memory object was emitted, but its enclosing
             # response object lacks exactly one closing brace. No value is added.
-            if candidate.startswith(
-                '{'
-            ) and candidate.endswith('}') and exc.pos >= len(candidate) - 1:
+            if candidate.startswith('{') and candidate.endswith('}') and exc.pos >= len(candidate) - 1:
                 try:
                     result = json.loads(candidate + '}')
                     if isinstance(result, dict) and isinstance(result.get('action'), dict):

@@ -61,3 +61,7 @@ Jiuwen活跃原生会话及workspace在每玩家独立的容器本地临时目�
 容器运行的正式归档/out/run使用独立Linux命名卷，受管进程准入锁、pending/PID身份与结束确认随归档保存；不关闭CORSI_EXECUTION_SCOPES来规避IO。主机logs保留启动元数据，RSI Lab通过所属容器读取完整归档，保留归档时必须保留卷。新存储配置使用新目录，不原地迁移已有冻结运行。
 
 官方Codex接入的runtime_id为werewolf-six-guard-official-codex-v3；旧Python-core运行保留其冻结源码与条件，不把42局历史结果移记为新版实网证据。
+
+## 统一游戏归档
+
+狼人杀 Target 现通过 WerewolfGame 与共用 GameTarget 发布身份、摘要和完整标记；preview 用于离线协议验证，native 保持三后端受管调用与用量。回放与其他游戏遵循[S-36](S-36-games.md)，不改写旧冻结运行。

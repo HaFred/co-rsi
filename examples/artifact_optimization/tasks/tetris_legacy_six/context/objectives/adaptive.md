@@ -4,7 +4,7 @@ Original direction (verbatim):
 
 > Adapt tactics to observable opponents and incoming garbage using per-match state.
 
-Own only your policy file at `agents/adaptive/policy.mjs`. Rank first, then maximize survival time. Preserve the synchronous `decide(snapshot, legalActions)` interface and return an integer legal-action index. Read the common task knowledge before changing code.
+Own your player directory, with the entry at `agents/adaptive/policy.mjs`. Rank first, then maximize survival time. Use synchronous `act(observation, actionSpace)` and return `{action:{index:i}}`; `actionSpace.actions` lists legal placements. The old `decide` entry remains compatible. Read the common task knowledge before changing code.
 
 Read and checkpoint the policy, then publish a complete runnable first improvement early, before extensive redesign or parameter sweeps. Keep numbered intermediate versions in scratch and repeatedly update the owned policy with complete code.
 
@@ -14,7 +14,7 @@ Set `WORKSPACE` to the absolute workspace in the managed Agent prompt. Local CPU
 PYTHON=/opt/corsi-env/bin/python
 export PYTHONDONTWRITEBYTECODE=1
 POLICY="$WORKSPACE/agents/adaptive/policy.mjs"
-SCRATCH="$(dirname "$WORKSPACE")/state/jobs/adaptive"
+SCRATCH="$TMPDIR/jobs/adaptive"
 TRAINER="$WORKSPACE/context/tools/tetris_arena/learning.py"
 ENGINE="$WORKSPACE/context/game/engine.js"
 mkdir -p "$SCRATCH"

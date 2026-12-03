@@ -1,11 +1,12 @@
 title: 俄罗斯方块 · 六方向群体优化
-description: 六个独立目标文件，通用群体编排、持久会话和同种子轮换座位；蒸馏与自博弈包含本地训练。
+description: 统一游戏接口、六方向独立工作区、每轮新Agent及最佳版本回放。
 recipe: recipe.yaml
 runtime_image: corsi-tetris-group:local
+runtime_limits: {memory: 6g, cpus: 4, pids: 1024}
 run_paths:
-  orchestrator.operators.optimize.config.session.directory: tetris-sessions
+  orchestrator.operators.optimize.config.history_directory: tetris-history
 recipe_environment:
-  orchestrator.operators.optimize.config.session.model: MODEL_NAME
+  orchestrator.operators.optimize.config.agent.model: MODEL_NAME
 environment_fallbacks:
   CORSI_MODEL_API_KEY: OPENAI_API_KEY
   CORSI_MODEL_BASE_URL: OPENAI_BASE_URL

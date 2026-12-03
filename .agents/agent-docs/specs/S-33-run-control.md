@@ -97,3 +97,7 @@ Lab 自建作业按插件返回的删除范围处理容器、同步镜像、工�
 `usage.summary` 统一提供 `tokens`、`complete`、`source`，由原有已提交用量视图派生，不改计量账本、原生会话去重或费用。未知用量为 null，确实观测到的零保留为 0；旧 `reported_tokens`、`display_tokens` 与 `known_tokens` 响应继续兼容。
 
 图表支持按钮、Ctrl+滚轮和键盘缩放，范围 50%–800%，支持拖动和复位；同一实验刷新保留视口，切换实验重置。群体曲线隐藏 Train/Validation 切换，树与普通曲线保留。最近检查时间只在详情请求成功后更新，失败保留原时间；归档同步时间独立取同步元数据。刷新频率沿用正式版。
+
+### 游戏对局读取
+
+游戏详情增加 game_replay 元数据（snapshot_id、ready、game_id、seed、purpose/split）。GET /api/game-replay 按实验名和预期快照读取已提交 HTML，版本变化拒绝旧请求；只从 HTML 提取数据交给插件自带的沙箱播放器，不执行归档提供的代码。容器同步只携带当前选中版本的完整对局。完整协议见[S-36](S-36-games.md)。

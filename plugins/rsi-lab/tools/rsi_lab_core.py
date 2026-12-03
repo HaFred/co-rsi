@@ -1244,9 +1244,20 @@ def artifact_method(root: Path, method: str) -> dict[str, Any]:
     return load_mapping(root / f"examples/artifact_optimization/{method}.yaml")[0]
 
 
-def _artifact_method_manifest(root: Path, manifest: dict[str, Any], method: str) -> dict[str, Any]:
+def _artifact_method_manifest(root: Path, manifest: dict[str, Any], method: str,
+                              recipe: dict[str, Any] | None = None) -> dict[str, Any]:
     result = deepcopy(manifest)
     for key, value in artifact_method(root, method).get("runtime", {}).items():
+        if recipe is not None and key in ("run_paths", "recipe_environment") and isinstance(value, dict):
+            active = {}
+            for field, setting in value.items():
+                try:
+                    _artifact_field(recipe, field)
+                except LabError:
+                    # Retained task Workers need only their own runtime fields.
+                    continue
+                active[field] = setting
+            value = active
         result[key] = {**result.get(key, {}), **value} if isinstance(value, dict) else value
     for key, value in manifest.get("method_runtime", {}).get(method, {}).items():
         result[key] = deepcopy(value)
@@ -1300,7 +1311,7 @@ def _artifact_recipe(
             recipe.setdefault("loop", {}).setdefault(
                 "concurrency", deepcopy(method["loop"]["concurrency"])
             )
-        manifest = _artifact_method_manifest(owning_root, manifest, overrides["method"])
+        manifest = _artifact_method_manifest(owning_root, manifest, overrides["method"], recipe)
     if owning_root is not None and not source.is_relative_to(owning_root):
         raise LabError("ARTIFACT_RESOURCE", "产物目标须位于运行时目录内")
     for field in dict.fromkeys(("target.source", *manifest.get("relative_paths", []))):
@@ -1601,6 +1612,7 @@ def _artifact_pipeline(root: Path, run_root: Path, experiment: str, env_file: Pa
     if not isinstance(descriptor, dict):
         raise LabError("ARTIFACT_CONFIG", f"产物实验配置不存在：{experiment}")
     runtime, source, manifest = _artifact_template(root, descriptor["template"])
+    task_manifest = manifest
     if descriptor["overrides"].get("method"):
         manifest = _artifact_method_manifest(runtime, manifest, descriptor["overrides"]["method"])
     env, keys = _artifact_environment(env_file, manifest)
@@ -1634,7 +1646,7 @@ def _artifact_pipeline(root: Path, run_root: Path, experiment: str, env_file: Pa
         if not docker_text(["image", "inspect", required_image, "--format", "{{.Id}}"]):
             raise LabError("ARTIFACT_DOCKER", f"无法访问 Docker 或缺少镜像：{required_image}")
     saved = None if recipe_path.is_file() and running_input else {
-        "recipe": _artifact_recipe(source, manifest, descriptor["overrides"], runtime, env),
+        "recipe": _artifact_recipe(source, task_manifest, descriptor["overrides"], runtime, env),
         "descriptor": dict(descriptor, experiment=experiment, scenario_label=manifest.get("title")),
     }
     return commands, saved, env
@@ -2301,29 +2313,49 @@ def _copy_native_usage(container: dict[str, Any], target: Path) -> None:
 
 
 def _summary_copy_program():
-    return "import sys,json,tarfile\nfrom pathlib import Path\n" + inspect.getsource(
-        records.summary_runtime_key
-    ) + r"""
+    # A long-lived Gateway can retain the previous module after deployment.
+    # Resolve the function by name in current source, never by stale co_firstlineno.
+    source = Path(records.__file__).read_text(encoding="utf-8")
+    node = next(node for node in ast.parse(source).body
+                if isinstance(node, ast.FunctionDef) and node.name == "summary_runtime_key")
+    predicate = ast.get_source_segment(source, node)
+    return "import sys,json,tarfile\nfrom pathlib import Path\n" + predicate + "\n" + r"""
 r = Path(sys.argv[1])
+selected = None
 names = {'archive.jsonl', 'run-format.json', 'logs/native-usage.json', 'logs/runtime.log'}
 for line in (r/'archive.jsonl').open():
  try:
   row=json.loads(line)['event']; key=(row.get('metadata') or {}).get('key','')
+  if row['kind']=='snapshot_recorded' and selected is None:
+   selected=(row.get('snapshot') or {}).get('snapshot_id')
+  if row['kind']=='version_promoted':
+   selected=(row.get('snapshot') or {}).get('snapshot_id') or selected
+  if row['kind']=='runtime_recorded' and (key=='run:finished' or key.endswith('-group:finished') or (key.startswith('evolution-round:') and key.endswith(':commit'))):
+   for a in row.get('artifacts',[]):
+    p=r/a.get('path','')
+    if p.is_file() and p.resolve().is_relative_to(r.resolve()):
+     v=json.loads(p.read_bytes()); selected=v.get('selected_version') or v.get('selected') or v.get('snapshot_id') or selected
   if (row['kind']=='usage_recorded' or row['kind']=='runtime_recorded' and summary_runtime_key(key)
-      or row['kind']=='checkpoint_imported'
-      and row.get('metadata',{}).get('method')=='tree_exploration'):
+      or row['kind']=='checkpoint_imported' and row.get('metadata',{}).get('method')=='tree_exploration'):
    names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path'))
-  names.update(
-   a['path'] for a in row.get('artifacts',[])
-   if a.get('path','').endswith('/native-usage.json')
-  )
+  names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path','').endswith('/native-usage.json'))
  except (ValueError,KeyError,TypeError): pass
 names.update(str(p.relative_to(r)) for p in (r/'observability').glob('*.jsonl'))
+if selected and all(c in '0123456789abcdef' for c in selected):
+ manifests=[]
+ for p in (r/'game-rollouts'/selected).glob('*/manifest.json'):
+  try:
+   v=json.loads(p.read_bytes())
+   if v.get('snapshot_id')==selected and v.get('complete') is True:
+    manifests.append((p,v))
+  except (OSError,ValueError): pass
+ if manifests:
+  latest=max(manifests,key=lambda pair:(pair[1].get('purpose')=='showcase',pair[0].stat().st_mtime_ns))[0]
+  names.update(str((latest.parent/n).relative_to(r)) for n in ('manifest.json','replay.html'))
 with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as out:
  for name in sorted(names):
   p=r/name
-  if (not Path(name).is_absolute() and '..' not in Path(name).parts and p.is_file()
-      and not p.is_symlink() and p.resolve().is_relative_to(r.resolve())):
+  if not Path(name).is_absolute() and '..' not in Path(name).parts and p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(r.resolve()):
    out.add(p,arcname=name,recursive=False)
 """
 
@@ -4124,6 +4156,12 @@ def call_record(root, name, call_id, part="input", offset=0, max_bytes=65536):
                 has_more=end < path.stat().st_size, size=path.stat().st_size, part=part)
 
 
+
+_GAME_SPEC = importlib.util.spec_from_file_location("rsi_lab_game", Path(__file__).with_name("rsi_lab_game.py"))
+game_replays = importlib.util.module_from_spec(_GAME_SPEC)
+_GAME_SPEC.loader.exec_module(game_replays)
+
+
 def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]:
     """Return the full read model the lab UI shows for one run."""
     run_root, container = resolve_run_root(root, name, refresh=refresh)
@@ -4316,6 +4354,7 @@ def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]
         "selected_version": selected_version,
         "optimization_flow": archive.get("optimization_flow"),
         "evolution_tree": archive.get("evolution_tree"),
+        "game_replay": game_replays.status(run_dir, archive),
         "versions": archive.get("versions") or [],
         "promoted": archive.get("promoted") or [],
         "runtime_keys": archive.get("runtime_keys") or [],

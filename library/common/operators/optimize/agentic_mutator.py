@@ -207,6 +207,9 @@ class AgenticMutator(OptimizeOperator):
     def prepare_delivery(self, candidate, before, after, state, log, ctx):
         return after
 
+    def record_delivery(self, candidate, before, workspace, state, log, result, ctx):
+        """Archive stopped execution evidence without changing the candidate or Scope decision."""
+
     def execute_container(self, command, root, ctx):
         from corsi.substrate.sandbox.agentic import execute_edit
 
@@ -307,6 +310,7 @@ class AgenticMutator(OptimizeOperator):
                 prepare_session=self.prepare_session,
                 execute_container=self.execute_container,
             )
+            self.record_delivery(candidate, before, workspace, state, log, result, ctx)
             after = delivery(self.config, workspace, log, result)
             after = self.prepare_delivery(candidate, before, after, state, log, ctx)
             if service is not None and hasattr(service, "validate_delivery"):

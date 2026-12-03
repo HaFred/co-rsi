@@ -101,16 +101,23 @@ def _recipe(args, directory, cancelled, *, experiment_root=None):
         completed = evolution_completed(
             result, recipe={"orchestrator": {"use": run.orchestrator_use}}
         )
-        if not args.audit_final:
+        from corsi.run.game_finish import selected_game, showcase as game_showcase
+        game_selected = selected_game(directory, result)
+        if not args.audit_final and not game_selected:
             return result, 0 if completed else 1
         if not completed or not result.get("selected_version"):
             return dict(
                 result, final_audit=dict(status="not_started", reason="evolution_incomplete")
             ), 1
         audit = run.audit(result["selected_version"])
+        showcase = None
+        if audit.get('complete'):
+            if game_selected:
+                showcase = game_showcase(directory, result['selected_version'])
         from corsi.views.reporting import read_report
 
         # Audit usage is committed separately from the immutable evolution result.
-        return dict(
-            result, final_audit=audit, usage=read_report(run.directory)["usage"]
-        ), 0 if audit.get("complete") else 1
+        payload = dict(result, final_audit=audit, usage=read_report(run.directory)["usage"])
+        if showcase is not None:
+            payload['game_showcase'] = showcase
+        return payload, 0 if audit.get("complete") else 1

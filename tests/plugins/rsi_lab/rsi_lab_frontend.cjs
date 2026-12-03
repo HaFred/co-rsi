@@ -13,6 +13,7 @@ function app() {
       value: '', innerHTML: '', textContent: '', hidden: false, dataset: {},
       classList: { add() {}, remove() {}, toggle() {} },
       addEventListener() {}, querySelectorAll() { return []; },
+      removeAttribute(name) { delete this[name]; },
       replaceChildren(...options) { this.options = options; },
       add(option) { this.options.push(option); },
       appendChild(child) { (this.options ??= []).push(child); },
@@ -411,8 +412,8 @@ test('each new root edge gets its own point color even in a later round', () => 
  assert.equal(fills[1],fills[3]);
  assert.notEqual(fills[4],fills[1]);assert.notEqual(fills[4],fills[2]);
  const shipped=fs.readFileSync(path.join(__dirname,'../../../plugins/rsi-lab/frontend/dist/index.html'),'utf8');
- assert.match(shipped,/app\.js\?v=20261203-display-migration/);
- assert.match(shipped,/styles\.css\?v=20261203-display-migration/);
+ assert.match(shipped,/app\.js\?v=20261203-game-migration/);
+ assert.match(shipped,/styles\.css\?v=20261203-game-migration/);
 });
 
 
@@ -690,3 +691,51 @@ test('unchanged detail refresh advances check time while preserving archive sync
  assert.equal(run('state.detail.checked_at'),'2026-11-26T09:09:30.000Z');
  assert.match(element('phaseLine').textContent,/offline/);
 });
+
+test('a stale game replay response cannot replace another experiment', async () => {
+  const {element, run} = app();
+  run(`state.root='/root';state.selected='one';state.detail={game_replay:{ready:true,snapshot_id:'aaaa'}};
+    api=()=>new Promise(resolve=>{finishReplay=resolve;}); pendingReplay=loadGameReplay();
+    resetGameReplay();state.selected='two';finishReplay({html:'old game'});`);
+  await run('pendingReplay');
+  assert.equal(element('gameReplayFrame').src, undefined);
+  assert.equal(element('gameReplayFrame').hidden, true);
+});
+
+test('embedded game component mounts only trusted assets after parent handshake', () => {
+  const listeners = {}, scripts = [], sent = [];
+  const data = {textContent:'{}'};
+  const parent = {};
+  const sandbox = {
+    window:{parent,addEventListener:(name,fn)=>{listeners[name]=fn;}},
+    document:{documentElement:{dataset:{game:'tank'}},getElementById:id=>id==='data'?data:null,
+      createElement:()=>({}),body:{append:node=>scripts.push(node),prepend(){}}},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../../plugins/rsi-lab/frontend/dist/games/player.js'),'utf8'),sandbox);
+  const port={start(){},postMessage:message=>sent.push(message)};
+  listeners.message({source:{},data:{type:'corsi-game-connect'},ports:[port]});
+  assert.equal(sent.length,0);
+  listeners.message({source:parent,data:{type:'corsi-game-connect'},ports:[port]});
+  assert.equal(sent[0].type,'connected');
+  port.onmessage({data:{type:'replay',game_id:'tank',replay:{seed:17,frames:[],roster:[{id:'collector',source_sha256:'e142abdddcfe2a4ff26b91fe8c925e26b0b1512429d194ee4c2722c0f1513dbd'}]}}});
+  assert.equal(scripts.length,1);assert.equal(scripts[0].src,'tank.js');
+  assert.equal(JSON.parse(data.textContent).seed,17);
+  assert.equal(JSON.parse(data.textContent).player_labels.collector,'DAgger 多头神经网络');
+  scripts[0].onload();assert.equal(sent.at(-1).type,'ready');
+  port.onmessage({data:{type:'replay',game_id:'tank',replay:{seed:18}}});
+  assert.equal(scripts.length,1);
+});
+
+test('all game component pages use external scripts and styles', () => {
+  const directory=path.join(__dirname,'../../../plugins/rsi-lab/frontend/dist/games');
+  for(const game of ['tank','tetris','kitchen','werewolf']) {
+    const html=fs.readFileSync(path.join(directory,game+'.html'),'utf8');
+    assert.match(html,new RegExp('data-game="'+game+'"'));
+    assert.match(html,/<script src="player.js" defer>/);
+    assert.match(html,new RegExp('href="'+game+'\\.css"'));
+    assert.doesNotMatch(html,/<script>/);
+    assert.doesNotMatch(html,/<style>/);
+    assert.ok(fs.readFileSync(path.join(directory,game+'.js'),'utf8').includes('requestAnimationFrame'));
+  }
+});
+

@@ -203,6 +203,8 @@ def dispatch(
             )
         if route == "/api/artifact":
             return core.paper_artifacts(root, _text(params.get("name")), params)
+        if route == "/api/game-replay" and verb == "GET":
+            return core.game_replays.replay(core, root, _text(params.get("name")), _text(params.get("snapshot")))
         if route == "/api/experiment" and verb == "POST":
             if params.get("action") == "scope":
                 return core.experiment_scope(root, params)

@@ -4,7 +4,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import errno
 import hashlib
 import json
 import os
@@ -54,14 +53,6 @@ def write(path, value):
 
 def read(path):
     return json.loads(path.read_bytes())
-
-
-def node_executable():
-    """Resolve Node once before launching a local arena subprocess."""
-    node = shutil.which("node")
-    if node is None:
-        raise FileNotFoundError(errno.ENOENT, "Node.js executable not found on PATH", "node")
-    return os.path.abspath(node)
 
 
 def rotations(players):
@@ -196,12 +187,9 @@ class League:
             return saved["summary"]
         roster = [{"id": name, "source": self.source(versions[name]).decode("utf-8")} for name in order]
         payload = encode(dict(seed=seed, roster=roster, **RULES))
-        node = node_executable()
         for _ in range(2):
-            response = subprocess.run(
-                [node, str(self.runtime / "arena.mjs")],
-                input=payload, capture_output=True, check=True, timeout=180,
-            )
+            response = subprocess.run(["node", str(self.runtime / "arena.mjs")], input=payload,
+                                      capture_output=True, check=True, timeout=180)
             game = json.loads(response.stdout)
             if "policy_timeout" not in game["invalid"].values():
                 break

@@ -5,6 +5,7 @@
 import hashlib
 import json
 import random
+import secrets
 from dataclasses import replace
 
 from corsi.contracts.models import AttemptStatus, AttemptSummary, DiagnosisReport
@@ -18,7 +19,20 @@ from library.common.operators._artifact_task import roles
 
 def normalize_config(config):
     value = fields(config, dict(num_agents=None, optimization_workers=6, rollout_workers=1,
-                               seed=0, persistent_sessions=True))
+                               seed=0, persistent_sessions=True, showcase=False,
+                               evaluation_seed=None, report_train=False))
+    if not isinstance(value['report_train'], bool):
+        raise ValueError('report_train must be boolean')
+    if not value['report_train']:
+        value.pop('report_train')
+    if value['evaluation_seed'] is None:
+        value.pop('evaluation_seed')  # Preserve existing frozen Recipe identities.
+    else:
+        integer(value['evaluation_seed'], 'evaluation_seed', 0)
+    if not isinstance(value['showcase'], bool):
+        raise ValueError('showcase must be boolean')
+    if not value['showcase']:
+        value.pop('showcase')  # Existing recipes keep their frozen identities.
     if not isinstance(value["persistent_sessions"], bool):
         raise ValueError("persistent_sessions must be boolean")
     if value["num_agents"] is not None:
@@ -91,10 +105,34 @@ class Orchestrator:
         entries = roles(runtime.view(ctx.root).files, config["num_agents"])
         names = [item["id"] for item in entries]
         parent, history, rounds = ctx.root, {name: [] for name in names}, []
+
+        def showcase(snapshot, key, seed):
+            if not config.get('showcase'):
+                return
+            task = next(t for t in runtime.tasks if t.split == 'train')
+            saved = runtime.load_record(key + ':showcase-seed')
+            if saved is None:
+                excluded = {t.public_input.get('seed') for t in runtime.tasks}
+                seed = secrets.randbelow(2**31 - 1) + 1
+                while seed in excluded:
+                    seed = secrets.randbelow(2**31 - 1) + 1
+                saved = runtime.record(key + ':showcase-seed', dict(seed=seed))
+            seed = saved['seed']
+            group = dict(seed=0, order=names, round=key)
+            content = hashlib.sha256(json.dumps([task.content_id, group, seed], sort_keys=True).encode()).hexdigest()
+            witness = Task(task.task_id + '@showcase', content, 'train',
+                dict(task.public_input, seed=seed, optimization_group=group,
+                     evaluation_purpose='showcase'), seed=seed)
+            report = runtime.evaluate(key + ':showcase', snapshot, 'train', tasks_override=(witness,))
+            if not _complete(report):
+                raise InvalidEvaluationResult('Selected lineup showcase did not finish completely')
         start, state = runtime.import_round("artifact_group")
         if state:
             parent, history, rounds = state["current"], state["role_history"], state["rounds"]
         try:
+            if config.get("report_train"):
+                runtime.evaluate("group-root:train", parent, "train")
+            showcase(parent, "group-root", config["seed"] or 17)
             for index in runtime.rounds("artifact_group", start):
                 key = f"attempt-{index}-group"
                 saved = runtime.load_record(key + ":finished")
@@ -110,6 +148,9 @@ class Orchestrator:
                 else:
                     parent = saved["snapshot_id"]
                 rounds.append(saved)
+                if config.get("report_train"):
+                    runtime.evaluate(key + ":train", parent, "train")
+                showcase(parent, key, saved["seed"])
                 for role, attempt in zip(entries, saved["attempts"], strict=True):
                     event = runtime.terminal(attempt)
                     history[role["id"]].append(
@@ -138,15 +179,11 @@ class Orchestrator:
         names = [role["id"] for role in entries]
         plan = runtime.load_record(key + ":plan")
         if plan is None:
-            seed = (
-                int.from_bytes(
-                    hashlib.sha256(f"{runtime.planning_run_id}:{config['seed']}:{index}".encode()).digest()[
-                        :4
-                    ],
-                    "big",
-                )
-                or 1
-            )
+            seed = config.get("evaluation_seed")
+            if seed is None:
+                seed = int.from_bytes(hashlib.sha256(
+                    f"{runtime.planning_run_id}:{config['seed']}:{index}".encode()
+                ).digest()[:4], "big") or 1
             order = list(names)
             random.Random(seed).shuffle(order)
             plan = runtime.record(key + ":plan", dict(parent=parent, round=index, seed=seed,

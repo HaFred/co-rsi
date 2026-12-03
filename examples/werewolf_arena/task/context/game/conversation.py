@@ -1,10 +1,11 @@
+# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """One gameplay conversation per seat and match; never an optimizer session."""
 import asyncio
 import os
-import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import uuid
 
 from .harness import publish
 
@@ -35,7 +36,6 @@ class Conversation:
         self.codex = None
         if backend == 'liteagent':
             from corsi.agents.liteagent import materialize_benchmark
-
             from .liteagent_conversation import LiteAgentConversation
             resources = materialize_benchmark(self.directory / 'resources', profile='text')
             (resources / 'prompts/system.md').write_text(system, encoding='utf-8')
@@ -56,8 +56,7 @@ class Conversation:
             state.mkdir()
             try:
                 if self.mini:
-                    result = await self.mini.ask(prompt, working_dir=self.workspace,
-                        timeout=timeout)
+                    result = await self.mini.ask(prompt, working_dir=self.workspace, timeout=timeout)
                     answer = result.output
                     audit = dict(backend=self.backend, error=None, status=result.status,
                                  usage=result.usage, trace_events=result.trace_events)
@@ -75,8 +74,7 @@ class Conversation:
                 else:
                     raise ValueError('Unknown gameplay backend')
                 audit.update(session_id=self.session_id, session_owner=self.identity,
-                             session_role='gameplay', sequence=self.sequence,
-                             resumed=self.sequence > 1)
+                             session_role='gameplay', sequence=self.sequence, resumed=self.sequence > 1)
                 publish(state / 'session.json', audit)
                 return answer, audit
             except BaseException:
@@ -87,33 +85,26 @@ class Conversation:
                 raise
 
     async def _jiuwen(self, prompt, timeout, state):
-        from corsi.adapters.workers.continuous_session.drivers.jiuwenswarm import (
-            JiuwenSwarmSessionDriver,
-        )
+        from corsi.adapters.workers.continuous_session.drivers.jiuwenswarm import JiuwenSwarmSessionDriver
         from corsi.adapters.workers.continuous_session.manager import read_json
         root = Path(os.environ.get('CORSI_JIUWEN_BACKEND', '/opt/corsi-backends/jiuwenswarm'))
         prompt_file = state / 'prompt.md'
         prompt_file.write_text(prompt, encoding='utf-8')
         driver = dict(source_dir=str(root / 'sources/jiuwenswarm'),
-            core_source_dir=str(root / 'sources/agent-core'),
-            python_executable=str(root / 'venv/bin/python'),
+            core_source_dir=str(root / 'sources/agent-core'), python_executable=str(root / 'venv/bin/python'),
             api_key_env='OPENAI_API_KEY', base_url_env='OPENAI_BASE_URL', tools=[],
             instructions=self.system, timeout=timeout, preflight_timeout=min(45, timeout),
             max_tokens=self.model['max_tokens'], max_turns=2)
         turn = dict(schema=1, scope_id=self.identity, binding=self.identity, backend='jiuwenswarm',
-            attempt_id=f'gameplay-{self.sequence}', sequence=self.sequence,
-            directory=str(self.native_directory),
+            attempt_id=f'gameplay-{self.sequence}', sequence=self.sequence, directory=str(self.native_directory),
             receipt_path=str(state / 'receipt.json'), previous_session_id=self.session_id,
-            parent_snapshot=self.identity, model=self.model['model_name'],
-            max_product_bytes=1024 * 1024,
+            parent_snapshot=self.identity, model=self.model['model_name'], max_product_bytes=1024*1024,
             history_policy='best_effort', driver=driver)
-        result = await JiuwenSwarmSessionDriver().arun_turn(turn, self.workspace, prompt_file,
-            state)
+        result = await JiuwenSwarmSessionDriver().arun_turn(turn, self.workspace, prompt_file, state)
         self.session_id = result['native_session_id']
         receipt = read_json(state / 'receipt.json')
         return result['answer'], dict(backend=self.backend, status='finished', error=None,
-            usage=receipt['usage'], history_evidence=receipt['history_evidence'],
-            lifecycle=receipt['lifecycle'])
+            usage=receipt['usage'], history_evidence=receipt['history_evidence'], lifecycle=receipt['lifecycle'])
 
     async def close(self):
         async with self.lock:

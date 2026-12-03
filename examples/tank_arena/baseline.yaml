@@ -1,0 +1,33 @@
+schema_version: 1
+name: tank-local-baseline
+target:
+  source: task
+  include: [agents/**, context/**]
+  adapter:
+    module: examples.tank_arena.task_adapter
+    name: Target
+scope:
+  editable: [agents/**]
+  readonly: [context/**]
+orchestrator:
+  use: default
+  operators:
+    select: {use: greedy_best}
+    rollout: {use: full_or_random_sampler}
+    diagnose: {use: raw_passthrough}
+    optimize: {use: artifact_patch}
+    filter: {use: resource_guard}
+    gate: {use: simple_hillclimb_gate}
+worker: null
+loop:
+  max_attempts: 0
+  total_timeout: 1800
+evaluation:
+  benchmark:
+    module: examples.tank_arena.task_adapter
+    name: Benchmark
+  primary_metric: hunter.rank
+  execution_timeout: 180
+  grading_timeout: 10
+  total_timeout: 600
+  recovery: {max_retries: 0}

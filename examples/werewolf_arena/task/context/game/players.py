@@ -1,13 +1,14 @@
+# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Jiuwen/Mini targets and explicitly labelled deterministic preview players."""
 import asyncio
+from dataclasses import asdict
+import json
 import os
+from pathlib import Path
 import random
 import time
-from dataclasses import asdict
-from pathlib import Path
 from tempfile import TemporaryDirectory
-
 from .harness import baseline, dumps, parse_answer, publish, transform, validate
 
 PROTOCOL = (Path(__file__).parents[1] / 'PLAYER.md').read_text(encoding='utf-8')
@@ -15,8 +16,7 @@ PROTOCOL = (Path(__file__).parents[1] / 'PLAYER.md').read_text(encoding='utf-8')
 
 def preview_action(obs, direction):
     """No model calls; evidence and tactics use only this seat's observation."""
-    rng = random.Random(f'{obs["game_id"]}:{obs["seat"]}:{obs["day"]}'
-    f':{obs["phase"]}:{len(obs["events"])}')
+    rng = random.Random(f'{obs["game_id"]}:{obs["seat"]}:{obs["day"]}:{obs["phase"]}:{len(obs["events"])}')
     targets = obs['legal_targets']
     suspects = {s: rng.random() * .2 for s in targets}
     checks = [e for e in obs['events'] if e['kind'] == 'check']
@@ -37,31 +37,20 @@ def preview_action(obs, direction):
     if obs['phase'] == 'speech':
         if obs['role'] == 'seer' and checks:
             c = checks[-1]
-            speech = (
-                f'我是预言家，查验{c["target"] + 1}号是{"狼人" if c["wolf"] else "好人"}'
-                f'。请结合投票验证我的信息。'
-            )
+            speech = f'我是预言家，查验{c["target"] + 1}号是{"狼人" if c["wolf"] else "好人"}。请结合投票验证我的信息。'
         else:
             templates = {
-                'evidence': '目前没有足够的硬证据。我更关注{n}号后续发言是否与投票一致'
-                '，请大家说出判断依据。',
-                'modeling': '我在观察站队关系，暂时重点关注{n}号'
-                '。相互担保不等于身份确认，建议交叉质询。',
-                'planning': '要避免分票。建议先核对{n}号的立场'
-                '，再统一讨论放逐目标，为明天保留可验证的信息。',
-                'persuasion': '请{n}号明确回答：你最信任谁，为什么'
-                '？大家先听完整证据，再决定投票，不要只跟票。',
+                'evidence': '目前没有足够的硬证据。我更关注{n}号后续发言是否与投票一致，请大家说出判断依据。',
+                'modeling': '我在观察站队关系，暂时重点关注{n}号。相互担保不等于身份确认，建议交叉质询。',
+                'planning': '要避免分票。建议先核对{n}号的立场，再统一讨论放逐目标，为明天保留可验证的信息。',
+                'persuasion': '请{n}号明确回答：你最信任谁，为什么？大家先听完整证据，再决定投票，不要只跟票。',
             }
-            template = templates.get(direction)
-            if template is None:
-                raise KeyError(direction)
-            speech = template.format(n=(target or 0) + 1)
+            speech = templates[direction].format(n=(target or 0) + 1)
         return {'speech': speech}
     if obs['phase'] == 'night_witch':
         if obs['can_save'] and obs['victim'] is not None:
             return {'potion': 'save'}
-        can_poison = obs['potions']['poison'] and obs['day'] > 1
-        if can_poison and target is not None and suspects[target] > .4:
+        if obs['potions']['poison'] and obs['day'] > 1 and target is not None and suspects[target] > .4:
             return {'potion': 'poison', 'target': target}
         return {'potion': 'pass'}
     return {'target': target}
@@ -94,8 +83,7 @@ def jiuwen_resources(root, system, tools=()):
     (root / 'prompts').mkdir(parents=True, exist_ok=True)
     (root / 'prompts/system.md').write_text(system, encoding='utf-8')
     # Target merges this patch with the pinned upstream runtime defaults.
-    patch = {'memory': {'engine': 'none'}, 'task_memory': {'enabled': False},
-        'auto_recap': {'enabled': False}}
+    patch = {'memory': {'engine': 'none'}, 'task_memory': {'enabled': False}, 'auto_recap': {'enabled': False}}
     if tools:
         # Opt-in only for the task's isolated optimization container/workspace.
         patch['permissions'] = {'file_guard': {'enabled': False}}
@@ -129,8 +117,7 @@ async def _native_call(backend, system, prompt, work, timeout):
         if result.error_message and 'cleanup' in result.error_message.lower():
             from corsi.substrate.evaluation.evaluator import ExecutionUncertain
             raise ExecutionUncertain('Mini player cleanup unconfirmed')
-        return result.output, {'backend': backend, 'status': result.status,
-            'error': result.error_message,
+        return result.output, {'backend': backend, 'status': result.status, 'error': result.error_message,
                                'usage': result.usage, 'trace_events': result.trace_events}
     if backend != 'jiuwenswarm':
         raise ValueError('Unknown native backend')
@@ -141,8 +128,7 @@ async def _native_call(backend, system, prompt, work, timeout):
     task.mkdir()
     adapter = JiuwenSwarmAdapter(config, source_dir=root / 'sources/jiuwenswarm',
         python_executable=root / 'venv/bin/python', max_turns=2, timeout=timeout,
-        run_timeout=timeout, preflight_timeout=min(45, timeout), allowed_tools=(),
-        runs_root=work / 'runs')
+        run_timeout=timeout, preflight_timeout=min(45, timeout), allowed_tools=(), runs_root=work / 'runs')
     answer, steps, usage, error = await adapter.arun_task(resources, prompt, task)
     if error and 'cleanup' in error.lower():
         from corsi.substrate.evaluation.evaluator import ExecutionUncertain
@@ -170,36 +156,26 @@ class Player:
         self.calls += 1
         if self.mode == 'preview':
             return preview_action(observation, self.lane['direction']), {
-                'backend': 'deterministic-preview', 'assigned_backend': self.lane['backend'],
-                'latency_ms': 0}, None
+                'backend': 'deterministic-preview', 'assigned_backend': self.lane['backend'], 'latency_ms': 0}, None
         try:
             async with asyncio.timeout(timeout):
                 prepared = dict(observation)
                 # Preserve all private check results independently of truncation.
                 events = observation['events']
-                prepared['events'] = self.context_delivery.select_events(events,
-                    self.product['memory_events'])
-                transformed = await transform(
-                    self.product, 'prepare', {'observation': prepared, 'memory': self.memory},
-                    timeout=min(10, timeout)
-                )
+                prepared['events'] = self.context_delivery.select_events(events, self.product['memory_events'])
+                transformed = await transform(self.product, 'prepare', {'observation': prepared, 'memory': self.memory}, timeout=min(10, timeout))
                 payload, delivery = self.context_delivery.pack(transformed, observation)
-                prompt = ('首次观察' if delivery['mode'] == 'initial'
-                    else '本次观察更新') + '\n观察与内部工作记忆：\n' + dumps(payload)
+                prompt = ('首次观察' if delivery['mode'] == 'initial' else '本次观察更新') + '\n观察与内部工作记忆：\n' + dumps(payload)
                 delivery['prompt_chars'] = len(prompt)
-                delivery['full_prompt_chars'] = len(PROTOCOL + '\n观察与内部工作记忆：\n'
-                    + dumps(transformed))
+                delivery['full_prompt_chars'] = len(PROTOCOL + '\n观察与内部工作记忆：\n' + dumps(transformed))
                 remaining = timeout - (time.monotonic() - start)
                 if self.conversation is None:
-                    import uuid
-
                     from .conversation import Conversation
-                    self.conversation = Conversation(self.lane['backend'], self.product['system']
-                        + '\n' + PROTOCOL,
+                    import uuid
+                    self.conversation = Conversation(self.lane['backend'], self.product['system'] + '\n' + PROTOCOL,
                         self.work / ('gameplay-' + uuid.uuid4().hex))
                 answer, audit = await self.conversation.ask(prompt, max(.1, remaining))
-                audit['context_delivery'] = {key: value for key, value in delivery.items()
-                    if key not in ('static',)}
+                audit['context_delivery'] = {key: value for key, value in delivery.items() if key not in ('static',)}
                 audit['answer'] = answer
                 publish(self.work / f'audit-{self.calls:04d}.json', audit)
                 if audit['error']:
@@ -210,19 +186,15 @@ class Player:
                 self.context_delivery.model_memory = parsed.get('memory')
                 if repairs:
                     audit['response_repairs'] = repairs
-                result = await transform(self.product, 'finish', {'answer': parsed,
-                    'memory': self.memory},
-                                         timeout=min(10, max(.1, timeout - (time.monotonic()
-                                             - start))))
+                result = await transform(self.product, 'finish', {'answer': parsed, 'memory': self.memory},
+                                         timeout=min(10, max(.1, timeout - (time.monotonic() - start))))
                 if len(dumps(result.get('memory', {}))) > 16000:
                     raise ValueError('memory_limit')
                 self.memory = result.get('memory', {})
                 audit['latency_ms'] = round((time.monotonic() - start) * 1000)
                 publish(self.work / f'audit-{self.calls:04d}.json', audit)
-                public_audit = {k: v for k, v in audit.items() if k not in {'steps', 'trace_events',
-                    'answer'}}
-                return result.get('action'), public_audit, None
-        except (ValueError, OSError, RuntimeError) as exc:
+                return result.get('action'), {k: v for k, v in audit.items() if k not in {'steps', 'trace_events', 'answer'}}, None
+        except (TimeoutError, ValueError, OSError, RuntimeError) as exc:
             # Cleanup uncertainty must stop the run, not become a game fallback.
             from corsi.substrate.evaluation.evaluator import ExecutionUncertain
             if isinstance(exc, ExecutionUncertain):

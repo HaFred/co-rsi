@@ -53,6 +53,10 @@ exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/
 
 [tool.hatch.build.targets.wheel.force-include]
 "examples/werewolf_arena" = "examples/werewolf_arena"
+"examples/tank_arena" = "examples/tank_arena"
+"examples/tetris_group" = "examples/tetris_group"
+"examples/artifact_optimization/tetris_task.py" = "examples/artifact_optimization/tetris_task.py"
+"examples/artifact_optimization/tasks/tetris_legacy_six" = "examples/artifact_optimization/tasks/tetris_legacy_six"
 "examples/artifact_optimization/artifact_single.yaml" = "examples/artifact_optimization/artifact_single.yaml"
 "examples/artifact_optimization/artifact_group.yaml" = "examples/artifact_optimization/artifact_group.yaml"
 "examples/paper_refinement/recipe.yaml" = "examples/paper_refinement/recipe.yaml"

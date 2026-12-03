@@ -134,7 +134,9 @@ def test_tetris_resolves_six_directions_and_parent_policy_paths():
         lane = role["id"]
         policy = f"agents/{lane}/policy.mjs"
         assert source["directions"][lane] in role["objective"]
-        assert role["editable"] == [policy]
+        assert role["editable"] == [f"agents/{lane}/**"]
+        assert not any(p.startswith(f"agents/{other}/") for other in expected - {lane}
+                       for p in role["editable"])
         assert files[policy].decode("utf-8").strip()
 
 

@@ -11,7 +11,8 @@ const runDecision = new vm.Script(`
     const input = JSON.parse(__input);
     let index;
     try {
-      index = __decide(input.snapshot, input.actions);
+      const reply = __act ? __act(input.snapshot, {type:'discrete', actions:input.actions}) : __decide(input.snapshot, input.actions);
+      index = __act ? reply?.action?.index : reply;
     } catch {
       index = 'policy_error';
     }
@@ -23,6 +24,7 @@ new vm.Script(`
   {
     Object.defineProperties(globalThis, {
       __input: { value: undefined, writable: true, configurable: false },
+      __act: { value: undefined, writable: true, configurable: false },
       __decide: { value: undefined, writable: true, configurable: false },
     });
     let seed = 0x13d2bb42;
@@ -40,10 +42,11 @@ process.on('message', async ({ source, input, timeout }) => {
       const policy = new vm.SourceTextModule(source, { context });
       await policy.link(() => { throw new Error('Policy imports are unavailable'); });
       await policy.evaluate({ timeout });
-      if (typeof policy.namespace.decide !== 'function') {
+      if (typeof policy.namespace.act !== 'function' && typeof policy.namespace.decide !== 'function') {
         process.send({ error: 'missing_entry' });
         return;
       }
+      context.__act = policy.namespace.act;
       context.__decide = policy.namespace.decide;
       process.send({ ready: true });
       return;

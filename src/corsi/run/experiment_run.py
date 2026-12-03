@@ -440,15 +440,21 @@ def execute(
                         source_config, _action(False, evaluate_only)
                     )
                     complete = completed(result, config)
-                    if audit_final and not evaluate_only and audit_eligible(result, config):
+                    from corsi.run.game_finish import selected_game, showcase
+                    game_selected = not evaluate_only and selected_game(run_dir, result)
+                    final_required = audit_final or game_selected
+                    if final_required and not evaluate_only and audit_eligible(result, config):
                         complete = run.audit(result["selected_version"]).get("complete") is True
+                        if complete and game_selected:
+                            showcase(run_dir, result["selected_version"])
                 # Completion becomes visible only after the final reading views
                 # have been published; batch consumers must not see stale costs.
                 summary = summarize(root)
+            final_required = audit_final or (not evaluate_only and game_selected)
             successful = (
                 complete
                 and not summary["report_error"]
-                and (not (audit_final or evaluate_only) or summary["final_complete"])
+                and (not (final_required or evaluate_only) or summary["final_complete"])
             )
             return summary, 0 if successful else 1
         except BaseException as original:
