@@ -1,0 +1,13 @@
+title: 合作厨房 · 自主协作演进
+description: 三关合作厨房、统一游戏接口、私有测试与团队得分晋升，展示当前最佳对局。
+recipe: recipe.yaml
+runtime_image: corsi-kitchen-coop:local
+runtime_limits: {memory: 6g, cpus: 4, pids: 1024}
+run_paths:
+  orchestrator.operators.optimize.config.history_directory: kitchen-history
+recipe_environment:
+  orchestrator.operators.optimize.config.agent.model: MODEL_NAME
+environment_fallbacks:
+  CORSI_MODEL_API_KEY: OPENAI_API_KEY
+  CORSI_MODEL_BASE_URL: OPENAI_BASE_URL
+required_environment: [MODEL_NAME, CORSI_MODEL_API_KEY, CORSI_MODEL_BASE_URL]

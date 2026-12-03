@@ -713,3 +713,12 @@ JiuwenSwarm runtime image
 The backend installs the source revisions listed in src/corsi/agents/jiuwenswarm/sources.json.
 The installed distributions of JiuwenSwarm, agent-core, agent-protocol and agent-runtime
 retain their respective licensing and attribution information.
+
+Cooperative kitchen public reference data
+
+examples/kitchen_coop/task/context/maps and the public rule/schema reference files
+are sourced from AGX kitchen documentation, as recorded in examples/kitchen_coop/README.md.
+Source: https://agx.cool/docs/kitchen.zh.md and https://agx.cool/docs/schema/maps/kitchen.html
+Copyright remains with the original authors. No explicit open-source license was identified
+in the source record; these reference materials are not relicensed under this repository's Apache-2.0 license.
+The local-kitchen-v2 engine and seed policies are independently implemented.

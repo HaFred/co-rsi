@@ -9,6 +9,7 @@ def build():
     root = plugin.parents[1]
     templates = {'werewolf': root / 'examples/werewolf_arena/viewer.html',
                  'tank': root / 'examples/tank_arena/viewer.html',
+                 'kitchen': root / 'examples/kitchen_coop/viewer.html',
                  'tetris': root / 'src/corsi/adapters/targets/games/viewer.html'}
     output = plugin / 'frontend/dist/games'
     output.mkdir(parents=True, exist_ok=True)
