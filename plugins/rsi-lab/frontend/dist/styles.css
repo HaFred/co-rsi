@@ -925,3 +925,10 @@ body:not(.booting) .startup { opacity: 0; visibility: hidden; pointer-events: no
   margin-bottom: 0;
 }
 .run-summary dd { margin: 0; overflow-wrap: anywhere; }
+
+
+.chart-viewport-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+.chart-viewport-tools output { min-width:54px; text-align:center; font-variant-numeric:tabular-nums; }
+.chart-viewport-tools span { font-size:11px; opacity:.65; margin-left:6px; }
+#chartScore { cursor:grab; touch-action:none; user-select:none; overflow:hidden; }
+#chartScore.chart-panning { cursor:grabbing; }

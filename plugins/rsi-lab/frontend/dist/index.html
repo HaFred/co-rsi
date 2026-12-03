@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="./fonts.css?v=20261116-startup" />
     <link rel="stylesheet" href="./experiment-assistant.css?v=20261118-mingshi-bee" />
     <script src="./theme.js?v=20261117-theme"></script>
-    <link rel="stylesheet" href="./styles.css?v=20261126-node-tooltip-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261203-display-migration" />
   </head>
   <body class="booting">
     <section class="startup" aria-label="正在打开 CO-RSI">
@@ -370,7 +370,7 @@
           <div class="cards">
             <div class="card"><span class="card-label">TRAIN</span><dl id="metricTrain" class="metric-list"></dl></div>
             <div class="card"><span class="card-label">VALIDATION</span><dl id="metricVal" class="metric-list"></dl></div>
-            <div id="testCard" class="card" hidden><span class="card-label">TEST</span><dl id="metricTest" class="metric-list"></dl></div>
+            <div id="testCard" class="card"><span class="card-label">TEST · 最终测试</span><dl id="metricTest" class="metric-list"></dl></div>
             <div class="card"><span class="card-label">TOKENS</span><strong id="metricTokens">-</strong></div>
           </div>
 
@@ -383,6 +383,13 @@
                   <button id="scoreTrain" class="btn ghost small" type="button" aria-pressed="false">Train 训练</button>
                 </div>
               </figcaption>
+              <div class="chart-viewport-tools mono" role="group" aria-label="图表缩放">
+                <button id="chartZoomOut" class="btn ghost small" type="button" aria-label="缩小图表">−</button>
+                <output id="chartZoomLevel" aria-live="polite">100%</output>
+                <button id="chartZoomIn" class="btn ghost small" type="button" aria-label="放大图表">＋</button>
+                <button id="chartZoomReset" class="btn ghost small" type="button">复位</button>
+                <span>Ctrl + 滚轮缩放 · 拖动平移</span>
+              </div>
               <div class="evolution-chart-scroll"><svg id="chartScore" class="chart-svg" role="img" aria-labelledby="chartScoreTitle" viewBox="0 0 720 340"></svg></div>
               <div id="chartScoreLegend" class="chart-legend mono"></div>
               <div id="evolutionTooltip" class="evolution-tooltip" role="tooltip" hidden></div>
@@ -538,7 +545,7 @@
     </div>
     <div id="toast" class="toast" hidden></div>
     <script src="./host-bridge.js?v=20261123-paper"></script>
-    <script src="./app.js?v=20261126-node-tooltip-1"></script>
+    <script src="./app.js?v=20261203-display-migration"></script>
     <script src="./experiment-assistant.js?v=20261118-assistant-revision"></script>
   </body>
 </html>

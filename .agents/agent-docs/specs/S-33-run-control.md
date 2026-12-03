@@ -4,7 +4,7 @@ title: RSI Lab 作业运行与控制规约
 type: S
 author: zhangzhongteng
 author_email: zhangzhongteng1@huawei.com
-updated: '2026-11-24'
+updated: '2026-12-03'
 modules:
 - rsi-lab
 files:
@@ -14,6 +14,7 @@ files:
 - plugins/rsi-lab/tools/rsi_lab_core.py
 - plugins/rsi-lab/tools/rsi_lab_records.py
 - plugins/rsi-lab/frontend/dist/app.js
+- src/corsi/views/records.py
 - src/corsi/run/experiment_run.py
 - tests/plugins/rsi_lab/test_rsi_lab.py
 - tests/plugins/rsi_lab/test_external_run_control.py
@@ -86,3 +87,13 @@ Lab 自建作业按插件返回的删除范围处理容器、同步镜像、工�
 历史分支菜单按归档轮次组织候选和轮末。候选显示裁决状态及属于该快照的已完成 Train、Validation 评分。选择传递来源运行 ID 与候选节点、快照或轮末 ID。同轮多候选及跨轮复用同一快照时，各历史点均可单独选中。
 
 树探索轮末分支的详情摘要包含导入的已提交谱系。演化图以独立节点展示原有分支，新轮候选继续连接到实际父本。历史分支菜单使用同一正式归档读取继承点。
+
+### 轮进度与当前保留版本展示
+
+详情新增 `round_progress` 和 `selected_version`，均由已归档事实只读投影，不改变执行、恢复或评测记录。`round_progress` 提供 `mode`、`current_round`、`completed_rounds` 和逐轮 `rounds`；每轮包含分支、阶段调用总数、运行数、已结束数和失败数。群体或树的控制调用不作为候选分支；并行轮只有轮末正式提交后才计完成。RRSI 使用已记录的从 1 开始的 `metadata.round`，其他运行按尝试 ID 推导；不把并行分支数量当作轮次数。无新字段的旧响应仍可按调用历史展示。
+
+首页评分、详情分数卡与完整 Test 绑定当前保留版本。保留身份取正式终态、群体/树轮末提交或串行晋升；没有身份的旧归档保留原有显示兼容。完整性或 coverage 不满足要求的评测、TrainProbe 和展示对局不用于保留版本成绩；当前版本未完成 Validation 时显示待测评，不借用被淘汰候选分数。首页趋势展示保留版本的 Validation 历史。TEST 卡始终显示，缺少完整最终测试时标记“尚未完成最终测试”。
+
+`usage.summary` 统一提供 `tokens`、`complete`、`source`，由原有已提交用量视图派生，不改计量账本、原生会话去重或费用。未知用量为 null，确实观测到的零保留为 0；旧 `reported_tokens`、`display_tokens` 与 `known_tokens` 响应继续兼容。
+
+图表支持按钮、Ctrl+滚轮和键盘缩放，范围 50%–800%，支持拖动和复位；同一实验刷新保留视口，切换实验重置。群体曲线隐藏 Train/Validation 切换，树与普通曲线保留。最近检查时间只在详情请求成功后更新，失败保留原时间；归档同步时间独立取同步元数据。刷新频率沿用正式版。

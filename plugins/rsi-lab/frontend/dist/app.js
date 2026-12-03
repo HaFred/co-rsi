@@ -228,8 +228,98 @@ function sparkline(values, width, height, color) {
 let selectedScoreSplit = null;
 let selectedGroupAgent = null;
 
+// Keep the viewport separate from chart data so automatic refresh preserves the view.
+const scoreViewport = {scale:1, x:0, y:0, width:720, height:340, owner:null, drag:null};
+
+function applyScoreViewport(svg) {
+  const v = scoreViewport, w = v.width / v.scale, h = v.height / v.scale;
+  v.x = w > v.width ? (v.width-w)/2 : Math.max(0, Math.min(v.x, v.width-w));
+  v.y = h > v.height ? (v.height-h)/2 : Math.max(0, Math.min(v.y, v.height-h));
+  svg.setAttribute("viewBox", `${v.x} ${v.y} ${w} ${h}`);
+  $("chartZoomLevel").textContent = `${Math.round(v.scale*100)}%`;
+  $("chartZoomOut").disabled = v.scale <= 0.5;
+  $("chartZoomIn").disabled = v.scale >= 8;
+}
+
+function zoomScoreChart(svg, factor, anchorX=0.5, anchorY=0.5) {
+  const v = scoreViewport, next = Math.max(0.5, Math.min(8, v.scale*factor));
+  v.x += v.width * (1/v.scale - 1/next) * anchorX;
+  v.y += v.height * (1/v.scale - 1/next) * anchorY;
+  v.scale = next;
+  $("evolutionTooltip").hidden = true;
+  applyScoreViewport(svg);
+}
+
+function prepareScoreViewport(svg) {
+  const owner = `${state.detail?.name || ""}:${state.detail?.optimization_flow || ""}`;
+  if (scoreViewport.owner !== owner) {
+    Object.assign(scoreViewport, {owner, scale:1, x:0, y:0, drag:null});
+    applyScoreViewport(svg);
+    if (svg.parentElement) svg.parentElement.scrollLeft = 0;
+  }
+  if (svg.dataset.zoomReady) return;
+  svg.dataset.zoomReady = "true";
+  svg.setAttribute("tabindex", "0");
+  $("chartZoomIn").onclick = () => zoomScoreChart(svg, 1.25);
+  $("chartZoomOut").onclick = () => zoomScoreChart(svg, 0.8);
+  $("chartZoomReset").onclick = () => {
+    Object.assign(scoreViewport, {scale:1, x:0, y:0});
+    applyScoreViewport(svg);
+    if (svg.parentElement) svg.parentElement.scrollLeft = 0;
+  };
+  svg.addEventListener("wheel", e => {
+    if (!e.ctrlKey || !e.deltaY) return;
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    zoomScoreChart(svg, e.deltaY < 0 ? 1.15 : 1/1.15,
+      Math.max(0, Math.min(1, (e.clientX-r.left)/r.width)),
+      Math.max(0, Math.min(1, (e.clientY-r.top)/r.height)));
+  }, {passive:false});
+  svg.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    scoreViewport.drag = {id:e.pointerId, px:e.clientX, py:e.clientY,
+      x:scoreViewport.x, y:scoreViewport.y, scroll:svg.parentElement?.scrollLeft || 0};
+    svg.setPointerCapture(e.pointerId);
+    svg.classList.add("chart-panning");
+  });
+  svg.addEventListener("pointermove", e => {
+    const v = scoreViewport, drag = v.drag;
+    if (!drag || drag.id !== e.pointerId) return;
+    const r = svg.getBoundingClientRect();
+    v.x = drag.x - (e.clientX-drag.px)*v.width/v.scale/r.width;
+    v.y = drag.y - (e.clientY-drag.py)*v.height/v.scale/r.height;
+    if (v.scale <= 1 && svg.parentElement) svg.parentElement.scrollLeft = drag.scroll-(e.clientX-drag.px);
+    $("evolutionTooltip").hidden = true;
+    applyScoreViewport(svg);
+  });
+  const release = () => { scoreViewport.drag = null; svg.classList.remove("chart-panning"); };
+  svg.addEventListener("pointerup", release);
+  svg.addEventListener("pointercancel", release);
+  svg.addEventListener("lostpointercapture", release);
+  svg.addEventListener("keydown", e => {
+    if (e.target !== svg) return;
+    if (["+", "=", "-", "0"].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === "0") $("chartZoomReset").onclick();
+      else zoomScoreChart(svg, e.key === "-" ? 0.8 : 1.25);
+    }
+  });
+}
+
+function setScoreViewBox(svg, width, height) {
+  prepareScoreViewport(svg);
+  const v = scoreViewport;
+  // Preserve the relative position when new rounds increase the chart width.
+  v.x *= width/v.width; v.y *= height/v.height;
+  v.width = width; v.height = height;
+  applyScoreViewport(svg);
+}
+
 function renderDetailScore(evaluations) {
+  prepareScoreViewport($("chartScore"));
   const treeMode = state.detail?.optimization_flow === "tree_exploration";
+  $("scoreVal").hidden = !treeMode && !!state.detail?.group_series?.length;
+  $("scoreTrain").hidden = $("scoreVal").hidden;
   $("chartScoreTitle").textContent = treeMode ? "版本演化树" : "评测得分趋势";
   $("chartScore").classList.toggle("evolution-tree", treeMode);
   if (treeMode) {
@@ -238,11 +328,14 @@ function renderDetailScore(evaluations) {
   }
   $("evolutionTooltip").hidden = true;
   $("chartScore").style && ($("chartScore").style.height = "", $("chartScore").style.minWidth = "");
-  if (state.detail?.group_series?.length) {
+  const groupChart = !!state.detail?.group_series?.length;
+  $("scoreVal").hidden = groupChart;
+  $("scoreTrain").hidden = groupChart;
+  if (groupChart) {
     renderGroupScoreChart($("chartScore"), state.detail.group_series);
     return;
   }
-  const usable = evaluations.filter((item) => item.complete !== false);
+  const usable = evaluations.filter((item) => item.complete !== false && !item.is_showcase);
   const split = selectedScoreSplit || (usable.some((item) => item.split === "val") ? "val" : "train");
   const series = usable.filter((item) => item.split === split);
   const metric = [state.detail?.config?.primary_metric, "hard", "score", "exact_match", "f1", "correct", "l1_composite", "l1_general"]
@@ -280,7 +373,7 @@ function renderEvolutionTree(svg, tree) {
   const maxRound = Math.max(1, ...nodes.map(n => n.round || 0));
   const width = Math.max(svg.clientWidth || 720, 100 + maxRound * 95), height = 360;
   const left = 72, right = width - 28, top = 32, bottom = height - 55;
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  setScoreViewBox(svg, width, height);
   if (svg.style) { svg.style.height = `${height}px`; svg.style.minWidth = `${width}px`; }
   const plotted = nodes.filter(n => Number.isFinite(n.score) && Number.isFinite(n.round));
   const byId = new Map(plotted.map(n => [n.node_id, n]));
@@ -378,7 +471,7 @@ function renderGroupScoreChart(svg, series) {
   const colors = series.map((_, i) => `var(--chart-${i % 10 + 1})`);
   const opacity = selectedGroupAgent === null ? 0.55 : 1;
   if (!series.some(row => row.id === selectedGroupAgent)) selectedGroupAgent = null;
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  setScoreViewBox(svg, width, height);
   const grid = [0, .25, .5, .75, 1].map(t => {
     const value = low + t * (high - low);
     return `<line class="chart-grid" x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}"/><text class="chart-tick" x="${left-9}" y="${y(value)}" text-anchor="end">${METRIC_NUMBER.format(value)}</text>`;
@@ -423,7 +516,7 @@ function renderScoreChart(svg, evaluations, split, metric) {
   const signature = JSON.stringify([width, height, split, metric, points]);
   if (svg.dataset.signature === signature) return;
   svg.dataset.signature = signature;
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  setScoreViewBox(svg, width, height);
   if (!points.length) {
     svg.innerHTML = `<text class="chart-tick" x="${width / 2}" y="${height / 2}" text-anchor="middle">暂无${split === "val" ? " Validation " : " Train "}评测数据</text>`;
     $("chartScoreLegend").textContent = "";
@@ -1872,6 +1965,7 @@ async function loadDetail(resetLog, force) {
       `/api/run?root=${encodeURIComponent(state.root)}&name=${encodeURIComponent(name)}${refresh}`,
     );
     if (state.detailRequest !== request) return;
+    detail.checked_at = new Date().toISOString();
     state.detail = detail;
     renderDetail();
     const names = (detail.logs || []).map((item) => item.name);
@@ -1949,7 +2043,7 @@ function renderDetail() {
     }
   }
   const artifact = detail.job?.kind === "artifact";
-  const selected = detail.result?.selected_version;
+  const selected = detail.selected_version || detail.result?.selected_version;
   $("artifactResume").hidden = !artifact || (detail.job.runner === "cannbench-product"
     ? !detail.cannbench_resume : !["failed", "stopped"].includes(detail.job.status));
   $("artifactExport").hidden = !artifact || !selected;
@@ -1976,7 +2070,7 @@ function renderDetail() {
   const attempts = phase.attempts_started ?? 0;
   const tries = phase.max_attempts == null ? attempts : `${attempts}/${phase.max_attempts}`;
   $("phaseLine").textContent = [
-    `尝试次数 ${tries}`, ...activeQuantities, description && `${reason ? "结束原因 " : ""}${description}`,
+    `${detail.round_progress || phase.round_progress ? "轮次" : "尝试次数"} ${tries}`, ...activeQuantities, description && `${reason ? "结束原因 " : ""}${description}`,
   ].filter(Boolean).join(" · ");
   $("summaryWarnings").textContent = warnings.join(" · ");
   $("summaryWarnings").hidden = !warnings.length;
@@ -1987,6 +2081,8 @@ function renderDetail() {
     ["容器镜像", escapeHtml(detail.container?.image || detail.job?.image || detail.config?.image || "—")],
     ["并发上限", concurrency ? `算子 ${escapeHtml(concurrency.max_operator_calls ?? "—")}，Worker ${escapeHtml(concurrency.max_active_workers ?? "—")}` : "—"],
     ["实验更新时间", detail.updated_at ? escapeHtml(fmtTimeFull(detail.updated_at)) : "—"],
+    ["最近检查", detail.checked_at ? escapeHtml(fmtTimeFull(detail.checked_at)) : "—"],
+    ["归档同步", detail.sync?.refreshed_at ? escapeHtml(fmtTimeFull(detail.sync.refreshed_at)) : "—"],
   ];
   $("runSummaryFields").innerHTML = fields.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("");
   if (selected) $("copySelectedVersion").addEventListener("click", async (event) => {
@@ -2001,21 +2097,28 @@ function renderDetail() {
 
   const metrics = detail.metrics || {};
   const evaluations = detail.evaluations || [];
-  const latestTrain = [...evaluations].reverse().find((item) => item.split === "train" && !item.is_probe && item.complete === true);
+  const scoreSnapshot = detail.selected_version;
+  const scoreEvaluations = evaluations.filter(item => !item.is_showcase &&
+    (!scoreSnapshot || item.snapshot_id === scoreSnapshot));
+  const completeScore = item => item.complete === true && (item.coverage == null || item.coverage === 1);
+  const latestTrain = [...scoreEvaluations].reverse().find(item => item.split === "train" && !item.is_probe && completeScore(item));
   updateCard("metricTrain", latestTrain?.metrics);
-  updateCard("metricVal", metrics.val);
-  const testRows = evaluations.filter((item) => item.split === "test");
+  const selectedVal = [...scoreEvaluations].reverse().find(item => item.split === "val" && completeScore(item));
+  updateCard("metricVal", scoreSnapshot ? selectedVal?.metrics : metrics.val);
+  const testRows = scoreEvaluations.filter(item => item.split === "test");
   const testMetrics = testRows.length
-    ? testRows.findLast((item) => item.complete === true && (item.coverage === 1 || item.coverage == null))?.metrics
-    : metrics.test;
-  $("testCard").hidden = !testMetrics || !Object.values(testMetrics).some(Number.isFinite);
-  if (!$("testCard").hidden) updateCard("metricTest", testMetrics);
+    ? testRows.findLast(completeScore)?.metrics : scoreSnapshot ? null : metrics.test;
+  $("testCard").hidden = false;
+  updateCard("metricTest", testMetrics);
+  if (!testMetrics || !Object.values(testMetrics).some(Number.isFinite)) {
+    $("metricTest").innerHTML = '<div class="metric-row"><dt>尚未完成最终测试</dt><dd>—</dd></div>';
+    delete $("metricTest").dataset.metrics;
+  }
   const tokenNode = $("metricTokens");
   const native = detail.usage?.native;
-  const usage = detail.usage || {};
-  const complete = Number.isFinite(usage.reported_tokens) ? usage.reported_complete : usage.complete;
-  const tokens = Number.isFinite(usage.display_tokens)
-    ? `${fmtTokens(usage.display_tokens)}${complete === false ? "（部分）" : ""}` : "—";
+  const usageSummary = tokenSummary(detail.usage || {});
+  const tokens = Number.isFinite(usageSummary.tokens)
+    ? `${fmtTokens(usageSummary.tokens)}${usageSummary.complete ? '' : '（部分）'}` : '—';
   if (tokenNode.textContent !== tokens) {
     tokenNode.textContent = tokens;
     tokenNode.closest(".card").classList.remove("bump");
@@ -2053,18 +2156,27 @@ const METRIC_LABELS = {
   l1_valid: "L1 有效",
   l1_dispersion_flag: "L1 评委分歧",
 };
-const FRACTION_METRICS = new Set(["hard", "exact_match", "correct", "f1", "lite_exact_match", "lite_f1"]);
+const FRACTION_METRICS = new Set(["hard", "exact_match", "correct", "f1", "lite_exact_match", "lite_f1", "team.completion"]);
 const METRIC_PERCENT = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
 const METRIC_NUMBER = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+
+function tokenSummary(usage) {
+  if (usage.summary) return usage.summary;
+  if (Number.isFinite(usage.reported_tokens)) return {tokens:usage.reported_tokens, complete:!!usage.reported_complete};
+  if (Number.isFinite(usage.display_tokens)) return {tokens:usage.display_tokens, complete:!!usage.complete};
+  return {tokens:usage.known_tokens || usage.complete ? usage.known_tokens : null, complete:!!usage.complete};
+}
 
 function updateCard(id, metrics) {
   const node = $(id);
   const values = metrics && typeof metrics === "object" ? metrics : {};
-  const ordered = [...new Set([...Object.keys(METRIC_LABELS), ...Object.keys(values)])];
+  const team = Object.keys(values).filter(key => key.startsWith("team.") && Number.isFinite(values[key]));
+  const ordered = team.length ? team : [...new Set([...Object.keys(METRIC_LABELS), ...Object.keys(values)])];
   const rows = ordered.filter((key) => Number.isFinite(values[key])).map((key) => {
     const value = values[key];
     const formatter = FRACTION_METRICS.has(key) && value >= 0 && value <= 1 ? METRIC_PERCENT : METRIC_NUMBER;
-    const label = Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key] : key;
+    const label = Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key]
+      : key.startsWith("team.") ? ({score:"得分", completion:"完成率", faults:"故障数"}[key.slice(5)] || key.slice(5)) : key;
     return `<div class="metric-row"><dt>${escapeHtml(label)}</dt><dd>${formatter.format(value)}</dd></div>`;
   });
   const html = rows.length ? rows.join("") : '<div class="metric-row"><dt>暂无完整评测</dt><dd>—</dd></div>';
@@ -2077,19 +2189,27 @@ function renderPipeline(detail) {
   const calls = detail.calls || [];
   const operators = detail.config?.operators || {};
   const fixed = detail.config?.fixed_operator_stages || [];
-  const observed = new Set(calls.map((call) => call.stage));
-  $("pipeline").innerHTML = STAGES.filter(([stage]) =>
-    Object.hasOwn(operators, stage) || observed.has(stage)
-  ).map(([stage, label]) => {
-    const grouped = calls.filter((call) => call.stage === stage);
-    const active = grouped.filter((call) => call.status === "running").length;
-    const done = grouped.filter((call) => call.finished_at).length;
+  const progress = detail.round_progress || detail.phase?.round_progress;
+  const rounds = progress?.rounds || [];
+  const current = rounds.at(-1);
+  const observed = new Set(calls.map(call => call.stage));
+  const stages = STAGES.filter(([stage]) => Object.hasOwn(operators, stage) || observed.has(stage));
+  const stageCards = stages.map(([stage, label]) => {
+    const grouped = calls.filter(call => call.stage === stage);
+    const counts = current?.stages?.[stage] || {
+      total: grouped.length,
+      running: grouped.filter(call => call.status === "running" && !call.finished_at).length,
+      completed: grouped.filter(call => call.finished_at).length,
+      failed: grouped.filter(call => call.finished_at && ["failed", "error", "timeout", "cancelled"].includes(call.status)).length,
+    };
     const operator = operators[stage];
     const binding = typeof operator === "string" && operator
-      ? `<code class="stage-operator" title="${escapeHtml(operator)}">${escapeHtml(operator.split(".").at(-1))}</code>`
-      : "";
-    return `<div class="stage ${active ? "active" : done ? "done" : ""}"><span class="stage-label">${label}${fixed.includes(stage) ? "（固定）" : ""}</span>${binding}<span class="stage-state">${active} 运行 · ${done}/${grouped.length} 完成</span></div>`;
+      ? `<code class="stage-operator" title="${escapeHtml(operator)}">${escapeHtml(operator.split(".").at(-1))}</code>` : "";
+    const status = counts.total ? `${counts.running} 运行 · ${counts.completed}/${counts.total} 已结束${counts.failed ? ` · ${counts.failed} 失败` : ""}`
+      : fixed.includes(stage) ? "由编排处理" : "暂无本轮调用";
+    return `<div class="stage ${counts.running ? "active" : counts.failed ? "failed" : counts.completed ? "done" : ""}"><span class="stage-label">${label}${fixed.includes(stage) ? "（固定）" : ""}</span>${binding}<span class="stage-state">${status}</span></div>`;
   }).join("");
+  $("pipeline").innerHTML = stageCards;
 }
 
 const callRecordPages = new Map();
@@ -2569,7 +2689,7 @@ function renderRecentRuns(board) {
     const trend = row.trend || {};
     const values = (trend.values || []).filter(Number.isFinite);
     const caption = values.length
-      ? `${splits[trend.split] || trend.split} · ${METRIC_LABELS[trend.metric] || trend.metric}`
+      ? `${row.selected_version ? "保留版本 · " : ""}${splits[trend.split] || trend.split} · ${METRIC_LABELS[trend.metric] || trend.metric}`
       : "暂无趋势数据";
     const plot = values.length > 1
       ? sparkline(values, 180, 42, COLORS.accent)
@@ -2579,12 +2699,14 @@ function renderRecentRuns(board) {
       : "";
 
     const metadata = [
+      row.score_pending ? "当前保留版本待测评" : row.selected_version && Number.isFinite(row.score)
+        ? `当前保留版本评分 ${new Intl.NumberFormat("zh-CN", {maximumFractionDigits: 4}).format(row.score)}` : null,
       row.current_step ? steps[row.current_step] : null,
       row.image || config.image || (row.kind === "container" ? "Docker 容器" : null),
       row.updated_at ? `更新 ${fmtTimeFull(row.updated_at)}` : null,
     ].filter(Boolean);
     const progress = row.has_archive || row.attempts || row.evaluations
-      ? `${row.attempts || 0} 次尝试 · ${row.evaluations ?? (row.series || []).length} 条评测`
+      ? `${row.rounds_started != null ? `${row.rounds_started} 轮` : `${row.attempts || 0} 次尝试`} · ${row.evaluations ?? (row.series || []).length} 条评测`
       : "暂无归档";
     const test = row.test && Object.keys(row.test).length
       ? `<div class="recent-run-meta">测试评估 ${escapeHtml(fmtMetrics(row.test))}</div>`

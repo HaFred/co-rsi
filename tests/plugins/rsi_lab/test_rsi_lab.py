@@ -2215,3 +2215,147 @@ def test_tree_branch_summary_connects_new_attempt_to_inherited_parent(lab, monke
     assert next_node["parent_node_id"] == inherited["node_id"]
 
     assert reference["path"] in summary_copy_names(core, root, run, monkeypatch)
+
+
+@pytest.mark.parametrize("flow", ["artifact_group", "tree_exploration", "serial"])
+def test_round_progress_separates_branches_from_loop_budget(lab, flow):
+    _, core, root = lab
+    run = RecordBuilder(root / "run")
+    parallel = flow != "serial"
+    config = dict(orchestrator=dict(use=flow, config=dict(num_agents=4, parents_per_round=4)),
+                  loop=dict(max_attempts=10))
+    run.runtime("recipe:identity", dict(config=config))
+    for index in range(5):
+        if flow == "artifact_group":
+            run.runtime(f"attempt-{index}-group:plan", dict(round=index, orders=[["a", "b", "c", "d"]]))
+        if flow == "tree_exploration":
+            control = f"attempt-{index}-selection"
+            run.fact("attempt_started", attempt_id=control, metadata=dict(control=True))
+            run.fact("stage_result", attempt_id=control, stage="select", status="completed")
+        for slot in range(4 if parallel else 1):
+            suffix = f"-agent-player_{slot}" if flow == "artifact_group" else f"-branch-{slot}" if parallel else ""
+            attempt = f"attempt-{index}{suffix}"
+            run.fact("attempt_started", attempt_id=attempt)
+            if index < 4:
+                run.fact("stage_result", attempt_id=attempt, stage="optimize", status="completed")
+                run.fact("attempt_finished", attempt_id=attempt, status="rejected_gate")
+            else:
+                run.runtime(f"call:{attempt}:optimize:attempt", dict(attempt_id=attempt))
+                run.runtime(f"{attempt}:optimize:start:0", dict(execution_id=f"worker-{slot}"))
+        if index < 4 and parallel:
+            key = f"attempt-{index}-group:finished" if flow == "artifact_group" else f"evolution-round:round-{index}:commit"
+            run.runtime(key, dict(round=index, selected="parent"))
+    archive = core.records.summary(run.directory, lightweight=True)
+    progress = archive["round_progress"]
+    assert progress["current_round"] == 5
+    assert progress["completed_rounds"] == 4
+    current = progress["rounds"][-1]
+    assert current["implementation"] == dict(completed=0, running=4 if parallel else 1,
+        failed=0, waiting=0, total=4 if parallel else 1)
+    assert current["stages"]["optimize"]["completed"] == 0
+    assert progress["rounds"][0]["implementation"]["completed"] == (4 if parallel else 1)
+    phase = core._phase(root, run.directory, "running", archive, None)
+    assert phase["attempts_started"] == 5 and phase["max_attempts"] == 10
+    assert "第 5 轮" in phase["label"]
+
+
+@pytest.mark.parametrize("flow", ["artifact_group", "tree_exploration", "serial"])
+def test_overview_scores_follow_retained_snapshot_not_last_parallel_result(lab, monkeypatch, flow):
+    _, core, root = lab
+    run = RecordBuilder(root / "local_runs/one/run")
+    def evaluate(identity, snapshot, score, **metadata):
+        run.fact("evaluation_recorded", evaluation_id=identity, purpose="val",
+            snapshot=dict(snapshot_id=snapshot), metrics=dict(score=score),
+            metadata=dict(complete=True, **metadata))
+    run.fact("snapshot_recorded", snapshot=dict(snapshot_id="root"))
+    evaluate("baseline", "root", 40)
+    attempt = "attempt-0-agent-one" if flow == "artifact_group" else "attempt-0-branch-0" if flow == "tree_exploration" else "attempt-0"
+    run.fact("attempt_started", attempt_id=attempt)
+    evaluate(attempt + ":candidate-val", "kept", 60)
+    def select(snapshot, index):
+        if flow == "artifact_group":
+            run.runtime(f"attempt-{index}-group:finished", dict(snapshot_id=snapshot))
+        elif flow == "tree_exploration":
+            run.runtime(f"evolution-round:round-{index}:commit", dict(selected=snapshot))
+        else:
+            run.fact("version_promoted", snapshot=dict(snapshot_id=snapshot))
+    select("kept", 0)
+    evaluate("rejected:candidate-val", "rejected", 99)
+    evaluate("kept:showcase", "kept", 999)
+    evaluate("partial", "kept", 1000, coverage=0.5)
+    monkeypatch.setattr(core, "discover_runs", lambda *a, **k: [dict(name="one", run_root=str(run.directory.parent), run_dir=str(run.directory), status="running")])
+    monkeypatch.setattr(core, "_overview_config", lambda *a: dict(primary_metric="score"))
+    monkeypatch.setattr(core, "_read_archive", lambda *a: pytest.fail("Overview must not load full detail"))
+    row = core._build_overview(root, 5)["board"][0]
+    assert row["score"] == 60 and row["val"] == dict(score=60)
+    assert row["selected_version"] == "kept" and not row["score_pending"]
+    assert row["trend"]["values"] == [40, 60]
+    select("assembled-unmeasured", 1)
+    row = core._build_overview(root, 5)["board"][0]
+    assert row["score"] is None and row["val"] is None and row["score_pending"]
+    assert row["trend"]["values"] == [40, 60]
+
+
+def test_round_progress_preserves_explicit_one_based_rounds(lab):
+    _, core, root = lab
+    run = RecordBuilder(root / "rounds")
+    run.runtime("recipe:identity", dict(config=dict(orchestrator=dict(use="rrsi"))))
+    for index in range(6):
+        run.fact("attempt_started", attempt_id=f"attempt-{index}",
+                 metadata=dict(round=index // 3 + 1))
+        if index < 3:
+            run.fact("attempt_finished", attempt_id=f"attempt-{index}", status="completed")
+    archive = core.records.summary(run.directory, lightweight=True)
+    progress = archive["round_progress"]
+    assert progress["current_round"] == 2
+    assert progress["completed_rounds"] == 1
+    assert len(progress["rounds"][0]["branches"]) == 3
+    assert core.records.overview(run.directory)["rounds_started"] == 2
+
+
+def test_display_summary_preserves_unknown_and_observed_zero(lab):
+    _, core, _ = lab
+    summarize = core.records.token_summary
+    assert summarize(dict(known_tokens=0, complete=False))["tokens"] is None
+    assert summarize(dict(known_tokens=0, known_token_records=1, complete=False))["tokens"] == 0
+    assert summarize(dict(known_tokens=0, complete=True))["tokens"] == 0
+    assert summarize(dict(reported_tokens=125, reported_complete=False)) == dict(
+        tokens=125, complete=False, source="reported")
+
+
+def test_detail_api_scores_follow_retained_snapshot(lab):
+    _, core, root = lab
+    run = RecordBuilder(root / "local_runs/selected/run")
+    run.fact("snapshot_recorded", snapshot=dict(snapshot_id="initial"))
+    for snapshot, purpose, score, coverage in [
+        ("kept", "val", 42, 1), ("rejected", "val", 999, 1),
+        ("kept", "test", 88, 0.5),
+    ]:
+        run.fact("evaluation_recorded", evaluation_id=f"{snapshot}:{purpose}", purpose=purpose,
+                 snapshot=dict(snapshot_id=snapshot), metrics=dict(score=score),
+                 metadata=dict(complete=True, coverage=coverage))
+    run.fact("version_promoted", snapshot=dict(snapshot_id="kept"))
+    detail = core.describe_run(root, "selected")
+    assert detail["selected_version"] == "kept"
+    assert detail["metrics"]["val"] == dict(score=42)
+    assert detail["metrics"]["test"] is None
+    assert detail["round_progress"]["current_round"] == 0
+    run.fact("version_promoted", snapshot=dict(snapshot_id="pending"))
+    detail = core.describe_run(root, "selected")
+    assert detail["selected_version"] == "pending"
+    assert detail["metrics"]["val"] is None
+
+
+def test_detail_without_retention_does_not_filter_by_tree_root(lab):
+    _, core, root = lab
+    run = RecordBuilder(root / "local_runs/unselected/run")
+    run.fact("snapshot_recorded", snapshot=dict(snapshot_id="initial"))
+    run.fact("evaluation_recorded", evaluation_id="candidate:val", purpose="val",
+             snapshot=dict(snapshot_id="candidate"), metrics=dict(score=42),
+             metadata=dict(complete=True, coverage=1))
+    detail = core.describe_run(root, "unselected")
+    assert detail["selected_version"] is None
+    assert detail["metrics"]["val"] == dict(score=42)
+    state = core.records.overview(run.directory)
+    assert state["selected_version"] is None
+    assert state["retained_evaluations"][-1]["metrics"] == dict(score=42)

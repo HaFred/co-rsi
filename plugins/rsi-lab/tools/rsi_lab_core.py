@@ -3572,6 +3572,9 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
     for row, config in zip(visible, configs, strict=True):
         run_dir = Path(str(row["run_dir"])) if row.get("run_dir") else None
         state = _quick_run_state(run_dir)
+        if row.get('tokens') is None:
+            usage = state.get('usage') or {}
+            row['tokens'] = (usage.get('summary') or {}).get('tokens')
         job = jobs.get(row["name"]) or {}
         if job.get("runner") == "cannbench-product":
             projection = _cannbench_runner().read_projection(
@@ -3582,14 +3585,24 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
                     item for item in projection.get("evaluations", []) if not item.get("is_probe")
                 ],
                 attempts=len(projection.get("attempt_order") or []),
+                rounds_started=(projection.get("round_progress") or {}).get("current_round"),
                 run_id=projection.get("run_id"),
             )
+            selected = (projection.get("selected_version")
+                or (projection.get("result") or {}).get("selected_version")
+                or projection.get("group_selected_version"))
+            if selected:
+                eligible = records.retained_evaluations(state["evaluations"], selected)
+                if state.get("selected_version") != selected:
+                    state["retained_history"] = eligible
+                state.update(selected_version=selected, retained_evaluations=eligible)
         status = row.get("status") or state["status"]
-        latest = state["evaluations"][-1] if state["evaluations"] else None
+        score_evaluations = state.get("retained_evaluations", state["evaluations"])
+        latest = score_evaluations[-1] if score_evaluations else None
         val = next(
             (
                 item
-                for item in reversed(state["evaluations"])
+                for item in reversed(score_evaluations)
                 if item.get("split") == "val" and item.get("complete") is True
             ),
             None,
@@ -3597,19 +3610,19 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
         test = next(
             (
                 item
-                for item in reversed(state["evaluations"])
+                for item in reversed(score_evaluations)
                 if item.get("split") == "test" and item.get("complete") is True
             ),
             None,
         )
         primary_metric = config["primary_metric"]
-        scored = (val or latest) if primary_metric else latest
+        scored = val if state.get("selected_version") else (val or latest) if primary_metric else latest
         series = [
             {
                 "attempt": item.get("attempt"),
                 "score": _score_of(item.get("metrics"), primary_metric),
             }
-            for item in state["evaluations"]
+            for item in state.get("retained_history", score_evaluations)
         ]
         board.append(
             {
@@ -3619,6 +3632,7 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
                 "live": bool(row.get("live")),
                 "has_archive": bool(row.get("has_archive")),
                 "attempts": state["attempts"],
+                "rounds_started": state.get("rounds_started"),
                 "evaluations": len(state["evaluations"]),
                 "tokens": row.get("tokens"),
                 "current_step": job.get("current_step"),
@@ -3626,7 +3640,9 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
                 "operator": row.get("operator"),
                 "error": row.get("sync_error") or job.get("error"),
                 "config": config,
-                "trend": _overview_trend(state["evaluations"], primary_metric),
+                "trend": _overview_trend(state.get("retained_history", score_evaluations), primary_metric),
+                "selected_version": state.get("selected_version"),
+                "score_pending": bool(state.get("selected_version")) and val is None,
                 "latest": latest.get("metrics") if latest else None,
                 "val": val.get("metrics") if val else None,
                 "test": test.get("metrics") if test else None,
@@ -3994,8 +4010,12 @@ def _phase(
         loop = resolved.get("loop") if isinstance(resolved.get("loop"), dict) else {}
         limits["max_attempts"] = _int_or_none(loop.get("max_attempts"))
     attempts = len(archive.get("attempt_order") or [])
-    parallel = archive.get("optimization_flow") == "tree_exploration"
-    if parallel:
+    progress = archive.get("round_progress") or {}
+    parallel = progress.get("mode") == "parallel" or archive.get("optimization_flow") in (
+        "tree_exploration", "artifact_group")
+    if progress:
+        attempts = progress.get("current_round", 0)
+    elif parallel:
         rounds = set()
         for ident in archive.get("attempt_order") or []:
             match = re.match(r"attempt-(\d+)(?:-|$)", ident)
@@ -4022,21 +4042,18 @@ def _phase(
         elif step == "init":
             label = "运行中 · 初始化"
         elif attempts:
-            label = (
-                f"运行中 · 第 {attempts} 轮并行探索"
-                if parallel else f"运行中 · 第 {attempts} 次尝试"
-            )
+            label = f"运行中 · 第 {attempts} 轮" + ("并行优化" if parallel else "优化")
             unfinished = (row for row in reversed(archive.get('calls') or [])
-                if not row.get('finished_at'))
+                          if not row.get('finished_at'))
             active = next((row.get('stage') for row in unfinished), None)
             if parallel and active:
                 label += " · " + STAGE_LABELS.get(active, active)
     return {
         "label": label,
         "attempts_started": attempts,
+        "round_progress": progress,
         "max_attempts": limits["max_attempts"],
-        "current_calls": [row["call_id"] for row in archive.get("calls") or []
-            if not row.get("finished_at")],
+        "current_calls": [row["call_id"] for row in archive.get("calls") or [] if not row.get("finished_at")],
         "concurrency": _effective_concurrency(archive),
         "has_preparation": any((run_root / folder / "recipe.yaml").is_file()
                                for folder in ("input", "experiment/input")),
@@ -4207,12 +4224,16 @@ def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]
     report_payload = _read_json(run_root / "experiment" / "reports" / "report.json") or _read_json(
         run_root / "report.json"
     )
+    selected_version = archive.get("selected_version") or (result or {}).get("selected_version")
+    score_evaluations = archive.get("evaluations") or []
+    if selected_version:
+        score_evaluations = records.retained_evaluations(score_evaluations, selected_version)
     metrics = {
-        "latest": archive["evaluations"][-1]["metrics"] if archive.get("evaluations") else None,
+        "latest": score_evaluations[-1]["metrics"] if score_evaluations else None,
         "test": next(
             (
                 item["metrics"]
-                for item in reversed(archive.get("evaluations") or [])
+                for item in reversed(score_evaluations)
                 if item.get("split") == "test" and item.get("complete") is True
             ),
             None,
@@ -4220,7 +4241,7 @@ def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]
         "val": next(
             (
                 item["metrics"]
-                for item in reversed(archive.get("evaluations") or [])
+                for item in reversed(score_evaluations)
                 if item.get("split") == "val" and item.get("complete") is True
             ),
             None,
@@ -4291,6 +4312,8 @@ def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]
         "evaluations": archive.get("evaluations") or [],
         "evaluation_progress": archive.get("evaluation_progress") or [],
         "group_series": archive.get("group_series") or [],
+        "round_progress": archive.get("round_progress"),
+        "selected_version": selected_version,
         "optimization_flow": archive.get("optimization_flow"),
         "evolution_tree": archive.get("evolution_tree"),
         "versions": archive.get("versions") or [],
