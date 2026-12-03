@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import stat
 from collections import deque
 from functools import lru_cache
@@ -215,6 +216,18 @@ def events(run_dir, stream="archive", diagnostics=None):
         cursor = result["cursor"]
 
 
+def token_summary(usage):
+    """One display contract for detail/comparison; unknown usage is never zero."""
+    reported = usage.get('reported_tokens')
+    if type(reported) in (int, float) and math.isfinite(reported) and reported >= 0:
+        return dict(tokens=reported, complete=bool(usage.get('reported_complete')),
+                    source=usage.get('reported_source', 'reported'))
+    known = usage.get('known_tokens', 0)
+    complete = bool(usage.get('complete'))
+    tokens = known if known or complete or usage.get('known_token_records') else None
+    return dict(tokens=tokens, complete=complete, source='framework')
+
+
 def _evaluation(event):
     metadata = event.get("metadata") or {}
     return dict(
@@ -229,6 +242,7 @@ def _evaluation(event):
         execution_id=event.get("execution_id"),
         at=event.get("occurred_at"),
         is_probe=event.get("purpose") == "train" and ":probe:" in str(event.get("evaluation_id")),
+        is_showcase=str(event.get("evaluation_id", "")).endswith(":showcase"),
         invocation=metadata.get("invocation"),
     )
 
@@ -365,7 +379,22 @@ class _UsageProjection:
                 usage["reported_source"] = (
                     "framework_and_native_agent_sessions" if agentic else "native_sessions"
                 )
+        usage["summary"] = token_summary(usage)
         return usage
+
+
+def retained_evaluations(evaluations, snapshot=None):
+    """Read complete, full-coverage scores for a retained snapshot; exclude probes and showcases."""
+    selected = []
+    for evaluation in evaluations:
+        if evaluation.get("complete") is not True or evaluation.get("coverage") not in (None, 1):
+            continue
+        if evaluation.get("is_probe") or evaluation.get("is_showcase"):
+            continue
+        if snapshot is not None and evaluation.get("snapshot_id") != snapshot:
+            continue
+        selected.append(evaluation)
+    return selected
 
 
 def overview(run_dir):
@@ -374,9 +403,7 @@ def overview(run_dir):
         archive_stat = (run_dir / "archive.jsonl").stat()
     except OSError:
         return dict(status="no_log", attempts=0, evaluations=[], run_id=None, result=None)
-    index, results, metering, errors = _overview_index(
-        run_dir, archive_stat.st_mtime_ns, archive_stat.st_size
-    )
+    index, results, metering, errors = _overview_index(run_dir, archive_stat.st_mtime_ns, archive_stat.st_size)
     errors = list(errors)
     result = None
     for reference in results:
@@ -387,11 +414,45 @@ def overview(run_dir):
             result = value
         except (OSError, ValueError, KeyError, TypeError) as exc:
             errors.append(str(exc))
+    selections = []
+    for entry in index.get("selection_events", []):
+        if entry.get("reference"):
+            try:
+                value = artifact(run_dir, entry["reference"])
+                if not isinstance(value, dict):
+                    raise ValueError("Retained selection must be a JSON object")
+                snapshot = value.get("selected") or value.get("snapshot_id")
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                errors.append(f"Retained selection: {exc}")
+                continue
+        else:
+            snapshot = entry.get("snapshot_id")
+        if snapshot:
+            selections.append(dict(snapshot_id=snapshot, evaluation_id=entry.get("evaluation_id"),
+                                   initial=entry.get("initial", False)))
+    retained_selections = [entry for entry in selections if not entry["initial"]]
+    selected = (result or {}).get("selected_version") or (
+        retained_selections[-1]["snapshot_id"] if retained_selections else None)
+    eligible = retained_evaluations(index["evaluations"])
+    retained = [e for e in eligible if e.get("snapshot_id") == selected] if selected else eligible
+    history = []
+    for entry in selections:
+        candidates = []
+        for evaluation in eligible:
+            if evaluation.get("snapshot_id") == entry["snapshot_id"] and evaluation.get("split") == "val":
+                candidates.append(evaluation)
+        preferred = next((e for e in candidates if e["evaluation_id"] == entry.get("evaluation_id")), None)
+        value = preferred or next(reversed(candidates), None)
+        if value:
+            history.append(value)
     meter = _UsageProjection(run_dir)
     for event in metering:
         meter.observe(event)
     return dict(
         index,
+        selected_version=selected,
+        retained_evaluations=retained,
+        retained_history=history or (eligible if not selected else []),
         status="completed" if result is not None else "unknown",
         result=result,
         usage=meter.finish(index["run_id"]),
@@ -406,6 +467,9 @@ def _overview_index(run_dir, modified_ns, size):
     attempts, evaluations, seen = set(), [], set()
     results, metering, errors = [], [], []
     updated = None
+    root_selection, promotions, commits = [], [], []
+    round_numbers = set()
+    parallel = False
     for event in events(run_dir, diagnostics=errors):
         identity = event.get("record_id")
         if identity in seen:
@@ -414,8 +478,33 @@ def _overview_index(run_dir, modified_ns, size):
         updated = event.get("occurred_at") or updated
         kind = event.get("kind")
         metadata = event.get("metadata") or {}
+        runtime_key = metadata.get("key")
+        round_commit = isinstance(runtime_key, str) and (
+            runtime_key.endswith("-group:finished")
+            or runtime_key.startswith("evolution-round:") and runtime_key.endswith(":commit"))
         if kind == "attempt_started":
             attempts.add(event.get("attempt_id"))
+            explicit = metadata.get("round")
+            match = re.match(r"attempt-(\d+)(?:-|$)", str(event.get("attempt_id")))
+            if type(explicit) is int and explicit > 0:
+                round_numbers.add(explicit)
+            elif match:
+                round_numbers.add(int(match[1]) + 1)
+            branch = re.fullmatch(r"attempt-\d+-(?:agent|branch)-.+", str(event.get("attempt_id")))
+            parallel = parallel or bool(branch)
+        elif kind == "snapshot_recorded" and not root_selection:
+            root_selection.append(dict(
+                snapshot_id=(event.get("snapshot") or {}).get("snapshot_id"),
+                evaluation_id="baseline", initial=True))
+        elif kind == "version_promoted":
+            promotions.append(dict(snapshot_id=(event.get("snapshot") or {}).get("snapshot_id")))
+        elif kind == "runtime_recorded" and round_commit:
+            references = event.get("artifacts") or []
+            if references:
+                match = re.fullmatch(r"attempt-(\d+)-group:finished", metadata["key"])
+                commits.append(dict(reference=references[0], evaluation_id=(
+                    f"attempt-{int(match[1]) + 1}-group:baseline" if match else None)))
+            parallel = True
         elif kind == "evaluation_recorded":
             evaluations.append(_evaluation(event))
         elif kind == "runtime_recorded" and metadata.get("key") == "run:finished":
@@ -426,15 +515,14 @@ def _overview_index(run_dir, modified_ns, size):
                 errors.append("run:finished has no artifact reference")
         native_runtime = kind == "runtime_recorded" and metadata.get("execution_id")
         if kind == "usage_recorded" or (
-            native_runtime
-            and any(
-                ref.get("path", "").endswith("/native-usage.json")
-                for ref in event.get("artifacts") or []
-            )
+            native_runtime and any(ref.get("path", "").endswith("/native-usage.json")
+                                   for ref in event.get("artifacts") or [])
         ):
             metering.append(event)
     index = dict(
         attempts=len(attempts),
+        selection_events=root_selection + (commits if parallel else promotions),
+        rounds_started=max(round_numbers, default=len(attempts)),
         evaluations=evaluations,
         run_id=_run_id(run_dir),
         updated_at=updated,
@@ -595,6 +683,103 @@ def verify_file(path, digest):
     _verify_file(path, file_stat.st_size, file_stat.st_mtime_ns, digest)
 
 
+def round_progress(attempts, calls, runtime, config):
+    """Project logical rounds and their branches, separately from operator calls.
+
+    Group/tree attempt IDs encode the round, not an independent loop iteration.
+    Shared selection/diagnosis calls belong to the round but are not branches.
+    A parallel round completes only when its formal round record is committed.
+    """
+    flow = (config.get("orchestrator") or {}).get("use")
+    parallel = flow in ("artifact_group", "tree_exploration") or any(
+        re.fullmatch(r"attempt-\d+-(?:agent|branch)-.+", key) for key in attempts)
+    options = (config.get("orchestrator") or {}).get("config") or {}
+    expected = options.get("num_agents") if flow == "artifact_group" else options.get("parents_per_round")
+    if not parallel:
+        expected = 1
+    grouped, attempt_rounds = {}, {}
+    for ordinal, (key, attempt) in enumerate(attempts.items()):
+        match = re.match(r"attempt-(\d+)(?:-|$)", key)
+        number = int(match[1]) if match else ordinal
+        explicit = attempt.get("round_number")
+        if type(explicit) is int:
+            number = explicit - 1
+        attempt_rounds[key] = number
+        row = grouped.setdefault(number, dict(round=number + 1, branches=[], calls=[], committed=False))
+        if attempt.get("control") or re.fullmatch(r"attempt-\d+-(selection|diagnosis)", key):
+            continue
+        suffix = re.fullmatch(r"attempt-\d+-(agent|branch)-(.+)", key)
+        label = (suffix[2] if suffix and suffix[1] == "agent" else
+                 "分支 " + str(int(suffix[2]) + 1) if suffix and suffix[2].isdigit() else "实现 Agent")
+        row["branches"].append(dict(attempt_id=key, label=label,
+            status=attempt.get("status"), finished=bool(attempt.get("finished_at")),
+            stages=attempt.get("stages") or {}))
+    for key, value in runtime.items():
+        group = re.fullmatch(r"attempt-(\d+)-group:(plan|finished)", key)
+        tree = re.fullmatch(r"evolution-round:round-(\d+):commit", key)
+        if group or tree:
+            number = int((group or tree)[1])
+            row = grouped.setdefault(number, dict(round=number + 1, branches=[], calls=[], committed=False))
+            if tree or group[2] == "finished":
+                row["committed"] = True
+            elif isinstance(value, dict) and value.get("orders"):
+                row["expected"] = len(value["orders"][0])
+    for call in calls:
+        attempt_id = call.get("attempt_id")
+        if attempt_id not in attempt_rounds:
+            attempt_id = next(
+                (key for key in attempts if str(call.get("call_id", "")).startswith(key + ":")), None)
+        row = grouped.get(attempt_rounds.get(attempt_id))
+        if row is not None:
+            row["calls"].append(call)
+    failed_states = {"failed", "error", "cancelled", "timeout"}
+    for row in grouped.values():
+        totals = dict(completed=0, running=0, failed=0, waiting=0)
+        for branch in row["branches"]:
+            own = []
+            for item in row["calls"]:
+                if (item.get("attempt_id") == branch["attempt_id"]
+                        or str(item.get("call_id", "")).startswith(branch["attempt_id"] + ":")):
+                    own.append(item)
+            optimize = [c for c in own if c.get("stage") == "optimize"]
+            terminal = next((c for c in reversed(optimize) if c.get("finished_at")), None)
+            stage_status = branch["stages"].get("optimize")
+            if terminal or stage_status:
+                state = "failed" if (terminal or {}).get("status", stage_status) in failed_states else "completed"
+            else:
+                running = any(c.get("status") in ("running", "processing") for c in optimize)
+                state = "running" if running else "waiting"
+                if branch["finished"]:
+                    state = "failed"
+            branch["implementation_status"] = state
+            totals[state] += 1
+            active = None
+            for call in reversed(own):
+                if not call.get("finished_at") and call.get("status") in ("running", "processing"):
+                    active = call.get("stage")
+                    break
+            branch["active_stage"] = active
+        total = max(row.get("expected", 0), expected or 0, len(row["branches"]), 1 if not parallel else 0)
+        totals["waiting"] += max(0, total - len(row["branches"]))
+        row["implementation"] = dict(totals, total=total)
+        row["attempt_ids"] = [c["attempt_id"] for c in row["branches"]]
+        if not parallel:
+            row["committed"] = bool(row["branches"]) and all(b["finished"] for b in row["branches"])
+        row["stages"] = {}
+        for stage in ("select", "rollout", "diagnose", "optimize", "filter", "gate"):
+            values = [c for c in row["calls"] if c.get("stage") == stage]
+            row["stages"][stage] = dict(total=len(values),
+                completed=sum(bool(c.get("finished_at")) for c in values),
+                running=sum(not c.get("finished_at") and c.get("status") in ("running", "processing")
+                            for c in values),
+                failed=sum(bool(c.get("finished_at")) and c.get("status") in failed_states for c in values))
+        del row["calls"]
+    rounds = sorted(grouped.values(), key=lambda row: row.get("round"))
+    return dict(mode="parallel" if parallel else "serial", rounds=rounds,
+        current_round=rounds[-1]["round"] if rounds else 0,
+        completed_rounds=sum(r["committed"] for r in rounds))
+
+
 def summary_runtime_key(key):
     """Only public state needed by detail overview; call inputs stay lazy."""
     return (key in ("run", "recipe:identity", "run:finished")
@@ -603,7 +788,7 @@ def summary_runtime_key(key):
         or ":execution:" in key
         or key.startswith("attempt-") and key.endswith((":diagnose", ":optimize"))
         or key.startswith("evolution-round:") and key.endswith(":commit")
-        or key.endswith("-group:finished"))
+        or key.endswith(("-group:plan", "-group:finished")))
 
 
 def summary_signature(run_dir):
@@ -734,7 +919,8 @@ def summary(run_dir: Path, *, lightweight=False):
             row["started_at"] = event.get("occurred_at")
             row.update(parent_snapshot_id=(event.get("parent") or {}).get("snapshot_id"),
                        control=(event.get("metadata") or {}).get("control", False),
-                       evolution_round=(event.get("metadata") or {}).get("evolution_round"))
+                       evolution_round=(event.get("metadata") or {}).get("evolution_round"),
+                       round_number=(event.get("metadata") or {}).get("round"))
             if attempt not in result["attempt_order"]:
                 result["attempt_order"].append(attempt)
         elif kind == "attempt_finished":
@@ -845,6 +1031,8 @@ def summary(run_dir: Path, *, lightweight=False):
         or {}
     )
     primary = (config.get("evaluation") or {}).get("primary_metric") or config.get("primary_metric")
+    result["round_progress"] = round_progress(result["attempts"], list(calls.values()), runtime, config)
+    result["selected_version"] = overview(run_dir).get("selected_version")
     result["optimization_flow"] = (config.get("orchestrator") or {}).get("use")
     result["evolution_tree"] = evolution_tree_view(
         result["attempts"], runtime, result["evaluations"], result["versions"], primary,

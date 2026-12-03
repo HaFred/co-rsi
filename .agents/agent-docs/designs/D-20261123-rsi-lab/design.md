@@ -219,6 +219,7 @@ Lab 启动时保存运行名、配置引用和可控制的执行身份。外部�
 - [RSI Lab 产物 Recipe 接入契约](../../specs/S-26-artifact-recipes.md)
 - [RSI Lab 结果读取与缓存规约](../../specs/S-34-result-reading.md)
 - [运行详情为何使用轻量摘要与按需读取](../../notes/N-20261126-lazy-run-detail.md)
+- [插件展示为何绑定正式轮次和保留版本](../../notes/N-20261203-rsi-lab-display.md)
 
 
 ## 宿主生命周期与输入边界

@@ -118,7 +118,7 @@ test('same-stage calls render separately and preserve the completed result', () 
   assert.match(element('callList').innerHTML, /saved/);
   assert.match(element('callList').innerHTML, /执行已中断/);
   run('renderPipeline({calls:[{call_id:"A",stage:"diagnose",finished_at:"done"},{call_id:"B",stage:"diagnose",status:"running"}]})');
-  assert.match(element('pipeline').innerHTML, /1 运行 · 1\/2 完成/);
+  assert.match(element('pipeline').innerHTML, /1 运行 · 1\/2 已结束/);
 });
 
 test('host bridge forwards resume and event pagination over the registered RPC', async () => {
@@ -411,8 +411,8 @@ test('each new root edge gets its own point color even in a later round', () => 
  assert.equal(fills[1],fills[3]);
  assert.notEqual(fills[4],fills[1]);assert.notEqual(fills[4],fills[2]);
  const shipped=fs.readFileSync(path.join(__dirname,'../../../plugins/rsi-lab/frontend/dist/index.html'),'utf8');
- assert.match(shipped,/app\.js\?v=20261126-node-tooltip-1/);
- assert.match(shipped,/styles\.css\?v=20261126-node-tooltip-1/);
+ assert.match(shipped,/app\.js\?v=20261203-display-migration/);
+ assert.match(shipped,/styles\.css\?v=20261203-display-migration/);
 });
 
 
@@ -548,4 +548,145 @@ test('evaluation coverage appears in the existing completeness cell', () => {
   assert.equal(run('evaluationQuantity({evaluated_questions:"<script>", question_count:8})'), '');
   assert.equal(run('evaluationQuantity({evaluated_questions:null, question_count:8, repetitions:3, valid_samples:9, planned:24, failed_samples:1})'),
     '有效采样 9/24 · 失败 1');
+});
+
+
+test('team metric cards omit duplicated player metrics while competitive metrics remain', () => {
+  const {element,run}=app();
+  run(`updateCard('metricTrain',{'player_1.score':1119,'player_2.score':1119,'team.score':1119,'team.completion':0.47,'team.faults':0})`);
+  assert.match(element('metricTrain').innerHTML,/1,119/);
+  assert.doesNotMatch(element('metricTrain').innerHTML,/player_/);
+  assert.match(element('metricTrain').innerHTML,/完成率/);
+  run(`updateCard('metricVal',{'hunter.rank':1,'collector.rank':2})`);
+  assert.match(element('metricVal').innerHTML,/hunter.rank/);
+});
+
+
+test('token summary uses one actual-usage contract and preserves unknown completeness',()=>{
+ const {run}=app();
+ assert.equal(run(`tokenSummary({known_tokens:0,incomplete_usage:3}).tokens`),null);
+ assert.equal(run(`tokenSummary({reported_tokens:125,reported_complete:false,known_tokens:20}).tokens`),125);
+ assert.equal(run(`tokenSummary({summary:{tokens:250,complete:true},known_tokens:0}).complete`),true);
+});
+
+test('detail cards follow the retained snapshot and keep final-test status visible', () => {
+  const {element, run} = app();
+  element('metricTokens').textContent = '—';
+  run(`renderCalls=renderDetailScore=renderTimeline=renderEvaluations=renderAttempts=renderLogOptions=()=>{};
+    state.detail={name:'selected',status:'running',selected_version:'kept',
+      metrics:{val:{score:999},test:{score:999}},evaluations:[
+        {snapshot_id:'kept',split:'val',metrics:{score:42},complete:true},
+        {snapshot_id:'rejected',split:'val',metrics:{score:999},complete:true},
+        {snapshot_id:'kept',split:'test',metrics:{score:88},complete:true,coverage:0.5}
+      ]};renderDetail();`);
+  assert.match(element('metricVal').innerHTML, /42/);
+  assert.doesNotMatch(element('metricVal').innerHTML, /999/);
+  assert.equal(element('testCard').hidden, false);
+  assert.match(element('metricTest').innerHTML, /尚未完成最终测试/);
+  run(`state.detail.selected_version='unmeasured';renderDetail()`);
+  assert.match(element('metricVal').innerHTML, /暂无完整评测/);
+  run(`state.detail.selected_version='kept';state.detail.evaluations.push(
+    {snapshot_id:'kept',split:'test',metrics:{score:77},complete:true,coverage:1});renderDetail()`);
+  assert.match(element('metricTest').innerHTML, /77/);
+});
+
+
+test('overview labels retained-version score and pending measurement separately', () => {
+  const {run, element} = app();
+  run(`renderRecentRuns([{name:'parallel',status:'running',config:{},selected_version:'kept',score:60,
+    trend:{split:'val',metric:'score',values:[40,60]}}])`);
+  assert.match(element('recentRuns').innerHTML, /当前保留版本评分 60/);
+  assert.match(element('recentRuns').innerHTML, /保留版本 ·/);
+  run(`renderRecentRuns([{name:'parallel',status:'running',config:{},selected_version:'pending',score:null,score_pending:true}])`);
+  assert.match(element('recentRuns').innerHTML, /当前保留版本待测评/);
+  assert.doesNotMatch(element('recentRuns').innerHTML, /评分 60/);
+});
+
+
+test('shared chart viewport supports anchored wheel zoom, drag, limits and reset', () => {
+  const {element,run}=app(), svg=element('chartScore'), events={};
+  svg.setAttribute=(k,v)=>{svg[k]=v;};
+  svg.addEventListener=(k,fn)=>{events[k]=fn;};
+  svg.getBoundingClientRect=()=>({left:0,top:0,width:800,height:400});
+  svg.setPointerCapture=()=>{};
+  svg.parentElement={scrollLeft:0};
+  run('state.detail={name:"zoom-test"}; setScoreViewBox($("chartScore"),800,400)');
+  let prevented=false;
+  events.wheel({ctrlKey:false,deltaY:-1,preventDefault(){prevented=true;}});
+  assert.equal(prevented,false);
+  events.wheel({ctrlKey:true,deltaY:-1,clientX:400,clientY:200,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.ok(Number(svg.viewBox.split(' ')[2]) < 800);
+  const before=Number(svg.viewBox.split(' ')[0]);
+  events.pointerdown({button:0,pointerId:1,clientX:400,clientY:200});
+  events.pointermove({pointerId:1,clientX:420,clientY:200});
+  assert.ok(Number(svg.viewBox.split(' ')[0]) < before);
+  events.pointercancel();
+  run('zoomScoreChart($("chartScore"),1000)');
+  assert.equal(element('chartZoomLevel').textContent,'800%');
+  assert.equal(element('chartZoomIn').disabled,true);
+  run('zoomScoreChart($("chartScore"),0.0001)');
+  assert.equal(element('chartZoomOut').disabled,true);
+  element('chartZoomReset').onclick();
+  assert.equal(svg.viewBox,'0 0 800 400');
+  assert.equal(element('chartZoomLevel').textContent,'100%');
+});
+
+
+test('tree, serial and group renderers retain zoom on refresh and reset for another run', () => {
+  const {element,run}=app(), svg=element('chartScore');
+  svg.clientWidth=800;svg.clientHeight=360;
+  svg.setAttribute=(k,v)=>{svg[k]=v;};
+  for (const id of ['scoreVal','scoreTrain']) element(id).setAttribute=()=>{};
+  run(`state.detail={name:'serial'};renderDetailScore([{evaluation_id:'baseline',split:'val',metrics:{score:5}}]);zoomScoreChart($('chartScore'),2);`);
+  const serial=svg.viewBox;
+  run(`renderDetailScore([{evaluation_id:'baseline',split:'val',metrics:{score:5}}])`);
+  assert.equal(svg.viewBox,serial);
+  run(`state.detail={name:'tree',optimization_flow:'tree_exploration',evolution_tree:{nodes:[]}};renderDetailScore([])`);
+  assert.equal(element('chartZoomLevel').textContent,'100%');
+  run(`zoomScoreChart($('chartScore'),2);state.detail.evolution_tree.nodes=[{node_id:'root',snapshot_id:'a',evaluations:[{split:'val',metrics:{score:5}}]}];renderDetailScore([])`);
+  assert.equal(element('chartZoomLevel').textContent,'200%');
+  run(`state.detail={name:'group',group_series:[{id:'a',label:'A',metric:'score',points:[{round:0,score:5}]}]};renderDetailScore([]);zoomScoreChart($('chartScore'),2);renderDetailScore([])`);
+  assert.equal(element('chartZoomLevel').textContent,'200%');
+});
+
+test('pipeline shows only current-round stages without agent or history cards', () => {
+  const {run, element} = app();
+  for (const total of [4, 1]) {
+    run(`renderPipeline({config:{operators:{optimize:'PrivateArtifactAgent',filter:'SyntaxCheck'}}, calls:[],
+      round_progress:{mode:'${total === 4 ? 'parallel' : 'serial'}',rounds:[
+        {round:4,committed:true,implementation:{completed:${total},total:${total}},branches:[]},
+        {round:5,implementation:{completed:1,running:${total - 1},waiting:0,total:${total}},
+         branches:[{label:'player_<x>',implementation_status:'running',active_stage:'optimize'}],
+         stages:{optimize:{total:${total},completed:1,running:${total - 1},failed:0}}}]}})`);
+    const html = element('pipeline').innerHTML;
+    assert.match(html, new RegExp('1/' + total + ' 已结束'));
+    assert.doesNotMatch(html, /历史轮次|实现完成|round-progress/);
+    assert.doesNotMatch(html, /player_|round-branch|等待后续阶段/);
+    assert.doesNotMatch(html, /0\/0|16\/20/);
+  }
+});
+
+test('unchanged detail refresh advances check time while preserving archive sync time', async () => {
+ const {element,run}=app();
+ element('metricTokens').textContent='—';
+ run(`state.root='/platform';state.selected='example';
+ clock=Date.parse('2026-11-26T09:09:00Z');
+ Date=class extends Date { constructor(...args) { super(...(args.length?args:[clock])); } };
+ updateCard=renderCalls=renderDetailScore=renderTimeline=renderEvaluations=renderAttempts=renderLogOptions=()=>{};
+ toast=()=>{};
+ archiveTime='2026-11-26T09:07:36Z';
+ api=async()=>({name:'example',status:'running',sync:{refreshed_at:archiveTime},phase:{attempts_started:0,max_attempts:10}});`);
+ await run('loadDetail(false)');
+ assert.equal(run('state.detail.checked_at'),'2026-11-26T09:09:00.000Z');
+ assert.match(element('runSummaryFields').innerHTML,/最近检查/);
+ assert.match(element('runSummaryFields').innerHTML,/归档同步/);
+ run('clock+=30000');
+ await run('loadDetail(false)');
+ assert.equal(run('state.detail.checked_at'),'2026-11-26T09:09:30.000Z');
+ assert.equal(run('state.detail.sync.refreshed_at'),'2026-11-26T09:07:36Z');
+ run(`clock+=30000;api=async()=>{throw new Error('offline')}`);
+ await run('loadDetail(false)');
+ assert.equal(run('state.detail.checked_at'),'2026-11-26T09:09:30.000Z');
+ assert.match(element('phaseLine').textContent,/offline/);
 });
