@@ -20,7 +20,7 @@ class DefaultOrchestrator:
         start, state = runtime.import_round("default", rescore="versions")
         if state:
             versions, history = state["versions"], state["history"]
-        for index in range(start, runtime.max_attempts):
+        for index in runtime.rounds("default", start):
             attempt = f"attempt-{index}"
             event = runtime.terminal(attempt)
             if event is None:

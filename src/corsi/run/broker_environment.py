@@ -4,6 +4,7 @@
 import json
 import os
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,6 +24,55 @@ CONTINUOUS_SESSION = (
 )
 
 BROKER_ENV = "CORSI_BROKER_URL", "CORSI_BROKER_SECRET_FILE"
+_CONNECTION_POLICY = ContextVar("corsi_broker_connection_policy", default=None)
+
+
+def hotfix_environment(kernel, role):
+    """Give a revised Worker its own gateway without changing another component's env."""
+    revision = kernel.round_configuration.components.get(role, 0)
+    if not revision:
+        return None
+    cache = getattr(kernel, "hotfix_environments", {})
+    key = role, revision
+    binding = kernel.operators[role]
+    worker = kernel.round_configuration.worker(role) if role in ("diagnose", "optimize", "filter") else None
+    config = dict(orchestrator=dict(operators={role: binding}),
+                  worker=worker,
+                  loop=dict(max_attempts=1))
+    selected = list(requirements(config))
+    if not selected:
+        return None
+    from corsi.substrate.sandbox.local_broker import prepare
+    from corsi.substrate.storage._archive_storage import durable_publish, encode_json, read_regular
+
+    root = kernel.archive.directory / "hotfix" / "brokers"
+    root.mkdir(parents=True, exist_ok=True)
+    path = f"{role}-{revision}.json"
+    pinned = json.loads(read_regular(root, path)) if (root / path).exists() else None
+    policy = _CONNECTION_POLICY.get() or {}
+    current_environment = tuple(os.environ.get(name) for name in BROKER_ENV)
+    external = any(current_environment) and current_environment != policy.get("local_environment")
+    if pinned is not None and external:
+        raise ValueError(
+            "Resume requires the recorded local Broker. "
+            "Unset CORSI_BROKER_URL and CORSI_BROKER_SECRET_FILE."
+        )
+    if external:
+        client = external_client()
+        check_external_budgets(client, selected)
+        return None
+    if key in cache:
+        return cache[key]
+    # Policy and provenance are independent of the initial Target's gateway;
+    # changing optimizer credentials must never reconfigure Target evaluation.
+    url, secret, provenance = prepare(*local_request(selected), pinned=pinned,
+                                      offline=policy.get("offline", False), cancelled=kernel.cancelled)
+    if pinned is None:
+        durable_publish(root / path, encode_json(provenance))
+    environment = dict(zip(BROKER_ENV, (url, str(secret))))
+    cache[key] = environment
+    kernel.hotfix_environments = cache
+    return environment
 
 
 def container_session_options(config):
@@ -251,6 +301,17 @@ def readiness(config, *, offline, cancelled):
 
 @contextmanager
 def connection(config, root, *, offline, cancelled, path="reports/local-broker.json"):
+    """Keep revision dispatch under the same connection and offline policy."""
+    token = _CONNECTION_POLICY.set(dict(offline=offline))
+    try:
+        with _connection(config, root, offline=offline, cancelled=cancelled, path=path):
+            yield
+    finally:
+        _CONNECTION_POLICY.reset(token)
+
+
+@contextmanager
+def _connection(config, root, *, offline, cancelled, path):
     from corsi.reports.publication import publish
     from corsi.substrate.storage._archive_storage import read_regular
 
@@ -281,6 +342,7 @@ def connection(config, root, *, offline, cancelled, path="reports/local-broker.j
     if pinned is None:
         publish(root, path, json.dumps(provenance, indent=2))
     os.environ.update(zip(BROKER_ENV, (url, str(secret)), strict=True))
+    _CONNECTION_POLICY.get()["local_environment"] = tuple(os.environ.get(name) for name in BROKER_ENV)
     try:
         yield
     finally:

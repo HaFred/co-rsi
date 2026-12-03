@@ -23,7 +23,7 @@ pytestmark = pytest.mark.unit
 def test_ahe_stops_and_returns_last_retained(monkeypatch, baseline, stop, reason, steps):
     rt = Mock(
         spec=["evaluate", "config", "stop_reason", "version_state", "promote", "finish_selected",
-              "import_round", "commit_round", "checkpoint_artifact"]
+              "import_round", "commit_round", "checkpoint_artifact", "rounds"]
     )
     rt.config = {"primary_metric": "score"}
     rt.evaluate.return_value = {
@@ -32,6 +32,7 @@ def test_ahe_stops_and_returns_last_retained(monkeypatch, baseline, stop, reason
         "conditions": {"metrics": {"score": {"direction": "maximize"}}},
     }
     rt.import_round.return_value = (0, None)
+    rt.rounds.side_effect = lambda method, start, *, limit: iter(range(start, limit))
     rt.stop_reason.return_value = stop
     rt.version_state.return_value = {"current_version": "last" if steps else "root"}
     evidence = dict(effect="helpful", optimize_call="optimize-0", gate_call="gate-0")

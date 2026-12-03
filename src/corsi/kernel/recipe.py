@@ -686,3 +686,13 @@ def normalize_recipe(mapping, *, base_dir, validation_timeout=20, registry=None,
         validation_timeout=validation_timeout, registry=registry, components=components,
         cancelled=cancelled, normalize_components=_normalize_components, frozen=frozen)
 
+
+def normalize_worker_binding(worker, *, recipe, base_dir):
+    """Check one Worker independently of other roles' backend requirements."""
+    envelope = {}
+    for key in ("schema_version", "name", "target", "scope", "evaluation", "loop"):
+        envelope[key] = copy.deepcopy(recipe[key])
+    envelope.update(worker=worker, operators={})
+    resolved = _normalize_components(envelope, base_dir=base_dir, required_operators=())
+    return resolved.config["worker"], resolved.implementations.get("worker.client", {})
+

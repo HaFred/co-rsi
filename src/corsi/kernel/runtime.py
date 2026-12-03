@@ -272,6 +272,9 @@ class Kernel:
             self.executor.run_id = archive.run_id
         self.deadline = None
         self.active_stage = "select"
+        from corsi.kernel.hotfix import RoundConfiguration
+
+        self.round_configuration = RoundConfiguration(self)
 
     def close(self):
         self.events.close()
@@ -324,6 +327,15 @@ class Kernel:
                             shutil.rmtree(path)
             return decode(committed["value"])
         emit("stage_started", attempt_id=attempt, stage=stage, call_id=key)
+        environment = self.component_environment(role) if hasattr(self, "component_environment") else None
+        # Initial bindings also get stable state storage. Keep this out of the
+        # public call input identity so pre-hotfix archives remain replayable.
+        if args and dataclasses.is_dataclass(args[-1]) and hasattr(args[-1], "config"):
+            revision = self.round_configuration.components.get(role, 0)
+            directory = self.archive.directory / "component-state" / role / str(revision)
+            directory.mkdir(parents=True, exist_ok=True)
+            args = [*args[:-1], dataclasses.replace(args[-1], config=dict(
+                args[-1].config, component_state_dir=str(directory), component_revision=revision))]
         probe_service = None
         history_service = None
         if stage == "diagnose" and self.operators[role].get("config", {}).get(
@@ -485,8 +497,9 @@ class Kernel:
                                 ),
                                 workspace=workspace,
                                 model=self._model_configuration(
-                                    attempt, stage, parent, execution_id
+                                    attempt, stage, parent, execution_id, role=role
                                 ),
+                                **({"environment": environment} if environment else {}),
                                 cancelled=self.cancelled,
                             ),
                         )
@@ -601,9 +614,10 @@ class Kernel:
             return False
         # Preserve the native method execution policy for external Worker calls.
         # A lost Worker receipt does not establish that the call can be issued again.
-        if role in ("diagnose", "optimize") and self.model is not None:
+        model = self.round_configuration.worker(role)
+        if role in ("diagnose", "optimize") and model is not None:
             if getattr(operator_class(binding), "train_only_context", False):
-                worker = operator_class(self.model["client"])
+                worker = operator_class(model["client"])
                 return getattr(worker, "usage_protocol", None) != "corsi.external-agent.v1"
         return True
 
@@ -927,6 +941,7 @@ class Kernel:
     @event_operation
     @logged_run
     def run_owned(self, root, *, initialization=None):
+        self.round_configuration.prepare_run()
         self.archive.reload()
         if self.journal.get("run:mode") == "frozen_evaluation":
             raise ValueError("Frozen evaluation cannot resume as evolution")
@@ -1016,6 +1031,7 @@ class Kernel:
     @logged_run
     def evaluate_owned(self, snapshot_id, split, *, evaluation_id, initialization):
         """Evaluate an explicitly requested version while the caller owns run.lock."""
+        self.round_configuration.restore_latest()
         from corsi.compatibility import SPLITS
 
         split = SPLITS.get(split, split)
@@ -1056,7 +1072,10 @@ class Kernel:
         if facts and facts[-1]["kind"] == "report":
             emit("evaluation_reused", evaluation_id=evaluation_id)
             return facts[-1]["report"]
-        self.deadline = initialization["deadline"]
+        initialized = self.journal.get("run")
+        timeout = self.config["total_timeout"]
+        self.deadline = ((initialized["started_at"] + timeout if timeout is not None else None)
+                         if initialized is not None else initialization["deadline"])
         if self.meter is not None:
             self.meter.restore(UsageRecorder(self.archive).facts())
         self.executor.reconcile()
@@ -1084,8 +1103,9 @@ class Kernel:
         if final is None or snapshot_id not in final["versions"]:
             raise ValueError("Select a final eligible version after evolution finishes")
         initialized = self.journal.get("run")
-        if initialized["config"] != json.loads(json.dumps(self.config)):
+        if initialized["config"] != json.loads(json.dumps(self.round_configuration.base_config)):
             raise ValueError("Run configuration or implementation identity changed")
+        self.round_configuration.restore_latest()
         if self.meter is not None:
             self.meter.restore(UsageRecorder(self.archive).facts())
         # Test has its own evaluation timeout and shares model budgets,
@@ -1189,20 +1209,22 @@ class Kernel:
                 summaries.append(decode(saved["value"]))
         return tuple(summaries)
 
-    def _model_configuration(self, attempt, stage, parent, execution_id):
+    def _model_configuration(self, attempt, stage, parent, execution_id, *, role=None):
+        role = role or stage
+        model = self.round_configuration.worker(role)
         guarded_model = (
             stage == "filter"
-            and self.model is not None
-            and stage in self.operators
+            and model is not None
+            and role in self.operators
             and "model"
-            in getattr(operator_class(self.operators[stage]), "required_capabilities", ())
+            in getattr(operator_class(self.operators[role]), "required_capabilities", ())
         )
-        if (stage not in ("optimize", "diagnose") and not guarded_model) or self.model is None:
+        if (stage not in ("optimize", "diagnose") and not guarded_model) or model is None:
             return None
         self.meter.check_budget()
         budget = dict(self.config["budget"])
         return dict(
-            model=self.model,
+            model=model,
             meter=budget,
             facts=UsageRecorder(self.archive).facts(),
             context=dict(

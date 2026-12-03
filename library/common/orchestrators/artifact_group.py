@@ -95,7 +95,7 @@ class Orchestrator:
         if state:
             parent, history, rounds = state["current"], state["role_history"], state["rounds"]
         try:
-            for index in range(start, runtime.max_attempts):
+            for index in runtime.rounds("artifact_group", start):
                 key = f"attempt-{index}-group"
                 saved = runtime.load_record(key + ":finished")
                 if saved is None:

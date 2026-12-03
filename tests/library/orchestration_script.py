@@ -35,6 +35,7 @@ def scripted_runtime(*, candidate="child", guard=True, gate=True):
             "finish",
             "stop_reason",
             "max_attempts",
+            "rounds",
             "terminal",
             "started",
             "start",
@@ -72,6 +73,11 @@ def scripted_runtime(*, candidate="child", guard=True, gate=True):
     rt.import_round.return_value = (0, None)
     rt.inherited_metric_calls.return_value = 0
     rt.stop_reason.return_value = None
+    def rounds(method, start=0, *, divisor=1, limit="run"):
+        maximum = rt.max_attempts // divisor if limit == "run" else limit
+        return iter(range(start, maximum))
+
+    rt.rounds.side_effect = rounds
     rt.max_attempts = 1
     rt.started.return_value = False
     return rt

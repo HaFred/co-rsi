@@ -40,7 +40,7 @@ class PopulationOrchestrator:
             versions, history = state["versions"], state["history"]
         inherited = runtime.inherited_metric_calls()
         reason = "metric_budget"
-        while iterations is None or step < iterations:
+        for step in runtime.rounds("population", step, limit=iterations):
             attempt = f"attempt-{step}"
             event = runtime.terminal(attempt)
             if event is None:

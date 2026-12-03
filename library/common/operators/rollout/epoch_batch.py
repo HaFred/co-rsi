@@ -33,8 +33,11 @@ class EpochBatchSampler(RolloutOperator):
             raise ValueError("Epoch traversal requires Runner attempt-N identity")
         size = self.config["batch_size"]
         batches = (len(ids) + size - 1) // size
-        epoch, batch = divmod(int(match[1]), batches)
-        if epoch >= self.config["num_epochs"]:
+        step = ctx.config.get("component_step", int(match[1]))
+        epoch, batch = divmod(step, batches)
+        revised_limit = ctx.config.get("run_max_attempts")
+        extended = type(revised_limit) is int and revised_limit > self.config["num_epochs"] * batches
+        if epoch >= self.config["num_epochs"] and not extended:
             raise ValueError("Attempt exceeds configured training epochs")
         random.Random(self.config["seed"] + epoch).shuffle(ids)
         return RolloutPlan(tuple(ids[batch * size:(batch + 1) * size]))

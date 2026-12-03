@@ -58,7 +58,7 @@ class OPROOrchestrator:
 
         start, imported = runtime.import_round("opro")
         evaluations = list(imported["evaluations"]) if imported else [INITIAL_EVALUATION]
-        for index in range(start, runtime.max_attempts):
+        for index in runtime.rounds("opro", start):
             first = f"attempt-{index}-candidate-0"
             if runtime.stop_reason() and not runtime.started(first):
                 break

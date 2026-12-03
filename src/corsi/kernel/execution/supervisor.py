@@ -489,6 +489,7 @@ class ProcessExecutor:
         session_service=None,
         cancelled=lambda: False,
         event_context=None,
+        environment=None,
     ):
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Execution timeout must be finite and positive")
@@ -525,6 +526,8 @@ class ProcessExecutor:
         logical = json.loads(json.dumps(logical, allow_nan=False))
         if history_service is not None:
             logical["history"] = True
+        if environment:
+            logical["environment"] = environment
         if request_path.exists():
             saved = read(request_path)
             # Old execution requests may carry implementation digests. All dispatch
@@ -578,7 +581,7 @@ class ProcessExecutor:
                     [sys.executable, "-m", "corsi.kernel.execution.supervisor", *arguments],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
+                    env=dict(os.environ, **(environment or {}), PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
                     **options,
                 )
                 if owner is not None:

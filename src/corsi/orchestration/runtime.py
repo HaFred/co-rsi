@@ -120,6 +120,9 @@ class OrchestrationRuntime:
             raise ValueError("Expected a nonempty logical call key")
         if not isinstance(operator, BoundOperator):
             raise TypeError("Expected a bound operator")
+        role = operator.role or operator.stage
+        if "ctx" in call_input:
+            call_input = dict(call_input, ctx=self._kernel.round_configuration.context(role, call_input["ctx"]))
         prepared = None if operator.managed_inputs else operator.prepare(call_input)
         attempt = call_input["attempt"] if prepared is None else prepared[0]
         if not self.started(attempt):
@@ -132,6 +135,7 @@ class OrchestrationRuntime:
             role=role,
             input=_identity(call_input),
             implementation=self._kernel.config["operators"][role],
+            **self._kernel.round_configuration.call_identity(role),
         )
         if adapt_inputs is not None:
             if prepared is not None:
@@ -412,6 +416,21 @@ class OrchestrationRuntime:
     @property
     def max_attempts(self):
         return self._kernel.config["max_attempts"]
+
+    def begin_round(self, method, index):
+        """Fix this entire round's component revisions before stop checks or dispatch."""
+        self._kernel.round_configuration.begin(method, index)
+
+    def rounds(self, method, start=0, *, divisor=1, limit="run"):
+        """Read limits at each boundary so a queued extension can add rounds."""
+        index = start
+        while True:
+            if not self._kernel.round_configuration.begin(
+                method, index, limit=limit, divisor=divisor, check_limit=True
+            ):
+                return
+            yield index
+            index += 1
 
     def terminal(self, attempt):
         record = self._kernel.archive.get(f"{attempt}:terminal")

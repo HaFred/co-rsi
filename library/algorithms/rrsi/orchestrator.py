@@ -339,7 +339,8 @@ def run_rrsi(runtime, root, baseline, config):
     delta = calibration["delta"]
     count = config["candidates_per_round"]
     rounds = runtime.max_attempts // count
-    for t in range(start, rounds):
+    for t in runtime.rounds("rrsi", start, divisor=count):
+        rounds = runtime.max_attempts // count
         decision_key = f"rrsi:round-{t}:decision"
         saved = runtime.load_record(decision_key)
         if saved is None:

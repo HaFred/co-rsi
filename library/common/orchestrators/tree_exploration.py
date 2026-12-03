@@ -67,7 +67,7 @@ class Orchestrator:
         start, inherited = runtime.import_round("tree_exploration")
         if inherited is not None:
             history = list(inherited["history"])
-        for index in range(start, runtime.max_attempts):
+        for index in runtime.rounds("tree_exploration", start):
             stop = runtime.stop_reason()
             if stop and runtime.load_record(f"evolution-round:round-{index}:commit") is None:
                 break

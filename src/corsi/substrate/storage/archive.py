@@ -574,7 +574,8 @@ class Archive:
                 data = self._read()
                 index, self.tail_offset = self._parse(data, allow_tail=self.read_only)
                 if self.path.exists() and not self.read_only:
-                    with self.path.open("rb") as stream:
+                    # Windows fsync requires a writable descriptor for an Archive writer.
+                    with self.path.open("r+b" if os.name == "nt" else "rb") as stream:
                         os.fsync(stream.fileno())
                     sync_directory(self.directory)
             except (OSError, ValueError) as exc:

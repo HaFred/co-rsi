@@ -25,7 +25,7 @@ class MultiCandidateOrchestrator:
         start, state = runtime.import_round("multi_candidate", rescore="versions")
         if state:
             versions, history = state["versions"], state["history"]
-        for index in range(start, runtime.max_attempts):
+        for index in runtime.rounds("multi_candidate", start):
             stop = runtime.stop_reason()
             if stop and not runtime.started(f"attempt-{index}-candidate-0"):
                 return finish(stop)
