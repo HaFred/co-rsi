@@ -1,0 +1,42 @@
+---
+author: zhangzhongteng
+author_email: zhangzhongteng1@huawei.com
+title: 宿主 Broker 选择与环境契约
+type: S
+id: S-25-broker-selection
+modules:
+- host-runtime
+files:
+- src/corsi/run/broker_environment.py
+- src/corsi/substrate/sandbox/local_broker.py
+- compose.yaml
+---
+
+
+# 宿主 Broker 选择与环境契约
+
+模块机制与相邻边界见[Design](../designs/D-20261124-host-runtime/design.md)。
+
+## 选择与依赖
+
+运行入口只为当前启用且使用容器的组件计算 Broker 需求。零次演进不因未使用的 Worker 建立额外依赖。组件需求包含镜像、网关策略和能力集合，准备时检查实际服务支持所需协议。
+
+| 配置或环境 | 行为 |
+| --- | --- |
+| 同时设置 `CORSI_BROKER_URL` 与 `CORSI_BROKER_SECRET_FILE` | 使用外部 Broker 客户端 |
+| 只设置其中一项 | 明确报错，不能静默选择本地服务 |
+| 自动本地 Broker | 要求可访问的本地 Docker Engine 和 Linux 容器 |
+| 远程 Docker Engine | 自动设置拒绝，改为显式配置外部 Broker |
+| Windows 自动设置 | 要求 Docker Desktop 的 Linux 容器及支持的 named pipe |
+
+本地 Engine 必须具有可核实身份，架构支持 amd64 或 arm64。共享服务按 Engine、运行环境和策略核对身份，不能任意复用名称相同的服务。
+
+## 网关与资源边界
+
+凭据通过声明的环境变量在可信宿主读取，模型端点必须可从 Docker 网络访问；本地自动网关拒绝 localhost 等仅指向容器自身的端点。相同模型名不能绑定冲突的凭据或 reasoning 策略。`CORSI_BROKER_MAX_CALLS` 必须为正整数；派发前核对 Task 预算与服务能力。
+
+模型凭据不交给候选。Task、网络、审计与回收协议由[沙箱契约](S-31-broker-lifecycle.md)维护，宿主入口不能用退出本地上下文代替实际结束证明。
+
+## 验证入口
+
+[选择与预算测试](../../../tests/run/test_broker_environment.py)覆盖组件启用、策略和外部服务配置；[本地服务测试](../../../tests/substrate/test_local_broker.py)覆盖 Engine、身份、复用和失败。真实 Docker 与各平台仍按实际运行环境验收，测试替身通过不代表真机通过。

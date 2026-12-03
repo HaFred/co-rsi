@@ -35,7 +35,7 @@ Benchmark 将答案、隐藏测试及私有判分文件留在评分侧。Target 
 
 | 触发情况 | 定位入口与主题 |
 | --- | --- |
-| 新增配置类型、准备机制或身份迁移 | `.agents/agent-docs/specs/corsi/S_11_recipe-assembly.md`：配置输入、准备、新建与恢复 |
+| 新增配置类型、准备机制或身份迁移 | `.agents/agent-docs/specs/S-11-recipe-assembly.md`：配置输入、准备、新建与恢复 |
 | 修改命令、退出码或 doctor 检查协议 | 同目录 `S_12_unified-cli.md` 的接口与退出码；`S_20_doctor.md` 的检查结果与主动检查 |
 | 新增执行后端、自管进程组或排查结束证明 | 同目录 `S_10_managed-execution.md` 的执行档位、范围关闭和旧记录复查 |
 | 新增 Agent/Worker 协议或组件权限类型 | 同目录 `S_15_agent-components.md` 的快照 Target、Worker 生命周期；`S_03_scope-permissions.md` 的权限规则 |

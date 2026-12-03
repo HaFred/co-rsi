@@ -1,7 +1,6 @@
 # 转测文档的独立生命周期
 
-本文件只管理转测资料的评审与测试记录，不改变设计的 proposals / active / archive 阶段。
-文档 `stage: testing` 表示其资料类型，不进入设计工具的阶段扫描或索引。
+转测资料的评审和测试记录独立维护，`stage: testing` 标明本地转测资料。
 
 ## 状态
 
@@ -24,7 +23,7 @@ completed / rejected 是本次转测的终态，新增范围需明确记录新�
 
 - 通用字段为 id、title、slug、status、stage、author、author_email、reviewers、created、updated、version、domain。
   历史作者、评审者未知时明确待确认，不把模板示例当事实。
-- `design-id` 指向实际关联设计，支持新 D- 标识和旧 SDD；无设计时留空，以交付主题作为文档 id，在正文引用实际需求、F 或 S。
+- `design-id` 指向实际关联的模块 Design 或历史 D/SDD。无设计时留空，以交付主题作为文档 id，在正文引用实际需求、PR 或 Spec。
 - `test-type` 按实际范围选 functional / integration / e2e / performance / security / regression。
 - `implementation` 可记录实际目标代码、PR、commit 或版本，用于复现；不存在时不填造。
 - 文档准备、资料评审、代码合并、开发自测、正式测试、用户验收分别表达；撰写完成不代表测试通过。

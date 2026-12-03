@@ -28,7 +28,7 @@ SearchQA 的 `-full` 配方使用已发布的完整题池。抽样和全量各�
 
 ### 历史基线与主表对照
 
-早期基线先采用 supplied-context、无工具的对照，随后改用可追溯的 SearchQA initial-test 条件。历史决定采用参考指令和初始 Skill、10 轮、16384 输出 Token 上限、300 秒、high reasoning、1 次模型重试，启用受隔离的任务文件工具和模型出口；后续实际试跑经确认由参考 deepseek-v4-flash 改用 DeepSeek-V4.1-Flash-1017。六个基准复用运行条件，各自维护题面和评分。SearchQA 的 SkillOpt Hard/F1、固定包文本 EM/F1 和 HotpotQA 的 answer EM/F1 属于各自协议，HotpotQA 主表的 Joint F1 仍缺少可核对的同口径证据。初始无工具试跑、后续带工具批次、模型替代和当前配方应分别记账。 [原基线依据](../../.agents/agent-docs/designs/archive/D-20261109-1945-corsi-flashrsi-baselines/design.md)
+早期基线先采用 supplied-context、无工具的对照，随后改用可追溯的 SearchQA initial-test 条件。历史决定采用参考指令和初始 Skill、10 轮、16384 输出 Token 上限、300 秒、high reasoning、1 次模型重试，启用受隔离的任务文件工具和模型出口；后续实际试跑经确认由参考 deepseek-v4-flash 改用 DeepSeek-V4.1-Flash-1017。六个基准复用运行条件，各自维护题面和评分。SearchQA 的 SkillOpt Hard/F1、固定包文本 EM/F1 和 HotpotQA 的 answer EM/F1 属于各自协议，HotpotQA 主表的 Joint F1 仍缺少可核对的同口径证据。初始无工具试跑、后续带工具批次、模型替代和当前配方应分别记账。
 
 主表对齐专项取 FlashRSI cbba2e081108ae98dad0477d147a36c1499086df 的实验 YAML 与公开版本链，数据使用 gxh_experiment 中 b464e6931189d5da74bd644fc564fed54faf4823 的固定包，manifest SHA256 为 14a81c76d302c66aa786f44da48f01f9b0cba8e1419d631b2526b1959c7735c5。以配方、manifest 和归档核对实际输入，保留原始文件字节及顺序。公开历史缺完整 Worker 初始目录、模型会话及逐单元格 Test 证据；导出的演进末态不能当种子，报告比较需列出差异。 配方取自上游 `examples/experiments/{method}-miniagent-{benchmark}.yaml`，版本链取自 `docs/public/experiment-data/{searchqa,hotpotqa}/{gepa,ace,opro,ahe}.json`。其中 OPRO 的父本按原始 `parent_id` 核对。
 
@@ -39,7 +39,7 @@ SearchQA 的 `-full` 配方使用已发布的完整题池。抽样和全量各�
 | OPRO | 5 轮 × 4 条文本候选，同轮共享当前 Train 最佳父本；history 20、threshold 0.1、few-shot 3、证据上限 24000、seed 42。空提案或重复提案保留原终态，同分保留较早版本，按完整且可比的 Train 历史选择交付。 |
 | AHE | 最多 5 步，目标分 1，启用 debugger、最多 10 题、证据上限 30000；允许在声明的五类资源内增删，初始与合法保留版本按 selection-dev 对齐目的做独立 Gate 选优。 |
 
-历史 SearchQA ACE/OPRO/AHE 的 Target 上限是 16384/300 秒、Worker 是 32768/600 秒；SearchQA GEPA 及 HotpotQA 四方法分别是 32768/600 秒、65536/900 秒。两角色的模型及实际授权限额分别记载，工具轮数与请求计量分开。具体参数以拟复现的实验配置和原始依据为准，当前 -full 文件的参数见 YAML。方法的通用阶段、产物与选择规则见编排设计。 [编排设计](../../.agents/agent-docs/designs/active/D-20261116-1028-evolution-orchestrator/design.md)
+历史 SearchQA ACE/OPRO/AHE 的 Target 上限是 16384/300 秒、Worker 是 32768/600 秒；SearchQA GEPA 及 HotpotQA 四方法分别是 32768/600 秒、65536/900 秒。两角色的模型及实际授权限额分别记载，工具轮数与请求计量分开。具体参数以拟复现的实验配置和原始依据为准，当前 -full 文件的参数见 YAML。方法的通用阶段、产物与选择规则见编排设计。 [编排设计](../../.agents/agent-docs/designs/D-20261116-orchestration/design.md)
 
 复现仓内条件时，从上表选择数据与方法，按下文准备、预检并运行，保留冻结配置、数据计划、初始快照、模型标识、预算与评分协议。历史源条件与目标迁移见对应 README。 [目标基线与迁移](../transfer/README.md)
 

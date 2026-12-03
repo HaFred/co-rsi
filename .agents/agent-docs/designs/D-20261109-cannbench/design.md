@@ -1,0 +1,111 @@
+---
+title: CANNBench 产物优化设计
+author: guoyork
+author_email: yongkang_guo@pku.edu.cn
+type: D
+id: D-20261109-cannbench
+modules:
+- cannbench
+files:
+- examples/cannbench_operator/cannbench_product.py
+- examples/cannbench_operator/task/operators.yaml
+- src/corsi/adapters/benchmarks/cannbench/product.py
+- src/corsi/adapters/benchmarks/cannbench/probe_service.py
+- examples/cannbench_operator/gate.py
+sources:
+- id: S_17_cannbench-product-tuning
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 88c63fc73b930bbfe2bb2dccb74c09d1d2ff52f4
+- id: F_20261126_1135_transpose-baseline
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 41a92fe0c443f422dc4b0fc3062f3f18cea9bd66
+- id: F_20261109_1222_cannforge-product-loop
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: e8e2474b11dc7f770cbffc444a38f9e679d02578
+- id: F_20261110_1610_cannbench-profiling-api
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: d5ba90cafa540903c787cc0ffcc3d365a9201359
+- id: F_20261120_1441_cannbench_diagnosis_plan
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 4fe7a66179b6794993cf1ce9e70b6e2ea9ff5c05
+- id: F_20261109_1456_cannbench-runtime-image
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 88d42129ec80a2b38a1c24fe092252f14fafd8a3
+- id: F_20261109_1150_cannbench-official-grading
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: 5017df121b76a720c6c4bd4753eebd909093cdc2
+- id: F_20261110_1520_cannbench-two-agent-operators
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: e7cae35e65078620a9fb9a71c443915e9033f202
+- id: F_20261110_1500_cannbench-950dt-knowledge
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: b2a87b953f81a10e08e3face7da3267a71f49f83
+---
+
+
+# CANNBench 产物优化设计
+
+CANNBench 场景用通用产物算子修改固定算子源码，由 Benchmark 在指定设备独立执行官方正确性和性能评分。
+
+## 职责与代码
+
+固定算子源码、官方评分、受管探针与准入。跨模块接口沿所属 Spec 维护。
+
+```text
+./
+├── examples/cannbench_operator/
+│   ├── cannbench_product.py  # 运行装配与恢复
+│   ├── task/
+│   │   └── operators.yaml  # 通用阶段绑定
+│   └── gate.py  # 领域准入
+└── src/corsi/adapters/benchmarks/cannbench/
+    ├── product.py  # 官方评分
+    └── probe_service.py  # 受管探针
+```
+
+[cannbench_product.py](../../../../examples/cannbench_operator/cannbench_product.py) · [operators.yaml](../../../../examples/cannbench_operator/task/operators.yaml) · [product.py](../../../../src/corsi/adapters/benchmarks/cannbench/product.py) · [probe_service.py](../../../../src/corsi/adapters/benchmarks/cannbench/probe_service.py) · [gate.py](../../../../examples/cannbench_operator/gate.py)
+
+## 机制与交接
+
+```mermaid
+flowchart TD
+任务与父本 --> 联合或单体诊断
+联合或单体诊断 --> 源码实现
+源码实现 --> 公开正确性验证
+公开正确性验证 --> Filter
+Filter --> 官方性能评测
+官方性能评测 --> Gate
+```
+
+知识 bundle、任务文件、设备策略和评分条件参与冻结。串行流程保留 A/B 与增益准入；tree_exploration 用完整公开正确性回执交付，性能评估在分支交付后统一进行，允许保留正确但未超父本的探索候选。公开反馈不能泄漏私有 checker；局部探针不替代正式全量评测。
+
+## 行为契约与经验
+
+- [固定 CANNBench 算子产物调优](../../specs/S-17-cannbench-product-tuning.md)
+- [CANNBench 官方评分适配](../../specs/S-16-cannbench-grading.md)
+- [CANNBench 探针汇总器隔离继承的 Python 模块路径](../../notes/N-20261127-cannbench-probe-summary-python-isolation.md)
+
+## 来源与署名
+
+以下为迁移前的文档标识与原署名。源文件正文可在 Git 基线 `4eff5b388bec85faad22ac7a0c592ba98893db25` 追溯；也可用 `git show <sources.git_blob>` 读取对应原文；本页描述当前机制，历史验收不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `S_17_cannbench-product-tuning` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261126_1135_transpose-baseline` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261109_1222_cannforge-product-loop` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261110_1610_cannbench-profiling-api` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261120_1441_cannbench_diagnosis_plan` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261109_1456_cannbench-runtime-image` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261109_1150_cannbench-official-grading` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261110_1520_cannbench-two-agent-operators` | guoyork | yongkang_guo@pku.edu.cn |
+| `F_20261110_1500_cannbench-950dt-knowledge` | guoyork | yongkang_guo@pku.edu.cn |

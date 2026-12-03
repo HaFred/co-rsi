@@ -1,0 +1,71 @@
+---
+title: 宿主运行环境设计
+author: zhangzhongteng
+author_email: zhangzhongteng1@huawei.com
+type: D
+id: D-20261124-host-runtime
+modules:
+- host-runtime
+files:
+- src/corsi/run/broker_environment.py
+- src/corsi/substrate/sandbox/local_broker.py
+- compose.yaml
+sources:
+- id: D-20261124-2216-corsi-host-runtime
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 7d948bdb81a5c1038aff11e20d96f664d45f2883
+- id: F_20261124_2216_corsi-host-runtime
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: aed48d29cdaf48e7eaab3a67d6e002802d8a62f5
+---
+
+
+# 宿主运行环境设计
+
+宿主执行准备、调度和归档，Broker 创建 Task 与模型网关；本地共享 Broker、外部 Broker 和 Compose 是显式运行方式。
+
+## 职责与代码
+
+选择、启动和复用本地或外部 Broker。跨模块接口沿所属 Spec 维护。
+
+```text
+./
+├── src/corsi/
+│   ├── run/
+│   │   └── broker_environment.py  # 选择和准备 Broker 环境
+│   └── substrate/sandbox/
+│       └── local_broker.py  # 本地共享服务生命周期
+└── compose.yaml  # 容器部署入口
+```
+
+[broker_environment.py](../../../../src/corsi/run/broker_environment.py) · [local_broker.py](../../../../src/corsi/substrate/sandbox/local_broker.py) · [compose.yaml](../../../../compose.yaml)
+
+## 机制与交接
+
+```mermaid
+flowchart TD
+CLI配置 --> Broker选择
+Broker选择 --> 本地共享Broker
+Broker选择 --> 外部Broker
+本地共享Broker --> 隔离Task
+外部Broker --> 隔离Task
+```
+
+源码和 wheel 运行按平台及实际实现身份选择环境。共享服务通过本机互斥避免重复创建；取消只能清理本次拥有的资源。帮助、预览与报告不应启动付费模型任务。运行镜像与真实模型分别验证，源码可加载不代表所有后端环境已经可用。
+
+## 行为契约与经验
+
+- [Broker 选择与环境契约](../../specs/S-25-broker-selection.md)
+
+本模块的公开 CLI 行为与运行交接见[运行入口设计](../D-20261105-run-entry/design.md)。
+
+## 来源与署名
+
+以下为迁移前的文档标识与原署名。源文件正文可在 Git 基线 `4eff5b388bec85faad22ac7a0c592ba98893db25` 追溯；也可用 `git show <sources.git_blob>` 读取对应原文；本页描述当前机制，历史验收不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `D-20261124-2216-corsi-host-runtime` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261124_2216_corsi-host-runtime` | zhangzhongteng | zhangzhongteng1@huawei.com |

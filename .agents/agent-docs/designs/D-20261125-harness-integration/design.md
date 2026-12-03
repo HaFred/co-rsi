@@ -1,0 +1,231 @@
+---
+title: CO-RSI 官方 Harness 接入与内核源码演进设计
+author: zhangzhongteng
+author_email: zhangzhongteng1@huawei.com
+type: D
+id: D-20261125-harness-integration
+modules:
+- harness-integration
+files:
+- src/corsi/agents/registry.py
+- src/corsi/run/harness.py
+- src/corsi/adapters/targets/harness/agent.py
+- src/corsi/adapters/targets/harness/dispatch.py
+- src/corsi/adapters/shared/broker_task.py
+- src/corsi/adapters/shared/task_entry.py
+- src/corsi/agents/codex/runtime/run_agent.py
+- src/corsi/agents/jiuwenswarm/runtime/run_agent.py
+- src/corsi/agents/node_source.py
+sources:
+- id: D-20261125-1040-official-harness-integration
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 516fe2c09ad0b396736ec7fa475cb8e735323bff
+- id: D-20261106-1015-corsi-agent-integration
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 438cdcc541ded6f6102aa39874f7ed114b5ffee8
+- id: D-20261117-1055-corsi-jiuwenswarm-benchmarks
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: a648bc468ba2d83578eafbad81c1a44656cd9f9b
+- id: D-20261110-1623-corsi-multi-resource-evolution
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 1c2cd0c1cf535c3403a8458515ac6ddaa1853d0b
+- id: F_20261115_1702_continuous-session-mutator
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: 01dc68affd95d43b89b4cde41b4379f9badc6bd9
+- id: F_20261125_1745_jiuwenswarm-harness-unification
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: caad6513700290c140af4aa851335bb900fef5a8
+- id: F_20261125_1424_official_claude_harness
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 53d365fe88fdbe6a268997abe01dc8e6b944b824
+- id: F_20261117_1111_jiuwenswarm-benchmarks
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: f639d20c5e8af89d4f39bf37e9ee8cbd58f80b74
+- id: F_20261130_1232_harness-runtime-liteagent
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: b2370d0346b5c1dbb6056fb5a7bbaa8ae7a7baa9
+- id: F_20261117_1252_corsi-flashrsi-miniagent-alignment
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: a47625c02fb38d4773d54d8b5b1be575a5b673b9
+- id: F_20261125_1356_official_pi_harness
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 76419fc5f7b1cb7b687496c3b7b9cf7a62d28f8a
+- id: F_20261126_1638_miniagent-baseagent
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 7b5b8faa7a23afca0a2b40bceda7dfa40d87e357
+- id: F_20261125_1329_official_dsh_harness
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 6f97c88ee06e3c3b981e2d35e21e9e5908eb4133
+- id: F_20261125_1040_official-codex-harness
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: efb5260159facd298f47cdb8793b05644c5721a0
+- id: F_20261119_1946_managed-harness-environment
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 2f96c7eddc83a42ca285b9cbcb67d70165712ce2
+- id: B_20261120_0922_jiuwen-run-storage
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: 0367667808d7980f56ae83ddfe34ac7a01508aa3
+- id: B_20261119_1607_codex-responses-review
+  author: gxh_1995
+  author_email: aldPqlD8pFlEMl6X.gxh_1995@noreply.gitcode.com
+  git_blob: 1df9e312473225e4e7c3a0d9001e7b0bbe3bc841
+- id: B_20261119_1000_harness-resource-category
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 409053687e0025973462ca1c24cc26c612f6365a
+- id: B_20261124_1453_windows-harness-catalog
+  author: guoyork
+  author_email: yongkang_guo@pku.edu.cn
+  git_blob: ba8583bf7a5d67cfac26bc351d104fe0102664d1
+- id: B_20261125_1406_node_source_publication_recovery
+  author: zhangzhongteng
+  author_email: zhangzhongteng1@huawei.com
+  git_blob: 7f6357c64e97a2b0295a35c6a67affef1351f02b
+- id: B_20261119_1722_jiuwenswarm-stream-timeout
+  author: longyongliu
+  author_email: longyongliu@huawei.com
+  git_blob: f954075e4e5bd2f08866ee1b85f971cb70ce1a15
+- id: B_20261116_0939_continuous-session-recovery
+  author: yumotu
+  author_email: 924602224@qq.com
+  git_blob: af4c82e97b20e86649bdf34793ef6d2276d119e2
+---
+
+# CO-RSI 官方 Harness 接入与内核源码演进设计
+
+Harness 通过显式注册把已选候选资源交给指定后端执行。设计统一角色、资源与调用边界，并为能构建官方源码的后端提供独立 Target。现行字段、错误语义与兼容条件统一见 [S-15](../../specs/S-15-agent-components.md)。
+
+## 设计目标与取舍
+
+一次评估必须执行指定快照，编辑该快照的 Worker 可以独立选择。框架统一准备任务、派发与回收，后端负责将快照中的资源装配给上游。固定版适用于更改提示词、技能和插件；需要修改内核的后端提供独立源码 Target，以便冻结和核验构建产物。
+
+## 1 角色与资源选择
+
+普通后端注册固定内核 Target 和 Worker。固定 Target 加载快照中的外围资源。Worker 负责委派查询与编辑，提交前由框架独立核对实际文件差异。源码 Target 通过独立注册名显式选择，使用单独绑定的 Worker。Benchmark 始终持有题面和评分，编排及恢复仍由受管运行时负责。
+
+| 文件 | 谁维护 | 用途 |
+| --- | --- | --- |
+| `resources.yaml` | 后端维护者 | 按类别定义资源上限。固定版与源码版共用，固定版选取适用类别。 |
+| `components.yaml` | 实验准备入口 | 记录本次生效的候选类别和路径，供报告及迁移消费。 |
+| `agent.yaml` | 使用该文件的后端候选 | 按后端规则选择资源，例如 LiteAgent 的 Prompt、Tool、Skill、Rail 和子 Agent。JiuwenSwarm 历史候选保留显式 Skill 选择。 |
+
+同名类别下才能收窄路径。Recipe Scope 进一步区分可写、只读和不可见文件。框架以实际快照差异执行权限，Filter 用所选后端检查可见资源，完整候选再由后端校验。
+
+### 1.1 Harness 接入目录
+
+每个后端在注册表关联资源声明、初始候选和 Target runner。以下用 Codex 的目标目录说明代码归属，只列接入时需要定位的文件。
+
+```text
+src/corsi/
+├── agents/
+│   ├── registry.py               按公开名称绑定角色、资源与入口
+│   └── codex/
+│       ├── __init__.py           准备初始候选，校验后端资源
+│       ├── resources.yaml        固定版与源码版共用的可修改范围
+│       ├── seed/                 初始候选材料，如 AGENTS.md 和 config.toml
+│       ├── runner.py             后端 Target 入口，使用本次选定的资源启动 Codex
+│       ├── runtime/              随框架部署的后端运行代码，按需拆分
+│       │   ├── assembly.py       装配候选资源、私有环境和 SDK 请求
+│       │   └── run_agent.py      在受监督的子进程内调用 SDK
+│       ├── upstream.json         Codex 所用官方发行的身份信息
+│       └── source/               支持源码 Target 时使用
+│           └── build.py          从选定的源码构建可执行产物
+├── run/harness.py                准备实验资源与 Recipe
+└── adapters/
+    ├── targets/harness/dispatch.py  选择宿主或容器执行路径
+    ├── targets/harness/             容器 Target 任务包装与角色解释
+    ├── workers/                     容器 Worker 任务包装与角色解释
+    └── shared/task_entry.py         容器内接收框架任务并准备输入
+```
+
+例如评估修改过的 Codex 指令时，准备阶段用 `seed/AGENTS.md` 创建初始候选；评估阶段由框架展开选定快照，runner 从该快照装配 `AGENTS.md`。其他模块通过 runner 使用后端；`runtime/run_agent.py` 只负责 Codex 的 SDK 子进程。可选的 process 模块负责父进程的启动与监督。直接调用 SDK 或 CLI 的后端按自身启动方式组织文件。容器适配器解释 Target 与 Worker 操作，把候选资源、工作目录、工具限制及已核验的源码产物交给 runner。框架任务包及角色字段在适配器内消费，后端按收到的执行输入装配上游。[Harness 接入规范](../../../../src/corsi/agents/AGENTS.md)
+
+## 2 准备、运行与回收
+
+1. `corsi experiment prepare` 按注册项物化种子，验证组件路径并冻结 Scope、角色、环境和 Recipe。直接 Recipe 复用相同的 Target 和资源规则。
+2. 评估器将快照编号和公开任务交给 `AgentTarget`。Target 展开快照并创建独立工作目录。公共 dispatch 选择宿主 runner 或 Broker；容器 Task 入口解码请求并准备资源，再交后端 runner 装配上游。
+3. runner 消费选中的 Prompt、Skill、插件或源码产物并返回答案、轨迹、用量及错误。可信网关记录实际调用，Benchmark 给分。Worker 的工作区、任务入口和写回独立于 Target。
+4. 恢复按冻结 Recipe、调用键、快照和产物身份复用事实。Task 与 Broker 负责截止时间、取消及资源回收。已登记产物缺失时停止恢复并要求找回原产物。
+
+装配、执行与资源检查的入口分别见[配方准备](../../../../src/corsi/run/harness.py)、[注册表](../../../../src/corsi/agents/registry.py)、[执行派发](../../../../src/corsi/adapters/targets/harness/dispatch.py)、[Task 入口](../../../../src/corsi/adapters/shared/task_entry.py)。
+
+## 3 六个后端必须保留的差异
+
+| 固定注册名 | 候选与上游差异 | 源码 Target |
+| --- | --- | --- |
+| `liteagent` | 内置 BaseAgent 候选，隔离进程加载快照代码，Chat Completions。 | 候选 runtime 通过 `liteagent` 的 `benchmark-evolution` profile 开放，无独立源码注册。 |
+| `codex` | 官方 SDK、独立 HOME、AGENTS.md、Skill 与本地市场插件，Responses。 | `codex-source` 使用 Rust Builder 产生原生可执行文件。 |
+| `jiuwenswarm` | 可信 profile、指令与 Skill，Chat Completions SSE。Broker Worker 默认由镜像提供环境，可显式选择 process。 | `jiuwenswarm-source` 发布 Python 源码归档，绑定固定 Core 与依赖。 |
+| `dsh` | 官方预编译发行、Cordis 插件与私有 DSH_HOME，Messages。 | `dsh-source` 离线 Node 构建并启动候选运行态。 |
+| `pi` | 官方 CLI、显式扩展与私有 PI_CODING_AGENT_DIR，Chat Completions SSE。 | `pi-source` 离线 Node 构建，由固定 Node 启动候选 CLI。 |
+| `claude` | 官方 SDK 和 CLI、私有配置目录，显式插件及 Skill，Messages。 | 源码选择在准备时拒绝，支持范围为官方发行。 |
+
+### 3.1 LiteAgent 与 JiuwenSwarm 的资源加载
+
+LiteAgent Target 在隔离进程中加载选定快照的工具、Rail 和子 Agent。Worker 使用自己的种子，在授权工作区编辑候选。这样可以分别更换被评估的 Agent 和负责修改它的 Worker。
+
+JiuwenSwarm 由可信 profile 选择原生运行条件。候选 YAML 可以在资源上限内选择系统指令和原生 Skill。准备阶段冻结所选文件和 profile，执行时核对原生 SDK 实际收到的提示，保证被评分的配置与冻结配置一致。
+
+### 3.2 源码构建与恢复
+
+上游优先使用官方稳定发行。没有稳定标签时使用官方 RC，升级时建立新的冻结基线。四类源码由显式 `corsi agent setup` 准备固定上游和仓外环境。新候选使用 `codex/`、`jiuwenswarm/`、`dsh/` 或 `pi/`，保留上游相对路径、源码增删和可执行位，排除私有状态、依赖及构建缓存。源码和外围资源随同一快照选取。历史 `project/` 路径在读取边界兼容，历史仅含源码的候选继续使用对应外围种子。已声明 Prompt 但缺少外围文件的候选直接失败。构建键关联来源、环境及有效源码身份，Broker 核对发布回执并只读挂载，Task 再核对产物。Pi、DSH 及 JiuwenSwarm 的独立发布身份用于发现挂载产物及回执同时丢失。可核验的已有产物按后端规则补录相应身份或回执。
+
+
+## 行为契约与经验
+
+- [Agent 正式接入组件规约](../../specs/S-15-agent-components.md)
+- [Jiuwen逐题冷启动的镜像运行缓存与历史Broker状态隔离](../../notes/N-20261124-jiuwen-image-import-cache.md)
+
+
+## 恢复时的所有权与发布身份
+
+首次会话同步失败只有在派发前、目录所有权与设备号/inode 未变时才允许有限回收；未知非空目录或已经派发的会话不能自动清空重建。源码产物的发布身份独立于公开归档和回执保存，才能识别两者同时丢失或被替换，恢复应补回原文件而非静默重建。Jiuwen 的模型、首 Token 与空闲超时从当前运行预算派生，避免隐藏的常量上限早于公开时限；失败后没有 provider 用量仍保持未知。详见 [S-15](../../specs/S-15-agent-components.md) 与 [S-19](../../specs/S-19-agentic-mutator.md)。
+
+## 相关经验
+
+- [原生响应信封与正文语义的适配边界](../../notes/N-20261119-component-diagnosis-envelope.md)
+
+## 来源与署名
+
+原署名与原文 Git blob 保存在 frontmatter 的 `sources`；可用 `git show <git_blob>` 读取。历史验证不作为本次验证结果。
+
+| 来源 | 原作者 | 原邮箱 |
+| --- | --- | --- |
+| `D-20261125-1040-official-harness-integration` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `D-20261106-1015-corsi-agent-integration` | longyongliu | longyongliu@huawei.com |
+| `D-20261117-1055-corsi-jiuwenswarm-benchmarks` | longyongliu | longyongliu@huawei.com |
+| `D-20261110-1623-corsi-multi-resource-evolution` | longyongliu | longyongliu@huawei.com |
+| `F_20261115_1702_continuous-session-mutator` | yumotu | 924602224@qq.com |
+| `F_20261125_1745_jiuwenswarm-harness-unification` | longyongliu | longyongliu@huawei.com |
+| `F_20261125_1424_official_claude_harness` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261117_1111_jiuwenswarm-benchmarks` | longyongliu | longyongliu@huawei.com |
+| `F_20261130_1232_harness-runtime-liteagent` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261117_1252_corsi-flashrsi-miniagent-alignment` | longyongliu | longyongliu@huawei.com |
+| `F_20261125_1356_official_pi_harness` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261126_1638_miniagent-baseagent` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261125_1329_official_dsh_harness` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261125_1040_official-codex-harness` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `F_20261119_1946_managed-harness-environment` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261120_0922_jiuwen-run-storage` | longyongliu | longyongliu@huawei.com |
+| `B_20261119_1607_codex-responses-review` | gxh_1995 | aldPqlD8pFlEMl6X.gxh_1995@noreply.gitcode.com |
+| `B_20261119_1000_harness-resource-category` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261124_1453_windows-harness-catalog` | guoyork | yongkang_guo@pku.edu.cn |
+| `B_20261125_1406_node_source_publication_recovery` | zhangzhongteng | zhangzhongteng1@huawei.com |
+| `B_20261119_1722_jiuwenswarm-stream-timeout` | longyongliu | longyongliu@huawei.com |
+| `B_20261116_0939_continuous-session-recovery` | yumotu | 924602224@qq.com |

@@ -78,7 +78,7 @@ flowchart LR
 
 ### 4.2 成对评估
 
-框架在候选通过 Filter 后取得父稿和候选的正式报告，再调用 `evaluation.pairwise`。L1 已拒绝时，`PaperPairwiseEvaluator` 默认跳过 L2。需要比较时，Benchmark 的私有归档保留双向报告，Gate 根据正式分数及比较结果判断是否晋升。 [论文评估与裁决规约](../../.agents/agent-docs/specs/corsi/S_23_paper-refinement.md#2-judge-报告与交接)
+框架在候选通过 Filter 后取得父稿和候选的正式报告，再调用 `evaluation.pairwise`。L1 已拒绝时，`PaperPairwiseEvaluator` 默认跳过 L2。需要比较时，Benchmark 的私有归档保留双向报告，Gate 根据正式分数及比较结果判断是否晋升。 [论文评估与裁决规约](../../.agents/agent-docs/specs/S-23-paper-refinement.md#2-judge-报告与交接)
 
 ### 4.3 旧配置
 
