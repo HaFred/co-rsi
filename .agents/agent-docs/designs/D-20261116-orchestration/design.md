@@ -149,3 +149,8 @@ Tetris 以角色排名和存活时间为比较指标，训练方向和比赛评�
 | `F_20261126_1623_checkpoint-branch` | zhangzhongteng | zhangzhongteng1@huawei.com |
 | `B_20261117_1934_gepa-final-audit-budget` | longyongliu | longyongliu@huawei.com |
 | `B_20261117_1915_experiment-deadline-sealed` | guoyork | yongkang_guo@pku.edu.cn |
+
+
+## 轮间配置修订
+
+运行入口验证算子、Worker 与资源补丁，内核在最外层业务轮次固定修订水位；编排器通过 runtime.rounds 进入该边界。同轮分支和轮内恢复沿用已提交组合，只有变化角色创建新状态目录；累计预算、原开始时间和已派发截止时间保持原语义。当前行为由 [S-21](../../specs/S-21-orchestration.md#16-轮间组件配置修订) 规定，状态身份与迁移取舍见 [N-20261203](../../notes/N-20261203-component-hotfix.md)。

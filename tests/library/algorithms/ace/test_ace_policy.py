@@ -35,6 +35,7 @@ def test_mode_selection_and_stream_mean(monkeypatch, mode, scores, selected):
             "finish_selected",
             "import_round",
             "commit_round",
+            "rounds",
         ]
     )
     rt.tasks = [
@@ -44,6 +45,7 @@ def test_mode_selection_and_stream_mean(monkeypatch, mode, scores, selected):
     ]
     rt.config = {"primary_metric": "score"}
     rt.import_round.return_value = (0, None)
+    rt.rounds.side_effect = lambda method, start, *, limit: iter(range(start, limit))
     rt.stop_reason.return_value = None
     rt.evaluate.side_effect = [{"complete": True, "metrics": {"score": s}} for s in scores]
     rt.load_record.side_effect = [{"scores": [0.2, 0.4]}, {"scores": [0.9]}]
@@ -75,6 +77,7 @@ def test_offline_final_validation_after_unvalidated_update(monkeypatch, final_sc
             "finish_selected",
             "import_round",
             "commit_round",
+            "rounds",
         ]
     )
     rt.tasks = [
@@ -84,6 +87,7 @@ def test_offline_final_validation_after_unvalidated_update(monkeypatch, final_sc
     ]
     rt.config = {"primary_metric": "score"}
     rt.import_round.return_value = (0, None)
+    rt.rounds.side_effect = lambda method, start, *, limit: iter(range(start, limit))
     rt.stop_reason.return_value = None
     rt.evaluate.side_effect = [
         {"complete": True, "metrics": {"score": s}} for s in (0.5, final_score)
@@ -97,3 +101,19 @@ def test_offline_final_validation_after_unvalidated_update(monkeypatch, final_sc
         ("ace:final-validation", "v2", "val"),
     ]
     rt.promote.assert_called_once_with(selected, key="ace:promotion")
+
+
+def test_online_summary_includes_hotfix_extension(monkeypatch):
+    rt = SimpleNamespace(
+        tasks=[SimpleNamespace(split="train")], config={"primary_metric": "score"},
+        import_round=Mock(return_value=(0, None)),
+        rounds=lambda method, start, **kwargs: iter(range(start, 3)),
+        stop_reason=lambda: None, commit_round=Mock(), promote=Mock(), finish_selected=Mock(),
+        load_record=Mock(side_effect=[{"scores": [0]}, {"scores": [0.5]}, {"scores": [1]}]),
+    )
+    monkeypatch.setattr(orchestrator, "_step", Mock(side_effect=[
+        ("v1", [0]), ("v2", [0.5]), ("v3", [1])]))
+    config = normalize_ace({"mode": "online", "batch_size": 1, "num_epochs": 1})
+    orchestrator.ACEOrchestrator().run(SimpleNamespace(runtime=rt, root="root", config=config))
+    assert rt.finish_selected.call_args.kwargs["online_tasks"] == 3
+    assert rt.finish_selected.call_args.kwargs["online_score"] == pytest.approx(0.5)

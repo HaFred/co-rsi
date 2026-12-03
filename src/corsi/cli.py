@@ -40,6 +40,12 @@ def _parser():
         epilog="Use corsi COMMAND --help for options and examples.",
     )
     commands = parser.add_subparsers(dest="command", required=True, title="commands")
+    hotfix = commands.add_parser("hotfix", help="Queue a component patch for the next evolution round.")
+    hotfix.add_argument("--output", required=True, type=Path)
+    hotfix.add_argument("--patch", type=Path, help="Recipe-shaped component/resource YAML patch; omit to inspect.")
+    hotfix.add_argument("--reason", default="")
+    hotfix.add_argument("--expected-revision", type=int)
+    hotfix.add_argument("--format", choices=("text", "json"), default="json")
     checkpoint = commands.add_parser("checkpoint", help="List or branch from recorded history.")
     actions = checkpoint.add_subparsers(dest="checkpoint_action", required=True)
     for action in ("list", "preview", "create"):
@@ -427,6 +433,19 @@ def doctor_exit_code(result, *, strict=False):
 
 
 def _execute(args, cancelled):
+    if args.command == "hotfix":
+        import yaml
+        from corsi.run.hotfix import inspect, submit
+        from corsi.substrate.yaml_config import load_configuration
+
+        try:
+            if args.patch is None:
+                return inspect(args.output), 0
+            patch = load_configuration(args.patch.read_bytes())
+            return submit(args.output, patch, reason=args.reason,
+                          expected_revision=args.expected_revision), 0
+        except (ValueError, OSError, yaml.YAMLError) as exc:
+            raise CliConfigurationError(str(exc)) from exc
     if args.command == "checkpoint":
         import yaml
 

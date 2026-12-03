@@ -198,7 +198,9 @@ class ACEOrchestrator:
         if config["max_steps"] is not None:
             steps = min(steps, config["max_steps"])
         reason = "stream_finished"
-        for step in range(start, steps):
+        end = start
+        for step in runtime.rounds("ace", start, limit=steps):
+            end = step + 1
             stop = runtime.stop_reason()
             if stop:
                 reason = stop
@@ -239,7 +241,7 @@ class ACEOrchestrator:
             reason = "deadline"
         selected = best if offline else current
         streamed = list(inherited_scores)
-        for step in range(start, steps):
+        for step in range(start, end):
             record = runtime.load_record(f"ace:original:{step}")
             if record:
                 streamed.extend(record["scores"])

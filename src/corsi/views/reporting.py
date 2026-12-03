@@ -55,7 +55,15 @@ def read_report(directory):
             else "preparing"
         )
     )
-    budget = identity["config"]["loop"]["budget"]
+    budget = dict(identity["config"]["loop"]["budget"])
+    hotfix_rounds = []
+    hotfix_revisions = {}
+    for key, value in runtime.items():
+        if key.startswith("hotfix:round:") and value["requests"]:
+            hotfix_rounds.append(dict(key=key, revisions=[r["revision"] for r in value["requests"]]))
+            for request in value["requests"]:
+                budget.update(request["changes"].get("budget", {}))
+                hotfix_revisions[request["revision"]] = request
     meter = UsageMeter(run_id, lambda _: None, price_file=directory / "preparation/prices.yaml",
                        currency=budget["currency"], cost_basis=budget["cost_basis"],
                        token_limit=budget.get("token_limit"), cost_limit=budget.get("cost_limit"),
@@ -152,6 +160,8 @@ def read_report(directory):
         ],
         evaluations=evaluations,
         usage=meter.summary(),
+        **({"hotfix_rounds": hotfix_rounds, "hotfix_revisions": list(hotfix_revisions.values())}
+           if hotfix_rounds else {}),
         **({"search": final["search"]} if final and "search" in final else {}),
     )
 

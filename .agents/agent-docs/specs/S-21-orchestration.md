@@ -21,6 +21,8 @@ files:
 - src/corsi/kernel/scheduling.py
 - src/corsi/orchestration/recipe.py
 - src/corsi/run/native_methods.py
+- src/corsi/run/hotfix.py
+- src/corsi/kernel/hotfix.py
 ---
 
 
@@ -198,3 +200,20 @@ default、multi_candidate 和 population 保存有序候选池及尝试历史。
 `tree_exploration` 在正式轮裁决后发布 checkpoint。清单携带有序完整 frontier、选中版本、已提交候选谱系及尝试历史。谱系保留无变化和失败分支，供下一轮 Select 计算访问、收益和停滞。frontier 最近的正式 Validation 与可复用 Train 报告随分支导入，Rollout 继续按冻结的种子和绝对轮号生成计划。旧轮内在途调用继续由原运行的稳定键恢复。轮末分支保持原评测条件，需改变条件时可选择候选并从首轮开始。 [归档事件](S-04-version-records.md#历史选择与轮末提交)
 
 分支导入器用当前 Target、Benchmark 和固定任务生成评测条件，再逐份比较原报告。预览、创建和运行复用同一个条件生成逻辑。报告条件变化时保留旧评分及其来源，续接只补齐下一轮候选池缺失的 Validation。Benchmark 无法消费旧准备结果时，目标分支重新准备。运行装配再次核对已导入评分，要求导入后的条件保持一致。
+
+## 16 轮间组件配置修订
+
+最近一次修订日期：2026-12-03。
+
+`corsi hotfix --output RUN --patch PATCH.yaml` 和 `corsi.run.hotfix.submit` 验证并追加修订；省略补丁时查询记录。RUN 接受 Experiment 根目录或直接 Recipe 目录。补丁仅开放装配后 Recipe 的 orchestrator.operators、worker、workers.<role> 和 loop 资源字段。不能增删角色或替换算法固定阶段；参数递归合并，指定新实现时替换完整绑定。明文凭据、数据集、Target、Scope、评分协议与价格表变更被拒绝。expected_revision 防止并发覆盖；无效补丁不发布请求。
+
+运行进程在最外层业务轮次通过 runtime.rounds 固定水位，然后检查停止条件和派发。同轮分支共用配置；轮内恢复使用 Journal 中完整修订快照，不消费后来提交的请求。旧归档已有该轮 attempt_started 而无配置绑定时，先用原配置完成该轮。冻结 Recipe/run 身份保持不变；请求在独立 hotfix 目录发布，Archive 仍由运行进程单写。
+
+变化角色获得新的 component_revision、component_state_dir 和修订内 component_step；未修改角色延续状态，回滚也创建新状态目录。初始执行提供 revision=0 的目录，但不将这些新增字段加入旧调用的公开身份；已开始调用继续用已保存参数。内置连续会话随修订隔离，自定义状态需使用受管目录。共享 Worker 调整只影响共享消费者，显式按角色绑定保持不变；独立本地 Broker 环境只传给对应子进程，不修改 Target 连接。
+
+loop 开放 max_attempts、stage_timeout、stage_overrides、max_retries、total_timeout、concurrency、budget.token_limit 和 budget.cost_limit。累计用量不清零，总时间以原 started_at 计算，已派发调用截止时间不改。显式扩展轮次时 EpochBatchSampler 延续原随机序列；修改采样器时重启局部计划。算法自身停止条件继续生效。终态运行拒绝修订，审计和手工评估只恢复已生效配置；报告增加 hotfix_rounds/hotfix_revisions。
+
+旧配置无需新增字段；旧实现须保持可加载，不支持同名源码在线覆盖。RSI Lab 尚无热修复编辑界面。详见[使用指南](../../../docs/zh/how-to/hotfix-run.md)。
+
+
+轮间资源修订只有确实扩大初始 max_attempts 时才允许 epoch 采样超出原容量；普通运行、降低或恢复原上限继续执行 num_epochs 校验。GEPA 显式 limit=None 保持无上限，仍受已声明的评测预算约束。Worker 修订继承 connection 的 offline 策略；外置 Broker 在能力和预算校验后继续使用，已固定本地 Broker 的角色与外部连接冲突时拒绝，不能由缓存跳过来源检查。

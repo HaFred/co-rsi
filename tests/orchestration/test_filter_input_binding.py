@@ -7,6 +7,7 @@ import pytest
 from corsi.contracts.models import ArtifactRef, OperatorContext, ScopeSpec, ScopeView
 from corsi.contracts.validation import InvalidOperatorOutput
 from corsi.kernel.execution.supervisor import encode
+from corsi.kernel.hotfix import RoundConfiguration
 from corsi.orchestration.operators import OperatorBindings
 from corsi.orchestration.runtime import BoundOperator, OrchestrationRuntime
 from corsi.substrate.storage.scope_guard import ScopeGuard
@@ -62,6 +63,7 @@ def test_managed_artifact_checks_the_exact_committed_source(tmp_path, scenario, 
             journal=SimpleNamespace(get=facts.get, put=facts.setdefault, key=lambda key: key),
             archive=SimpleNamespace(get=records.get, directory=tmp_path, run_id="test-run"),
             config={"max_retries": 0, "operators": operators},
+            model=None,
             operators=operators,
             events=None,
             coordinator=SimpleNamespace(run_calls=run_calls),
@@ -71,6 +73,7 @@ def test_managed_artifact_checks_the_exact_committed_source(tmp_path, scenario, 
             checkpoint=lambda _: None,
         )
     )
+    runtime._kernel.round_configuration = RoundConfiguration(runtime._kernel)
     source = ArtifactRef("producer", "absent" if scenario == "missing" else "delivery")
     item = dict(
         attempt="consumer",

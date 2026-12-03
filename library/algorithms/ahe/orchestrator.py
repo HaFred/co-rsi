@@ -223,7 +223,7 @@ class AHEOrchestrator:
             versions = list(state.get("comparison_versions", dict.fromkeys((root, current))))
         target = sign * config["target_score"]
         reason = "target_score" if sign * report["metrics"][metric] >= target else "max_steps"
-        for step in range(start, config["max_steps"] if reason == "max_steps" else 0):
+        for step in (runtime.rounds("ahe", start, limit=config["max_steps"]) if reason == "max_steps" else ()):
             stop = runtime.stop_reason()
             if stop:
                 reason = stop

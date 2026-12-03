@@ -31,3 +31,31 @@ def test_epochs_cover_every_train_task_once_with_tail_and_resume(size, batch):
     assert random.getstate() == state
     with pytest.raises(ValueError, match="exceeds"):
         sampler.plan_rollout(None, tasks, (), OperatorContext(call_id=f"attempt-{2 * batches}"))
+
+
+@pytest.mark.parametrize("revised_limit", [None, 1, 2, 3])
+def test_hotfix_epoch_extension_requires_a_genuinely_higher_limit(tmp_path, revised_limit):
+    from types import SimpleNamespace
+    from corsi.kernel.hotfix import RoundConfiguration
+
+    kernel = SimpleNamespace(config=dict(max_attempts=2), operators={}, model=None,
+                             archive=SimpleNamespace(directory=tmp_path))
+    control = RoundConfiguration(kernel)
+    control.attempt_limit_override = revised_limit
+    context = control.context("rollout", OperatorContext(call_id="attempt-2"))
+    assert ("run_max_attempts" in context.config) is (revised_limit == 3)
+    sampler = EpochBatchSampler(batch_size=1, num_epochs=1, seed=42)
+    tasks = (TrainTask("a", ""), TrainTask("b", ""))
+    if revised_limit == 3:
+        assert sampler.plan_rollout(None, tasks, (), context).task_ids
+    else:
+        with pytest.raises(ValueError, match="exceeds"):
+            sampler.plan_rollout(None, tasks, (), context)
+
+
+@pytest.mark.parametrize("revised_limit", [0, 1, 2, None, "3"])
+def test_epoch_limit_field_alone_does_not_disable_validation(revised_limit):
+    sampler = EpochBatchSampler(batch_size=1, num_epochs=1, seed=42)
+    context = OperatorContext(call_id="attempt-2", config=dict(run_max_attempts=revised_limit))
+    with pytest.raises(ValueError, match="exceeds"):
+        sampler.plan_rollout(None, (TrainTask("a", ""), TrainTask("b", "")), (), context)

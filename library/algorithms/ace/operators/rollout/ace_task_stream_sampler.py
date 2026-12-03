@@ -20,7 +20,7 @@ class ACETaskStreamSampler(FullOrRandomSampler):
         config = json.loads(ctx.config["ace"])
         size = config["batch_size"]
         batches = (len(train_tasks) + size - 1) // size
-        epoch, index = divmod(ctx.config["step"], batches)
+        epoch, index = divmod(ctx.config.get("component_step", ctx.config["step"]), batches)
         tasks = list(train_tasks)
         if config["mode"] == "offline":
             random.Random(config["seed"] + epoch).shuffle(tasks)

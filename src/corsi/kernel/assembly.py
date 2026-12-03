@@ -677,6 +677,12 @@ def _assemble(
     # Supply the selected backend only to Filter dispatch on older runs.
     bind_target_scoped_filter(config["target"], kernel.operators)
     kernel.observation_options = config.get("observability", {})
+    from corsi.run.broker_environment import hotfix_environment
+
+    def component_environment(role):
+        return hotfix_environment(kernel, role)
+
+    kernel.component_environment = component_environment
     journal.event(
         "root-snapshot",
         "snapshot_recorded",

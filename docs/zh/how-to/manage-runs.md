@@ -1,5 +1,7 @@
 # 查看、恢复和比较已有运行
 
+运行中需要调整算子、Worker 或资源额度时，使用[轮间配置热修复](hotfix-run.md)。
+
 ## 读取基线报告
 
 打开 `runs/searchqa-baseline/README.md`。先确认报告标为基线并使用初始 LiteAgent Harness。然后看「最终成绩」中的 Hard 和完成题数。完成题数说明有多少题得到可评的答复，Hard 才是严格匹配成绩。最后看「用量」中的实际答题模型和 Token。这份报告给演进提供比较起点。
