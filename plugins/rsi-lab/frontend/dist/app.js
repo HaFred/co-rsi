@@ -810,6 +810,7 @@ async function showRoute() {
     else link.removeAttribute("aria-current");
   });
   if (page !== "detail") {
+    resetGameReplay();
     state.detailRequest = null;
     state.detailRefresh = false;
     state.selected = null;
@@ -1933,8 +1934,98 @@ function renderRuns() {
   });
 }
 
+let gameReplayKey = null;
+let gameReplayRequest = 0;
+let gameReplayPort = null;
+let gameReplayTimer = null;
+function resetGameReplay() {
+  gameReplayKey = null;
+  gameReplayRequest++;
+  if (gameReplayPort) gameReplayPort.close();
+  gameReplayPort = null;
+  clearTimeout(gameReplayTimer);
+  gameReplayTimer = null;
+  $('gameReplayFrame').onload = null;
+  $('gameReplayFrame').removeAttribute('src');
+  $('gameReplayFrame').hidden = true;
+  $('tabBtnGame').hidden = true;
+}
+function renderGameReplay() {
+  const replay = state.detail?.game_replay;
+  $('tabBtnGame').hidden = !replay;
+  if (!replay) { resetGameReplay(); return; }
+  const key = `${state.selected}:${replay.snapshot_id}:${replay.seed}:${replay.purpose}`;
+  if (gameReplayKey && gameReplayKey !== key) resetGameReplay();
+  $('tabBtnGame').hidden = false;
+  $('gameReplaySummary').textContent = replay.ready
+    ? `当前最佳版本 ${replay.snapshot_id.slice(0,12)} · ${replay.game_id} · ${replay.purpose === "showcase" ? "独立展示" : (replay.split || "历史对局")} · 种子 ${replay.seed}`
+    : '当前最佳版本的对局正在生成，完成后可播放。';
+  if (!$('tab-game').hidden && replay.ready && gameReplayKey !== key) loadGameReplay();
+}
+async function loadGameReplay(force = false) {
+  const replay = state.detail?.game_replay;
+  if (!replay?.ready) return;
+  const key = `${state.selected}:${replay.snapshot_id}:${replay.seed}:${replay.purpose}`;
+  if (!force && gameReplayKey === key) return;
+  const request = ++gameReplayRequest;
+  gameReplayKey = key;
+  const caption = `当前最佳版本 ${replay.snapshot_id.slice(0,12)} · ${replay.game_id} · ${replay.purpose === "showcase" ? "独立展示" : (replay.split || "历史对局")} · 种子 ${replay.seed}`;
+  const current = () => request === gameReplayRequest && key === `${state.selected}:${state.detail?.game_replay?.snapshot_id}:${state.detail?.game_replay?.seed}:${state.detail?.game_replay?.purpose}`;
+  const fail = message => {
+    if (!current()) return;
+    clearTimeout(gameReplayTimer);
+    if (gameReplayPort) gameReplayPort.close();
+    gameReplayPort = null;
+    gameReplayKey = null;
+    $('gameReplaySummary').textContent = `${caption} · ${message}`;
+  };
+  if (gameReplayPort) gameReplayPort.close();
+  clearTimeout(gameReplayTimer);
+  $('gameReplayFrame').hidden = true;
+  $('gameReplaySummary').textContent = `${caption} · 正在读取回放…`;
+  try {
+    const query = new URLSearchParams({root:state.root, name:state.selected, snapshot:replay.snapshot_id});
+    const result = await api(`/api/game-replay?${query}`);
+    if (!current()) return;
+    if (!/^[a-z][a-z0-9-]*$/.test(replay.game_id)) throw new Error('无效的游戏类型');
+    // Parse data without executing the API's HTML. Executable assets are served
+    // as a real component page, rather than an inherited about:srcdoc document.
+    const document = new DOMParser().parseFromString(result.html, 'text/html');
+    const data = document.getElementById('data');
+    if (!data) throw new Error('回放缺少对局数据');
+    const payload = JSON.parse(data.textContent);
+    const frame = $('gameReplayFrame');
+    frame.onload = () => {
+      if (!current()) return;
+      const channel = new MessageChannel();
+      gameReplayPort = channel.port1;
+      channel.port1.onmessage = ({data}) => {
+        if (!current()) return;
+        if (data?.type === 'connected') {
+          $('gameReplaySummary').textContent = `${caption} · 正在绘制对局…`;
+          channel.port1.postMessage({type:'replay',game_id:replay.game_id,replay:payload});
+        } else if (data?.type === 'ready') {
+          clearTimeout(gameReplayTimer);
+          $('gameReplaySummary').textContent = `${caption} · 已加载，可在下方操作`;
+        } else if (data?.type === 'error') fail(data.message || '播放器绘制失败');
+      };
+      channel.port1.start();
+      frame.contentWindow.postMessage({type:'corsi-game-connect'}, '*', [channel.port2]);
+    };
+    gameReplayTimer = setTimeout(() => fail('播放器未能就绪，请点击“刷新对局”重试'), 15000);
+    frame.src = `games/${replay.game_id}.html`;
+    frame.hidden = false;
+    $('gameReplaySummary').textContent = `${caption} · 正在加载播放器…`;
+  } catch (error) {
+    if (request !== gameReplayRequest) return;
+    $('gameReplayFrame').hidden = true;
+    fail(error.message);
+  }
+}
+
 async function selectRun(name) {
   if (!name) return;
+  resetGameReplay();
   state.selected = name;
   selectedScoreSplit = null;
   selectedGroupAgent = null;
@@ -2000,6 +2091,7 @@ async function loadDetail(resetLog, force) {
 }
 
 function renderDetail() {
+  renderGameReplay();
   const detail = state.detail;
   if (!detail) return;
   $("detailEmpty").hidden = true;
@@ -3340,6 +3432,11 @@ document.querySelectorAll(".tab").forEach((tab) => {
       pane.hidden = pane.id !== `tab-${tab.dataset.tab}`;
     });
     if (tab.dataset.tab === "logs" && state.logName) loadLog();
+    if (tab.dataset.tab === "game") loadGameReplay();
+    else if (!$('gameReplayFrame').hidden) {
+      resetGameReplay();
+      $("tabBtnGame").hidden = !state.detail?.game_replay;
+    }
     if (tab.dataset.tab === "paper") loadPaper();
   });
 });
@@ -3389,3 +3486,5 @@ if (typeof ResizeObserver === "function") {
     animateRoute(document.querySelector("[data-page]:not([hidden])"));
   }
 })();
+
+$('gameReplayReload').addEventListener('click', () => loadGameReplay(true));

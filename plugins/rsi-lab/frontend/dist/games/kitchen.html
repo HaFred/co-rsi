@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN" data-game="kitchen">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CO-RSI · 合作厨房</title>
+<link rel="stylesheet" href="kitchen.css"><link rel="stylesheet" href="component.css">
+<main>
+<header><div><div class="eyebrow">CO-RSI / COOPERATIVE KITCHEN</div><div class="title"><h1>合作厨房</h1><span class="tag">SHIFT REPLAY</span></div></div><div class="score-wrap"><div><div class="score-label">团队得分</div><div class="score-number"><span id="score">0</span><small>PTS</small></div></div><div class="completion"><b id="completion">0.0%</b><small title="2400为三关三星目标总和，不是分数上限">完成率 · 三星目标 2400</small></div></div></header>
+<div class="levels" id="levels"></div>
+<div class="layout"><section class="stage"><div class="stage-top"><div>厨房全景 <span>ISOMETRIC VIEW</span></div><div class="camera"><button class="icon" id="rotate-left" aria-label="向左旋转视角">↶</button><button class="icon" id="rotate-right" aria-label="向右旋转视角">↷</button></div></div><div class="viewport"><div class="scene-caption"><small>FOUR CHEFS · ONE TEAM</small><strong id="scene-title">码头小馆</strong></div><canvas id="canvas" width="1280" height="850" aria-label="立体厨房对局回放"></canvas><div class="scene-footer"><span id="environment">合作出餐 / 独立决策</span><span id="state">PLAYING</span></div></div><div class="transport"><button id="play">Ⅱ 暂停</button><button id="reset" aria-label="从头播放">↺</button><input id="seek" type="range" min="0" value="0" step="1" aria-label="对局回放进度"><select id="speed" aria-label="播放速度"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select><span id="clock">00:00 / 10:30</span></div></section><aside><div class="orders-section"><div class="section-title">待完成订单 <span id="order-count">0 / 5</span></div><div class="order-list" id="orders"></div></div><div class="team"><div class="section-title">同队厨师 <span>4 INDEPENDENT AGENTS</span></div><div class="chef-grid" id="chefs"></div></div></aside></div>
+<footer class="legend"><div class="legend-items"><span><i class="swatch" style="background:#b88d59"></i>切配台</span><span><i class="swatch" style="background:#667f87"></i>炉灶</span><span><i class="swatch" style="background:#6fa7ac"></i>清洗</span><span><i class="swatch" style="background:#91b89c"></i>出餐</span></div><span class="note">本地引擎复刻 · 观战不参与策略决策</span></footer>
+</main>
+<script id="data" type="application/json">{}</script>
+<script src="player.js" defer></script>
+</html>

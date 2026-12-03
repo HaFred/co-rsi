@@ -21,6 +21,7 @@
     "/api/log",
     "/api/call-record",
     "/api/artifact",
+    "/api/game-replay",
     "/api/experiment",
     "/api/artifact/export",
     "/api/start",

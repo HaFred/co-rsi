@@ -259,3 +259,5 @@ Lab 启动时保存运行名、配置引用和可控制的执行身份。外部�
 | `B_20261124_0955_rsi-lab-input-boundaries` | zhangzhongteng | zhangzhongteng1@huawei.com |
 | `B_20261123_1746_rsi-lab-host-integration` | guoyork | yongkang_guo@pku.edu.cn |
 | `B_20261123_1707_rsi-lab-external-run-control` | guoyork | yongkang_guo@pku.edu.cn |
+
+游戏执行与回放迁移见[S-36](../../specs/S-36-games.md)和[迁移记录](../../notes/N-20261203-games-migration.md)。

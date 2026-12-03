@@ -3,8 +3,11 @@ orchestrator:
   config:
     num_agents: 6
     optimization_workers: 6
-    persistent_sessions: true
+    persistent_sessions: false
     seed: 0
+    evaluation_seed: 17
+    showcase: true
+    report_train: true
   operators:
     select:
       use: greedy_best
@@ -13,32 +16,38 @@ orchestrator:
     diagnose:
       use: raw_passthrough
     optimize:
-      use: artifact_single_session
+      module: library.common.operators.optimize.private_artifact
+      name: PrivateArtifactAgent
       config:
         timeout: 1900
-        session:
-          directory: tetris-sessions
-          scope_id: tetris-legacy-six-new-run
-          backend: jiuwenswarm
+        history_directory: tetris-history
+        uid_base: 21000
+        session_service:
+          module: examples.tetris_group.practice_service
+          name: PracticeService
+          config:
+            max_calls: 32
+        agent:
+          backend: command
+          command: /opt/corsi-env/bin/python
           model: DeepSeek-V4.1-Flash-1017
-          input_fingerprint: task_snapshot
-          history_policy: best_effort
-          driver:
-            source_dir: /opt/corsi-backends/jiuwenswarm/sources/jiuwenswarm
-            core_source_dir: /opt/corsi-backends/jiuwenswarm/sources/agent-core
-            python_executable: /opt/corsi-backends/jiuwenswarm/venv/bin/python
-            api_key_env: CORSI_MODEL_API_KEY
-            base_url_env: CORSI_MODEL_BASE_URL
-            timeout: 1800
-            max_tokens: null
-            max_turns: null
-            tools:
-            - read_file
-            - write_file
-            - list_files
-            - bash
-            allow_local_execution: true
-            shell_type: bash
+          env:
+          - PYTHONPATH
+          - CORSI_MODEL_API_KEY
+          - CORSI_MODEL_BASE_URL
+          args:
+          - -m
+          - corsi.adapters.workers.isolated.cli
+          - --workspace
+          - '{workspace}'
+          - --state-dir
+          - '{state_dir}'
+          - --prompt-file
+          - '{prompt_file}'
+          - --model
+          - '{model}'
+          - --timeout
+          - '1800'
     filter:
       use: resource_guard
     gate:
@@ -66,7 +75,14 @@ target:
   source: ../artifact_optimization/tasks/tetris_legacy_six
   include:
   - agents/**
-  - context/**
+  - context/tools/**
+  - context/game/**
+  - context/objectives/**
+  - context/task.json
+  - context/KNOWLEDGE.md
+  - context/game.json
+  - context/probe.py
+  - context/GAME_API.md
   adapter:
     module: examples.artifact_optimization.tetris_task
     name: Target

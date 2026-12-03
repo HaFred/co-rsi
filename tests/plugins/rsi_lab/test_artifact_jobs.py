@@ -220,8 +220,9 @@ def test_tetris_generic_parameters_survive_catalog_preview_save_and_plan(
     recipe = yaml.safe_load(preview["content"])
     assert recipe["orchestrator"]["config"]["optimization_workers"] == 3
     assert recipe["orchestrator"]["operators"]["optimize"]["config"]["timeout"] == 1850
-    session = recipe["orchestrator"]["operators"]["optimize"]["config"]["session"]
-    assert len(session["input_fingerprint"]) == 64
+    private = recipe["orchestrator"]["operators"]["optimize"]["config"]
+    assert "session" not in private
+    assert private["history_directory"].endswith("tetris-history")
     assert artifact_api.dispatch("POST", "/api/experiment", body=form)["success"]
     env_file = tmp_path / "model.env"
     env_file.write_text(
@@ -237,9 +238,9 @@ def test_tetris_generic_parameters_survive_catalog_preview_save_and_plan(
     )
     assert actual["orchestrator"]["config"]["optimization_workers"] == 3
     config = actual["orchestrator"]["operators"]["optimize"]["config"]
-    assert config["timeout"] == 1850 and config["session"]["directory"] == "/work/group-sessions"
-    assert config["session"]["input_fingerprint"] == session["input_fingerprint"]
-    assert config["session"]["model"] == "test-model"
+    assert config["timeout"] == 1850 and config["history_directory"] == "/work/tetris-history"
+    assert "session" not in config
+    assert config["agent"]["model"] == "test-model"
     assert actual["target"]["source"].startswith("/rsi-platform/") and len(commands) == 2
 
 

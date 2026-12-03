@@ -36,6 +36,9 @@ orchestrator:
     optimization_workers: 6
     rollout_workers: 4
     persistent_sessions: false
+    evaluation_seed: 17
+    showcase: true
+    report_train: true
   operators:
     select:
       use: greedy_best

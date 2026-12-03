@@ -4,7 +4,7 @@ Original direction (verbatim):
 
 > Explore policy learning from local arena outcomes and match history.
 
-Own only your policy file at `agents/self-play/policy.mjs`. Rank first, then maximize survival time. Preserve the synchronous `decide(snapshot, legalActions)` interface and return an integer legal-action index. Read the common task knowledge before changing code.
+Own your player directory, with the entry at `agents/self-play/policy.mjs`. Rank first, then maximize survival time. Use synchronous `act(observation, actionSpace)` and return `{action:{index:i}}`; `actionSpace.actions` lists legal placements. The old `decide` entry remains compatible. Read the common task knowledge before changing code.
 
 Learning must come first. Check this lane's prior verified training/probe evidence; if none is supplied, immediately complete a real training/export/probe cycle before free optimization. Do not count rule tuning as learning. Record completed reports, finite losses, checkpoint and the probe matching the exported policy SHA-256. A verified prior cycle need not be repeated solely for acceptance.
 
@@ -14,7 +14,7 @@ Set `WORKSPACE` to the absolute workspace in the managed Agent prompt. Local CPU
 PYTHON=/opt/corsi-env/bin/python
 export PYTHONDONTWRITEBYTECODE=1
 POLICY="$WORKSPACE/agents/self-play/policy.mjs"
-SCRATCH="$(dirname "$WORKSPACE")/state/jobs/self-play"
+SCRATCH="$TMPDIR/jobs/self-play"
 TRAINER="$WORKSPACE/context/tools/tetris_arena/learning.py"
 ENGINE="$WORKSPACE/context/game/engine.js"
 mkdir -p "$SCRATCH"

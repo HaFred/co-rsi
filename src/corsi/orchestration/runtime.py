@@ -497,6 +497,14 @@ class OrchestrationRuntime:
             hashlib.sha256(json.dumps([kernel.config["run_seed"], attempt]).encode()).digest()[:8],
             "big",
         )
+        holdouts = set()
+        for task in kernel.tasks:
+            task_seed = task.public_input.get("seed")
+            if task.split in ("val", "test") and type(task_seed) is int:
+                holdouts.add(task_seed)
+        heldout_seeds = sorted(holdouts)
+        if heldout_seeds:
+            config["forbidden_practice_seeds"] = json.dumps(heldout_seeds)
         return OperatorContext(
             call_id=attempt,
             config=dict(

@@ -23,8 +23,10 @@ from tests.fixtures.continuous_session_driver import OfflineSessionDriver
 
 
 @pytest.mark.usefixtures("local_component_checks", "fixture_import_path")
-@pytest.mark.parametrize("boundary", ["group:all-proposals-recorded", "promotion:committed"])
-def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary):
+@pytest.mark.parametrize("boundary,showcase", [("group:all-proposals-recorded", False),
+                                                ("group:all-proposals-recorded", True),
+                                                ("promotion:committed", False)])
+def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary, showcase):
     seed = tmp_path / "seed"
     (seed / "agents").mkdir(parents=True)
     (seed / "context").mkdir()
@@ -58,7 +60,7 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
         scope=dict(editable=["agents/**"], readonly=["context/**"]),
         orchestrator=dict(
             use="artifact_group",
-            config=dict(num_agents=3, optimization_workers=3),
+            config=dict(num_agents=3, optimization_workers=3, showcase=showcase),
             operators=dict(
                 select=dict(use="greedy_best"),
                 rollout=dict(use="full_or_random_sampler"),
@@ -121,7 +123,11 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
         assert own[0]["before"] == dict(a="5", b="5", c="5")
         assert own[1]["before"] == dict(a="4", b="5", c="5")
     calls = [json.loads(line) for line in (directory / "task-calls.jsonl").read_text().splitlines()]
-    assert len(calls) == 24  # 3 parent seats + 3 candidates x 3 seats, twice.
+    if showcase:
+        witnesses = [row for row in calls if isinstance(row["plan"]["round"], str)]
+        assert [row["plan"]["round"] for row in witnesses] == ["group-root", "attempt-0-group", "attempt-1-group"]
+        assert witnesses[-1]["snapshot"] == result["selected_version"]
+    assert len(calls) == 24 + (3 if showcase else 0)  # 3 parent seats + 3 candidates x 3 seats, twice.
     for index, round in enumerate(result["group_rounds"]):
         current = [row for row in calls if row["plan"]["round"] == index]
         assert len({row["plan"]["seed"] for row in current}) == 1
@@ -138,7 +144,7 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
     with resume_run(directory) as run:
         assert run.run() == result
     assert len((tmp_path / "turns.jsonl").read_text().splitlines()) == 6
-    assert len((directory / "task-calls.jsonl").read_text().splitlines()) == 24
+    assert len((directory / "task-calls.jsonl").read_text().splitlines()) == 24 + (3 if showcase else 0)
 
     if boundary == "promotion:committed":
         from corsi.checkpoint.branch import create

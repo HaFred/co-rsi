@@ -2,7 +2,6 @@
   "source_run": "tetris-arena-20261123-1205-training-first-5r",
   "source_ref": "codex/wip-before-develop-20261123",
   "source_commit": "2793f8ed14c8a6a857371f98715dc294de8ba748",
-  "digest_note": "The digests in files and policies identify the archived source and original experiment policies.",
   "directions": {
     "expectimax": "Build a chance-node lookahead based on possible future pieces.",
     "monte-carlo": "Use bounded rollouts with common future piece and garbage samples.",
@@ -23,16 +22,36 @@
   },
   "runtime_patches": {
     "context/tools/tetris_arena/learning.py": {
-      "note": "Reject misaligned feature rows and decisions during distillation and self-play. Resolve Node to an absolute executable for matches and feature extraction."
+      "sha256": "a9789894c81084b042313c541889b86c2a3690f1b4c971c121ebb76334d3e262",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
     },
-    "context/tools/tetris_arena/league.py": {
-      "note": "Resolve Node on PATH to an absolute executable before launching a match."
+    "context/tools/tetris_battle/policy-host.mjs": {
+      "sha256": "ee824c4bb3ef2ac93eabca309e4a917c508a129822908bf11810d131cb7f3c9d",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
     },
-    "context/reference/native.py": {
-      "note": "Make history publication and stopped-policy recovery conditions explicit while preserving the rendered turn instructions."
+    "agents/adaptive/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
     },
-    "context/reference/task_policy.py": {
-      "note": "Clarify prompt assembly and learning evidence validation while preserving runtime behavior."
+    "agents/distillation/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
+    },
+    "agents/expectimax/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
+    },
+    "agents/monte-carlo/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
+    },
+    "agents/self-play/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
+    },
+    "agents/tactics/policy.mjs": {
+      "sha256": "e8dca4bbbb5fa29dd44e7381bfe2b9dd4af0a8685e5d956473d5d9ad748dfc90",
+      "note": "Shared corsi-game/1 act entry and role-private training; original source hashes retained above."
     }
   },
   "policies": {

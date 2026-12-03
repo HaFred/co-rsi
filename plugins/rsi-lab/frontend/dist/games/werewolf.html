@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN" data-game="werewolf">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CO-RSI · 月夜议事厅</title>
+<link rel="stylesheet" href="werewolf.css"><link rel="stylesheet" href="component.css">
+<main>
+<header><div class="brand"><div class="brand-mark" aria-hidden="true">☾</div><div><span class="eyebrow">CO-RSI / WEREWOLF ARENA</span><h1>月夜议事厅</h1><p>六席博弈 · 对局复盘</p></div></div><div class="header-right"><span id="seed" class="seed"></span><button id="vision" aria-pressed="true">全知视角</button></div></header>
+<div class="layout">
+<section class="stage" aria-label="狼人杀可视化牌桌"><div class="scene-top"><span class="phase-tag"><i class="phase-dot"></i><span id="phase">第 1 夜 · 等待开局</span></span><span id="alive" class="live-count"></span></div><div class="canvas-wrap"><canvas id="board" width="1000" height="700" aria-label="六个玩家的座位、身份、行动和存活状态"></canvas></div><div class="scene-foot"><span id="result">拖动时间轴，回看每一次抉择</span><span class="legend"><span>当前行动</span><span>投票 / 狼刀</span><span>查验 / 守护</span></span></div></section>
+<aside class="aside"><section class="panel"><div class="panel-top"><h2>此刻 · 桌上动态</h2><span id="scope" class="micro">OMNISCIENT</span></div><div class="focus-head"><span id="focus-avatar" class="focus-avatar">☾</span><div><div id="focus-name" class="focus-name">所有玩家已入席</div><div id="focus-kind" class="focus-kind">等待开局</div></div></div><p id="focus-body" class="focus-body">点击播放，跟随发言、技能和投票观察局势变化。</p><button id="more" class="more" hidden>查看完整记录 ↗</button></section><section class="panel chronicle"><div class="panel-top"><h2>事件纪要</h2><span class="micro">MATCH CHRONICLE</span></div><div id="events" class="events"></div></section></aside>
+</div>
+<section class="transport" aria-label="回放控制"><div class="progress-row"><span id="clock">000 / 000</span><input id="seek" type="range" min="0" value="0" step="1" aria-label="事件进度"><span id="day">第 1 夜</span></div><div class="controls"><button id="play">▶ 播放</button><button id="prev" aria-label="上一个阶段">‹ 阶段</button><button id="next" aria-label="下一个阶段">阶段 ›</button><button id="reset">重置</button><select id="speed" aria-label="回放速度"><option value="1">1× 速度</option><option value="2">2× 速度</option><option value="4">4× 速度</option></select><span class="control-note">身份仅用于观战复盘，不向游戏 Agent 开放</span></div></section>
+</main><dialog id="detail"><button id="close-detail">关闭</button><h3 id="detail-title"></h3><p id="detail-text"></p></dialog>
+<script id="data" type="application/json">{}</script><script src="player.js" defer></script></html>

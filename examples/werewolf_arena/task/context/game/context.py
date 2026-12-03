@@ -15,11 +15,8 @@ class ContextDelivery:
         # A long gap between actions must not hide unseen events behind the
         # Harness memory window. Historical private checks remain available to
         # the editable prepare function even after transport deduplication.
-        visible = []
-        for event in events:
-            if event in selected or event.get('seq', -1) > self.cursor or event.get('kind') == 'check':
-                visible.append(event)
-        return visible
+        return [event for event in events if event in selected or event.get('seq', -1) > self.cursor
+                or event.get('kind') == 'check']
 
     def pack(self, transformed, observation):
         payload = deepcopy(transformed)
@@ -28,11 +25,8 @@ class ContextDelivery:
         originals = {event.get('seq'): event for event in observation['events']}
         canonical = isinstance(events, list) and all(isinstance(event, dict)
             and type(event.get('seq')) is int and originals.get(event['seq']) == event for event in events)
-        receipt = dict(
-            mode='full_custom', cursor=self.cursor, static=self.static,
-            visible_events=len(observation['events']),
-            sent_events=len(events) if isinstance(events, list) else None,
-        )
+        receipt = dict(mode='full_custom', cursor=self.cursor, static=self.static,
+                       visible_events=len(observation['events']), sent_events=len(events) if isinstance(events, list) else None)
         if not canonical:
             # Custom summaries/rewritten event schemas remain exactly as the
             # candidate produced them; never drop data based on invented seqs.

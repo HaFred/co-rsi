@@ -1,0 +1,35 @@
+{
+  "objective": "Improve four independent tank policies through frozen-parent matches.",
+  "mode": "adversarial",
+  "num_agents": 4,
+  "agents": [
+    {
+      "id": "hunter",
+      "objective_file": "context/objectives/hunter.md",
+      "editable": [
+        "agents/hunter/**"
+      ]
+    },
+    {
+      "id": "collector",
+      "objective_file": "context/objectives/collector.md",
+      "editable": [
+        "agents/collector/**"
+      ]
+    },
+    {
+      "id": "guardian",
+      "objective_file": "context/objectives/guardian.md",
+      "editable": [
+        "agents/guardian/**"
+      ]
+    },
+    {
+      "id": "tactician",
+      "objective_file": "context/objectives/tactician.md",
+      "editable": [
+        "agents/tactician/**"
+      ]
+    }
+  ]
+}

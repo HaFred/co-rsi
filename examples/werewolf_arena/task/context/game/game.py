@@ -46,11 +46,8 @@ class Game:
         return self.queue[0] if self.queue else None
 
     def visible_events(self, seat=None):
-        def visible(event):
-            audience = event['visibility']
-            return audience == 'public' or (seat is not None and audience == seat)
-
-        return deepcopy([event for event in self.events if visible(event)])
+        return deepcopy([e for e in self.events if e['visibility'] == 'public'
+                         or (seat is not None and e['visibility'] == seat)])
 
     def observation(self, seat):
         if type(seat) is not int or seat not in range(len(self.roles)):
@@ -191,9 +188,7 @@ class Game:
                 deaths.add(potion['target'])
                 self.potions['poison'] = False
             self.alive -= deaths
-            eliminated = sorted(deaths)
-            outcome = '、'.join(str(seat + 1) for seat in eliminated) + '号出局。' if deaths else '昨夜平安。'
-            self.emit('dawn', deaths=eliminated, text='天亮了。' + outcome)
+            self.emit('dawn', deaths=sorted(deaths), text='天亮了。' + ('昨夜平安。' if not deaths else '、'.join(str(s + 1) for s in sorted(deaths)) + '号出局。'))
             if 'check' in self.pending:
                 seer, target = self.pending['check']
                 if seer in self.alive:

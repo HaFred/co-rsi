@@ -2,6 +2,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Local CPU policy training and arena probes, with replay and model exports."""
 
+import os
 import argparse
 import json
 import secrets
@@ -11,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from league import RULES, digest, node_executable, publish, standings, write
+from league import RULES, digest, publish, standings, write
 
 FEATURES = """
 function features(s,a){
@@ -54,11 +55,17 @@ export function decide(s,actions){
  let r=(rng>>>0)/4294967296*p.reduce((a,b)=>a+b,0);
  for(let i=0;i<p.length;i++){r-=p[i];if(r<=0)return i;}return p.length-1;
 }
+export function act(observation, actionSpace) {return {action:{index:decide(observation, actionSpace.actions)}};}
 """
     )
 
 
-def match(runtime, sources, seed):
+def match(runtime, sources, seed, seat=0):
+    if os.environ.get('CORSI_GAME_PROBE_MAILBOX'):
+        from corsi.adapters.targets.games.client import practice
+        own = practice(sources[seat], seed, seat, RULES['maxTicks'])
+        return dict(private=own, decisions=[dict(d, player=f'p{seat}') for d in own['decisions']],
+            invalid={}, record=dict(durationTicks=own['duration_ticks']))
     payload = dict(
         seed=seed,
         roster=[dict(id=f"p{i}", source=s) for i, s in enumerate(sources)],
@@ -66,7 +73,7 @@ def match(runtime, sources, seed):
         **RULES,
     )
     r = subprocess.run(
-        [node_executable(), str(runtime / "arena.mjs")],
+        ["node", str(runtime / "arena.mjs")],
         input=json.dumps(payload),
         text=True,
         capture_output=True,
@@ -85,7 +92,7 @@ console.log(JSON.stringify(JSON.parse(text).map(d=>d.actions.map(a=>features(d.s
 """
     )
     r = subprocess.run(
-        [node_executable(), "--input-type=module", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         input=json.dumps(decisions),
         text=True,
         capture_output=True,
@@ -187,7 +194,7 @@ def execute(args):
                     else parent
                 )
             )
-            game = match(runtime, sources, args.seed + episode)
+            game = match(runtime, sources, args.seed + episode, seat)
             write(args.output / f"replay-{episode + 1:03d}.json", game)
             if game["invalid"]:
                 raise ValueError(f"Invalid match: {game['invalid']}")
@@ -198,9 +205,13 @@ def execute(args):
                 if d["player"] == player and type(d.get("index")) is int and not d.get("error")
             ]
             end = game["record"]["durationTicks"]
-            eliminated = game["eliminations"]
-            survived = eliminated[player] if eliminated[player] is not None else end
-            rank = standings(end, eliminated, game["record"]["result"]["winnerId"])[player]["rank"]
+            if 'private' in game:
+                survived = game['private']['standing']['survival_ticks']
+                rank = game['private']['standing']['rank']
+            else:
+                eliminated = game['eliminations']
+                survived = eliminated[player] if eliminated[player] is not None else end
+                rank = standings(end, eliminated, game['record']['result']['winnerId'])[player]['rank']
             episodes.append(
                 dict(
                     seed=args.seed + episode,

@@ -59,6 +59,8 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | SearchQA Harness | 评测并演进 Harness | LiteAgent、模型服务、题库和 Docker | [SearchQA](../../../examples/searchqa_harness/README.md) |
 | 论文修订 | 根据证据修订论文并评审 | LaTeX 初稿、证据目录、TeX 容器、编辑模型和模型裁判 | [论文修订](../../../examples/paper_refinement/README.md) |
 | CANNBench 算子 | 评测或演进 Ascend C 工程 | 算子工程、验证数据、Ascend 验证机及支持的编译环境；SSH 送评需相应依赖 | [CANNBench](../../../examples/cannbench_operator/README.md) |
+| 俄罗斯方块群体优化 | 六方向策略、固定留出种子和最佳版本回放 | Node、游戏运行镜像及优化模型 | [统一游戏任务](../how-to/games.md) |
+| 坦克竞技场 | 四方向策略、私有练习与竞技排名 | Node、Linux UID/Landlock、游戏镜像及优化模型 | [坦克](../../../examples/tank_arena/README.md) |
 | 狼人杀群体优化 | 优化多个玩家的 Harness | 对应后端、模型服务和案例运行环境 | [狼人杀](../../../examples/werewolf_arena/README.md) |
 | WorkSwarm RSI Lab | 在页面配置、启动和恢复运行 | WorkSwarm、RSI Lab、项目源码、Docker 和所选案例环境 | [插件入口](../../../plugins/rsi-lab/README.md) |
 

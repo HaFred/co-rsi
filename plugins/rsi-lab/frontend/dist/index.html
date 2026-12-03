@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="./fonts.css?v=20261116-startup" />
     <link rel="stylesheet" href="./experiment-assistant.css?v=20261118-mingshi-bee" />
     <script src="./theme.js?v=20261117-theme"></script>
-    <link rel="stylesheet" href="./styles.css?v=20261203-display-migration" />
+    <link rel="stylesheet" href="./styles.css?v=20261203-game-migration" />
   </head>
   <body class="booting">
     <section class="startup" aria-label="正在打开 CO-RSI">
@@ -401,6 +401,7 @@
             <button class="tab" data-tab="evaluations" id="tabBtnEval">评测</button>
             <button class="tab" data-tab="attempts" id="tabBtnAttempt">尝试</button>
             <button class="tab" data-tab="logs" id="tabBtnLogs">日志</button>
+            <button class="tab" data-tab="game" id="tabBtnGame" hidden>最佳版本对局</button>
             <button class="tab" data-tab="paper" id="tabBtnPaper" hidden>论文产物</button>
           </div>
 
@@ -435,6 +436,11 @@
               <button id="reloadLogBtn" class="btn ghost tiny">重新加载</button>
             </div>
             <pre id="logView" class="logview"></pre>
+          </div>
+          <div id="tab-game" class="tabpane" hidden>
+            <p id="gameReplaySummary" class="muted"></p>
+            <button id="gameReplayReload" class="btn ghost tiny">刷新对局</button>
+            <iframe id="gameReplayFrame" title="当前最佳版本对局回放" sandbox="allow-scripts" referrerpolicy="no-referrer" style="width:100%;height:clamp(460px,78dvh,850px);border:0;border-radius:12px" hidden></iframe>
           </div>
           <div id="tab-paper" class="tabpane" hidden>
             <div class="logbar">
@@ -545,7 +551,7 @@
     </div>
     <div id="toast" class="toast" hidden></div>
     <script src="./host-bridge.js?v=20261123-paper"></script>
-    <script src="./app.js?v=20261203-display-migration"></script>
+    <script src="./app.js?v=20261203-game-migration"></script>
     <script src="./experiment-assistant.js?v=20261118-assistant-revision"></script>
   </body>
 </html>

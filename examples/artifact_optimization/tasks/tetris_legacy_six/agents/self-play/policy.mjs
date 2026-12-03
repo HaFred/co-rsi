@@ -43,3 +43,8 @@ export function decide(snapshot, legalActions) {
   }
   return best;
 }
+
+// CO-RSI game/1 submission entry.
+export function act(observation, actionSpace) {
+  return {action: {index: decide(observation, actionSpace.actions)}};
+}

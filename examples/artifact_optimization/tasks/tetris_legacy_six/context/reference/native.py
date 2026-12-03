@@ -12,53 +12,6 @@ from league import LANES, digest, encode, publish, read, write
 from task_policy import instructions, learning_evidence
 
 
-def _task_instructions(lane, number, workspace, history, jobdir, carry_from):
-    trainer = Path(__file__).resolve().parent / "learning.py"
-    continuation = ""
-    if carry_from:
-        continuation = f"""CONTINUATION: Start from the supplied final accepted policy. Previous run training, \
-models, scripts and evidence are at {carry_from / 'jobs'}. Read the matching lane's numbered \
-round directories by path; \
-copy any files you want to modify into your own job directory. \
-A verified previous training/probe cycle satisfies the initial learning requirement; \
-continue improving rather than rerunning the bootstrap solely for acceptance.
-"""
-    return f"""{continuation}{instructions(lane, jobdir, trainer)}\
-Six-player Tetris. You own the {lane} policy. {LANES[lane]}
-WORKSPACE: {workspace}
-Shared history INDEX: {history / 'INDEX.md'}. Read policy.mjs and that index with file tools. \
-The latter points to historical round standings, policy versions and replays. \
-Treat the current policy as authoritative. \
-Your product directory must contain only policy.mjs. Scratch, training and probe outputs go in {jobdir}. \
-Frozen parent policies for local opponents: {history / 'parents' / f'{number:03d}'}. \
-Save an executable first improvement early; then alternate small local probes, diagnosis and checkpoints. \
-You may deliver policy.mjs repeatedly before finishing: later complete writes replace earlier ones. \
-Keep intermediate versions in your job directory; publish only complete runnable code to policy.mjs. \
-At the mutation deadline the current policy is collected even if the conversation has not finished. \
-Shared history is read-only evidence: never edit it. Export synchronous decide(snapshot, legalActions), \
-returning an integer index. Rank first, then maximize survival time. \
-The next piece and opponent boards are unavailable. \
-The policy VM exposes Date.now() for optional timing. Imports and filesystem access are unavailable. \
-The host enforces a 100ms decision limit. A timed-out decision leaves that piece to gravity. \
-Policies can use fixed operation counts for reproducible search. Bedrock rises every 10 seconds \
-and attacks go to a random survivor. Local tools via bash: /opt/corsi-env/bin/python {trainer} \
-MODE --policy policy.mjs --engine /game/engine.js --output {jobdir}/UNIQUE_JOB \
-[--opponents PATH ...] [--episodes 2] [--seed INTEGER]. \
-MODE=probe plays six seats against the supplied opponents (default copies of policy), \
-saves report.json and full replays. Always probe your candidate before delivery. \
-Use historical policy paths as opponents for useful comparisons. \
-MODE=distill additionally requires --teacher PATH: collects teacher action labels and trains \
-a CPU 7-16-1 tanh network with linear skip. \
-MODE=self-play trains a CPU stochastic action scorer by rank reward against a rolling pool; \
---checkpoint PATH resumes model.pt. Both export model.pt and standalone policy.mjs. \
-Copy exported policy.mjs into the product if adopting it. \
-Put teacher sources and any scripts in your scratch directory. \
-Distillation lane: actually run distill with your search teacher, inspect loss and probe the export. \
-Self-play lane: actually run self-play, inspect rewards and probe the export. \
-Other lanes may freely rewrite their algorithms. No token or interaction limit; mutation time limit still applies. \
-Summarize diagnosis, changes, and absolute job report paths when done."""
-
-
 class NativeMutator:
     def __init__(self, output, state, carry_from=None, mutate_timeout=1800):
         from corsi.adapters.operators.continuous_session.model_relay import start
@@ -89,7 +42,6 @@ class NativeMutator:
         os.environ.update(CORSI_MODEL_API_KEY=settings["OPENAI_API_KEY"],
                           CORSI_MODEL_BASE_URL=f"http://127.0.0.1:{self.relay.server_port}/v1")
         self.history_lock = Lock()
-        self._history_generation = None
         self.carry_from = carry_from
 
     def close(self):
@@ -101,7 +53,7 @@ class NativeMutator:
     def history(self, number, earlier):
         directory = self.output / "history"
         with self.history_lock:
-            if self._history_generation == number:
+            if getattr(self, "_history_generation", None) == number:
                 return directory
             lines = ["# Six-player Tetris", "Ranks are primary, then survival time."]
             previous = read(self.carry_from / "report.json")["rounds"] if self.carry_from else []
@@ -130,11 +82,10 @@ class NativeMutator:
                         entries.append(loc)
                     publish(delta, ("\n".join(entries) + "\n").encode())
                 lines.append(f"  - {delta.relative_to(directory).as_posix()}")
-            for version, run_root in sorted(versions.items()):
+            for version in sorted(versions):
                 file = f"versions/{version}/policy.mjs"
                 if not (directory / file).is_file():
-                    snapshot = run_root / "run" / "snapshots" / version / "policy.mjs"
-                    publish(directory / file, snapshot.read_bytes())
+                    publish(directory / file, (versions[version] / "run" / "snapshots" / version / "policy.mjs").read_bytes())
                 lines.append(f"- {file}")
             publish(directory / "INDEX.md", ("\n".join(lines) + "\n").encode())
             publish(directory / f"index-{number:03d}.md", ("\n".join(lines) + "\n").encode())
@@ -164,10 +115,44 @@ class NativeMutator:
                 logs.mkdir()
                 publish(workspace / "policy.mjs", source)
                 prompt = root / "TASK.md"
+                continuation = (f"CONTINUATION: Start from the supplied final accepted policy. Previous run training, "
+                    f"models, scripts and evidence are at {self.carry_from / 'jobs'}. Read the matching lane's numbered "
+                    "round directories by path; copy any files you want to modify into your own job directory. "
+                    "A verified previous training/probe cycle satisfies the initial learning requirement; "
+                    "continue improving rather than rerunning the bootstrap solely for acceptance.\n") if self.carry_from else ""
                 prompt.write_text(
-                    _task_instructions(lane, number, workspace, before, jobdir, self.carry_from),
-                    encoding="utf-8",
-                )
+                    continuation + instructions(lane, jobdir, Path(__file__).resolve().parent / 'learning.py')
+                    + f"Six-player Tetris. You own the {lane} policy. {LANES[lane]}\n"
+                    f"WORKSPACE: {workspace}\n"
+                    f"Shared history INDEX: {before / 'INDEX.md'}. Read policy.mjs and that index with file tools. The latter points to historical "
+                    "round standings, policy versions and replays. Treat the current policy as authoritative. "
+                    f"Your product directory must contain only policy.mjs. Scratch, training and probe outputs go in {jobdir}. "
+                    f"Frozen parent policies for local opponents: {before / 'parents' / f'{number:03d}'}. "
+                    "Save an executable first improvement early; then alternate small local probes, diagnosis and checkpoints. "
+                    "You may deliver policy.mjs repeatedly before finishing: later complete writes replace earlier ones. "
+                    "Keep intermediate versions in your job directory; publish only complete runnable code to policy.mjs. "
+                    "At the mutation deadline the current policy is collected even if the conversation has not finished. "
+                    "Shared history is read-only evidence: never edit it. Export synchronous decide(snapshot, legalActions), returning an integer "
+                    "index. Rank first, then maximize survival time. The next piece and opponent boards are unavailable. "
+                    "The policy VM exposes Date.now() for optional timing. Imports and filesystem access are unavailable. "
+                    "The host enforces a 100ms decision "
+                    "limit. A timed-out decision leaves that piece to gravity. Policies can use fixed "
+                    "operation counts for reproducible search. Bedrock rises "
+                    "every 10 seconds and attacks go to a random survivor. "
+                    f"Local tools via bash: /opt/corsi-env/bin/python {Path(__file__).resolve().parent / 'learning.py'} "
+                    f"MODE --policy policy.mjs --engine /game/engine.js --output {jobdir}/UNIQUE_JOB "
+                    "[--opponents PATH ...] [--episodes 2] [--seed INTEGER]. "
+                    "MODE=probe plays six seats against the supplied opponents (default copies of policy), saves report.json and full replays. "
+                    "Always probe your candidate before delivery. Use historical policy paths as opponents for useful comparisons. "
+                    "MODE=distill additionally requires --teacher PATH: collects teacher action labels and trains a CPU 7-16-1 tanh network with linear skip. "
+                    "MODE=self-play trains a CPU stochastic action scorer by rank reward against a rolling pool; "
+                    "--checkpoint PATH resumes model.pt. Both export model.pt and standalone policy.mjs. "
+                    "Copy exported policy.mjs into the product if adopting it. Put teacher sources and any scripts in your scratch directory. "
+                    "Distillation lane: actually run distill with your search teacher, inspect loss and probe the export. "
+                    "Self-play lane: actually run self-play, inspect rewards and probe the export. "
+                    "Other lanes may freely rewrite their algorithms. No token or interaction limit; mutation time limit still applies. "
+                    "Summarize diagnosis, changes, and absolute job report paths when done.",
+                    encoding="utf-8")
                 turn = dict(lease.turn, directory=str(session), model=self.model, driver=self.config,
                             history_policy="best_effort", max_product_bytes=512 * 1024 * 1024)
                 write(artifact, {"status": "running", "receipt": None})
@@ -184,8 +169,7 @@ class NativeMutator:
         if receipt is None and "lease" in locals():
             receipt = lease.load_receipt()
         saved = logs / "stopped-policy.mjs"
-        safely_stopped = receipt and receipt.get("safe_to_resume")
-        if candidate is None and saved.is_file() and safely_stopped:
+        if candidate is None and saved.is_file() and receipt and receipt.get("safe_to_resume"):
             draft = saved.read_bytes()
             if 0 < len(draft) <= 1024 * 1024:
                 draft.decode("utf-8")

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" data-game="tank">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CO-RSI · 坦克竞技场</title>
+<link rel="stylesheet" href="tank.css"><link rel="stylesheet" href="component.css">
+<main>
+  <header><div><div class="eyebrow">CO-RSI / AUTONOMOUS ARENA</div><div class="title-row"><h1>坦克竞技场</h1><span class="tag">MATCH REPLAY</span></div></div><div class="header-actions"><span class="local">本地观战室</span><label class="load">↥ &nbsp;载入回放<input id="file" type="file" accept=".json" aria-label="打开回放 JSON"></label></div></header>
+  <div class="match-meta"><span>对局种子 <b id="seed">—</b></span><span>战场 <b id="map-size">—</b></span><span>参赛 <b>4 位车手</b></span><span id="status">等待载入</span></div>
+  <div class="layout"><div><div class="stage">
+    <div class="stage-top"><div class="stage-title">战场视图 <span>ISOMETRIC</span></div><div class="camera"><span class="hint">旋转视角</span><button class="icon-button" id="rotate-left" aria-label="向左旋转视角">↶</button><button class="icon-button" id="rotate-right" aria-label="向右旋转视角">↷</button></div></div>
+    <div class="viewport"><div class="scene-label"><div class="eyebrow">TACTICAL DIORAMA</div><strong>交错地形 · 自由混战</strong></div><canvas id="arena" width="1280" height="900" aria-label="等距立体坦克战场"></canvas><div class="scene-note">钢板反弹 / 可破坏掩体 / 动态补给</div><div class="play-state" id="play-state">PAUSED</div></div>
+    <div class="transport"><button class="play-button" id="play">▶ 播放</button><button class="reset-button" id="reset" aria-label="重置回放">↺</button><input id="time" type="range" min="0" max="1" step="1" value="0" aria-label="回放进度"><select id="speed" aria-label="播放速度"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select><span id="clock">00:00 / 00:00</span></div>
+  </div><div class="legend"><span><i class="swatch" style="background:#788b96"></i>钢板</span><span><i class="swatch" style="background:#c38160"></i>砖墙</span><span><i class="swatch" style="background:#b69c73"></i>土堆</span><span><i class="swatch" style="background:#65895e"></i>草丛</span><span><i class="swatch" style="background:#579796"></i>水面</span><span style="color:#edcc78">✦ 星核</span></div></div>
+  <aside><div class="sidebar-title">参赛车手 <span>SELECT TO HIGHLIGHT</span></div><div class="players" id="players"></div><div class="winner" id="winner" hidden></div><div class="feed"><div class="sidebar-title">战场动态 <span>FIELD REPORT</span></div><div id="feed"></div></div><details><summary>查看技术日志</summary><pre id="events"></pre></details></aside></div>
+  <footer><span>CO-RSI · LOCAL TANK ARENA</span><span>全知回放视角 · 基于公开规则独立实现</span></footer>
+</main>
+<script id="data" type="application/json">{}</script>
+<script src="player.js" defer></script>
+</html>

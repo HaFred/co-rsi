@@ -87,3 +87,5 @@ flowchart TD
 | `F_20261125_0943_werewolf-six-player-sessions` | guoyork | yongkang_guo@pku.edu.cn |
 | `B_20261123_1936_werewolf-reasoning-output-budget` | guoyork | yongkang_guo@pku.edu.cn |
 | `B_20261125_1124_werewolf-native-startup-readiness` | guoyork | yongkang_guo@pku.edu.cn |
+
+游戏执行与回放迁移见[S-36](../../specs/S-36-games.md)和[迁移记录](../../notes/N-20261203-games-migration.md)。

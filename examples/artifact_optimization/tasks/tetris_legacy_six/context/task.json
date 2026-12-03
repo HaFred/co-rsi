@@ -7,42 +7,42 @@
       "id": "expectimax",
       "objective_file": "context/objectives/expectimax.md",
       "editable": [
-        "agents/expectimax/policy.mjs"
+        "agents/expectimax/**"
       ]
     },
     {
       "id": "monte-carlo",
       "objective_file": "context/objectives/monte-carlo.md",
       "editable": [
-        "agents/monte-carlo/policy.mjs"
+        "agents/monte-carlo/**"
       ]
     },
     {
       "id": "tactics",
       "objective_file": "context/objectives/tactics.md",
       "editable": [
-        "agents/tactics/policy.mjs"
+        "agents/tactics/**"
       ]
     },
     {
       "id": "adaptive",
       "objective_file": "context/objectives/adaptive.md",
       "editable": [
-        "agents/adaptive/policy.mjs"
+        "agents/adaptive/**"
       ]
     },
     {
       "id": "distillation",
       "objective_file": "context/objectives/distillation.md",
       "editable": [
-        "agents/distillation/policy.mjs"
+        "agents/distillation/**"
       ]
     },
     {
       "id": "self-play",
       "objective_file": "context/objectives/self-play.md",
       "editable": [
-        "agents/self-play/policy.mjs"
+        "agents/self-play/**"
       ]
     }
   ]

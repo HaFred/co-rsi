@@ -30,7 +30,8 @@ def schedule(seed, games=None):
 
 
 async def play(plan, products=None, *, mode='preview', decision_seconds=120, game_seconds=3600,
-               max_days=10, work=None, on_update=None, pace=0, gate=None, stop=None):
+               max_days=10, work=None, on_update=None, pace=0, gate=None, stop=None,
+               decision_limit=None, evaluation_kind='formal'):
     work = Path(work or '.')
     game = Game(plan['seed'], roles=plan.get('roles'), lineup=plan.get('lineup'),
                 game_id=str(plan.get('id', f'game-{plan.get("index", 0)}-{plan["seed"]}')), max_days=max_days)
@@ -58,6 +59,9 @@ async def play(plan, products=None, *, mode='preview', decision_seconds=120, gam
             # Secret ballots are independent and observe the same committed state.
             # Speech remains sequential so later speakers hear earlier statements.
             seats = list(game.queue) if game.phase in {'vote', 'night_wolf'} else [game.actor]
+            if decision_limit is not None and sum(player.calls for player in players)+len(seats)>decision_limit:
+                game.end('draw','development_limit')
+                break
             observations = [dict(game.observation(seat), action_required=True) for seat in seats]
             answers = await gather_owned(players[seat].decide(obs, min(decision_seconds, remaining))
                                          for seat, obs in zip(seats, observations))
@@ -75,8 +79,12 @@ async def play(plan, products=None, *, mode='preview', decision_seconds=120, gam
         await gather_owned(player.close() for player in players)
     record = game.record()
     record['mode'] = mode
+    record['player_calls'] = sum(player.calls for player in players)
     record['products'] = {p.lane['id']: digest(p.product) for p in players}
     record['decision_seconds'], record['game_seconds'] = decision_seconds, game_seconds
+    record['evaluation_kind'] = evaluation_kind
+    record['decision_limit'] = decision_limit
+    record['max_days'] = max_days
     publish(work / 'replay.json', record)
     if on_update:
         on_update(game)
@@ -96,9 +104,7 @@ def score(records, lane, *, expected=None):
         wins[team] += won
         outcomes.append(won)
         faults += sum(e['kind'] == 'fault' and e.get('seat') == seat for e in record['events'])
-    rates = {
-        team: wins.get(team, 0) / count if count else None for team, count in counts.items()
-    }
+    rates = {team: wins[team] / counts[team] if counts[team] else None for team in counts}
     balanced = sum(rates.values()) / 2 if all(v is not None for v in rates.values()) else None
     return dict(games=len(records), planned=expected if expected is not None else len(records),
                 complete=expected is None or expected == len(records), counts=counts, wins=wins,
@@ -119,11 +125,10 @@ def paired(parent, candidate):
     delta = candidate['balanced_win_rate'] - parent['balanced_win_rate']
     n = len(gains)
     se = math.sqrt(sum((g - delta) ** 2 for g in gains) / (n * (n - 1))) if n > 1 else None
-    interval = [max(-1, delta - 1.96 * se), min(1, delta + 1.96 * se)] if se is not None else None
     return dict(promoted=delta > 0, delta=delta,
                 paired_wins=sum(a > b for a, b in zip(candidate['outcomes'], parent['outcomes'])),
                 paired_losses=sum(a < b for a, b in zip(candidate['outcomes'], parent['outcomes'])),
-                approximate_95_interval=interval,
+                approximate_95_interval=[max(-1, delta - 1.96 * se), min(1, delta + 1.96 * se)] if se is not None else None,
                 interval_note='配对正态近似；小样本及相关座位轮换不能证明统计显著性',
                 reason='higher_balanced_win_rate' if delta > 0 else 'retain_parent')
 
@@ -156,7 +161,6 @@ async def evaluate(plans, products, output, *, mode='preview', decision_seconds=
     publish(output / 'plan.json', {'plans': plans, 'products': {k: digest(v) for k, v in products.items()},
                                   'mode': mode, 'decision_seconds': decision_seconds, 'game_seconds': game_seconds,
                                   'runtime': fingerprint, 'workers': workers})
-
     async def match(position, plan):
         async with slots:
             if runtime_fingerprint() != fingerprint:
@@ -167,7 +171,7 @@ async def evaluate(plans, products, output, *, mode='preview', decision_seconds=
                                 game_seconds=game_seconds, work=output / f'game-{plan["index"]:04d}', stop=stop,
                                 on_update=on_game)
             completed[position] = record
-            ordered = [record for _, record in sorted(completed.items())]
+            ordered = [completed[k] for k in sorted(completed)]
             report = {'complete': len(ordered) == len(plans), 'completed': len(ordered), 'planned': len(plans),
                       'mode': mode, 'runtime': fingerprint, 'workers': workers,
                       'scores': {lane['id']: score(ordered, lane['id'], expected=len(plans)) for lane in LANES}}
@@ -176,7 +180,7 @@ async def evaluate(plans, products, output, *, mode='preview', decision_seconds=
                 on_progress(report)
     await gather_owned(match(position, plan) for position, plan in enumerate(plans))
     # Pairing depends on the frozen plan, never on nondeterministic finish order.
-    records = [record for _, record in sorted(completed.items())]
+    records = [completed[k] for k in sorted(completed)]
     scores = {lane['id']: score(records, lane['id'], expected=len(plans)) for lane in LANES}
     for lane, value in scores.items():
         value['teams'] = ['wolf' if r['roles'][next(i for i, p in enumerate(r['lineup']) if p['id'] == lane)] == 'wolf'

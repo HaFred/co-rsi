@@ -2,18 +2,14 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Task-owned legacy Tetris evaluation and learning-delivery requirements."""
 
-import asyncio
 import hashlib
 import json
 import math
-import os
 import shutil
-import time
 from pathlib import Path
 
+from corsi.adapters.targets.games import Game, GameTarget, GameBenchmark
 from corsi.substrate.configuration import fields
-from corsi.substrate.process.supervision import ProcessRun
-from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from examples.artifact_optimization.tasks.tetris_legacy_six.context.tools.tetris_arena.league import (
     LANES,
     RULES,
@@ -41,13 +37,16 @@ def learning_evidence(root, role):
     for path, report in reports:
         losses = report.get("losses") or report.get("loss_history") or []
         checkpoint, policy = path.parent / "model.pt", path.parent / "policy.mjs"
-        if report.get("mode") == "probe" or report.get("complete") is not True:
-            continue
-        if not losses or not isinstance(losses, list):
-            continue
-        if any(type(v) not in (int, float) or not math.isfinite(v) for v in losses):
-            continue
-        if not checkpoint.is_file() or not checkpoint.stat().st_size or not policy.is_file():
+        if (
+            report.get("mode") == "probe"
+            or report.get("complete") is not True
+            or not losses
+            or not isinstance(losses, list)
+            or any(type(v) not in (int, float) or not math.isfinite(v) for v in losses)
+            or not checkpoint.is_file()
+            or not checkpoint.stat().st_size
+            or not policy.is_file()
+        ):
             continue
         if role == "distillation" and not report.get("examples"):
             continue
@@ -55,9 +54,12 @@ def learning_evidence(root, role):
             continue
         digest = hashlib.sha256(policy.read_bytes()).hexdigest()
         for probe, value in reports:
-            if value.get("mode") != "probe" or value.get("complete") is not True:
-                continue
-            if value.get("episodes") and value.get("policy_sha256") == digest:
+            if (
+                value.get("mode") == "probe"
+                and value.get("complete") is True
+                and value.get("episodes")
+                and value.get("policy_sha256") == digest
+            ):
                 return dict(
                     required=True,
                     passed=True,
@@ -77,100 +79,62 @@ def learning_evidence(root, role):
     )
 
 
-class Target:
-    retry_safe = True
-    execution_timeout = 180
+class TetrisGame(Game):
+    game_id = 'tetris'
 
-    def __init__(self):
-        self.directory = None
+    def prepare(self, workspace, evidence, public_input, rules):
+        plan = public_input.get('optimization_group') or dict(seed=public_input.get('seed', 17), order=list(LANES))
+        order = plan['order']
+        if len(order) != 6 or set(order) != set(LANES):
+            raise ValueError('Tetris requires the six declared players')
+        tools = workspace / 'context/tools'
+        for source, name in [(tools / 'tetris_arena/arena.mjs', 'arena.mjs'),
+            (tools / 'tetris_battle/policy-host.mjs', 'policy-host.mjs'),
+            (workspace / 'context/game/engine.js', 'engine.mjs')]:
+            shutil.copyfile(source, evidence / name)
+        seed = self.world_seed(public_input)
+        request = dict(seed=seed, roster=[dict(id=r,
+            source=(workspace / f'agents/{r}/policy.mjs').read_text(encoding='utf-8')) for r in order],
+            training=True, **dict(RULES, **rules))
+        return ['node', str(evidence / 'arena.mjs')], request
+
+    def finish(self, game, request, evidence):
+        record = game['record']
+        end = record['durationTicks']
+        if set(game['eliminations']) != {p['id'] for p in request['roster']} or record['seed'] != request['seed']:
+            raise ValueError('Tetris result identity mismatch')
+        if not game['invalid'] and not record['result']['finished'] and end != request['maxTicks']:
+            raise ValueError('Truncated Tetris match')
+        scores = None if game['invalid'] else standings(end, game['eliminations'], record['result']['winnerId'])
+        (evidence / 'replay.json').write_text(json.dumps(game), encoding='utf-8')
+        return dict(standings=scores, invalid=game['invalid'], replay=str(evidence / 'replay.json'),
+            duration_ticks=end, complete=not bool(game['invalid']))
+
+    def practice(self, workspace, evidence, source, role, seed, order, ticks):
+        result = self.run(workspace, evidence, dict(seed=seed, optimization_group=dict(seed=seed, order=order)), dict(maxTicks=ticks), policy_override={role: source})
+        replay = json.loads((evidence / 'replay.json').read_bytes())
+        decisions = [dict(tick=d['tick'], observation=d['snapshot'],
+            action_space=dict(type='discrete', actions=d['actions']), action=dict(index=d['index']),
+            fault=d.get('error'), snapshot=d['snapshot'], actions=d['actions'], index=d['index'])
+            for d in replay['decisions'] if d['player'] == role and 'snapshot' in d]
+        return dict(schema_version=1, game_id=self.game_id, complete=result['complete'], role=role,
+            seat=order.index(role), seed=seed, duration_ticks=result['duration_ticks'],
+            standing=(result['standings'] or {}).get(role), decisions=decisions,
+            policy_sha256=hashlib.sha256(source.encode()).hexdigest(), lifecycle=result['lifecycle'])
+
+
+class Target(GameTarget):
+    game_type = TetrisGame
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
         return fields(config, {})
 
-    @classmethod
-    def from_runtime(cls, config, runtime):
-        value = cls()
-        value.directory = Path(runtime["directory"])
-        return value
 
-    def execute(self, snapshot_id, task, *, timeout):
-        started = time.monotonic()
-        plan = task.public_input["optimization_group"]
-        order = plan["order"]
-        if len(order) != 6 or set(order) != set(LANES):
-            raise ValueError("This legacy Tetris task requires the six original players")
-        store = SnapshotStore(
-            self.directory, FileRules(lambda _: True, "tetris-task"), create=False
-        )
-        key = hashlib.sha256((snapshot_id + task.content_id).encode()).hexdigest()
-        evidence = self.directory / "task-evidence" / key
-        evidence.mkdir(parents=True, exist_ok=True)
-        with store.materialize(store.load(snapshot_id)) as workspace:
-            tools = workspace / "context/tools"
-            for source, name in [
-                (tools / "tetris_arena/arena.mjs", "arena.mjs"),
-                (tools / "tetris_battle/policy-host.mjs", "policy-host.mjs"),
-                (workspace / "context/game/engine.js", "engine.mjs"),
-            ]:
-                shutil.copyfile(source, evidence / name)
-            payload = dict(
-                seed=plan["seed"],
-                roster=[
-                    dict(id=name, source=(workspace / f"agents/{name}/policy.mjs").read_text())
-                    for name in order
-                ],
-                **RULES,
-            )
-        run = ProcessRun()
-        stdout, stderr = asyncio.run(
-            run.execute(
-                ["node", str(evidence / "arena.mjs")],
-                json.dumps(payload).encode(),
-                cwd=evidence,
-                env=dict(os.environ),
-                timeout=min(timeout, 180),
-                output_limit=32 * 1024 * 1024,
-                fail_on_output_limit=True,
-            )
-        )
-        (evidence / "stderr.txt").write_bytes(stderr)
-        if run.process.returncode or not run.state.get("scope_closed"):
-            raise RuntimeError("Arena process failed or shutdown is unverified")
-        game = json.loads(stdout)
-        (evidence / "replay.json").write_bytes(stdout)
-        record = game["record"]
-        end = record["durationTicks"]
-        if set(game["eliminations"]) != set(order):
-            raise ValueError("Arena returned a different roster")
-        if not game["invalid"] and not record["result"]["finished"] and end != RULES["maxTicks"]:
-            raise ValueError("Arena stopped before terminal state or safety cap")
-        scores = (
-            None
-            if game["invalid"]
-            else standings(end, game["eliminations"], record["result"]["winnerId"])
-        )
-        (evidence / "summary.json").write_text(
-            json.dumps(
-                dict(
-                    plan=plan,
-                    snapshot=snapshot_id,
-                    standings=scores,
-                    invalid=game["invalid"],
-                    lifecycle=run.state,
-                )
-            )
-        )
-        return dict(
-            status="failed" if game["invalid"] else "completed",
-            output=dict(
-                standings=scores, invalid=game["invalid"], replay=str(evidence / "replay.json")
-            ),
-            elapsed=time.monotonic() - started,
-        )
-
-
-class Benchmark:
+class Benchmark(GameBenchmark):
+    test_players = tuple(LANES)
+    validation_seeds = (101, 211, 307)
+    test_seeds = (1009, 2017, 3011)
     retry_safe = True
     grading_timeout = 10
     grader_id, runtime_id = "legacy-tetris-rank-survival-v1", "legacy-tetris-18000ticks-100ms-v1"
@@ -178,32 +142,11 @@ class Benchmark:
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
-        return fields(config, {})
+        return cls.normalize_game_config(config, lambda value: fields(value, {}))
 
     @classmethod
     def prepare(cls, config, context):
-        return dict(
-            schema_version=1,
-            tasks=[
-                dict(
-                    task_id="tetris-" + split,
-                    content_id="tetris-legacy-v1-" + split,
-                    split=split,
-                    public_input={},
-                )
-                for split in ("train", "val")
-            ],
-            public_artifacts=[],
-            private_artifacts=[],
-            conditions=dict(
-                grader_id=cls.grader_id,
-                runtime_id=cls.runtime_id,
-                metrics=METRICS,
-                failure_scores=FAILURE,
-                execution=dict(rules=RULES),
-                grading={},
-            ),
-        )
+        return cls.prepare_configured('tetris', 'tetris-legacy-v1', config, lambda value: (fields(value, {}), RULES)[1])
 
     @classmethod
     def from_runtime(cls, config, runtime):
