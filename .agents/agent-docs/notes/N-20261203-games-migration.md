@@ -7,6 +7,7 @@ author_email: yongkang_guo@pku.edu.cn
 modules: [werewolf-arena, rsi-lab, operator-library, run-entry]
 files:
 - examples/tank_arena/recipe.yaml
+- examples/kitchen_coop/recipe.yaml
 - examples/tetris_group/recipe.yaml
 - examples/werewolf_arena/task/recipe.yaml
 - tests/integration/test_game_interface.py
@@ -48,3 +49,9 @@ PR #11 的初始完整候选 0cab1c5 新增 18442 行，超过 15000 行门禁�
 按 CodeCheck 报告手动拆分长行与条件、规范构建脚本命名并显式初始化 Target 状态。CLI 的 JSON 标准输出保持协议用途，使用显式流写入和刷新；目录只读打开仍保持原 flags，补充 mode 参数。没有运行本地静态检查或格式化工具。修订后共享接口、回放完整性、私有练习/留证、真实 Landlock 边界和用量最小组 20 passed、2 deselected（21.01 秒）。AI 审查因 117 个文件、6516 行超过服务范围跳过，不作为审查通过证据；本地按 corsi-review 阅读修订调用链与原验证。
 
 第二轮 CI 汇总为 4 failed、2695 passed、16 skipped。修复狼人杀误用正式版不存在的公共会话模块，恢复案例内 LiteAgent/Codex 会话及实现指纹；原生历史隔离与取消 2 passed（101.13 秒）。同步角色目录可编辑范围、私有 Worker 配置的断言，并为模拟安装补齐回放模块。发现并修正启动时未经配方过滤的方法 manifest 被二次合入的问题，生成配置到启动及两种游戏 CLI 3 passed（11.66 秒）；另外两个角色/安装单例已通过。JSON 协议改为复用 progress_logger 的独立流，保持纯 JSON 和逐行刷新；未屏蔽检查规则。
+
+## 合作厨房后续接入
+
+本批在共享接口及三类游戏之上接入 local-kitchen-v2，恢复四类模板目录、厨房规则与地图、私有练习、团队评分和专项测试。复用完整候选 0cab1c5 中已验证的实现，不重新实现引擎。关联 Issue #25，依赖共享能力 PR #11；未进行实网模型或官方逐拍一致性验收。
+
+共享能力 PR #11 已在正式 develop 合入（7c60530）；其最终远端 UT 2699 passed、16 skipped，CodeCheck/规模/合规/Issue 门禁全部通过。厨房提交已重定位至该正式基线，保留原生会话及启动配置修复。修订共享能力后的厨房适配、私有 JSON、策略超时与中性目标最小衔接组 4 passed、25 deselected（14.59 秒）。

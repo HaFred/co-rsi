@@ -1,6 +1,6 @@
 # 统一游戏任务
 
-坦克、俄罗斯方块和狼人杀共用 `Game` / `GameTarget` / `GameBenchmark`。`Game` 定义描述、准备执行、终局检查和私有练习；`GameTarget` 负责快照物化、受管执行和产物发布；`GameBenchmark` 准备固定任务并承接游戏自己的评分。物理、观察、动作和评分留在游戏实现，不加入通用算子。
+坦克、俄罗斯方块、合作厨房和狼人杀共用 `Game` / `GameTarget` / `GameBenchmark`。`Game` 定义描述、准备执行、终局检查和私有练习；`GameTarget` 负责快照物化、受管执行和产物发布；`GameBenchmark` 准备固定任务并承接游戏自己的评分。物理、观察、动作和评分留在游戏实现，不加入通用算子。
 
 ## 策略与私有测试
 
@@ -15,7 +15,7 @@ Agent 从工作区内的 `context/GAME_API.md`、规则和目标说明开始；�
 ```yaml
 evaluation:
   benchmark:
-    module: examples.tank_arena.task_adapter
+    module: examples.kitchen_coop.task_adapter
     name: Benchmark
     config:
       seed_sets:
@@ -57,5 +57,3 @@ Token 汇总合并框架与原生优化记录并去重。纯本地对局声明�
 | 游戏规则改变 | 对应游戏的规则测试 |
 
 按实际变更选择入口，不为文档整理跑付费模型或完整演进。共享契约集中测试；游戏测试验证物理和评分，不重复模板字段。恢复覆盖关键提交边界，避免把参数笛卡尔积扩成大量相同场景。权限隔离、进程回收、超时和产物身份检查保留。已有运行沿用冻结实现，本指南用于新运行。
-
-合作厨房及其公开规则、地图与引擎由 Issue #25 的后续接入 PR 交付；本批先建立共享接口及三类游戏。文中厨房的数据规模是后续配方的约定，当前官方目录尚不提供厨房模板。

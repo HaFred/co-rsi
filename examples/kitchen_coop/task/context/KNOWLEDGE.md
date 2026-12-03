@@ -1,0 +1,4 @@
+Read context/ACTION_GUIDE.md first for action interfaces, preconditions and observable success checks.
+Read PUBLIC_RULES.md for public reference and LOCAL_RULES.md for local identity and known differences. All four agents cooperate. The generic group method judges each role independently against its frozen parent lineup; multiple roles may be promoted in one round and their own-directory changes composed. Private tests expose own calls and team outcome only. Formal matches use the complete 6300-tick shift, four rotations and shared seeds.
+
+Formal evaluation uses fixed seeds 101/211/307 and fixed four-seat rotations across rounds. Public self-validation seed 17 is mandatory for comparable delivery tests, not a held-out result. Session service supplies a varying suggested training seed each round; forbidden private seeds remain 101/211/307/1009.

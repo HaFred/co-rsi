@@ -22,12 +22,14 @@ def test_algorithm_labels_follow_owned_metadata_without_renaming_ids(tmp_path):
 
 
 
-@pytest.mark.parametrize('game_id', ['tank', 'tetris'])
+@pytest.mark.parametrize('game_id', ['tank', 'tetris', 'kitchen'])
 def test_game_run_and_practice_use_same_public_contract(tmp_path, game_id):
     from examples.tank_arena.task_adapter import TankGame
     from examples.artifact_optimization.tetris_task import TetrisGame
-    game = {'tank':TankGame, 'tetris':TetrisGame}[game_id]()
+    from examples.kitchen_coop.task_adapter import KitchenGame
+    game = {'tank':TankGame, 'tetris':TetrisGame, 'kitchen':KitchenGame}[game_id]()
     workspace = ROOT / ('examples/tank_arena/task' if game_id == 'tank' else
+                        'examples/kitchen_coop/task' if game_id == 'kitchen' else
                         'examples/artifact_optimization/tasks/tetris_legacy_six')
     descriptor = json.loads((workspace / 'context/game.json').read_bytes())
     roles = [p['id'] for p in descriptor['players']]
@@ -134,7 +136,7 @@ def test_split_sizes_can_differ_by_game_but_lists_are_explicit():
 
 
 def test_fixed_group_evaluation_plan_across_rounds():
-    from examples.tank_arena.task_adapter import Benchmark, ROLES
+    from examples.kitchen_coop.task_adapter import Benchmark, ROLES
     from library.common.orchestrators.artifact_group import Orchestrator, _tasks, normalize_config
     plans = []
     class StopAtEvaluation(Exception):
@@ -197,6 +199,7 @@ def test_game_presets_freeze_validation_test_worlds_and_rotations(tmp_path):
     import importlib
     cases = [
         ('examples.tank_arena.task_adapter','examples/tank_arena/task','TankGame',{},[101,211,307],[1009,2017,3011],12),
+        ('examples.kitchen_coop.task_adapter','examples/kitchen_coop/task','KitchenGame',{},[101,211,307],[1009],4),
         ('examples.artifact_optimization.tetris_task','examples/artifact_optimization/tasks/tetris_legacy_six','TetrisGame',{},[101,211,307],[1009,2017,3011],18),
         ('examples.werewolf_arena.task_adapter','examples/werewolf_arena/task','WerewolfGame',{'cohorts':1},[101],[1009],6),
     ]

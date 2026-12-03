@@ -1,0 +1,1652 @@
+{
+  "schema_version": "agx.kitchen.mapdata.v1",
+  "map_id": "ferry",
+  "name": {
+    "zh": "渡轮厨房",
+    "en": "Ferry"
+  },
+  "units": {
+    "position": "tile",
+    "time": "tick",
+    "tick_seconds": 0.1,
+    "facing": "radian"
+  },
+  "coordinates": {
+    "origin": "top-left tile corner / 左上角格子顶点",
+    "x": "right / 向右",
+    "y": "down / 向下",
+    "indexing": "rows[y][x]; masks[y,x]",
+    "tile_center": "[x+0.5,y+0.5]",
+    "facing": "0 = +x; pi/2 = +y"
+  },
+  "width": 15,
+  "height": 11,
+  "rows": [
+    "CTCOCMCLCSCRCCC",
+    "C.............P",
+    "B.............P",
+    "B....CCBCC....C",
+    "C.............X",
+    "C=============C",
+    "C.............C",
+    "H....CHHHC....Y",
+    "H.............W",
+    "C.............U",
+    "CXCCCCCCCCCCCCC"
+  ],
+  "tiles": [
+    {
+      "x": 0,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "code": "T",
+      "type": "crate",
+      "ingredient": "tomato"
+    },
+    {
+      "x": 2,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 3,
+      "y": 0,
+      "code": "O",
+      "type": "crate",
+      "ingredient": "onion"
+    },
+    {
+      "x": 4,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "code": "M",
+      "type": "crate",
+      "ingredient": "mushroom"
+    },
+    {
+      "x": 6,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 7,
+      "y": 0,
+      "code": "L",
+      "type": "crate",
+      "ingredient": "cabbage"
+    },
+    {
+      "x": 8,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "code": "S",
+      "type": "crate",
+      "ingredient": "shrimp"
+    },
+    {
+      "x": 10,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 11,
+      "y": 0,
+      "code": "R",
+      "type": "crate",
+      "ingredient": "rice"
+    },
+    {
+      "x": 12,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 13,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 14,
+      "y": 0,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 0,
+      "y": 1,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 1,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 1,
+      "code": "P",
+      "type": "pass"
+    },
+    {
+      "x": 0,
+      "y": 2,
+      "code": "B",
+      "type": "board"
+    },
+    {
+      "x": 1,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 2,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 2,
+      "code": "P",
+      "type": "pass"
+    },
+    {
+      "x": 0,
+      "y": 3,
+      "code": "B",
+      "type": "board"
+    },
+    {
+      "x": 1,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 3,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 6,
+      "y": 3,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 7,
+      "y": 3,
+      "code": "B",
+      "type": "board"
+    },
+    {
+      "x": 8,
+      "y": 3,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 10,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 3,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 3,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 0,
+      "y": 4,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 4,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 4,
+      "code": "X",
+      "type": "bin"
+    },
+    {
+      "x": 0,
+      "y": 5,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 2,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 3,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 4,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 5,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 6,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 7,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 8,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 9,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 10,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 11,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 12,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 13,
+      "y": 5,
+      "code": "=",
+      "type": "hatch"
+    },
+    {
+      "x": 14,
+      "y": 5,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 0,
+      "y": 6,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 6,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 6,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 0,
+      "y": 7,
+      "code": "H",
+      "type": "stove"
+    },
+    {
+      "x": 1,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 7,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 6,
+      "y": 7,
+      "code": "H",
+      "type": "stove"
+    },
+    {
+      "x": 7,
+      "y": 7,
+      "code": "H",
+      "type": "stove"
+    },
+    {
+      "x": 8,
+      "y": 7,
+      "code": "H",
+      "type": "stove"
+    },
+    {
+      "x": 9,
+      "y": 7,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 10,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 7,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 7,
+      "code": "Y",
+      "type": "rack"
+    },
+    {
+      "x": 0,
+      "y": 8,
+      "code": "H",
+      "type": "stove"
+    },
+    {
+      "x": 1,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "code": "W",
+      "type": "sink"
+    },
+    {
+      "x": 0,
+      "y": 9,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 2,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 3,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 4,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 5,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 6,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 7,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 8,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 9,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 10,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 13,
+      "y": 9,
+      "code": ".",
+      "type": "floor"
+    },
+    {
+      "x": 14,
+      "y": 9,
+      "code": "U",
+      "type": "return"
+    },
+    {
+      "x": 0,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 1,
+      "y": 10,
+      "code": "X",
+      "type": "bin"
+    },
+    {
+      "x": 2,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 3,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 4,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 5,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 6,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 7,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 8,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 9,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 10,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 12,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 13,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    },
+    {
+      "x": 14,
+      "y": 10,
+      "code": "C",
+      "type": "counter"
+    }
+  ],
+  "walkable_open": [
+    [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  ],
+  "walkable_closed": [
+    [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ],
+    [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  ],
+  "spawns": [
+    [
+      3.5,
+      1.5
+    ],
+    [
+      11.5,
+      2.5
+    ],
+    [
+      3.5,
+      8.5
+    ],
+    [
+      11.5,
+      8.5
+    ]
+  ],
+  "initial_items": [
+    {
+      "kind": "pot",
+      "at": [
+        6,
+        7
+      ]
+    },
+    {
+      "kind": "pot",
+      "at": [
+        7,
+        7
+      ]
+    },
+    {
+      "kind": "pot",
+      "at": [
+        0,
+        7
+      ]
+    },
+    {
+      "kind": "pan",
+      "at": [
+        8,
+        7
+      ]
+    },
+    {
+      "kind": "pan",
+      "at": [
+        0,
+        8
+      ]
+    },
+    {
+      "kind": "extinguisher",
+      "at": [
+        14,
+        6
+      ]
+    },
+    {
+      "kind": "plate",
+      "rack": [
+        14,
+        7
+      ]
+    },
+    {
+      "kind": "plate",
+      "rack": [
+        14,
+        7
+      ]
+    },
+    {
+      "kind": "plate",
+      "rack": [
+        14,
+        7
+      ]
+    },
+    {
+      "kind": "plate",
+      "rack": [
+        14,
+        7
+      ]
+    },
+    {
+      "kind": "plate",
+      "rack": [
+        14,
+        7
+      ]
+    }
+  ],
+  "sink_rack_pairs": {
+    "14,8": "14,7"
+  },
+  "return_tile": [
+    14,
+    9
+  ],
+  "hatch": {
+    "row": 5,
+    "period": 500,
+    "open_ticks": 300
+  },
+  "duration_ticks": 2400,
+  "order_interval_ticks": 140,
+  "max_active_orders": 5,
+  "recipe_choices": [
+    "garden_salad",
+    "tomato_soup",
+    "onion_mushroom_soup",
+    "shrimp_rice",
+    "harbor_platter"
+  ],
+  "stars": [
+    300,
+    600,
+    1080
+  ],
+  "recipes": {
+    "garden_salad": {
+      "name": "田园沙拉",
+      "components": [
+        "cabbage:chopped",
+        "tomato:chopped"
+      ],
+      "base": 20,
+      "patience_ticks": 700
+    },
+    "tomato_soup": {
+      "name": "番茄浓汤",
+      "components": [
+        "tomato_soup"
+      ],
+      "base": 25,
+      "patience_ticks": 900
+    },
+    "onion_mushroom_soup": {
+      "name": "洋葱蘑菇汤",
+      "components": [
+        "onion_mushroom_soup"
+      ],
+      "base": 30,
+      "patience_ticks": 950
+    },
+    "shrimp_rice": {
+      "name": "香煎虾饭",
+      "components": [
+        "rice:cooked",
+        "shrimp:fried"
+      ],
+      "base": 35,
+      "patience_ticks": 1100
+    },
+    "harbor_platter": {
+      "name": "港湾拼盘",
+      "components": [
+        "cabbage:chopped",
+        "rice:cooked",
+        "shrimp:fried"
+      ],
+      "base": 45,
+      "patience_ticks": 1300
+    }
+  },
+  "recipe_names_en": {
+    "garden_salad": "Garden salad",
+    "tomato_soup": "Tomato soup",
+    "onion_mushroom_soup": "Onion and mushroom soup",
+    "shrimp_rice": "Shrimp rice",
+    "harbor_platter": "Harbor platter"
+  },
+  "component_recipes": {
+    "tomato_soup": {
+      "vessel": "pot",
+      "ingredients": {
+        "tomato:chopped": 3
+      }
+    },
+    "onion_mushroom_soup": {
+      "vessel": "pot",
+      "ingredients": {
+        "onion:chopped": 2,
+        "mushroom:chopped": 1
+      }
+    },
+    "rice:cooked": {
+      "vessel": "pot",
+      "ingredients": {
+        "rice:raw": 1
+      }
+    },
+    "shrimp:fried": {
+      "vessel": "pan",
+      "ingredients": {
+        "shrimp:chopped": 1
+      }
+    }
+  },
+  "timing_units": {
+    "SOUP_VEG_TICKS": "tick per soup ingredient",
+    "RICE_TICKS": "tick",
+    "CHOP_TICKS": "use ticks per ingredient",
+    "WASH_TICKS": "use ticks per plate",
+    "PAN_FRY": "tick",
+    "POT_WARN": "tick after done",
+    "POT_BURN": "tick after done",
+    "PAN_WARN": "tick after done",
+    "PAN_BURN": "tick after done",
+    "FIRE_SPREAD_TICKS": "tick",
+    "DINING_TICKS": "tick",
+    "BELT_PERIOD": "tick",
+    "TICK_HZ": "Hz"
+  },
+  "timing": {
+    "TICK_HZ": 10,
+    "CHOP_TICKS": 25,
+    "WASH_TICKS": 25,
+    "SOUP_VEG_TICKS": 60,
+    "RICE_TICKS": 80,
+    "PAN_FRY": 50,
+    "POT_WARN": 100,
+    "POT_BURN": 160,
+    "PAN_WARN": 80,
+    "PAN_BURN": 120,
+    "FIRE_SPREAD_TICKS": 40,
+    "DINING_TICKS": 100,
+    "BELT_PERIOD": 10
+  },
+  "scoring": {
+    "EXPIRY_PENALTY": 10,
+    "TIP_RATE": 0.3,
+    "MAX_STREAK": 4
+  }
+}

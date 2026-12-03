@@ -1,0 +1,35 @@
+{
+  "objective": "Improve shared team completion with autonomous method selection. No prescribed algorithms, roles or signal codes.",
+  "mode": "joint",
+  "num_agents": 4,
+  "agents": [
+    {
+      "id": "player_1",
+      "objective_file": "context/OBJECTIVE.md",
+      "editable": [
+        "agents/player_1/**"
+      ]
+    },
+    {
+      "id": "player_2",
+      "objective_file": "context/OBJECTIVE.md",
+      "editable": [
+        "agents/player_2/**"
+      ]
+    },
+    {
+      "id": "player_3",
+      "objective_file": "context/OBJECTIVE.md",
+      "editable": [
+        "agents/player_3/**"
+      ]
+    },
+    {
+      "id": "player_4",
+      "objective_file": "context/OBJECTIVE.md",
+      "editable": [
+        "agents/player_4/**"
+      ]
+    }
+  ]
+}
