@@ -171,6 +171,40 @@ def _validate(config, workers, patch, directory, overrides=()):
     return changes
 
 
+def configuration(directory, *, revisions=None):
+    """Read effective Recipe configuration at an inspected revision snapshot.
+
+    Pass revisions returned by inspect to preserve the reader's watermark.
+    With no snapshot, inspect captures current requests under the control lock.
+    This never publishes a request or changes the experiment Archive.
+    """
+    directory, identity = locate(directory)
+    if revisions is None:
+        revisions = inspect(directory)["revisions"]
+    config, _, _ = _effective(identity, revisions)
+    return config
+
+
+def preview(directory, patch, *, expected_revision=None):
+    """Validate a patch and return before/after configuration without publishing.
+
+    The returned revision is captured under the same control lock as validation.
+    Submit must still use expected_revision: a preview does not reserve a revision.
+    Only the control directory/lock may be created; no request or Archive fact is written.
+    """
+    directory, identity = locate(directory)
+    root = control_directory(directory)
+    root.mkdir(exist_ok=True)
+    with FileLock(root / "control.lock"):
+        revisions = requests(directory)
+        if expected_revision is not None and expected_revision != len(revisions):
+            raise ValueError("Hotfix revision changed; inspect current revisions and retry")
+        before, workers, overrides = _effective(identity, revisions)
+        changes = _validate(copy.deepcopy(before), workers, patch, directory, overrides)
+        after, _, _ = _effective(identity, [*revisions, dict(changes=changes)])
+        return dict(revision=len(revisions), before=before, after=after, changes=changes)
+
+
 def submit(directory, patch, *, reason="", expected_revision=None):
     """Enqueue a validated patch. Invalid patches publish no request or Archive facts."""
     directory, identity = locate(directory)

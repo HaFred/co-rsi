@@ -96,6 +96,7 @@ def builtin_registry() -> OperatorRegistry:
         ("rollout", "full_or_random_sampler", "FullOrRandomSampler"),
         ("diagnose", "raw_passthrough", "RawPassthrough"),
         ("optimize", "direct_llm_patch", "DirectLLMPatch"),
+        ("optimize", "meta_prompt_repair", "MetaPromptRepair"),
         ("optimize", "agentic_mutator", "AgenticMutator"),
         ("filter", "resource_guard", "ResourceGuard"),
         ("gate", "simple_hillclimb_gate", "SimpleHillclimbGate"),

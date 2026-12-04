@@ -68,3 +68,7 @@ Worker 容器连接修订使用独立的本地 Broker 策略，需具备现有�
 数据集、Scope、Target、被演进的 Harness、评分条件、价格表和既有产物不能通过热修复修改。已终态运行不能追加修订，需要从已有版本或检查点另开运行。
 
 升级前已启动、且运行代码中没有本功能的进程不会消费热修复请求。需要先使用包含本功能的运行代码恢复；若运行冻结了旧源码，则从已有候选或检查点另开运行。
+
+需要自动监视停滞或异常并提交受限的小范围修订时，见 [Meta Agent](meta-agent.md)。
+
+Python 读者可用 `corsi.run.hotfix.configuration(RUN, revisions=inspect(RUN)["revisions"])` 在已读取的修订水位解析有效配置。`preview(RUN, PATCH, expected_revision=N)` 返回同一水位的 `before`、`after` 和规范化 `changes`，不发布请求或 Archive 记录；它可能创建控制锁。预览不预留修订，实际提交仍须使用 `submit(..., expected_revision=N)`，并接受终态和并发修订校验。
