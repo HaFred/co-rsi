@@ -136,7 +136,7 @@ def test_pi_fixed_target_reads_each_snapshot_extension(tmp_path, pi):
 
 
 def test_pi_bad_extension_stops_before_model(tmp_path, pi):
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
 
     broker, config = pi
     target, task, (snapshot,) = _target(tmp_path, config, [{

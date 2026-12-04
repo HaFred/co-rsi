@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Fixed CANNBench operator: source seed -> cannforge delivery -> platform Gate."""
 
@@ -12,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from corsi.adapters.benchmarks.cannbench.benchmark import locate_tasks
+from adapters.benchmarks.cannbench.benchmark import locate_tasks
 from corsi.adapters.shared.project_bundle import unpack
 from examples.cannbench_operator.gate import DEFAULT_MIN_RELATIVE_GAIN
 
@@ -24,7 +23,7 @@ def prepare_seed(
     project, destination, *, dataset_root, operator, knowledge_dir=None, optimization_flow="default"
 ):
     """Copy reproducible source, excluding stale binaries, and freeze public specs."""
-    from corsi.adapters.benchmarks.cannbench.benchmark import scan_operators
+    from adapters.benchmarks.cannbench.benchmark import scan_operators
     known = {r["task_id"] for r in scan_operators(dataset_root)}
     if operator not in known:
         raise ValueError("Unknown operator")
@@ -92,7 +91,8 @@ def build_recipe(
     min_relative_gain=0.015,
     total_timeout=10800,
     agent_execution="local",
-    agent_command="jiuwenswarm-process",
+    agent_command=None,
+    agent_backend="workswarm",
     agent_uid=None,
     skills_root="",
     resource_root="",
@@ -144,16 +144,16 @@ def build_recipe(
                 ),
             ),
         )
-        operators["diagnose"]["config"].update(session_service=None, benchmark_measurement=False)
+        operators["diagnose"]["config"]["benchmark_tools"] = []
         operators["diagnose"]["use"] = "artifact_joint_agent_diagnoser"
         operators["diagnose"]["config"]["objective"] = (
             "Read context/DIAGNOSIS.md; compare ALL selected parents and public feedback jointly, "
             "then deliver one structured direction and verification plan for every branch slot."
         )
-        operators["optimize"]["config"]["session_service"]["name"] = "CANNPublicValidationSession"
-        operators["optimize"]["config"]["session_service"]["config"].update(
-            probe_total_timeout=agent_timeout, probe_timeout=min(600, agent_timeout)
-        )
+        operators["optimize"]["config"]["benchmark_tools"] = [
+            "profile", "compare_sources", "validate_public",
+        ]
+        operators["filter"]["config"]["parameters"] = {"validation": "public"}
         operators["gate"]["config"] = dict(
             function=dict(module="examples.cannbench_operator.gate", name="admit_exploration")
         )
@@ -166,8 +166,15 @@ def build_recipe(
         )
     for stage, timeout, selected_model in agent_stages:
         options = operators[stage].setdefault("config", {})
-        options.update(agent=dict(backend="workswarm", command=agent_command, model=selected_model,
-                                  args=["--timeout", str(timeout)]), timeout=timeout)
+        options.update(
+            agent=dict(
+                backend=agent_backend,
+                command=agent_command or "",
+                model=selected_model,
+                args=["--timeout", str(timeout)] if agent_backend == "workswarm" else [],
+            ),
+            timeout=timeout,
+        )
         if agent_uid is not None:
             options["workspace_uid"] = agent_uid
     if parallel:
@@ -236,8 +243,8 @@ def build_recipe(
     if parallel:
         evaluation.setdefault("device_selection", dict(policy="least_busy", devices="auto"))
     profile = profiling or {}
-    benchmark = dict(dataset_root=str(Path(dataset_root).resolve()), operators=[operator],
-                     train=1, val=1, test=0, mode="official", eval=evaluation, profiling=profile)
+    benchmark = dict(dataset_root=str(Path(dataset_root).resolve()), operator=operator,
+                     mode="official", eval=evaluation, profiling=profile)
     config = dict(
         schema_version=1,
         name="cannbench-source-product",
@@ -280,11 +287,7 @@ def build_recipe(
             max_retries=0,
         ),
         evaluation=dict(
-            benchmark=impl(
-                "corsi.adapters.benchmarks.cannbench.product",
-                "CannBenchProductBenchmark",
-                **benchmark,
-            ),
+            benchmark=dict(use="cannbench", variant="fixed-operator", config=benchmark),
             primary_metric="score",
             execution_timeout=60,
             grading_timeout=evaluation["timeout"],
@@ -331,7 +334,10 @@ def main(argv=None):
     parser.add_argument("--model", default="")
     parser.add_argument("--image", default="rsi-cannbench:clean")
     parser.add_argument("--agent-execution", choices=("local",), default="local")
-    parser.add_argument("--agent-command", default="jiuwenswarm-process")
+    parser.add_argument("--agent-command")
+    parser.add_argument(
+        "--agent-backend", choices=("workswarm", "codex", "pi"), default="workswarm"
+    )
     parser.add_argument("--agent-uid", type=int)
     parser.add_argument("--skills-root", default="")
     parser.add_argument(
@@ -396,6 +402,7 @@ def main(argv=None):
             total_timeout=args.total_timeout,
             agent_execution=args.agent_execution,
             agent_command=args.agent_command,
+            agent_backend=args.agent_backend,
             agent_uid=args.agent_uid,
             skills_root=args.skills_root,
             # Validate and consume the frozen local copy rather than

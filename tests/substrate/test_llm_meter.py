@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """S_06 normalization, replay, budgets and release callback integration."""
 
@@ -489,7 +488,7 @@ def test_archive_usage_write_is_idempotent_across_recorder_instances(tmp_path):
 
 
 def test_failed_external_target_usage_is_kept():
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from tests.support.evaluation import run, setup
 
     evaluator, target, _, _ = setup()

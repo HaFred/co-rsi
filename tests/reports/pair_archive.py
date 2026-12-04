@@ -1,29 +1,15 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared test components for pair archive."""
 
 import pytest
 
-from corsi.run.experiment_run import execute
-from tests.run.experiment_configurations import write_config
-from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
+from tests.reports.pair_conditions import config, prepared
 
 
 @pytest.fixture(name="pair")
-def pair(tmp_path, monkeypatch, local_component_checks):
-    install_synthetic_benchmark(monkeypatch)
-    for key, value in dict(
-        OPENAI_API_KEY="offline-fixture",
-        MODEL_NAME="offline",
-        WORKER_MODEL_NAME="offline",
-        OPENAI_BASE_URL="https://example.invalid/v1",
-    ).items():
-        monkeypatch.setenv(key, value)
-    paths = []
-    for case, attempts in (("baseline", 0), ("candidate", None)):
-        config = tmp_path / f"{case}.yaml"
-        write_config(config, mode="baseline" if attempts == 0 else "evolution", dataset="sampled")
-        root = tmp_path / case
-        execute(root, config=config, prepare_only=True, offline=True)
-        paths.append(root)
-    return paths
+def pair(tmp_path):
+    resources = {"skills/main/SKILL.md": b"Fixed skill"}
+    return [
+        prepared(tmp_path / case, config(name=case, attempts=attempts), resources=resources)
+        for case, attempts in (("baseline", 0), ("candidate", 1))
+    ]

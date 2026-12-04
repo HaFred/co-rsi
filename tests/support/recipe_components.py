@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Importable components for Recipe behavior and real-process recovery tests."""
 
@@ -7,8 +6,9 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from corsi.contracts.benchmark import AdapterError
 from corsi.substrate.configuration import fields
-from corsi.substrate.evaluation.evaluator import AdapterError
+from tests.support.benchmark import prepare_benchmark
 
 
 class Target:
@@ -46,7 +46,7 @@ class Benchmark:
     failure_scores = None
 
     @classmethod
-    def normalize_config(cls, config, *, base_dir):
+    def resolve_config(cls, config, *, base_dir):
         result = fields(config, dict(log=None, failures=0, invalid=False, delay=0))
         if result["log"] is not None:
             result["log"] = str((base_dir / result["log"]).resolve())
@@ -66,9 +66,9 @@ class Benchmark:
             raise AdapterError("temporary preparation failure", retryable=True)
         public = context.write_json("public/input.json", {"value": 1})
         private = context.write_json("private/answer.json", {"answer": 1})
-        return dict(
-            schema_version=1,
-            tasks=[
+        return prepare_benchmark(
+            cls,
+            [
                 dict(
                     task_id=split,
                     content_id="content-" + split,
@@ -77,29 +77,19 @@ class Benchmark:
                 )
                 for split in ("train", "val", "test")
             ],
-            public_artifacts=[public],
-            private_artifacts=[private],
-            conditions=dict(
-                grader_id=cls.grader_id,
-                runtime_id=cls.runtime_id,
-                metrics=cls.metrics,
-                failure_scores=None,
-                execution={},
-                grading={"answer": private},
-            ),
+            public=[public],
+            private=[private],
+            grading={"answer": private},
         )
 
     @classmethod
-    def from_runtime(cls, config, runtime):
-        if not (runtime["private_artifacts"]):
+    def create(cls, prepared, context):
+        if not (prepared["private_artifacts"]):
             raise AssertionError
         return cls()
 
     def grade(self, task, output, *, timeout):
-        return {"score": output["output"]}
-
-    def aggregate(self, scores):
-        return {"score": sum(item["score"] for item in scores) / len(scores)}
+        return dict(scores={"score": output["payload"]}, artifacts=[])
 
 
 class Usage:

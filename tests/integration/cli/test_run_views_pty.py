@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Resume eight real evaluation items through the CLI and RSI Lab router."""
 
@@ -14,10 +13,10 @@ import time
 import pytest
 import yaml
 
+from corsi.contracts.benchmark import AdapterError
 from tests.plugins.rsi_lab.api_module import PLUGIN, load
 from tests.support.paths import PROJECT
 from tests.support.recipe import make_config
-from corsi.substrate.evaluation.evaluator import AdapterError
 from tests.support.recipe_components import Benchmark
 
 
@@ -78,7 +77,9 @@ def test_live_run_views_resume_counts(tmp_path, monkeypatch, repetitions):
     monkeypatch.setattr(core, "_docker_bin", lambda: None)
 
     def archive():
-        return {path.relative_to(run): path.read_bytes() for path in run.rglob("*") if path.is_file()}
+        return {
+            path.relative_to(run): path.read_bytes() for path in run.rglob("*") if path.is_file()
+        }
 
     def detail(*, evidence=None):
         result = api.dispatch("GET", "/api/run", dict(root=str(root), name="slow"))
@@ -89,7 +90,9 @@ def test_live_run_views_resume_counts(tmp_path, monkeypatch, repetitions):
 
     expected = (2, 9, 1) if repetitions == 3 else (3, 3, 0)
     interrupted_at = b"9/24" if repetitions == 3 else b"3/8"
-    code, out, terminal = _run_in_terminal(args + ["--recipe", str(recipe)], interrupt_at=interrupted_at)
+    code, out, terminal = _run_in_terminal(
+        args + ["--recipe", str(recipe)], interrupt_at=interrupted_at
+    )
     (tmp_path / "interrupted.stderr").write_bytes(terminal)
     assert code == -9 and not out, terminal
     assert b"\r\x1b[2K" in terminal and b"0/8" in terminal
@@ -104,7 +107,8 @@ def test_live_run_views_resume_counts(tmp_path, monkeypatch, repetitions):
     assert code == 0, terminal
     assert json.loads(out)["reason"] == "attempt_limit"
     end = b"7/8" if repetitions == 3 else b"8/8"
-    assert terminal.index(interrupted_at) < terminal.index(end) < terminal.index("编排结束".encode())
+    finished = terminal.index("编排结束".encode())
+    assert terminal.index(interrupted_at) < terminal.index(end) < finished
     assert b"0/8" not in terminal and b"unmetered" not in terminal
     final = (7, 23, 1) if repetitions == 3 else (8, 8, 0)
     if repetitions == 3:
@@ -178,4 +182,5 @@ class MixedSlowGrader(SlowGrader):
         time.sleep(0.25)
         if task.task_id == "val-2" and task.repetition == 2:
             raise AdapterError("fixture grading failure")
-        return {"score": 0 if task.task_id == "val-0" else output["output"]}
+        return dict(scores={"score": 0 if task.task_id == "val-0" else output["payload"]},
+                    artifacts=[])

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Targeted probe projection, request boundaries and trusted profiler adapter."""
 
@@ -9,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from corsi.adapters.benchmarks.cannbench.profile_summary import (
+from adapters.benchmarks.cannbench.measurements.profile_summary import (
     public_measurement,
     select_representatives,
     summarize,
 )
-from corsi.adapters.benchmarks.cannbench.profiling import validate_request
+from adapters.benchmarks.cannbench.measurements.profiling import validate_request
 
 
 def test_metric_projection_step_timing_and_request_boundaries(tmp_path, monkeypatch):
@@ -89,12 +88,12 @@ def test_metric_projection_step_timing_and_request_boundaries(tmp_path, monkeypa
 
 @pytest.mark.parametrize("group", ["Memory", "PipeUtilization"])
 def test_probe_runs_official_entry_with_only_requested_metric_changed(tmp_path, group):
-    from corsi.adapters.benchmarks.cannbench import probe_evaluator
+    from adapters.benchmarks.cannbench.measurements.scripts import run_profiled_evaluation
 
     tools = tmp_path / "probe-tools"
     tools.mkdir()
-    wrapper = tools / "probe_evaluator.py"
-    wrapper.write_bytes(Path(probe_evaluator.__file__).read_bytes())
+    wrapper = tools / "run_profiled_evaluation.py"
+    wrapper.write_bytes(Path(run_profiled_evaluation.__file__).read_bytes())
     official = tmp_path / "official"
     scripts = official / "scripts"
     scripts.mkdir(parents=True)
@@ -128,14 +127,20 @@ def test_failed_probe_summary_carries_filtered_log_through_platform(tmp_path, ru
         'RuntimeError: launch failed\noutput=tensor([123456])' if runtime
         else '精度不达标: MARE(0.2) >= mare_threshold(0.01)\nexpected=[123456]'))
     if not runtime:
-        case["accuracy"] = dict(passed=False, metadata=dict(mismatch_count=4, total_count=32, max_diff=0.2))
-    (tmp_path / "cann_correctness_eval_test.json").write_text(json.dumps(dict(
-        result_stage="correctness", operators=[dict(rel_path="level1/exp", cases=[case])])), encoding="utf-8")
+        case["accuracy"] = dict(
+            passed=False, metadata=dict(mismatch_count=4, total_count=32, max_diff=0.2)
+        )
+    (tmp_path / "cann_correctness_eval_test.json").write_text(
+        json.dumps(
+            dict(result_stage="correctness", operators=[dict(rel_path="level1/exp", cases=[case])])
+        ),
+        encoding="utf-8",
+    )
     if device_log:
         logs = tmp_path / 'device-logs'
         logs.mkdir()
-        (logs / 'device.log').write_text(('fault kernel_name=exp_kernel\nerrcode:(32) errorStr: '
-            'vector MTE failure subErrType: 0x800000\n'))
+        (logs / 'device.log').write_text('fault kernel_name=exp_kernel\nerrcode:(32) errorStr: '
+            'vector MTE failure subErrType: 0x800000\n')
     value = summarize(tmp_path, "level1/exp", "level1/exp_1")
     result = public_measurement(value, dict(metric_group="timing"), "level1/exp_1")
     assert result["correctness_status"] == "failed"
@@ -146,8 +151,46 @@ def test_failed_probe_summary_carries_filtered_log_through_platform(tmp_path, ru
 
 
 def test_failure_log_reports_truncation_and_keeps_recent_failure():
-    from corsi.adapters.benchmarks.cannbench.profile_summary import failure_log, FAILURE_LOG_BYTES
-    result = failure_log("RuntimeError: earlier context\n" * 10000 + "RuntimeError: final failure", "runtime")
+    from adapters.benchmarks.cannbench.measurements.profile_summary import (
+        FAILURE_LOG_BYTES,
+        failure_log,
+    )
+
+    result = failure_log(
+        "RuntimeError: earlier context\n" * 10000 + "RuntimeError: final failure", "runtime"
+    )
     assert result["truncated"] is True
     assert len(result["text"].encode()) <= FAILURE_LOG_BYTES
     assert result["text"].endswith("RuntimeError: final failure")
+
+
+def test_profile_stages_verifier_resources_before_dispatch(tmp_path, monkeypatch):
+    from adapters.benchmarks.cannbench.benchmark import CannBench
+    from adapters.benchmarks.cannbench.measurements import profile_summary, profiling
+    from adapters.benchmarks.cannbench.measurements.scripts import run_profiled_evaluation
+    from corsi.adapters.shared.project_bundle import pack
+    from tests.adapters.benchmarks.cannbench.product_inputs import inputs
+
+    dataset, source, _ = inputs(tmp_path)
+    (dataset / "tasks/level1/exp/cases.yaml").write_text("cases: [{case_id: 1}]")
+    config = CannBench.resolve_config(dict(
+        variant="fixed-operator", dataset_root=str(dataset), operators=["level1/exp"],
+        mode="official", eval=dict(command="bash scripts/run_evaluation.sh", timeout=20),
+    ), base_dir=None)
+    verifier = tmp_path / "verifier"
+    benchmark = CannBench(verifier, "test", config, "probe", "probe", "probe")
+
+    def dispatch(argv, *, timeout):
+        tools = next((verifier / "probe-workspaces").iterdir()) / "tools"
+        for name, module in (("run_profiled_evaluation.py", run_profiled_evaluation),
+                             ("summary.py", profile_summary)):
+            assert (tools / name).read_bytes() == Path(module.__file__).read_bytes()
+        assert str(tools / "run_profiled_evaluation.py") in " ".join(argv)
+        assert json.loads((tools / "request.json").read_text())["metric_group"] == "Memory"
+        return dict(code=124, timed_out=True, stdout="", stderr="")
+
+    monkeypatch.setattr(profiling, "run", dispatch)
+    result = benchmark.measure_probe(
+        pack(source), {"case_id": "1", "metric_group": "Memory"}, timeout=10
+    )
+    assert result["reason"] == "probe_timeout"

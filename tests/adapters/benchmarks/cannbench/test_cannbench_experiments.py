@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Minimal contract and platform-mailbox tests; no server or hardware use."""
 
@@ -6,19 +5,20 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import time
 from types import SimpleNamespace
 
 import pytest
 
-from corsi.adapters.benchmarks.cannbench.experiment import public_result, sandbox_argv
-from corsi.adapters.benchmarks.cannbench.experiment_runner import project_samples
-from corsi.adapters.benchmarks.cannbench.profiling import validate_request
+from adapters.benchmarks.cannbench.measurements.kernel_experiment import public_result, sandbox_argv
+from adapters.benchmarks.cannbench.measurements.profiling import validate_request
+from adapters.benchmarks.cannbench.measurements.scripts.run_kernel_experiment import project_samples
 
 
 def test_isolated_runner_numeric_contract_and_sandbox_policy(tmp_path):
-    from corsi.adapters.benchmarks.cannbench import experiment_runner
+    from adapters.benchmarks.cannbench.measurements.scripts import (
+        run_kernel_experiment as experiment_runner,
+    )
 
     manifest = dict(
         schema_version=1,
@@ -100,10 +100,10 @@ def run(device):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Platform uses POSIX")
-def test_real_client_experiment_mailbox_preserves_parent_and_budget(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.cannbench.probe_service import ProfileService
-    from corsi.adapters.benchmarks.cannbench.probe_mailbox import ProfileMailbox as _ProfileMailbox
-    from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
+def test_microprobe_preserves_parent_and_budget(tmp_path, monkeypatch):
+    from adapters.benchmarks.cannbench.benchmark import CannBench
+    from adapters.benchmarks.cannbench.tools import measure_kernel_experiment
+    from corsi.contracts.benchmark_tools import ToolContext
     from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
     dataset, source, _ = inputs(tmp_path)
@@ -138,9 +138,8 @@ def test_real_client_experiment_mailbox_preserves_parent_and_budget(tmp_path, mo
         persisted(name, value)
         records.append((name, value))
 
-    ctx = SimpleNamespace(call_id="test", record=record)
-    config = CannBenchProductBenchmark.normalize_config(
-        dict(
+    config = CannBench.resolve_config(
+        dict(variant="fixed-operator",
             dataset_root=str(dataset),
             operators=["level1/exp"],
             train=1,
@@ -151,24 +150,11 @@ def test_real_client_experiment_mailbox_preserves_parent_and_budget(tmp_path, mo
         ),
         base_dir=None,
     )
-    uid = 10001 if os.getuid() == 0 else None
-    pytest_root = tmp_path.parent.parent
-    if (
-        uid is not None
-        and pytest_root.name.startswith("pytest-of-")
-        and pytest_root.stat().st_uid == os.getuid()
-    ):
-        # Pytest's private ancestor must be traversable by this fixture's client.
-        pytest_root.chmod((pytest_root.stat().st_mode & 0o7777) | 0o011)
-    for directory in (tmp_path.parent, tmp_path):
-        directory.chmod(0o755)
-    root.chmod(0o711)
-    service = ProfileService(
-        workspace, state, candidate, ctx, config, timeout=30, uid=uid, max_bytes=4096
-    )
-    mailbox = _ProfileMailbox(service, state, uid)
+    (dataset / "tasks/level1/exp/cases.yaml").write_text("cases: [{case_id: 1}]")
+    context = ToolContext("test", workspace, time.monotonic() + 30, record,
+                          candidate, config, root, 4096)
     (workspace / "delivery.json").write_text('{"status":"implemented"}')
-    probe = service.experiments / "copy_probe"
+    probe = tmp_path / "copy_probe"
     probe.mkdir()
     manifest = dict(
         schema_version=1, hypothesis="internal copy cycle timing", metrics={"copy_in": "cycles"}
@@ -189,36 +175,60 @@ def test_real_client_experiment_mailbox_preserves_parent_and_budget(tmp_path, mo
             spec,
         )
 
-    monkeypatch.setattr(service.benchmark, "measure_experiment", execute)
-    done = threading.Event()
+    monkeypatch.setattr(
+        CannBench, "measure_experiment", lambda self, *args, **kwargs: execute(*args, **kwargs)
+    )
+    files = {p.name: p.read_text() for p in probe.iterdir()}
+    first = measure_kernel_experiment("copy_probe", files, context=context)
+    second = measure_kernel_experiment("inline_probe", files, context=context)
+    assert first["metrics"][0]["median"] == 4 and second == first and len(measured) == 1
+    assert not measure_kernel_experiment("../../private", files, context=context)["available"]
+    denied = measure_kernel_experiment("copy_probe", files, context=context)
+    assert denied["reason"] == "probe_call_budget_exhausted"
+    assert (workspace / "project/source.cpp").read_bytes() == original["project/source.cpp"]
+    assert len([r for k, r in records if k.startswith("profiling-experiment-source-")]) == 1
+    assert len([r for k, r in records if k.startswith("profiling-probe-")]) == 4
+    assert len(list((worker / "artifacts").glob("profiling-probe-*.json"))) == 4
 
-    def poll():
-        while not done.is_set():
-            mailbox(None)
-            time.sleep(0.01)
 
-    thread = threading.Thread(target=poll)
-    old_umask = os.umask(0o077)
-    thread.start()
-    try:
-        command = [sys.executable, str(mailbox.root / "probe.py"), "--experiment", "copy_probe"]
-        if uid is not None:
-            command = ["setpriv", "--reuid=10001", "--regid=10001", "--clear-groups", *command]
-        first = json.loads(subprocess.check_output(command, text=True))
-        second = service.query(
-            dict(kind="experiment", experiment="inline_probe"),
-            experiment_files={p.name: p.read_text() for p in probe.iterdir()},
-        )
-        assert first["metrics"][0]["median"] == 4 and second == first and len(measured) == 1
-        assert not service.query(dict(kind="experiment", experiment="../../private"))["available"]
-        denied = service.query(dict(kind="experiment", experiment="copy_probe"))
-        assert denied["reason"] == "probe_call_budget_exhausted"
-        assert (workspace / "project/source.cpp").read_bytes() == original["project/source.cpp"]
-        assert len([r for k, r in records if k.startswith("profiling-experiment-source-")]) == 1
-        assert len([r for k, r in records if k.startswith("profiling-probe-")]) == 4
-        assert len(list((worker / "artifacts").glob("profiling-probe-*.json"))) == 4
-    finally:
-        done.set()
-        thread.join(timeout=2)
-        os.umask(old_umask)
+def test_kernel_experiment_stages_and_executes_verifier_runner(tmp_path, monkeypatch):
+    from pathlib import Path
 
+    from adapters.benchmarks.cannbench.benchmark import CannBench
+    from adapters.benchmarks.cannbench.measurements import kernel_experiment
+    from adapters.benchmarks.cannbench.measurements.scripts import run_kernel_experiment
+    from corsi.adapters.shared.project_bundle import pack
+    from tests.adapters.benchmarks.cannbench.product_inputs import inputs
+
+    dataset, project, _ = inputs(tmp_path)
+    manifest = dict(schema_version=1, hypothesis="Verifier runner", metrics={"latency": "us"})
+    (project / "experiment.json").write_text(json.dumps(manifest))
+    (project / "run.py").write_text(
+        "def run(device): return {'passed': True, 'metrics': {'latency': 7}}")
+    config = CannBench.resolve_config(
+        dict(
+            variant="fixed-operator",
+            dataset_root=str(dataset),
+            operators=["level1/exp"],
+            mode="official",
+            eval=dict(command="bash scripts/run_evaluation.sh", device="6", timeout=20),
+        ),
+        base_dir=None,
+    )
+    verifier = tmp_path / "verifier"
+    benchmark = CannBench(verifier, "test", config, "probe", "probe", "probe")
+
+    def dispatch(argv, *, timeout):
+        workspace = next((verifier / "experiment-workspaces").iterdir())
+        runner = workspace / "tools/run_kernel_experiment.py"
+        assert runner.read_bytes() == Path(run_kernel_experiment.__file__).read_bytes()
+        assert "/tools/run_kernel_experiment.py" in " ".join(argv)
+        subprocess.run([sys.executable, "-I", str(runner), str(workspace / "project"),
+                        str(workspace / "reports/result.json"), "0"], check=True, timeout=10)
+        return dict(code=0, timed_out=False, stdout="", stderr="")
+
+    monkeypatch.setattr(kernel_experiment, "device_capabilities", lambda *a: {})
+    monkeypatch.setattr(kernel_experiment, "run", dispatch)
+    result = benchmark.measure_experiment(pack(project), manifest, timeout=10)
+    assert result["verdict"] == "PASS"
+    assert result["metrics"][0]["median"] == 7

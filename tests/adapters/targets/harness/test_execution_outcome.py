@@ -9,11 +9,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from corsi.adapters.targets.harness.legacy import SnapshotHarness
+from corsi.contracts.benchmark import AdapterError, Task
 from corsi.contracts.models import FileState, ScopeSpec
-from corsi.substrate.evaluation.evaluator import AdapterError, Task
 from corsi.substrate.metering.external_usage import UsageStats
+from corsi.substrate.preparation import ScoringContext
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.storage.snapshot_store import (
     CandidateDirectory,
@@ -21,6 +21,7 @@ from corsi.substrate.storage.snapshot_store import (
     SnapshotStore,
     build_snapshot,
 )
+from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from tests.support.formal_agent_components_fixtures import ArtifactSink
 from tests.support.paths import PROJECT
 
@@ -61,16 +62,14 @@ class FormalAgentComponents(unittest.TestCase):
 
     def benchmark(self):
         scene = PROJECT / "tests/fixtures/harness/tasks"
-        config = ReferenceAnswerBenchmark.normalize_config(
-            dict(train="train.jsonl", gate="val.jsonl"), base_dir=scene
+        config = ReferenceAnswerBenchmark.resolve_config(
+            dict(train="train.jsonl", val="val.jsonl"), base_dir=scene
         )
         prepared = ReferenceAnswerBenchmark.prepare(config, ArtifactSink(self.root))
-        runtime = dict(
-            directory=str(self.root),
-            conditions=prepared["conditions"],
-            private_artifacts=prepared["private_artifacts"],
+        context = ScoringContext(
+            prepared, config, directory=self.root, run_id="test-run", root_id="root",
         )
-        return prepared, ReferenceAnswerBenchmark.from_runtime(config, runtime)
+        return prepared, ReferenceAnswerBenchmark.create(prepared, context)
 
     def target_call(self, *, unknown=False, error=None, cancel=False):
         store = SnapshotStore(self.root, FileRules(lambda _: True, "test"))

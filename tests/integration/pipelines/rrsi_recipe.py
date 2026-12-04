@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Deterministic test-only Target, grader and metered text Worker. No network."""
 
@@ -65,17 +64,8 @@ class Benchmark(PreparedBenchmark):
         tokens=dict(unit="token", direction="minimize", aggregation="mean"),
     )
 
-    @classmethod
-    def prepare(cls, config, context):
-        prepared = super().prepare(config, context)
-        prepared["conditions"]["failure_scores"] = cls.failure_scores
-        return prepared
-
     def grade(self, task, output, *, timeout):
-        return output["output"]
-
-    def aggregate(self, scores):
-        return {k: sum(s[k] for s in scores) / len(scores) for k in self.metrics}
+        return dict(scores=dict(score=output["payload"]["score"]), artifacts=[])
 
 
 class Worker:

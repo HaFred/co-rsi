@@ -9,8 +9,8 @@ modules:
 files:
 - examples/cannbench_operator/cannbench_product.py
 - examples/cannbench_operator/task/operators.yaml
-- src/corsi/adapters/benchmarks/cannbench/product.py
-- src/corsi/adapters/benchmarks/cannbench/probe_service.py
+- adapters/benchmarks/cannbench/benchmark.py
+- adapters/benchmarks/cannbench/tools.py
 - examples/cannbench_operator/gate.py
 sources:
 - id: S_17_cannbench-product-tuning
@@ -67,12 +67,12 @@ CANNBench 场景用通用产物算子修改固定算子源码，由 Benchmark �
 │   ├── task/
 │   │   └── operators.yaml  # 通用阶段绑定
 │   └── gate.py  # 领域准入
-└── src/corsi/adapters/benchmarks/cannbench/
-    ├── product.py  # 官方评分
-    └── probe_service.py  # 受管探针
+└── adapters/benchmarks/cannbench/
+    ├── benchmark.py  # 官方评分
+    └── tools.py  # 受管探针
 ```
 
-[cannbench_product.py](../../../../examples/cannbench_operator/cannbench_product.py) · [operators.yaml](../../../../examples/cannbench_operator/task/operators.yaml) · [product.py](../../../../src/corsi/adapters/benchmarks/cannbench/product.py) · [probe_service.py](../../../../src/corsi/adapters/benchmarks/cannbench/probe_service.py) · [gate.py](../../../../examples/cannbench_operator/gate.py)
+[cannbench_product.py](../../../../examples/cannbench_operator/cannbench_product.py) · [operators.yaml](../../../../examples/cannbench_operator/task/operators.yaml) · [benchmark.py](../../../../adapters/benchmarks/cannbench/benchmark.py) · [tools.py](../../../../adapters/benchmarks/cannbench/tools.py) · [gate.py](../../../../examples/cannbench_operator/gate.py)
 
 ## 机制与交接
 

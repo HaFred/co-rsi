@@ -1,13 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """General multi-step Agent source delivery through CandidateWorkspace."""
 
 import dataclasses
 import hashlib
-import json
-import os
 import importlib
 import inspect
+import json
+import os
 from pathlib import Path
 
 from corsi.adapters.workers.agentic import cli as agentic_cli
@@ -91,6 +90,7 @@ def normalize(config):
             sandbox={"profile": "process"},
             session_service=None,
             benchmark_measurement=False,
+            benchmark_tools=[],
         ),
     )
     text(result["objective"], "objective")
@@ -110,6 +110,20 @@ def normalize(config):
         raise ValueError("Process profile does not accept container configuration")
     result["sandbox"] = sandbox
     result["agent"] = agent
+    names = result["benchmark_tools"]
+    if not isinstance(names, list) or any(
+        not isinstance(name, str) or not name.isidentifier() for name in names
+    ):
+        raise ValueError("benchmark_tools requires a list of tool identifiers")
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate benchmark_tools")
+    if names and (
+        sandbox["profile"] != "process" or agent["backend"] not in agentic_cli.NATIVE_TOOL_BACKENDS
+    ):
+        raise ValueError("The selected Agent backend and sandbox do not support Benchmark tools")
+    if (names and result["session_service"] is not None
+            and agent["backend"] != "jiuwenswarm_isolated"):
+        raise ValueError("Choose either session_service or benchmark_tools")
     reference = result["session_service"]
     if reference is not None:
         reference = fields(reference, {"config": {}}, ("module", "name"))
@@ -141,12 +155,16 @@ def service_factory(reference):
 
 
 def implementation_digest(service=None):
-    from corsi.adapters.workers.agentic import workspace as agentic_workspace
     from corsi.adapters.workers.agentic import native_usage as agentic_native_usage
+    from corsi.adapters.workers.agentic import workspace as agentic_workspace
 
     files = (
         Path(__file__), Path(agentic_cli.__file__),
         Path(agentic_workspace.__file__), Path(agentic_native_usage.__file__),
+        Path(agentic_cli.__file__).with_name("benchmark_tools.py"),
+        Path(agentic_cli.__file__).with_name("tool_relay.py"),
+        Path(agentic_cli.__file__).with_name("workswarm_tools.py"),
+        Path(agentic_cli.__file__).parents[1] / "isolated/cli.py",
     )
     digest = hashlib.sha256()
     for path in files:
@@ -224,6 +242,44 @@ class AgenticMutator(OptimizeOperator):
             timeout=self.config["timeout"], max_bytes=self.config["max_product_bytes"],
             uid=getattr(self, "workspace_uid", None))
 
+    def tool_endpoint(self, workspace, state, candidate, ctx, service=None):
+        import time
+        from contextlib import nullcontext
+
+        names = self.config["benchmark_tools"]
+        if not names:
+            return nullcontext()
+        from corsi.adapters.benchmarks.binding import resolve_type
+        from corsi.adapters.workers.agentic.benchmark_tools import ToolSession, serve
+        from corsi.contracts.benchmark_tools import ToolContext
+
+        binding = json.loads(ctx.config["benchmark"])
+        benchmark = resolve_type({key: binding[key] for key in ("module", "name")})
+        factory = getattr(benchmark, "stage_tools", None)
+        if factory is None:
+            raise ValueError("Selected Benchmark does not provide stage tools")
+        uid = getattr(self, "workspace_uid", None)
+        if self.config["agent"]["backend"] == "pi" and uid is None:
+            raise ValueError("Pi Benchmark tool stages require the isolated Agent UID")
+        timeout = self.config["timeout"]
+        deadline = time.monotonic() + timeout if service is None else service.deadline
+        context = ToolContext(ctx.call_id, workspace, deadline, ctx.record,
+                              candidate, binding["config"], state.parent,
+                              self.config["max_product_bytes"], {"session_service": service})
+        available = factory(binding["config"])
+        owner = state.parent / "execution" / hashlib.sha256(b"agent").hexdigest() / "owner.json"
+
+        def process_group():
+            return json.loads(owner.read_text())["pid"]
+
+        return serve(
+            ToolSession(available, names, context),
+            uid=uid,
+            process_group=process_group,
+            require_listing=self.config["agent"]["backend"]
+            in ("workswarm", "jiuwenswarm_isolated"),
+        )
+
     def diagnosis_prompt(self, diagnosis, ctx):
         return "DIAGNOSIS:\n" + json.dumps(dataclasses.asdict(diagnosis), ensure_ascii=False) + "\n"
 
@@ -263,6 +319,19 @@ class AgenticMutator(OptimizeOperator):
             service = self.session_service(workspace, state, candidate, ctx)
             delivery_rules = self.delivery_instructions(ctx).strip()
             service_rules = service.instructions().strip() if service is not None else ""
+            if self.config["benchmark_tools"] and service is not None:
+                service_rules = (
+                    "Use benchmark_practice for model-driven checks. "
+                    "Use the shared Python practice client from training programs.\n"
+                    + service_rules
+                )
+            elif self.config["benchmark_tools"]:
+                service_rules = (
+                    "Use only the registered Benchmark tools: "
+                    + ", ".join("benchmark_" + name for name in self.config["benchmark_tools"])
+                    + ". For A/B, pass A and B as project-relative file-to-text mappings "
+                    "of each arm's changes to existing op_kernel sources, and describe each arm."
+                )
             prompt = TASK_TEMPLATE.format(
                 platform_rules=self.platform_instructions().strip(),
                 workspace=workspace,
@@ -295,22 +364,24 @@ class AgenticMutator(OptimizeOperator):
             prompt_file = state / "TASK.md"
             prompt_file.write_text(prompt, encoding="utf-8")
             prompt_file.chmod(0o444)
-            result, log = execute(
-                self.config,
-                WorkspaceExecution(
-                    root=root,
-                    workspace=workspace,
-                    state=state,
-                    prompt_file=prompt_file,
-                    prompt=prompt,
-                    parent_snapshot_id=diagnosis.parent_snapshot_id,
-                ),
-                ctx,
-                service=service,
-                prepare_session=self.prepare_session,
-                execute_container=self.execute_container,
-            )
-            self.record_delivery(candidate, before, workspace, state, log, result, ctx)
+            with self.tool_endpoint(workspace, state, candidate, ctx, service) as endpoint:
+                result, log = execute(
+                    self.config,
+                    WorkspaceExecution(
+                        root=root,
+                        workspace=workspace,
+                        state=state,
+                        prompt_file=prompt_file,
+                        prompt=prompt,
+                        parent_snapshot_id=diagnosis.parent_snapshot_id,
+                    ),
+                    ctx,
+                    service=service,
+                    tool_endpoint=endpoint,
+                    prepare_session=self.prepare_session,
+                    execute_container=self.execute_container,
+                )
+                self.record_delivery(candidate, before, workspace, state, log, result, ctx)
             after = delivery(self.config, workspace, log, result)
             after = self.prepare_delivery(candidate, before, after, state, log, ctx)
             if service is not None and hasattr(service, "validate_delivery"):

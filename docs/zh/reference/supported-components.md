@@ -22,11 +22,17 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | Benchmark | 任务与评分 | 数据或运行要求 | 使用入口 |
 | --- | --- | --- | --- |
 | Hello World（`hello_world`） | 去除首尾空白后严格匹配 | 内置一道 Test 题 | [后端自检](../../../examples/hello_world/README.md) |
-| SearchQA（`searchqa`） | SkillOpt Hard/F1 或文本 EM/F1 | `skillopt2000` 或符合格式的 JSONL | [SearchQA 案例](../../../examples/searchqa_harness/README.md) |
+| SearchQA（`searchqa`） | `skillopt-hard-f1` 或 `text-em-f1` | `skillopt2000` 或符合格式的 JSONL | [SearchQA 案例](../../../examples/searchqa_harness/README.md) |
 | AIME（`aime`） | 数学题整数答案评分 | 固定 AIME 题池或对应缓存 | [研究配置](../../../experiments/harness-method-comparison/liteagent-aime-component.yaml) |
 | HotpotQA（`hotpotqa`） | 多跳问答，答案 EM/F1 | HotpotQA JSONL | [实验配置](experiment-config.md) |
 | MuSiQue（`musique`） | MuSiQue-Ans，答案别名最大 EM/F1 | MuSiQue-Ans JSONL | [实验配置](experiment-config.md) |
 | Natural Questions（`nq`）、TriviaQA（`triviaqa`） | 上下文问答，文本 EM/F1 | MRQA v2 格式 JSONL | [实验配置](experiment-config.md) |
+| CANNBench（`cannbench`，模式 `operator-split` 或 `fixed-operator`） | 官方编译、正确性和性能测量 | 官方测量环境或配方声明的本地替身。阶段具名工具支持 Codex 和隔离 UID 下的 Pi | [CANNBench 案例](../../../examples/cannbench_operator/README.md) |
+| Paper（`paper`） | 分章节与全文 Judge | 冻结文稿、证据及 Judge 配置 | [论文案例](../../../examples/paper_refinement/README.md) |
+| 合作厨房（`kitchen`） | 四席团队得分、完成度与故障数，选择 `team` 或 `self-play` | 合作厨房策略工作区 | [厨房案例](../../../examples/kitchen_coop/README.md) |
+| 坦克竞技场（`tank`） | 局内名次、得分与策略故障数 | 坦克对战工作区 | [坦克案例](../../../examples/tank_arena/README.md) |
+| 多角色 Tetris（`tetris`） | 局内名次和生存时长 | Tetris 对战工作区 | [Tetris 案例](../../../examples/tetris_group/README.md) |
+| Werewolf（`werewolf`） | 双阵营平衡胜率 | Werewolf 对局和角色环境 | [Werewolf 案例](../../../examples/werewolf_arena/README.md) |
 
 ## 算法与通用编排
 
@@ -63,7 +69,7 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | CANNBench 算子 | 评测或演进 Ascend C 工程 | 算子工程、验证数据、Ascend 验证机及支持的编译环境；SSH 送评需相应依赖 | [CANNBench](../../../examples/cannbench_operator/README.md) |
 | 俄罗斯方块群体优化 | 六方向策略、固定留出种子和最佳版本回放 | Node、游戏运行镜像及优化模型 | [统一游戏任务](../how-to/games.md) |
 | 坦克竞技场 | 四方向策略、私有练习与竞技排名 | Node、Linux UID/Landlock、游戏镜像及优化模型 | [坦克](../../../examples/tank_arena/README.md) |
-| 合作厨房 | 四席团队策略、私有练习与合作得分 | Node、Linux UID/Landlock、游戏镜像及优化模型 | [合作厨房](../../../examples/kitchen_coop/README.md) |
+| 合作厨房 | 四角色独立策略或四席共享策略、原生私有练习与合作得分 | Node、Linux UID/Landlock、游戏镜像及优化模型 | [合作厨房](../../../examples/kitchen_coop/README.md) |
 | 狼人杀群体优化 | 优化多个玩家的 Harness | 对应后端、模型服务和案例运行环境 | [狼人杀](../../../examples/werewolf_arena/README.md) |
 | WorkSwarm RSI Lab | 在页面配置、启动和恢复运行 | WorkSwarm、RSI Lab、项目源码、Docker 和所选案例环境 | [插件入口](../../../plugins/rsi-lab/README.md) |
 

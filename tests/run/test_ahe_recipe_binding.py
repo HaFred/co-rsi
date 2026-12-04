@@ -2,12 +2,13 @@
 """AHE editor and Filter bindings shared by planning and Recipe preparation."""
 
 from functools import partial
+
 import pytest
+
 from corsi.agents.registry import harness
 from corsi.run.experiment import load_legacy_experiment as load_experiment
 from corsi.run.native_methods import preflight
 from tests.run.experiment_configurations import write_config as _write_config
-
 
 write_config = partial(_write_config, legacy=True)
 
@@ -195,7 +196,10 @@ def test_custom_optimize_binding_is_concrete_in_lab_preview(tmp_path, start_with
     from corsi.run.experiment_scope import query_experiment_scope
     from corsi.run.native_methods import method_recipe
 
-    custom = {"module": "library.common.operators.optimize.direct_llm_patch", "name": "DirectLLMPatch"}
+    custom = {
+        "module": "library.common.operators.optimize.direct_llm_patch",
+        "name": "DirectLLMPatch",
+    }
     options = {}
     if start_with_custom:
         recipe = method_recipe("ace")
@@ -246,7 +250,7 @@ def test_missing_editor_publishes_failure_before_run_dispatch(
             harness="liteagent",
             dataset="sampled",
             overrides=dict(
-                benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
+                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                 training=None,
                 loop=dict(max_attempts=None),
                 evolution=dict(

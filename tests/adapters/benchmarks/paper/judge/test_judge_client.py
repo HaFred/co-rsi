@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Judge client, usage accounting (B1 / PAPER-V17 judge side), cache, HTTP transport."""
 
@@ -10,8 +9,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.judge.cache import JudgeCache
-from corsi.adapters.benchmarks.paper.judge.client import (
+from adapters.benchmarks.paper.judge.cache import JudgeCache
+from adapters.benchmarks.paper.judge.client import (
     DEFAULT_MAX_TOKENS,
     JudgeOutputError,
     JudgeTimeout,
@@ -27,7 +26,7 @@ from corsi.adapters.benchmarks.paper.judge.client import (
     unknown_attempt,
     validate_usage,
 )
-from corsi.adapters.benchmarks.paper.judge.pairwise import (
+from adapters.benchmarks.paper.judge.pairwise import (
     RUBRIC_V1,
     build_messages,
     parse_judgment,

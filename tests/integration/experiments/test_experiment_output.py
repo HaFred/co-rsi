@@ -31,14 +31,14 @@ def synthetic_config(tmp_path, monkeypatch):
     model_env.touch()
     monkeypatch.setenv("CORSI_MODEL_ENV_FILE", str(model_env))
     config = tmp_path / "experiment.yaml"
-    template = load_experiment("builtin:searchqa/evolution.yaml")["config"]
+    template = load_experiment("builtin:searchqa/searchqa.yaml")["config"]
     template.update(
         name="readable-native-test",
         training=None,
         orchestrator=dict(use="evaluation", config={}, operators={}),
     )
     template["loop"]["max_attempts"] = 0
-    template["benchmark"]["counts"] = dict(train=2, val=2, test=1)
+    template["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=1)
     config.write_text(yaml.safe_dump(template))
 
     # Replace only data preparation with the repository's existing synthetic
@@ -78,13 +78,19 @@ def synthetic_config(tmp_path, monkeypatch):
         fixture_path = synthetic(plan, tmp_path / ("fixture-" + uuid.uuid4().hex))
         plan["recipe"] = yaml.safe_load(fixture_path.read_text())
         plan["data_plan"] = dict(benchmark="synthetic", cache_key="synthetic", files={})
+        resources = [
+            dict(field=split, path=f"tasks/{split}.jsonl", kind="file")
+            for split in ("train", "val", "test")
+        ]
+        plan["profile"]["dataset_plan"] = dict(
+            data=plan["data_plan"], generated_resources=resources,
+        )
         plan["generated_resources"] = [plan["generated_resources"][0]] + [
             dict(
-                field="evaluation.benchmark.config." + split,
-                path=str(Path(plan["base_dir"]) / "tasks" / (split + ".jsonl")),
-                kind="file",
+                item, field="evaluation.benchmark.config." + item["field"],
+                path=str(Path(plan["base_dir"]) / item["path"]),
             )
-            for split in ("train", "val", "test")
+            for item in resources
         ]
         return plan
 
@@ -354,7 +360,7 @@ def test_text_cli_shows_final_card_and_progress_without_json_noise(
                 ["evaluate", "--config", str(synthetic_config), "--output", str(root), "--offline"]
             )
         assert code == 0 and len(requests) == 1
-        assert "最终成绩：Hard=100.00%" in out.getvalue()
+        assert "最终成绩：Correct=100.00%" in out.getvalue()
         assert "正常完成 1/1" in out.getvalue() and "报告：" in out.getvalue()
         assert "directory:" not in out.getvalue() and "summary:" not in out.getvalue()
         assert "[运行] 开始" in err.getvalue() and "[运行] 结束" in err.getvalue()
@@ -377,12 +383,10 @@ def test_resume_after_prepare_checks_inputs_before_initializing_run(
     cli("prepare", "--config", synthetic_config, "--output", root, "--offline")
     (root / "input/tasks/val.jsonl").unlink()
     before = tree(root)
-    result = cli("run", "--output", root, "--resume", code=1)
-    assert any(
-        c["id"] == "input.resources"
-        and c["status"] == "fail"
-        and c["evidence"]["failures"][0]["field"] == "evaluation.benchmark.config.val"
-        for c in result["checks"]
-    )
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(["run", "--output", str(root), "--resume", "--format", "json"])
+    assert code == 1
+    assert "tasks/val.jsonl" in err.getvalue(), err.getvalue() + out.getvalue()
     assert tree(root) == before
     assert not (root / "run").exists()

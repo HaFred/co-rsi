@@ -3,8 +3,8 @@
 import copy
 import dataclasses
 import json
-from pathlib import Path
 import shutil
+from pathlib import Path
 
 from corsi.contracts.models import DiagnosisReport
 from corsi.contracts.validation import InvalidOperatorOutput
@@ -16,8 +16,11 @@ class PrivateView:
     def __init__(self, candidate, files, role):
         self.candidate, self.role = candidate, role
         self.supervisor_files = files
-        self.files = {p: b for p, b in files.items()
-                      if p.startswith("context/") or any(matches(p, pattern) for pattern in role["editable"])}
+        self.files = {
+            p: b
+            for p, b in files.items()
+            if p.startswith("context/") or any(matches(p, pattern) for pattern in role["editable"])
+        }
 
     @property
     def parent_id(self):
@@ -48,6 +51,8 @@ class PrivateView:
 
 
 class PrivateArtifactAgent(AgenticMutator):
+    benchmark_tools_for_filter = False
+
     @staticmethod
     def state_file(path, state):
         return path.is_file() and not path.is_symlink() and not any(
@@ -73,20 +78,35 @@ class PrivateArtifactAgent(AgenticMutator):
         self.history_directory, self.uid_base = Path(history_directory), uid_base
 
     def delivery_instructions(self, ctx):
-        return (self.task_instructions + "\nThis is a fresh worker for one round. Only your own source and "
-                "history are visible. Use the platform private practice mailbox for opponent matches; "
-                "opponent policies and their trajectories are never provided. "
-                "All child jobs must finish before delivery.")
+        return (
+            self.task_instructions
+            + "\nThis is a fresh worker for one round. Only your own source and "
+            "history are visible. Use the authorized private practice tools for opponent matches; "
+            "opponent policies and their trajectories are never provided. "
+            "All child jobs must finish before delivery."
+        )
 
     def session_service(self, workspace, state, candidate, ctx):
         from library.common.operators.optimize.agentic_mutator import service_factory
         reference = self.config["session_service"]
-        return service_factory(reference)(workspace, state, candidate, ctx, reference["config"],
-            timeout=self.config["timeout"], max_bytes=self.config["max_product_bytes"], uid=self.private_uid)
+        return service_factory(reference)(
+            workspace,
+            state,
+            candidate,
+            ctx,
+            reference["config"],
+            timeout=self.config["timeout"],
+            max_bytes=self.config["max_product_bytes"],
+            uid=self.private_uid,
+        )
 
     def history_prompt(self, ctx, state):
         index = self.role_history / 'index.json'
-        prior = json.loads(index.read_text()) if index.exists() else dict(role=self.role['id'], attempts=[])
+        prior = (
+            json.loads(index.read_text())
+            if index.exists()
+            else dict(role=self.role["id"], attempts=[])
+        )
         prior['latest_feedback'] = self.feedback
         index.write_text(json.dumps(prior, ensure_ascii=False))
         target = state.parent / "history"
@@ -96,8 +116,10 @@ class PrivateArtifactAgent(AgenticMutator):
         for path in target.rglob("*"):
             path.chmod(0o555 if path.is_dir() else 0o444)
         target.chmod(0o555)
-        return f"YOUR OWN READONLY HISTORY: {target}. Read index.json and relevant attempts. " + json.dumps(
-            [dataclasses.asdict(h) for h in ctx.history], ensure_ascii=False)
+        return (
+            f"YOUR OWN READONLY HISTORY: {target}. Read index.json and relevant attempts. "
+            + json.dumps([dataclasses.asdict(h) for h in ctx.history], ensure_ascii=False)
+        )
 
     def record_delivery(self, candidate, before, workspace, state, log, result, ctx):
         from corsi.adapters.workers.agentic.workspace import scan
@@ -127,7 +149,9 @@ class PrivateArtifactAgent(AgenticMutator):
                      "native-protocol.jsonl", "native-stderr.txt"):
             path = state / name
             if self.state_file(path, state):
-                (attempt / name).write_text(redact_text(path.read_text(), secrets_from()), encoding="utf-8")
+                (attempt / name).write_text(
+                    redact_text(path.read_text(), secrets_from()), encoding="utf-8"
+                )
         if self.state_file(log, state):
             (attempt / "agent.log").write_text(
                 redact_text(log.read_text(errors="replace"), secrets_from()), encoding="utf-8")
@@ -136,9 +160,16 @@ class PrivateArtifactAgent(AgenticMutator):
                 continue
             (attempt / f'conversation-{index}.jsonl').write_text(
                 redact_text(path.read_text(errors='replace'), secrets_from()), encoding='utf-8')
-        (self.role_history / "index.json").write_text(json.dumps(dict(
-            role=self.role["id"], attempts=sorted(p.name for p in self.role_history.iterdir() if p.is_dir()),
-            latest_feedback=self.feedback), ensure_ascii=False))
+        (self.role_history / "index.json").write_text(
+            json.dumps(
+                dict(
+                    role=self.role["id"],
+                    attempts=sorted(p.name for p in self.role_history.iterdir() if p.is_dir()),
+                    latest_feedback=self.feedback,
+                ),
+                ensure_ascii=False,
+            )
+        )
 
     def optimize(self, candidate, diagnosis, ctx):
         files = files_of(candidate)
@@ -170,10 +201,14 @@ class PrivateArtifactAgent(AgenticMutator):
         except BaseException as error:
             failed = bound.role_history / ctx.call_id.replace(":", "_")
             failed.mkdir(parents=True, exist_ok=True)
-            (failed / "failure.json").write_text(json.dumps(dict(error=type(error).__name__, feedback=bound.feedback)))
+            (failed / "failure.json").write_text(
+                json.dumps(dict(error=type(error).__name__, feedback=bound.feedback))
+            )
             raise
         # Hidden opponent files stay in the parent, never in the staged worker view.
         for path in set(files) | set(view.files):
             if view.access(path) != "editable" or files.get(path) == view.files.get(path):
                 continue
-            candidate.write_bytes(path, view.files[path]) if path in view.files else candidate.delete(path)
+            candidate.write_bytes(
+                path, view.files[path]
+            ) if path in view.files else candidate.delete(path)

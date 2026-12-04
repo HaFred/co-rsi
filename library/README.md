@@ -2,6 +2,8 @@
 
 本包提供内置演进编排与六个默认策略，依赖 `corsi.contracts` 的输入、输出与阶段能力。六个阶段由 Orchestrator 组合，Kernel 管理执行与恢复，算子不直接写入正式快照、评估或晋升状态。该包与 `corsi` 一起随 wheel 分发。
 
+正式 Benchmark 实现及资源位于 [adapters/benchmarks](../adapters/benchmarks)，正式名称与 variant 由 [adapters/benchmarks/registry.py](../adapters/benchmarks/registry.py) 声明。
+
 ## 算法目录
 
 代码归属和依赖方向见[贡献指南](../AGENTS.md)。下图列出内置算法和配方的位置。

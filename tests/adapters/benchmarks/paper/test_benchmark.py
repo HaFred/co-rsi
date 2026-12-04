@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Task preparation, grading, and pairwise caching for Paper benchmarks."""
 
@@ -7,17 +6,20 @@ import json
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.benchmark import PaperJudgeBenchmark
-from corsi.adapters.benchmarks.paper.judge import pairwise, rubric
-from corsi.adapters.benchmarks.paper.pairwise_evaluator import PaperPairwiseEvaluator
+from adapters.benchmarks.paper.benchmark import PaperJudgeBenchmark
+from adapters.benchmarks.paper.judge import pairwise, rubric
+from adapters.benchmarks.paper.pairwise_evaluator import PaperPairwiseEvaluator
 from corsi.adapters.targets.paper import PaperSnapshotTarget
+from corsi.contracts.benchmark import AdapterError, aggregate_scores, validate_metrics
 from corsi.substrate.configuration import ConfigurationError
-from corsi.substrate.evaluation.evaluator import AdapterError
+from corsi.substrate.evaluation.evaluator import _execution_result
+from corsi.substrate.preparation import ScoringContext
 from tests.adapters.benchmarks.paper.prepared_run import CASE, RUN_ID, make_paper_run
 
 SECTIONS = [
     f"sections/{n}.tex" for n in ("introduction", "related", "method", "experiments", "conclusion")
 ]
+EXECUTION_ID = "paper-judge-tests"
 
 
 pytestmark = pytest.mark.unit
@@ -39,8 +41,17 @@ class Recording:
 
 
 @pytest.fixture
-def run(tmp_path):
+def run(tmp_path, monkeypatch):
+    monkeypatch.setenv("CORSI_EXECUTION_ID", EXECUTION_ID)
     return make_paper_run(tmp_path)
+
+
+def scoring_context(run, **changes):
+    config = dict(run["config"], **changes)
+    return ScoringContext(
+        run["prepared"], config, directory=run["dir"], run_id=RUN_ID,
+        root_id=run["root"].snapshot_id,
+    )
 
 
 def bench(run, rubric_client=None, pairwise_client=None):
@@ -48,10 +59,7 @@ def bench(run, rubric_client=None, pairwise_client=None):
     pc = pairwise_client or Recording(pairwise.FakePairwiseJudge("longer"))
     g = run["prepared"]["conditions"]["grading"]
     b = PaperJudgeBenchmark(
-        run["dir"],
-        RUN_ID,
-        run["root"].snapshot_id,
-        run["prepared"]["conditions"]["runtime_id"],
+        scoring_context(run),
         g,
         clients={"gate": (rc, pc), "sealed": (rc, pc)},
     )
@@ -69,8 +77,14 @@ def compare(b, run, parent=None, candidate=None):
 
 def grade(b, run, task_id, snapshot):
     task = run["tasks"][task_id]
-    out = PaperSnapshotTarget(run["dir"]).execute(snapshot.snapshot_id, task, timeout=30)
-    return b.grade(task, out, timeout=600)
+    target = PaperSnapshotTarget(run["dir"])
+    out = target.execute(snapshot.snapshot_id, task, timeout=30)
+    return b.grade(task, _execution_result(out, task, snapshot.snapshot_id, target), timeout=600)
+
+
+def report_prefix(kind):
+    scope = hashlib.sha256(EXECUTION_ID.encode()).hexdigest()
+    return f"grading-evidence/{scope}/paper-judge/{kind}-"
 
 
 def test_prepare_tasks_and_contract(run):
@@ -81,36 +95,36 @@ def test_prepare_tasks_and_contract(run):
     ]
     assert all(t["repetition"] == 0 for t in p["tasks"])
     c = p["conditions"]
-    assert set(c["failure_scores"]) == set(c["metrics"]) == set(PaperJudgeBenchmark.metrics)
-    assert all({"unit", "direction", "aggregation"} <= set(m) for m in c["metrics"].values())
+    assert [task["split"] for task in p["tasks"]] == ["train"] * len(SECTIONS) + ["val", "test"]
+    assert set(c["metrics"]) == set(PaperJudgeBenchmark.metrics)
+    validate_metrics(c["metrics"])
+    assert {key: metric["failure_score"] for key, metric in c["metrics"].items()} == dict(
+        l1_composite=0, l1_general=0, l1_experiment=0, l1_dispersion_flag=1, l1_valid=0,
+    )
+    assert c["primary_metric"] == "l1_composite"
     assert c["grading"]["conditions"]["train"]["rubric"]["settings"]["rubric_samples"] == 1
     assert c["grading"]["settings"]["rubric_samples"] == 2
     again = PaperJudgeBenchmark.prepare(run["config"], None)
     assert again["conditions"]["runtime_id"] == c["runtime_id"]  # deterministic preparation
 
 
-def test_from_runtime_matches_prepared_conditions_and_rejects_drift(run):
-    b = PaperJudgeBenchmark.from_runtime(run["config"], run["runtime"])
-    assert b.runtime_id == run["prepared"]["conditions"]["runtime_id"]
-    assert (b.grader_id, b.metrics, b.failure_scores) == (
-        run["prepared"]["conditions"]["grader_id"],
-        run["prepared"]["conditions"]["metrics"],
-        run["prepared"]["conditions"]["failure_scores"],
-    )
+def test_create_matches_prepared_conditions_and_rejects_drift(run):
+    b = PaperJudgeBenchmark.create(run["prepared"], scoring_context(run))
+    assert b.grading == run["prepared"]["conditions"]["grading"]
     with pytest.raises(ValueError, match="l1_samples"):
-        PaperJudgeBenchmark.from_runtime(dict(run["config"], l1_samples=3), run["runtime"])
+        PaperJudgeBenchmark.create(run["prepared"], scoring_context(run, l1_samples=3))
 
 
 def test_config_validation(tmp_path, monkeypatch):
     with pytest.raises(ConfigurationError):
-        PaperJudgeBenchmark.normalize_config({}, base_dir=tmp_path)
+        PaperJudgeBenchmark.resolve_config({}, base_dir=tmp_path)
     with pytest.raises(ConfigurationError):
-        PaperJudgeBenchmark.normalize_config(dict(paper="p", typo=1), base_dir=tmp_path)
+        PaperJudgeBenchmark.resolve_config(dict(paper="p", typo=1), base_dir=tmp_path)
     with pytest.raises(ConfigurationError):
-        PaperJudgeBenchmark.normalize_config(
+        PaperJudgeBenchmark.resolve_config(
             dict(paper="p", pairwise_anchor=True), base_dir=tmp_path
         )
-    cfg = PaperJudgeBenchmark.normalize_config(dict(paper="case"), base_dir=tmp_path)
+    cfg = PaperJudgeBenchmark.resolve_config(dict(paper="case"), base_dir=tmp_path)
     assert cfg["paper"] == str((tmp_path / "case").resolve()) and cfg["l1_samples"] == 5
     monkeypatch.delenv("CORSI_JUDGE_MODEL", raising=False)
     with pytest.raises(ValueError, match="CORSI_JUDGE_MODEL"):
@@ -136,7 +150,7 @@ def test_gate_l1_scores_and_artifact_without_pairwise_calls(run):
     )  # 2 samples x 2 families; L2 is the pairwise port's job
     assert len(r["artifacts"]) == 1
     ref = r["artifacts"][0]
-    assert set(ref) == {"path", "sha256"} and ref["path"].startswith("grading/paper-judge/rubric-")
+    assert set(ref) == {"path", "sha256"} and ref["path"].startswith(report_prefix("rubric"))
     assert hashlib.sha256((run["dir"] / ref["path"]).read_bytes()).hexdigest() == ref["sha256"]
     usage = r["token_usage"]
     assert (
@@ -157,7 +171,7 @@ def test_pairwise_evaluator_compares_candidate_with_parent(run):
     assert set(r["dimension_outcomes"]) == set(pairwise.RUBRIC_V1)
     assert r["lengths"]["candidate"] > r["lengths"]["parent"]
     ref = r["report"]
-    assert ref["path"].startswith("grading/paper-judge/pairwise-")
+    assert ref["path"].startswith(report_prefix("pairwise"))
     data = (run["dir"] / ref["path"]).read_bytes()
     assert hashlib.sha256(data).hexdigest() == ref["sha256"]
     pair = json.loads(data)
@@ -188,7 +202,7 @@ def test_pairwise_evaluator_from_runtime_and_cache(run):
         with pytest.raises(ConfigurationError):
             PaperPairwiseEvaluator.normalize_config(bad, base_dir=run["dir"])
     ev = PaperPairwiseEvaluator.from_runtime({}, runtime)
-    assert ev.benchmark.runtime_id == run["prepared"]["conditions"]["runtime_id"]
+    assert ev.benchmark.grading == run["prepared"]["conditions"]["grading"]
     with pytest.raises(ValueError, match="l1_samples"):
         PaperPairwiseEvaluator.from_runtime(
             {}, dict(runtime, benchmark_config=dict(run["config"], l1_samples=3))
@@ -276,20 +290,22 @@ def test_judge_inputs_carry_no_identifiers(run):  # PAPER-V20
 def test_grade_rejects_failed_or_mismatched_output(run):
     b, _, _ = bench(run)
     task = run["tasks"]["gate:paper"]
-    with pytest.raises(AdapterError, match="did not complete"):
-        b.grade(task, dict(status="failed", output=None), timeout=60)
-    out = PaperSnapshotTarget(run["dir"]).execute(
-        run["root"].snapshot_id, run["tasks"]["sealed:paper"], timeout=30
+    snapshot_id = run["root"].snapshot_id
+    target = PaperSnapshotTarget(run["dir"])
+    failed = _execution_result(
+        dict(status="failed", output=None, elapsed=0), task, snapshot_id, target
     )
-    with pytest.raises(AdapterError, match="identity mismatch"):
-        b.grade(task, out, timeout=60)
+    with pytest.raises(AdapterError, match="did not complete"):
+        b.grade(task, failed, timeout=60)
+    out = target.execute(snapshot_id, run["tasks"]["sealed:paper"], timeout=30)
+    with pytest.raises(AdapterError, match="identity"):
+        _execution_result(out, task, snapshot_id, target)
 
 
 def test_aggregate(run):
-    b, _, _ = bench(run)
     a = dict(l1_composite=4, l1_general=4, l1_experiment=4, l1_dispersion_flag=0, l1_valid=1)
     z = dict(l1_composite=6, l1_general=6, l1_experiment=6, l1_dispersion_flag=1, l1_valid=0)
-    out = b.aggregate([a, z])
+    out = aggregate_scores(run["prepared"]["conditions"]["metrics"], [a, z])
     assert out == dict(
         l1_composite=5, l1_general=5, l1_experiment=5, l1_dispersion_flag=1, l1_valid=0
     )

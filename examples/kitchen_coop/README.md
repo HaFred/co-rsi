@@ -2,7 +2,7 @@
 
 独立实现的 `local-kitchen-v2`，参考 AGX 公开 `rsi-kitchen-3.3` 文档；不是官方引擎，尚无官方轨迹一致性验证。
 
-公开来源（2026-11-30）：[完整规则](https://agx.cool/docs/kitchen.zh.md)、[地图](https://agx.cool/docs/schema/maps/kitchen.html)、[动作 schema](https://agx.cool/docs/schema/kitchen.action.schema.json)、[观察 schema](https://agx.cool/docs/schema/kitchen.observation.schema.json)。`task/context/maps` 保留原始公开地图数据，`PUBLIC_RULES.md` 保留参考说明。引擎和种子策略独立编写，没有复制官方示例策略。地图资料的版权归原作者；未发现其明确开源许可证，本案例不将第三方资料重新声明为本仓许可证。
+公开来源（2026-11-30）：[完整规则](https://agx.cool/docs/kitchen.zh.md)、[地图](https://agx.cool/docs/schema/maps/kitchen.html)、[动作 schema](https://agx.cool/docs/schema/kitchen.action.schema.json)、[观察 schema](https://agx.cool/docs/schema/kitchen.observation.schema.json)。`adapters/benchmarks/games/kitchen/context/maps` 保留原始公开地图数据，`PUBLIC_RULES.md` 保留参考说明。引擎和种子策略独立编写，没有复制官方示例策略。地图资料的版权归原作者；未发现其明确开源许可证，本案例不将第三方资料重新声明为本仓许可证。
 
 三关共6300拍，四名厨师同队。统一入口 `act(observation, actionSpace)` 返回 `{action: gameAction}`，测试入口 `python context/probe.py --output <new-directory>`。四个中性身份player_1至player_4共用同一个`context/OBJECTIVE.md`和逐字相同的初始策略、展示元数据。规则、搜索、网络训练和收益规划只作为所有席位相同的可选方法参考；不指定算法、岗位、工作台或signal含义。种子不发送预设signal编码，按当前位置选择可达工作台。身份、可写路径、座位和本人历史可以不同，任务提示与方法要求相同。
 
@@ -25,7 +25,7 @@
 ## 单策略四席自博弈 baseline
 
 `run_round.py --self-play --rounds 10` 生成独立的 `selfplay_task` 并使用 `selfplay.yaml`。
-采用通用 `default` 编排、`artifact_agent` 优化和严格 `simple_hillclimb_gate`，仅维护
+采用通用 `default` 编排、共享策略的隔离 Agent 优化和严格 `simple_hillclimb_gate`，仅维护
 `agents/team/policy.js`；正式评估和私有测试均在四个独立JS实例中加载该文件。
 各实例根据自己的seat/me行动，可以自行演化分工和通信，不混用旧队友。
 
@@ -34,3 +34,15 @@
 私有API拒绝这些种子。测试导出候选时也替换四席，并核对四个源码摘要相同。
 物理、完整局6300拍、观测/动作及观战UI沿用厨房v2。
 
+## 两种评测协议
+
+`run_round.py` 默认使用 `kitchen/team`，加 `--self-play` 使用 `kitchen/self-play`。
+启动脚本按配方中的 Benchmark 名称和变体准备计划。两套配方将库中的引擎、地图和回放模板冻结为只读 `context/`，案例提供初始策略和优化提示。
+
+团队模式独立加载四个角色的策略文件，并在每个正式留出世界安排席位轮换。
+自对弈模式让四个独立的厨师进程加载同一个策略文件。任一厨师故障时，该场的自对弈分数和完成度归零。
+正式比赛均跑满 6300 拍。正式任务和赛果都须显式声明与所选变体一致的阵容。此次迁移移除了旧案例导入路径，使用旧路径的运行需要按当前配方重新准备。
+
+两套优化配方均向隔离 JiuwenSwarm Worker 开放 `benchmark_practice`。训练脚本可调用
+`corsi.adapters.targets.games.client.practice`，两条入口共用宿主预算、留出种子限制和席位反馈规则。
+`context/probe.py` 也可在包含完整阵容的导出工作区中手动试跑。

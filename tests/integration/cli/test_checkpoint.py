@@ -1,17 +1,16 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Exercise the recorded history and import through the public CLI."""
 
 import json
-import sys
 import os
+import sys
 
 import pytest
 import yaml
 
+from corsi.substrate.configuration import fields
 from tests.integration.cli.commands import checked, contents
 from tests.integration.pipelines.gepa_scoring import gepa_config as gepa_config
-from corsi.substrate.configuration import fields
 from tests.support.recipe_components import Benchmark, Target
 
 
@@ -67,7 +66,10 @@ def test_multi_candidate_checkpoint_and_candidate_branch(recipe_config, tmp_path
     for directory, expected, first in ((continued, branch, 1), (fresh, candidate, 0)):
         finished = checked("run", "--resume", "--output", directory, "--format", "json")
         assert finished["run_id"] == expected["run_id"]
-        facts = [json.loads(line)["event"] for line in (directory / "archive.jsonl").read_text().splitlines()]
+        facts = [
+            json.loads(line)["event"]
+            for line in (directory / "archive.jsonl").read_text().splitlines()
+        ]
         started = [f["attempt_id"] for f in facts if f["kind"] == "attempt_started"]
         assert started[0] == f"attempt-{first}-candidate-0"
         assert checked("run", "--resume", "--output", directory, "--format", "json") == finished
@@ -165,7 +167,9 @@ def test_storage_is_bound_to_selected_round(recipe_config, tmp_path):
     (tmp_path / "seed/solver.py").write_text("def solve():\n    return 3\n")
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
         def interrupt(label):
-            if label == "checkpoint:before-commit" and run._kernel.archive.get("checkpoint:round:8"):
+            if label == "checkpoint:before-commit" and run._kernel.archive.get(
+                "checkpoint:round:8"
+            ):
                 raise InterruptedError("after eight committed rounds")
 
         run._kernel.checkpoint = interrupt
@@ -248,14 +252,19 @@ def test_method_branch_matches_natural_continuation(method, request, tmp_path):
 
 
 @pytest.mark.usefixtures("local_component_checks")
-def test_multi_candidate_overrides_candidate_count_and_regrades_only_inherited_pool(recipe_config, tmp_path):
+def test_multi_candidate_overrides_candidate_count_and_regrades_only_inherited_pool(
+    recipe_config, tmp_path
+):
     from corsi.checkpoint import branch, catalog
     from corsi.kernel.assembly import create_run, resume_run
     from corsi.kernel.recipe import normalize_recipe
 
     flow = recipe_config["orchestrator"]
     flow["use"], flow["config"] = "multi_candidate", {"candidate_count": 4}
-    flow["operators"]["optimize"] = {"module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit"}
+    flow["operators"]["optimize"] = {
+        "module": "tests.integration.cli.workspace_edit",
+        "name": "WorkspaceEdit",
+    }
     source = tmp_path / "source"
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
         run.run()
@@ -279,14 +288,22 @@ def test_multi_candidate_overrides_candidate_count_and_regrades_only_inherited_p
         starts = [row["event"]["attempt_id"] for row in archive.query(kind="attempt_started")]
         assert starts == [f"attempt-1-candidate-{slot}" for slot in range(8)]
         observations = [row["event"] for row in archive.query(kind="evaluation_recorded")]
-        assert all(event["conditions"]["grader_id"] == "recipe-test-alternate-grader" for event in observations)
+        assert all(
+            event["conditions"]["grader_id"] == "recipe-test-alternate-grader"
+            for event in observations
+        )
         val = [event for event in observations if event["purpose"] == "val"]
         assert len(val) == len(preview["reevaluate"])
-        assert run._kernel.journal.get("branch:import")["previous_scores"] == preview["previous_scores"]
+        assert (
+            run._kernel.journal.get("branch:import")["previous_scores"]
+            == preview["previous_scores"]
+        )
 
 
 @pytest.mark.usefixtures("local_component_checks")
-def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upgrade(recipe_config, tmp_path, monkeypatch):
+def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upgrade(
+    recipe_config, tmp_path, monkeypatch
+):
     from corsi.checkpoint import branch, catalog
     from corsi.kernel.assembly import create_run, resume_run
     from corsi.kernel.recipe import normalize_recipe
@@ -300,6 +317,7 @@ def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upg
     flow["operators"]["optimize"] = {
         "module": "tests.integration.cli.workspace_edit", "name": "WorkspaceEdit",
     }
+    flow["operators"]["filter"] = {"module": __name__, "name": "AllowRepeatedSnapshots"}
     source = tmp_path / "source"
     with create_run(normalize_recipe(recipe_config, base_dir=tmp_path), run_dir=source) as run:
         run.run()
@@ -308,7 +326,9 @@ def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upg
     assert [node["slot"] for node in first] == [0, 1]
     assert first[0]["snapshot_id"] == first[1]["snapshot_id"]
     assert first[0]["node_id"] != first[1]["node_id"]
-    assert all(node["scores"]["val"] == {"score": 1} for node in first)
+    assert all(node["scores"].get("val") == {"score": 1} for node in first), [
+        (node["slot"], node["status"], node["scores"]) for node in first
+    ]
     point = dict(source_run_id=listed["source_run_id"], checkpoint_id="round:1")
     overrides = {"loop": {"max_attempts": 2}}
     for revision in ("compatible-upgrade", "changed-target", "changed-conditions"):
@@ -333,10 +353,17 @@ def test_multi_candidate_uses_current_consumer_conditions_after_same_binding_upg
             events = [row["event"] for row in run._kernel.archive.query(kind="evaluation_recorded")]
             validation = [event for event in events if event["purpose"] == "val"]
             if changed:
-                assert all(event["conditions"]["grader_id"].endswith("-new-protocol") == rebuild for event in events)
+                assert all(
+                    event["conditions"]["grader_id"].endswith("-new-protocol") == rebuild
+                    for event in events
+                )
                 for event in validation:
-                    report = EvaluationRecorder(run._kernel.archive).load(event["evaluation_id"])[-1]["report"]
-                    assert report["conditions"].get("require_all_attempted", False) == (revision == "changed-target")
+                    report = EvaluationRecorder(run._kernel.archive).load(event["evaluation_id"])[
+                        -1
+                    ]["report"]
+                    assert report["conditions"].get("require_all_attempted", False) == (
+                        revision == "changed-target"
+                    )
                 assert len(validation) == len(preview["reevaluate"]) == 2
                 assert not any(event["metadata"].get("imported_from") for event in events)
             else:
@@ -354,16 +381,30 @@ def test_tree_checkpoint_preserves_frontier_lineage_and_next_round(recipe_config
 
     components = __name__
     recipe_config["target"]["adapter"] = dict(module=components, name="TreeScoreTarget")
-    recipe_config["loop"].update(max_attempts=2, concurrency=dict(max_operator_calls=2, max_active_workers=2))
+    recipe_config["loop"].update(
+        max_attempts=2, concurrency=dict(max_operator_calls=2, max_active_workers=2)
+    )
     flow = recipe_config["orchestrator"]
     flow.update(use="tree_exploration", config=dict(parents_per_round=2, optimization_workers=2))
     flow["operators"].update(
-        select=dict(use="batch_function_selector", config=dict(
-            count=2, function=dict(module="library.common.operators.select.quality_exploration", name="select_parents"),
-        )),
-        rollout=dict(use="cached_failure_sampler", config=dict(
-            sample_size=1, exploration_fraction=0.0, success_threshold=2.0,
-        )),
+        select=dict(
+            use="batch_function_selector",
+            config=dict(
+                count=2,
+                function=dict(
+                    module="library.common.operators.select.quality_exploration",
+                    name="select_parents",
+                ),
+            ),
+        ),
+        rollout=dict(
+            use="cached_failure_sampler",
+            config=dict(
+                sample_size=1,
+                exploration_fraction=0.0,
+                success_threshold=2.0,
+            ),
+        ),
         diagnose=dict(module=components, name="TreeJointDiagnosis"),
         optimize=dict(module=components, name="TreeSlotEdit"),
     )
@@ -427,7 +468,9 @@ def test_tree_checkpoint_preserves_frontier_lineage_and_next_round(recipe_config
         for slot, rollout in rollouts.items():
             assert decode(journal.get(f"attempt-1-branch-{slot}:rollout")["value"]) == rollout
         attempts = run._kernel.archive.query(kind="attempt_started")
-        assert attempts and all(row["event"]["attempt_id"].startswith("attempt-1-") for row in attempts)
+        assert attempts and all(
+            row["event"]["attempt_id"].startswith("attempt-1-") for row in attempts
+        )
         assert all(
             row["event"]["metadata"].get("imported_from")
             for row in run._kernel.archive.query(kind="evaluation_recorded")
@@ -446,6 +489,18 @@ class AlternateBenchmark(Benchmark):
     grader_id = "recipe-test-alternate-grader"
 
 
+class AllowRepeatedSnapshots:
+    retry_safe = True
+
+    @classmethod
+    def normalize_config(cls, config, *, base_dir):
+        return fields(config, {})
+
+    def check(self, parent, candidate, diff, rollout, ctx):
+        from library.common.operators.filter.resource_guard import check_syntax
+
+        return check_syntax(parent, candidate, diff, required_entries={"solver.py": True})
+
 
 class VersionedBenchmark(Benchmark):
     def __init__(self):
@@ -457,7 +512,7 @@ class VersionedBenchmark(Benchmark):
 
     def grade(self, task, output, *, timeout):
         if self.revision == "compatible-upgrade":
-            return {"score": float(output["output"])}
+            return dict(scores={"score": float(output["payload"])}, artifacts=[])
         return super().grade(task, output, timeout=timeout)
 
     @classmethod
@@ -467,9 +522,9 @@ class VersionedBenchmark(Benchmark):
         return prepared
 
     @classmethod
-    def from_runtime(cls, config, runtime):
-        instance = super().from_runtime(config, runtime)
-        if instance.grader_id != runtime["conditions"]["grader_id"]:
+    def create(cls, prepared, context):
+        instance = super().create(prepared, context)
+        if instance.grader_id != prepared["conditions"]["grader_id"]:
             raise ValueError("Grader no longer consumes these prepared resources")
         return instance
 

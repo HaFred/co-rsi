@@ -5,6 +5,7 @@ RUN if [ ! -d /opt/corsi-process ]; then cp -a /opt/corsi-backends/jiuwenswarm /
 RUN /opt/corsi-env/bin/python -c "from pathlib import Path; p=Path('/opt/corsi-process/venv/lib/python3.12/site-packages'); files=[*p.glob('*.pth'),*p.glob('__editable__*.py'),*p.glob('*.egg-link')]; [(f.write_text(f.read_text().replace('/opt/corsi-backends/jiuwenswarm/', '/opt/corsi-process/'))) for f in files if '/opt/corsi-backends/jiuwenswarm/' in f.read_text()]"
 COPY src /opt/corsi/src
 COPY library /opt/corsi/library
+COPY adapters /opt/corsi/adapters
 COPY config /opt/corsi/config
 COPY pyproject.toml /opt/corsi/pyproject.toml
 COPY examples/__init__.py /opt/corsi/examples/__init__.py

@@ -1,23 +1,29 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import asyncio
 import json
 
 import pytest
 
-from examples.werewolf_arena.task.context.game.conversation import Conversation
+from adapters.benchmarks.games.werewolf.context.game.conversation import Conversation
 
 
 def test_jiuwen_native_config_stays_fixed_while_turn_deadlines_change(tmp_path, monkeypatch):
-    from corsi.adapters.workers.continuous_session.drivers.jiuwenswarm import JiuwenSwarmSessionDriver
+    from corsi.adapters.workers.continuous_session.drivers.jiuwenswarm import (
+        JiuwenSwarmSessionDriver,
+    )
     calls = []
 
     async def run_turn(driver, turn, workspace, prompt_file, state):
         calls.append(turn)
         if len(calls) == 3:
             await asyncio.sleep(.2)
-        (state / 'receipt.json').write_text(json.dumps(dict(usage={}, history_evidence={}, lifecycle=[])))
-        return dict(native_session_id='one-native-session', answer='{"action":{"target":0},"memory":{}}')
+        (state / "receipt.json").write_text(
+            json.dumps(dict(usage={}, history_evidence={}, lifecycle=[]))
+        )
+        return dict(
+            native_session_id="one-native-session", answer='{"action":{"target":0},"memory":{}}'
+        )
+
     monkeypatch.setattr(JiuwenSwarmSessionDriver, 'arun_turn', run_turn)
 
     async def scenario():

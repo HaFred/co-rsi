@@ -357,7 +357,7 @@ def test_public_experiment_recipe_eval_and_resume(native, tmp_path, monkeypatch)
                   training=None, system_prompt="Use the exact answer format"
                   ". CORSI_EXPERIMENT_PROMPT")
     config.pop("evolution", None)
-    config["benchmark"]["counts"] = dict(train=1, val=1, test=1)
+    config["benchmark"]["config"]["counts"] = dict(train=1, val=1, test=1)
     config["loop"]["max_attempts"] = 0
     config["agent"] = dict(backend="jiuwenswarm", resources="text",
         environment=os.environ["CORSI_JIUWEN_ENVIRONMENT"],

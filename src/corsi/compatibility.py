@@ -14,9 +14,6 @@ from corsi._legacy_bindings import (
 from corsi._legacy_bindings import (
     normalize_legacy_jiuwen_bindings as normalize_legacy_jiuwen_bindings,
 )
-from corsi._legacy_bindings import (
-    require_active_benchmark as require_active_benchmark,
-)
 
 SPLITS = {"gate": "val", "sealed": "test"}
 
@@ -181,15 +178,14 @@ def paper_operator_binding(binding_reference, *, frozen):
         config["objective"] = parameters.pop("objective")
         if "evidence_chars" in parameters:
             config["evidence_chars"] = parameters["evidence_chars"]
-    return dict(binding_reference, module=f"library.common.operators.{module}", name=name, config=config)
+    return dict(
+        binding_reference, module=f"library.common.operators.{module}", name=name, config=config
+    )
 
 
 def reference(value):
     result = deepcopy(value)
     if isinstance(result, dict) and "module" in result:
-        if (result["module"], result.get("name")) == ("corsi.adapters"
-        ".benchmarks.harness_smoke", "HarnessSmoke"):
-            result["name"] = "ReferenceAnswerBenchmark"
         module = _LAYOUT_MODULES.get(result["module"], result["module"])
         result["module"] = module
         if isinstance(result.get("name"), str):
@@ -197,9 +193,7 @@ def reference(value):
     module = result.get("module", "") if isinstance(result, dict) else ""
     config = result.get("config") if isinstance(result, dict) else None
     if isinstance(config, dict):
-        if module.startswith("corsi.adapters.benchmarks."):
-            result["config"] = aliases(config, SPLITS)
-        elif module.startswith("library.common.operators.") and module.rsplit(".", 1)[-1] in (
+        if module.startswith("library.common.operators.") and module.rsplit(".", 1)[-1] in (
             "component_rca", "resource_evolution",
         ):
             config = aliases(config, {"observable_components": "readonly_components"})
@@ -252,7 +246,6 @@ def recipe(value):
     for section, field in (
         ("target", "adapter"),
         ("worker", "client"),
-        ("evaluation", "benchmark"),
         ("evaluation", "pairwise"),
     ):
         owner = result.get(section)
@@ -264,9 +257,6 @@ def recipe(value):
         model = result["experience"].get("model")
         if isinstance(model, dict) and isinstance(model.get("client"), dict):
             model["client"] = worker_reference(reference(model["client"]))
-    benchmark = result.get("evaluation", {}).get("benchmark")
-    if isinstance(benchmark, dict) and isinstance(benchmark.get("config"), dict):
-        benchmark["config"] = aliases(benchmark["config"], SPLITS)
     return result
 
 
@@ -282,6 +272,7 @@ def record(value):
     opaque = {
         "public_input",
         "output",
+        "scoring_input",
         "raw_usage",
         "raw",
         "scores",
@@ -391,27 +382,6 @@ def dataset_manifest(value):
 
 
 DATASET_FILES = {"gate.jsonl": "val.jsonl", "sealed.jsonl": "test.jsonl"}
-
-
-def dataset_paths(manifest_path):
-    """Use the exact declared predecessor filenames when resuming old inputs."""
-    import json
-    from pathlib import Path
-
-    from corsi.substrate.storage._archive_storage import read_regular
-
-    path = Path(manifest_path)
-    original = json.loads(read_regular(path.parent, path.name))
-    declared = original["sha256"]
-    aliases(declared, DATASET_FILES)  # Reject ambiguous old/new declarations.
-    previous = {new: old for old, new in DATASET_FILES.items()}
-    return {
-        split: str(
-            path.parent
-            / (split + ".jsonl" if split + ".jsonl" in declared else previous[split + ".jsonl"])
-        )
-        for split in ("train", "val", "test")
-    }
 
 
 def verify_dataset_contents(root, original, expected, files, label):

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public installed CLI and official Docker Harnesses with model substitutes."""
 
@@ -11,11 +10,16 @@ import pytest
 import yaml
 
 from corsi.run.profiles import profile_path
-from tests.support.paths import PROJECT
 from tests.integration.sandbox import (
     test_claude_sdk_broker as claude_suite,
+)
+from tests.integration.sandbox import (
     test_codex_sdk_broker as codex_suite,
+)
+from tests.integration.sandbox import (
     test_dsh_sdk_broker as dsh_suite,
+)
+from tests.integration.sandbox import (
     test_pi_cli_broker as pi_suite,
 )
 from tests.integration.sandbox.test_claude_sdk_broker import claude as claude
@@ -23,6 +27,7 @@ from tests.integration.sandbox.test_codex_sdk_broker import docker_codex as dock
 from tests.integration.sandbox.test_dsh_sdk_broker import dsh as dsh
 from tests.integration.sandbox.test_pi_cli_broker import pi as pi
 from tests.support.codex_provider import events, provider
+from tests.support.paths import PROJECT
 
 
 @pytest.mark.parametrize("backend,fixture,reply,gateway", [
@@ -67,7 +72,7 @@ def test_installed_hello_world_scores_and_resumes(
     builtin = "builtin:" + key
     parsed = cli("agent", "plan", "--config", builtin)["config"]
     assert parsed["agent"]["backend"] == backend
-    assert parsed["benchmark"]["counts"] == dict(train=0, val=0, test=1)
+    assert parsed["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
     example = yaml.safe_load(profile_path(key).read_bytes())
     example["agent"]["target"]["container_image"] = image
     path = tmp_path / "example.yaml"
@@ -88,7 +93,11 @@ def test_installed_hello_world_scores_and_resumes(
             configured["max_calls"] = policy["max_calls"]
         for label, expected in (("exact", 1), ("extra-punctuation", 0)):
             root = tmp_path / label
-            entry = builtin if expected and parsed["agent"]["target"]["container_image"] == image else path
+            entry = (
+                builtin
+                if expected and parsed["agent"]["target"]["container_image"] == image
+                else path
+            )
             result = cli("evaluate", "--config", entry, "--output", root, "--offline")
             assert result["final_complete"] and result["metrics"]["correct"] == expected
             count = len(requests)
@@ -113,4 +122,5 @@ def test_installed_hello_world_scores_and_resumes(
             assert scored["failure_scored"] == 0
             assert not report["attempts"]
     assert len(requests) == 2
-    assert all("请仅输出 Hello World" in json.dumps(body, ensure_ascii=False) for _, body in requests)
+    prompts = [json.dumps(body, ensure_ascii=False) for _, body in requests]
+    assert all("请仅输出 Hello World" in prompt for prompt in prompts)

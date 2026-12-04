@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """CANNBench dataset scanning, split determinism and report grading."""
 
@@ -10,17 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from corsi.adapters.benchmarks.cannbench import benchmark as cannbench
-from corsi.adapters.benchmarks.cannbench.benchmark import (
-    CannBenchOperators,
+from adapters.benchmarks.cannbench import benchmark as cannbench
+from adapters.benchmarks.cannbench.benchmark import (
+    CannBench,
     dataset_revision,
     locate_tasks,
     partition,
     scan_operators,
 )
 from corsi.adapters.shared import project_bundle as _bundle
+from corsi.contracts.benchmark import AdapterError, Task, aggregate_scores, validate_metrics
 from corsi.substrate.configuration import ConfigurationError
-from corsi.substrate.evaluation.evaluator import AdapterError, Task
+from corsi.substrate.evaluation.evaluator import _execution_result
+from corsi.substrate.preparation import ScoringContext
 
 SPECS = {
     "desc.md": "# 算子说明\n",
@@ -97,30 +98,64 @@ def test_partition_is_seeded_disjoint_and_keeps_gate(dataset):
 
 def test_config_validation_rejects_unknown_and_incomplete_values(dataset):
     with pytest.raises(ConfigurationError):
-        CannBenchOperators.normalize_config(
-            {"dataset_root": str(dataset), "extra": 1}, base_dir=None
+        CannBench.resolve_config(
+            {"variant": "operator-split", "dataset_root": str(dataset), "extra": 1}, base_dir=None
         )
     with pytest.raises(ConfigurationError):
-        CannBenchOperators.normalize_config({}, base_dir=None)
+        CannBench.resolve_config({"variant": "operator-split"}, base_dir=None)
     with pytest.raises(ConfigurationError):
-        CannBenchOperators.normalize_config({"dataset_root": "relative", "gate": 1}, base_dir=None)
-    with pytest.raises(ConfigurationError):
-        CannBenchOperators.normalize_config(
-            {"dataset_root": str(dataset), "gate": 0, "mode": "stub"}, base_dir=None
+        CannBench.resolve_config(
+            {"variant": "operator-split", "dataset_root": "relative", "gate": 1}, base_dir=None
         )
     with pytest.raises(ConfigurationError):
-        CannBenchOperators.normalize_config(
-            {"dataset_root": str(dataset), "gate": 1, "mode": "official"}, base_dir=None
+        CannBench.resolve_config(
+            {"variant": "operator-split", "dataset_root": str(dataset), "gate": 0, "mode": "stub"},
+            base_dir=None,
         )
-    config = CannBenchOperators.normalize_config(
-        {"dataset_root": str(dataset), "gate": 1, "mode": "stub"}, base_dir=None
+    with pytest.raises(ConfigurationError):
+        CannBench.resolve_config(
+            {
+                "variant": "operator-split",
+                "dataset_root": str(dataset),
+                "gate": 1,
+                "mode": "official",
+            },
+            base_dir=None,
+        )
+    config = CannBench.resolve_config(
+        {"variant": "operator-split", "dataset_root": str(dataset), "gate": 1, "mode": "stub"},
+        base_dir=None,
     )
     assert config["eval"] is None and config["report_glob"] == "**/cann_final_eval_*.json"
 
 
+def test_named_cannbench_requires_explicit_supported_variant():
+    from corsi.adapters.benchmarks.binding import resolve_reference
+
+    for reference in (
+        {"use": "cannbench"},
+        {"use": "cannbench", "variant": "unknown"},
+        {"use": "cannbench-operators"},
+        {"use": "cannbench-product"},
+        {"use": "cannbench", "variant": "fixed-operator", "config": {"variant": "operator-split"}},
+    ):
+        with pytest.raises(ValueError):
+            resolve_reference(reference)
+
+
+@pytest.mark.parametrize("field,value", [("train", True), ("val", 1.0), ("test", False)])
+def test_fixed_operator_rejects_noninteger_counts(dataset, field, value):
+    with pytest.raises(ConfigurationError, match=field):
+        CannBench.resolve_config(
+            dict(variant="fixed-operator", dataset_root=str(dataset), operator="level1/exp",
+                 **{field: value}),
+            base_dir=None,
+        )
+
+
 def test_prepare_declares_conditions_and_split_tasks(dataset):
-    config = CannBenchOperators.normalize_config(
-        {
+    config = CannBench.resolve_config(
+        {"variant": "operator-split",
             "dataset_root": str(dataset),
             "levels": [1],
             "train": 1,
@@ -131,8 +166,8 @@ def test_prepare_declares_conditions_and_split_tasks(dataset):
         },
         base_dir=None,
     )
-    prepared = CannBenchOperators.prepare(config, None)
-    assert prepared["schema_version"] == 1
+    prepared = CannBench.prepare(config, None)
+    assert prepared["schema_version"] == 2
     assert prepared["public_artifacts"] == [] and prepared["private_artifacts"] == []
     splits = [task["split"] for task in prepared["tasks"]]
     assert splits == ["train", "val"]
@@ -141,42 +176,57 @@ def test_prepare_declares_conditions_and_split_tasks(dataset):
         "grader_id",
         "runtime_id",
         "metrics",
-        "failure_scores",
+        "primary_metric",
         "execution",
         "grading",
     }
     assert conditions["grader_id"].startswith("cannbench:")
-    assert conditions["grading"] == {"mode": "stub", "command": "stub"}
+    assert conditions["grading"] == {
+        "mode": "stub",
+        "command": "stub",
+        "variant": "operator-split",
+        "suite_policy": "disjoint-operators",
+        "report_glob": "**/cann_final_eval_*.json",
+        "fallback_glob": "**/*_eval_*.json",
+    }
     assert set(conditions["execution"]) == {
         "adapter",
         "dataset_revision",
         "dataset_full_revision",
+        "variant",
     }
-    assert set(conditions["metrics"]) == set(conditions["failure_scores"]) == {"correct", "score"}
+    assert conditions["primary_metric"] == "score"
+    assert set(conditions["metrics"]) == {"correct", "score"}
+    validate_metrics(conditions["metrics"])
+    assert all(metric["failure_score"] == 0 for metric in conditions["metrics"].values())
     fields = {"task_id", "official_name", "category", "difficulty", "spec_dir"}
     assert all(set(task["public_input"]) == fields for task in prepared["tasks"])
 
 
-def test_from_runtime_rejects_changed_dataset_or_mode(dataset):
-    config = CannBenchOperators.normalize_config(
-        {"dataset_root": str(dataset), "gate": 1, "mode": "stub"}, base_dir=None
+def test_create_rejects_changed_dataset_or_mode(dataset):
+    config = CannBench.resolve_config(
+        {"variant": "operator-split", "dataset_root": str(dataset), "gate": 1, "mode": "stub"},
+        base_dir=None,
     )
-    prepared = CannBenchOperators.prepare(config, None)
-    runtime = dict(directory=str(dataset), run_id="run-1", conditions=prepared["conditions"])
-    instance = CannBenchOperators.from_runtime(config, runtime)
+    prepared = CannBench.prepare(config, None)
+    context = ScoringContext(prepared, config, directory=dataset, run_id="run-1", root_id="root")
+    instance = CannBench.create(prepared, context)
     assert instance.grader_id == prepared["conditions"]["grader_id"]
     assert instance.runtime_id == prepared["conditions"]["runtime_id"]
     stale = dict(
-        runtime,
+        prepared,
         conditions=dict(
             prepared["conditions"], execution={"adapter": "x", "dataset_revision": "0"}
         ),
     )
     with pytest.raises(ValueError):
-        CannBenchOperators.from_runtime(config, stale)
-    regraded = dict(runtime, conditions=dict(prepared["conditions"], grading={"mode": "official"}))
+        CannBench.create(stale, context)
+    regraded = dict(prepared, conditions=dict(prepared["conditions"], grading={"mode": "official"}))
     with pytest.raises(ValueError):
-        CannBenchOperators.from_runtime(config, regraded)
+        CannBench.create(regraded, context)
+    wrong_grader = dict(prepared, conditions=dict(prepared["conditions"], grader_id="incorrect"))
+    with pytest.raises(ValueError, match="grader_id"):
+        CannBench.create(wrong_grader, context)
 
 
 def behavioral_scores(report):
@@ -211,8 +261,8 @@ def build_candidate(run_dir, name="main.cpp"):
 
 
 def prepared_pair(dataset, tmp_path, mode="stub", eval_config=None):
-    config = CannBenchOperators.normalize_config(
-        {
+    config = CannBench.resolve_config(
+        {"variant": "operator-split",
             "dataset_root": str(dataset),
             "levels": [1],
             "gate": 1,
@@ -221,23 +271,27 @@ def prepared_pair(dataset, tmp_path, mode="stub", eval_config=None):
         },
         base_dir=None,
     )
-    prepared = CannBenchOperators.prepare(config, None)
+    prepared = CannBench.prepare(config, None)
     run_dir = tmp_path / "run"
     run_dir.mkdir(exist_ok=True)
-    runtime = dict(directory=str(run_dir), run_id="run-1", conditions=prepared["conditions"])
+    context = ScoringContext(prepared, config, directory=run_dir, run_id="run-1", root_id="root")
     task = Task(**next(item for item in prepared["tasks"] if item["split"] == "val"))
-    return CannBenchOperators.from_runtime(config, runtime), run_dir, task
+    return CannBench.create(prepared, context), run_dir, task
+
+
+def execution_result(task, artifact, *, status="completed", task_id=None):
+    receipt = dict(
+        status=status, elapsed=0.0, artifacts=[artifact],
+        output=dict(task_id=task_id or task.task_id, content_id=task.content_id,
+                    repetition=task.repetition, project=artifact),
+    )
+    return _execution_result(receipt, task, "snapshot", None)
 
 
 def test_stub_grading_is_deterministic_and_matches_task(dataset, tmp_path):
     benchmark, run_dir, task = prepared_pair(dataset, tmp_path)
     reference = build_candidate(run_dir)
-    output = dict(
-        status="completed",
-        output=dict(
-            task_id=task.task_id, content_id=task.content_id, repetition=0, project=reference
-        ),
-    )
+    output = execution_result(task, reference)
     first = benchmark.grade(task, output, timeout=30)
     assert set(first["scores"]) == {"correct", "score"}
     assert first["scores"]["correct"] == 1.0
@@ -252,20 +306,16 @@ def test_stub_grading_is_deterministic_and_matches_task(dataset, tmp_path):
 def test_failed_or_mismatched_outputs_score_the_failure_floor(dataset, tmp_path):
     benchmark, run_dir, task = prepared_pair(dataset, tmp_path)
     reference = build_candidate(run_dir)
-    failed = benchmark.grade(task, {"status": "failed", "output": {}}, timeout=30)
+    failed = benchmark.grade(task, execution_result(task, reference, status="failed"), timeout=30)
     assert failed["scores"] == {"correct": 0.0, "score": 0.0}
-    other = dict(
-        task_id="level1/other",
-        content_id=task.content_id,
-        repetition=0,
-        project=reference,
-    )
+    assert failed["artifacts"] == [reference]
     with pytest.raises(AdapterError) as error:
-        benchmark.grade(task, {"status": "completed", "output": other}, timeout=30)
+        execution_result(task, reference, task_id="level1/other")
     assert error.value.fatal
 
 
 def test_official_grading_runs_template_and_reads_newest_report(dataset, tmp_path, monkeypatch):
+    monkeypatch.setenv("CORSI_EXECUTION_ID", "cannbench-official")
     command = "bash eval.sh {project} {task_dir} {operator} {device} {reports}"
     benchmark, run_dir, task = prepared_pair(
         dataset,
@@ -300,14 +350,9 @@ def test_official_grading_runs_template_and_reads_newest_report(dataset, tmp_pat
         )
         return dict(code=0, stdout="", stderr="", timed_out=False)
 
-    monkeypatch.setattr(cannbench, "run", fake_run)
+    monkeypatch.setattr(cannbench.client, "run", fake_run)
     reference = build_candidate(run_dir)
-    output = dict(
-        status="completed",
-        output=dict(
-            task_id=task.task_id, content_id=task.content_id, repetition=0, project=reference
-        ),
-    )
+    output = execution_result(task, reference)
     grade = benchmark.grade(task, output, timeout=120)
     assert grade["scores"] == {"correct": 1.0, "score": 88.0}
     assert len(grade["artifacts"]) == 3
@@ -320,6 +365,7 @@ def test_official_grading_runs_template_and_reads_newest_report(dataset, tmp_pat
 
 
 def test_official_grading_without_report_is_retryable(dataset, tmp_path, monkeypatch):
+    monkeypatch.setenv("CORSI_EXECUTION_ID", "cannbench-no-report")
     benchmark, run_dir, task = prepared_pair(
         dataset,
         tmp_path,
@@ -327,36 +373,28 @@ def test_official_grading_without_report_is_retryable(dataset, tmp_path, monkeyp
         eval_config=dict(command="bash eval.sh {project} {reports}", timeout=30),
     )
     monkeypatch.setattr(
-        cannbench,
+        cannbench.client,
         "run",
         lambda argv, *, cwd=None, timeout=None, env=None: dict(
             code=1, stdout="", stderr="boom", timed_out=False
         ),
     )
     reference = build_candidate(run_dir)
-    output = dict(
-        status="completed",
-        output=dict(
-            task_id=task.task_id, content_id=task.content_id, repetition=0, project=reference
-        ),
-    )
+    output = execution_result(task, reference)
     with pytest.raises(AdapterError) as error:
         benchmark.grade(task, output, timeout=60)
     assert error.value.retryable and not error.value.fatal
 
 
 def test_aggregate_uses_declared_metrics():
-    benchmark = object.__new__(CannBenchOperators)
-    benchmark.metrics = CannBenchOperators.metrics
-    benchmark.failure_scores = CannBenchOperators.failure_scores
-    assert benchmark.aggregate([]) == {"correct": 0.0, "score": 0.0}
-    assert benchmark.aggregate(
+    assert aggregate_scores(CannBench.metrics, []) == {}
+    assert aggregate_scores(CannBench.metrics,
         [{"correct": 1.0, "score": 90.0}, {"correct": 0.0, "score": 10.0}]
     ) == {"correct": 0.5, "score": 50.0}
 
 
 def test_ssh_argv_passes_the_remote_command_as_one_argument():
-    argv = cannbench._ssh_argv(
+    argv = cannbench.client._ssh_argv(
         {"ssh_host": "192.0.2.1", "ssh_user": "root"}, "mkdir -p /tmp/x && tar -xzf -"
     )
     assert argv[-1] == "bash -lc 'mkdir -p /tmp/x && tar -xzf -'"
@@ -403,6 +441,7 @@ def test_rejects_incomplete_or_inconsistent_official_scores(update):
 
 @pytest.mark.parametrize("variant", ["valid", "wrong_operator", "correctness_only"])
 def test_ssh_transfer_preserves_binary_project_and_reports(dataset, tmp_path, monkeypatch, variant):
+    monkeypatch.setenv("CORSI_EXECUTION_ID", "cannbench-ssh-substitute")
     from corsi.adapters.shared.project_bundle import pack, unpack
 
     benchmark, run_dir, task = prepared_pair(
@@ -445,18 +484,13 @@ def test_ssh_transfer_preserves_binary_project_and_reports(dataset, tmp_path, mo
             body = pack(remote)
         return dict(code=0, stdout=body, stderr=b"", timed_out=False)
 
-    monkeypatch.setattr(cannbench, "_ssh_binary", transfer)
+    monkeypatch.setattr(cannbench.client, "_ssh_binary", transfer)
     monkeypatch.setattr(
-        cannbench,
+        cannbench.client,
         "_ssh",
         lambda *a, **kw: dict(code=0, stdout="measured", stderr="", timed_out=False),
     )
-    output = dict(
-        status="completed",
-        output=dict(
-            task_id=task.task_id, content_id=task.content_id, repetition=0, project=reference
-        ),
-    )
+    output = execution_result(task, reference)
     if variant != "valid":
         with pytest.raises(AdapterError):
             benchmark.grade(task, output, timeout=60)
@@ -478,6 +512,40 @@ def test_binary_command_roundtrip():
         data=payload,
     )
     assert result["code"] == 0 and result["stdout"] == payload
+
+
+@pytest.mark.parametrize("code,timed_out", [(-1, True), (255, False), (-15, False)])
+def test_remote_dispatch_with_unknown_completion_is_not_retryable(
+    dataset, tmp_path, monkeypatch, code, timed_out
+):
+    monkeypatch.setenv("CORSI_EXECUTION_ID", "cannbench-remote-uncertain")
+    benchmark, run_dir, task = prepared_pair(
+        dataset,
+        tmp_path,
+        mode="official",
+        eval_config=dict(
+            kind="ssh", ssh_host="example", command="evaluate {project} {reports}", timeout=60
+        ),
+    )
+    reference = build_candidate(run_dir)
+
+    def stage(config, script, *, timeout, data=None):
+        assert data is not None, "Do not download reports as though the dispatch completed"
+        return dict(code=0, stdout=b"", stderr=b"", timed_out=False)
+
+    monkeypatch.setattr(cannbench.client, "_ssh_binary", stage)
+    monkeypatch.setattr(cannbench.client, "_ssh", lambda *a, **kw: dict(
+        code=code, stdout="", stderr="", timed_out=timed_out,
+    ))
+    with pytest.raises(AdapterError, match="completion is unconfirmed") as info:
+        benchmark.grade(task, execution_result(task, reference), timeout=60)
+    assert info.value.fatal and not info.value.retryable
+    status = info.value.facts["remote_execution"]
+    evidence = json.loads((run_dir / status["evidence"]["path"]).read_bytes())
+    assert status["status"] == evidence["status"] == "uncertain"
+    dispatch = json.loads((run_dir / evidence["dispatch"]["path"]).read_bytes())
+    assert dispatch["attempt_id"] in dispatch["remote_reports"]
+    assert (run_dir / evidence["execution_log"]["path"]).is_file()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Recipe imports POSIX runtime")

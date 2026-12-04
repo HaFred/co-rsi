@@ -2,7 +2,7 @@
 import json
 from copy import deepcopy
 
-from examples.werewolf_arena.task.context.game.context import ContextDelivery
+from adapters.benchmarks.games.werewolf.context.game.context import ContextDelivery
 
 
 def observation(events):
@@ -65,6 +65,7 @@ def test_native_player_sends_delta_in_the_actual_model_request(tmp_path, monkeyp
     import asyncio
 
     from examples.werewolf_arena.game import LANES, Game
+    from examples.werewolf_arena.harness import baseline
     from examples.werewolf_arena.players import Player
     from tests.support.liteagent_http import provider
 
@@ -80,7 +81,7 @@ def test_native_player_sends_delta_in_the_actual_model_request(tmp_path, monkeyp
             lane = next(lane for lane in LANES if lane['backend'] == 'liteagent')
             game = Game(1)
             game.phase = 'vote'
-            player = Player(lane, mode='native', work=tmp_path)
+            player = Player(lane, baseline(lane), mode='native', work=tmp_path)
             try:
                 _, _, error = await player.decide(game.observation(2), 30)
                 assert error is None

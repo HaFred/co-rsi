@@ -2,10 +2,11 @@
 """Experiment selection, composition, and configurable stage boundaries."""
 
 from functools import partial
+
 import pytest
+
 from corsi.run.experiment import load_legacy_experiment as load_experiment
 from tests.run.experiment_configurations import write_config as _write_config
-
 
 write_config = partial(_write_config, legacy=True)
 
@@ -101,7 +102,7 @@ def test_zero_attempt_search_assembles_only_frozen_evaluation(tmp_path):
         mode="evolution",
         dataset="sampled",
         overrides={
-            "benchmark": {"counts": {"train": 1, "val": 1, "test": 1}},
+            "benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}},
             "loop": {"max_attempts": 0},
         },
     )

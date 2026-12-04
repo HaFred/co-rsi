@@ -118,6 +118,11 @@ def input_resource_checks(config, resources, *, generated=(), resume=False):
     source = config.get("target", {}).get("source")
     if source is not None:
         groups["target"] = [dict(field="source", path=source, kind="directory")]
+    context = config.get("target", {}).get("context")
+    if context is not None:
+        groups.setdefault("target", []).append(
+            dict(field="context", path=context, kind="directory")
+        )
     results = []
     if resources is None:
         results.append(

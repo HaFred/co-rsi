@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from corsi.contracts.benchmark import AdapterError
 from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.kernel.execution.worker_model import collect_usage
-from corsi.substrate.evaluation.evaluator import AdapterError
 from corsi.substrate.metering.llm_meter import UsageMeter, UsageRecorder
 from corsi.substrate.sandbox.audit import aggregate_usage, saved_audits
 from corsi.substrate.sandbox.client import BrokerClient, SandboxError, reconcile_scopes

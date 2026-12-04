@@ -8,7 +8,12 @@ Own your player directory, with the entry at `agents/monte-carlo/policy.mjs`. Ra
 
 Read and checkpoint the policy, then publish a complete runnable first improvement early, before extensive redesign or parameter sweeps. Keep numbered intermediate versions in scratch and repeatedly update the owned policy with complete code.
 
-Set `WORKSPACE` to the absolute workspace in the managed Agent prompt. Local CPU training and probes use only the supplied public game and policies; they are not the formal evaluator. Use fresh numbered job directories when retrying.
+In the official private Worker, call `benchmark_practice` with your policy source and a
+permitted training seed. Rotate through seats 0–5 for the six-game check, using the
+same seed and tick limits when comparing policies. The host supplies the frozen opponents.
+
+The shell example below is for a full-lineup export. Set `WORKSPACE` to its absolute path
+and choose a fresh scratch directory before running the probe.
 
 ```bash
 PYTHON=/opt/corsi-env/bin/python

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Materialize fully bound v3 inputs from test fixture definitions."""
 
@@ -57,7 +56,7 @@ def portable_experiment(resolved, destination):
         value = owner.get(key)
         if value is not None and Path(value).is_absolute():
             owner[key] = os.path.relpath(value, directory)
-    splits = config["benchmark"].get("options", {}).get("splits", {})
+    splits = config["benchmark"].get("config", {}).get("splits", {})
     for split, path in splits.items():
         splits[split] = os.path.relpath(path, directory)
     return config

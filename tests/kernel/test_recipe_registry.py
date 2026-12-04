@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Registered names enter the same validation path as explicit implementations."""
 
@@ -77,14 +76,21 @@ def test_custom_registry_is_not_implicitly_merged(recipe_config, tmp_path):
 
 @pytest.mark.parametrize("location", ["target", "benchmark", "client"])
 def test_shorthand_is_only_for_operators(recipe_config, tmp_path, location):
+    """An operator short name cannot select a component from another registry."""
     parent, key = {
         "target": (recipe_config["target"], "adapter"),
         "benchmark": (recipe_config["evaluation"], "benchmark"),
         "client": (recipe_config["worker"], "client"),
     }[location]
     parent[key] = {"use": "greedy_best"}
-    with pytest.raises(RecipeError, match="Unknown field"):
+    error_path, reason = {
+        "target": ("target.adapter.use", "Unknown field"),
+        "benchmark": ("evaluation.benchmark", "Unknown registered benchmark: greedy_best"),
+        "client": ("worker.client.use", "Unknown field"),
+    }[location]
+    with pytest.raises(RecipeError, match=reason) as raised:
         normalize_recipe(recipe_config, base_dir=tmp_path)
+    assert [error["path"] for error in raised.value.errors] == [error_path]
 
 
 @pytest.mark.parametrize(

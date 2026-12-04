@@ -1,22 +1,25 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Bounded experiment discovery and validated, rebuildable comparison pages."""
 
 import hashlib
 import json
 from collections import defaultdict
+from decimal import Decimal
 from urllib.parse import quote
 
+from corsi.substrate.storage._archive_storage import ensure_directory, read_regular
 from corsi.views.comparison import (
     actual_target_models,
+    benchmark_condition,
     check_actual_models,
     check_inputs,
-    dataset_member_paths,
     prepared_target,
     require,
+    same_benchmark_runtime,
     transfer_inputs,
     tree,
 )
+from corsi.views.metrics import format_value
 from corsi.views.publication import (
     BATCH_MARKER,
     _final,
@@ -33,8 +36,7 @@ from corsi.views.publication import (
     root_path,
     summarize,
 )
-from corsi.views.reading import condition, score, score_protocol
-from corsi.substrate.storage._archive_storage import ensure_directory, read_regular
+from corsi.views.reading import benchmark_counts, benchmark_name, condition, score
 
 SKIP = {
     "input",
@@ -90,22 +92,26 @@ def check_archived_root(root, report):
 
 def compare(baseline, candidate, reports):
     try:
-        configs, left, right = check_inputs(baseline, candidate)
+        paths = (baseline, candidate)
+        configs = [execution_config(metadata(path)) for path in paths]
+        a, b = readers = tuple(reports[path] for path in paths)
+        require(a is not None and b is not None, "实验尚未产生可读取运行记录")
+        finals = [_final(report, config) for report, config in zip(readers, configs, strict=True)]
+        require(all(finals), "最终选中版本的评测尚未完整结束")
+        configs, left, right = check_inputs(
+            baseline, candidate, reports=reports, finals=dict(zip(paths, finals, strict=True))
+        )
         source = None
         if configs[1].get("transfer_from"):
             _, initial, source = transfer_inputs(candidate, configs[1])
             require(left == initial, "Baseline differs from source initial resources")
         else:
             require(left == right, "初始资源内容或可执行权限不一致")
-        a, b = reports[baseline], reports[candidate]
-        require(a is not None and b is not None, "实验尚未产生可读取运行记录")
         require(
             a.get("mode") == b.get("mode")
             or (a.get("mode") == "frozen_evaluation" and b.get("mode") == "evolution"),
             "执行流程不同；只允许零演进独立基线与完整演进配对",
         )
-        finals = [_final(r, c) for r, c in zip((a, b), configs, strict=True)]
-        require(all(finals), "最终选中版本的评测尚未完整结束")
         require(
             all(len([e for e in r["evaluations"] if e["split"] == "test"]) == 1 for r in (a, b)),
             "存在多份最终评测记录，未自动选择成绩",
@@ -136,16 +142,34 @@ def compare(baseline, candidate, reports):
                     "Frozen target must not call a resource Worker",
                 )
         model_proof = check_actual_models(model_experiments, reader=target_models)
-        key, label, _ = score_protocol(configs[0])
-        delta = finals[1]["metrics"][key] - finals[0]["metrics"][key]
+        conditions = [
+            {key: value for key, value in final["conditions"].items() if key != "runtime"}
+            for final in finals
+        ]
+        require(conditions[0] == conditions[1], "Final evaluation conditions differ")
+        key = conditions[0]["primary_metric"]
+        definition = conditions[0]["metrics"][key]
+        label = definition["label"]
+        baseline_value, candidate_value = [final["metrics"][key] for final in finals]
+        delta = Decimal(str(candidate_value)) - Decimal(str(baseline_value))
         return dict(
             passed=True,
             mode="frozen_transfer" if source is not None else "evolution_pair",
             primary_metric=key,
             primary_label=label,
-            delta_percentage_points=delta * 100,
+            direction=definition["direction"],
+            unit=definition["unit"],
+            delta=float(delta),
+            **(
+                {"delta_percentage_points": float(delta * 100)}
+                if definition.get("format") == "percent"
+                else {}
+            ),
             **model_proof,
-            message=f"条件核验通过；主指标 {label} 差值 {delta * 100:+.2f} 个百分点（单次观察，不代表稳定收益）",
+            message=(
+                f"条件核验通过；主指标 {label} 差值 {format_value(delta, definition, delta=True)}"
+                "（单次观察，不代表稳定收益）"
+            ),
         )
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
         return dict(passed=False, message="未确认可比：" + clean(str(exc)))
@@ -170,7 +194,7 @@ def _entry(path):
     return path / "README.md"
 
 
-def pair_condition(path, config, report):
+def pair_condition(path, config, report, *, frozen=None, include_runtime=True):
     """Group by frozen Task conditions and resources, never by a YAML filename."""
     from corsi.compatibility import experiment as canonical_experiment
 
@@ -178,7 +202,6 @@ def pair_condition(path, config, report):
     agent = {k: v for k, v in config["agent"].items() if k != "worker"}
     inputs = dict(
         agent=agent,
-        benchmark=config["benchmark"],
         evaluation=config["evaluation"],
         target=prepared_target(path),
         system_prompt=config.get("system_prompt"),
@@ -193,16 +216,19 @@ def pair_condition(path, config, report):
         (name, hashlib.sha256(data).hexdigest(), executable)
         for name, (data, executable) in sorted(initial.items())
     ]
-    members = []
-    for role, filename in dataset_member_paths(path, config["benchmark"]["counts"]).items():
-        members.append((role, hashlib.sha256(read_regular(path, filename)).hexdigest()))
+    if frozen is None:
+        frozen = benchmark_condition(path, report)
+    if not include_runtime:
+        frozen = {
+            key: value for key, value in frozen.items() if key not in ("runtime", "ace_origins")
+        }
     models = sorted(target_models(path, report))
-    return json.dumps(
-        dict(inputs=inputs, resources=resources, members=sorted(members), models=models),
+    return hashlib.sha256(json.dumps(
+        dict(inputs=inputs, resources=resources, benchmark=frozen, models=models),
         ensure_ascii=False,
         sort_keys=True,
         allow_nan=False,
-    )
+    ).encode()).hexdigest()
 
 
 def _page(root, records, unmanaged, development):
@@ -210,11 +236,9 @@ def _page(root, records, unmanaged, development):
         BATCH_MARKER,
         "# 实验记录",
         "",
-        "从本页选择实验，再看单实验首页和实际修改。数值为0到1之间的原始分数；未完成不记为零分。",
+        "从本页选择实验，再看单实验首页和实际修改。成绩按各次评测归档的指标与单位显示。",
         "",
-        "Accuracy 为答案正确率，EM／Hard 为严格答案匹配率，F1 为答案词语重合的平均分。主指标为 Accuracy／EM／Hard，F1 为辅助指标。",
-        "",
-        "正常完成是可评分的执行数量，不是答对数量。HotpotQA、MuSiQue 当前为 context 答案评分，不含支持事实，不是 Joint F1。",
+        "正常完成表示已经评分。尚未完成的评测显示为成绩缺失。",
         "",
         "| 实验 | 条件／题量（训练／验证／最终） | 状态 | 最终成绩与失败 | 请求／Token |",
         "| --- | --- | --- | --- | --- |",
@@ -222,29 +246,36 @@ def _page(root, records, unmanaged, development):
     groups = defaultdict(list)
     reports = {}
     condition_errors = {}
+    frozen_benchmarks = {}
     for path, config, report, error in records:
-        counts = config["benchmark"]["counts"]
+        counts = benchmark_counts(report)
         final = _final(report, config)
         usage = (report or {}).get("usage", {})
-        result = score(config, final)
+        result = score(final)
         if final:
-            result += f"；正常完成 {final.get('valid', '—')}/{final.get('planned', '—')}；失败 {final.get('failure_scored', 0)}"
+            result += (
+                f"；正常完成 {final.get('valid', '—')}/{final.get('planned', '—')}"
+                f"；失败 {final.get('failure_scored', 0)}"
+            )
         state = _state(report, error, config)
         if (path / "logs/last-command.json").is_file():
             recent = clean(json.loads(read_regular(path, "logs/last-command.json")))
             state += f"；最近 {md(recent['stage'])}：{md(recent['outcome'])}"
         lines += [
-            f"| [{md(config['name'])}]({_link(root, _entry(path))}) | {condition(config)} "
+            f"| [{md(config['name'])}]({_link(root, _entry(path))}) "
+            f"| {condition(config)} · {md(benchmark_name(config))} "
             f"{counts['train']}/{counts['val']}/{counts['test']} | {state} | {result} | "
             f"{_number(usage.get('known_calls'))}／{_number(usage.get('known_tokens'))} |"
         ]
         cohort = path.parent.parent if path.parent.name == "experiments" else path.parent
         try:
-            conditions = pair_condition(path, config, report)
+            frozen = benchmark_condition(path, report)
+            conditions = pair_condition(path, config, report, frozen=frozen, include_runtime=False)
+            frozen_benchmarks[path] = frozen
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
             conditions = "unreadable:" + str(path)
             condition_errors[path] = clean(str(exc))
-        groups[(cohort, config["benchmark"]["name"], conditions)].append((path, config))
+        groups[(cohort, conditions)].append((path, config))
         reports[path] = report
     if not records:
         lines += ["", "没有发现可识别的正式实验；历史目录保留在下方，不根据文件名猜测成绩。"]
@@ -254,31 +285,34 @@ def _page(root, records, unmanaged, development):
         baseline = [
             p for p, c in values if c["loop"]["max_attempts"] == 0 and not c.get("transfer_from")
         ]
-        candidate = [
-            p for p, c in values if c["loop"]["max_attempts"] > 0 or c.get("transfer_from")
-        ]
-        if not candidate:
-            continue
-        if len(baseline) != 1:
-            for path in candidate:
-                label = next(c["name"] for p, c in values if p == path)
+        for path, config in values:
+            if config["loop"]["max_attempts"] == 0 and not config.get("transfer_from"):
+                continue
+            label = config["name"]
+            matching = []
+            if path in frozen_benchmarks:
+                current = frozen_benchmarks.get(path)
+                for other in baseline:
+                    if other in frozen_benchmarks:
+                        if same_benchmark_runtime(frozen_benchmarks.get(other), current):
+                            matching.append(other)
+            if len(matching) != 1:
                 reason = condition_errors.get(
                     path, "相同执行条件下的基线不唯一／缺失，未自动挑选配对"
                 )
                 lines += [
                     f"- [{md(label)}]({_link(root, _entry(path))})：未确认可比：{md(reason)}。"
                 ]
-            continue
-        for path in candidate:
-            result = compare(baseline[0], path, reports)
+                continue
+            partner, = matching
+            result = compare(partner, path, reports)
             proofs.append(
                 dict(
-                    baseline=str(baseline[0].relative_to(root)),
+                    baseline=str(partner.relative_to(root)),
                     candidate=str(path.relative_to(root)),
                     **result,
                 )
             )
-            label = next(c["name"] for p, c in values if p == path)
             lines += [f"- [{md(label)}]({_link(root, _entry(path))})：{md(result['message'])}。"]
     if not proofs:
         lines += ["尚无唯一且可核验的基线／演进组合；冻结迁移需要另外核对源运行。"]
@@ -302,7 +336,8 @@ def _page(root, records, unmanaged, development):
             "",
             "## 开发材料（不属于benchmark成绩）",
             "",
-            "下面是现存测试或辅助文件，保留原位，不影响实验恢复。新的pytest报告统一写入 `.cache/validation/`。",
+            "下面是现存测试或辅助文件，保留原位，不影响实验恢复。新的pytest报告统一写入 "
+            "`.cache/validation/`。",
             "",
         ]
         for path in development:
@@ -317,7 +352,8 @@ def _page(root, records, unmanaged, development):
         "- reports/：详细表格、原始JSON及配置归属；input/run/：复现和恢复所需，勿移动。",
         "- logs/：出错时查看；测试XML不是模型答题成绩。",
         "",
-        "刷新：`corsi report --index --output 本目录`。只生成阅读页，不运行模型、评分或改写 input/run。",
+        "刷新：`corsi report --index --output "
+        "本目录`。只生成阅读页，不运行模型、评分或改写 input/run。",
         "",
     ]
     return "\n".join(lines), proofs
@@ -366,7 +402,8 @@ def catalog_index(directory):
         page, _ = _page(cohort, members, [], [])
         destination = _write(cohort, page)
         links += [
-            f"- [{md(cohort.relative_to(root).as_posix())}]({_link(root, destination)})：{len(members)} 个实验。"
+            f"- [{md(cohort.relative_to(root).as_posix())}]({_link(root, destination)})"
+            f"：{len(members)} 个实验。"
         ]
     text, proofs = _page(root, records, unmanaged, development)
     if links:

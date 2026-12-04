@@ -5,14 +5,13 @@ import yaml
 
 from tests.support.paths import PROJECT
 
-
 STUDY = PROJECT / "experiments/harness-method-comparison"
 
 
 def test_published_editor_limits_match_the_study():
     config = yaml.safe_load((STUDY / "jiuwenswarm-searchqa-ahe.yaml").read_bytes())
-    assert config["benchmark"]["counts"] == {"train": 32, "val": 16, "test": 32}
-    assert config["benchmark"]["seed"] == 42
+    assert config["benchmark"]["config"]["counts"] == {"train": 32, "val": 16, "test": 32}
+    assert config["benchmark"]["config"]["seed"] == 42
     assert config["loop"]["max_attempts"] == 4
     flow = config["orchestrator"]["config"]
     assert flow["max_steps"] == 4 and flow["debugger_max_tasks"] == 8

@@ -14,4 +14,8 @@ fi
 if [ "${1:-}" = "--corsi-collect-project" ]; then
     exec /opt/rsi-agents/bin/python -c 'import shutil,sys; shutil.copytree(sys.argv[1],sys.argv[2],symlinks=True)' "$2" "$3"
 fi
+if [ "${1:-}" = "--corsi-stage-tools" ]; then
+    shift
+    exec /opt/rsi-agents/bin/python /opt/corsi/src/corsi/adapters/workers/agentic/workswarm_tools.py "$@"
+fi
 exec /opt/rsi-agents/bin/jiuwenswarm-process "$@"

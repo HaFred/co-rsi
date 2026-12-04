@@ -1,8 +1,8 @@
 """The four current game templates share one Lab entry and usage display contract."""
 import importlib.util
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -31,7 +31,8 @@ def test_game_catalog_loads_current_group_recipe(catalog,name,players):
     assert flow['config']['evaluation_seed']==17
     assert flow['config']['showcase'] and flow['config']['report_train']
     source=Path(recipe['target']['source'])
-    descriptor=json.loads((source/'context/game.json').read_bytes())
+    context = source / "context" if name == "kitchen_coop" else Path(recipe["target"]["context"])
+    descriptor = json.loads((context / "game.json").read_bytes())
     assert descriptor['protocol']=='corsi-game/1' and len(descriptor['players'])==players
     assert len(core._artifact_editable_files(recipe,source))>=players
     if name in ('tank_arena','kitchen_coop','tetris_group'):
@@ -43,7 +44,9 @@ def test_token_display_keeps_unknown_and_partial_usage_explicit(catalog):
     core,_=catalog
     summary=core.records.token_summary
     assert summary(dict(known_tokens=0,incomplete_usage=4))['tokens'] is None
-    assert summary(dict(reported_tokens=100,reported_complete=False)) == dict(tokens=100,complete=False,source='reported')
+    assert summary(dict(reported_tokens=100, reported_complete=False)) == dict(
+        tokens=100, complete=False, source="reported"
+    )
     assert summary(dict(known_tokens=0,complete=True))['tokens']==0
 
 

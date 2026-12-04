@@ -3,9 +3,9 @@
 
 from corsi.run.experiment import plan_experiment
 from corsi.run.harness import prepare_profile
-from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
-from tests.run.experiment_configurations import write_config
 from tests.agents.jiuwenswarm.planning_fixtures import _native
+from tests.run.experiment_configurations import write_config
+from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 
 
 def test_preparation_keeps_initial_resources_when_search_is_enabled(
@@ -17,7 +17,7 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(
         lambda *args, **kwargs: dict(metadata, backend="jiuwenswarm"),
     )
     monkeypatch.setattr(
-        "corsi.adapters.benchmarks.searchqa.data.sources", lambda *args, **kwargs: searchqa_source
+        "adapters.benchmarks.searchqa.data.sources", lambda *args, **kwargs: searchqa_source
     )
     sources = []
     for mode in ("baseline", "evolution"):
@@ -27,7 +27,7 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(
             mode=mode,
             harness="jiuwenswarm",
             dataset="sampled",
-            overrides=dict(benchmark=dict(counts=dict(train=1, gate=1, sealed=1))),
+            overrides=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
         )
         destination = tmp_path / f"prepared-{mode}"
         plan = plan_experiment(path, destination)
@@ -40,7 +40,6 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(
             dataset_cache=searchqa_source.parent,
             offline=True,
             cancelled=lambda: False,
-            scenario="searchqa",
             profile=plan["profile"],
         )
         sources.append(
@@ -52,3 +51,6 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(
         )
     initial, candidate = sources
     assert initial and candidate == initial
+
+
+__all__ = ["searchqa_source_fixture"]

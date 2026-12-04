@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Host-side Docker endpoint selection and diagnostic behavior."""
 
@@ -21,6 +20,8 @@ def docker_source(tmp_path):
         "examples/hello_world/recipe.yaml",
         "examples/paper_refinement/recipe.yaml",
         "library/__init__.py",
+        "adapters/benchmarks/searchqa/assets/source.json",
+        "adapters/benchmarks/registry.py",
         "pyproject.toml",
         "src/corsi/__init__.py",
         "tools/verify_experiment_pair.py",
@@ -85,11 +86,16 @@ def test_automatic_docker_build_receives_only_runtime_sources(docker_source, mon
     ) == "image-id"
 
 
-@pytest.mark.parametrize("name", ["LICENSE", "Third_Party_Open_Source_Software_Notice.txt"])
-def test_docker_build_digest_includes_license_bytes(docker_source, name):
+@pytest.mark.parametrize("name", [
+    "LICENSE",
+    "Third_Party_Open_Source_Software_Notice.txt",
+    "adapters/benchmarks/searchqa/assets/source.json",
+    "adapters/benchmarks/registry.py",
+])
+def test_docker_build_digest_includes_benchmark_inputs_and_licenses(docker_source, name):
     root, _ = docker_source
     original = local_broker.source_digest(root)
-    (root / name).write_text("changed license", encoding="utf-8")
+    (root / name).write_text("changed build input", encoding="utf-8")
     assert local_broker.source_digest(root) != original
 
 

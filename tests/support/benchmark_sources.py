@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared pinned-format raw data fixtures for benchmark and Harness tests."""
 
@@ -7,7 +6,7 @@ import pytest
 
 @pytest.fixture(name="searchqa_source")
 def searchqa_source(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.searchqa import data as data
+    from adapters.benchmarks.searchqa import data as data
 
     root = tmp_path / "raw"
     root.mkdir()

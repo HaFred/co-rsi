@@ -4,21 +4,23 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+
 import pytest
 import yaml
+
 from corsi.agents.registry import HARNESSES
 from corsi.run.experiment_run import execute
-from tests.integration.experiments.liteagent_search_fixtures import offline_scene
+from tests.integration.experiments.liteagent_search_fixtures import offline_scene as offline_scene
 from tests.run.experiment_configurations import configuration, write_single_config
 from tests.support.liteagent_http import provider
-
 
 MARKER = "REUSABLE_METHOD_RULE"
 
 
 @pytest.mark.usefixtures("local_component_checks")
+@pytest.mark.usefixtures("offline_scene")
 def test_resume_delivers_selected_alternate_instruction_to_test(
-    tmp_path, monkeypatch, offline_scene
+    tmp_path, monkeypatch
 ):
     monkeypatch.setitem(
         HARNESSES,
@@ -64,7 +66,7 @@ def test_resume_delivers_selected_alternate_instruction_to_test(
                 harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
-                    benchmark=dict(counts=dict(train=2, gate=1, sealed=1)),
+                    benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))),
                     evolution=dict(modules=dict(instruction=["prompts/alternate.md"])),
                     orchestrator=dict(config=dict(
                         num_epochs=1, batch_size=2, max_reflection_rounds=3, eval_steps=1

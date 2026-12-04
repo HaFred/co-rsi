@@ -83,9 +83,13 @@ def test_installed_cannbench_exposes_official_entry_and_knowledge(tmp_path):
         output = subprocess.check_output([python, "-m", module, "--help"],
                                          cwd=tmp_path, env=environment, text=True, timeout=30)
         assert "usage:" in output
-    subprocess.run([python, "-c", """
+    subprocess.run(
+        [
+            python,
+            "-c",
+            """
 from examples.cannbench_operator.knowledge.build_bundle import ASSETS
-from corsi.adapters.benchmarks.cannbench.probe_service import measurement_sources
+from adapters.benchmarks.cannbench.measurements import measurement_sources
 from corsi.agents.liteagent import RESOURCES
 from examples.cannbench_operator import cannbench_product, checks, gate
 from pathlib import Path
@@ -106,5 +110,55 @@ entries = selected_tools(lambda path: (RESOURCES / path).read_bytes(),
 assert [path for path, _ in entries] == ['tools/shell.py', 'tools/web.py', 'tools/web.py']
 assert [schema['name'] for _, schema in entries] == names
 assert all(path.is_file() for path in measurement_sources())
-"""], check=True, cwd=tmp_path, env=environment, timeout=30)
+from adapters.benchmarks.cannbench.measurements.scripts import (
+    run_kernel_experiment, run_profiled_evaluation,
+)
+import json
+import subprocess
+import sys
+scripts = [Path(module.__file__) for module in (run_kernel_experiment, run_profiled_evaluation)]
+assert all(path in measurement_sources() and "site-packages" in str(path) for path in scripts)
+
+project = Path.cwd() / "kernel"
+project.mkdir()
+(project / "experiment.json").write_text(json.dumps(
+    dict(schema_version=1, hypothesis="Wheel runner", metrics={"latency": "us"})))
+(project / "build.sh").write_text("exit 0")
+(project / "run.py").write_text(
+    "def run(device): return {'passed': True, 'metrics': {'latency': device + 2}}")
+result = Path.cwd() / "kernel.json"
+subprocess.run([sys.executable, "-I", str(scripts[0]), str(project), str(result), "0"],
+               check=True, timeout=10)
+assert json.loads(result.read_text())["metrics"][0]["median"] == 2
+
+official = Path.cwd() / "official"
+helper = official / "src/kernel_eval/eval/perf_eval.py"
+helper.parent.mkdir(parents=True)
+original = "aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone"
+helper.write_text(original)
+(official / "scripts").mkdir()
+(official / "scripts/run_evaluation.sh").write_text(
+    'cat src/kernel_eval/eval/perf_eval.py; echo " $1"')
+staged = Path.cwd() / "staged"
+staged.mkdir()
+wrapper = staged / scripts[1].name
+wrapper.write_bytes(scripts[1].read_bytes())
+output = subprocess.check_output([sys.executable, "-I", str(wrapper), "Memory", "one-case"],
+                                 cwd=official, text=True, timeout=10)
+assert output.strip() == original.replace("AiCoreNone", "Memory") + " one-case"
+assert helper.read_text() == original
+
+from importlib.util import find_spec
+for removed in (
+    "operator_probe_client", "probe_client", "probe_mailbox", "operator_probe", "probe_service",
+):
+    assert find_spec("adapters.benchmarks.cannbench." + removed) is None
+assert find_spec("corsi.adapters.workers.agentic.workswarm_tools") is not None
+""",
+        ],
+        check=True,
+        cwd=tmp_path,
+        env=environment,
+        timeout=30,
+    )
 

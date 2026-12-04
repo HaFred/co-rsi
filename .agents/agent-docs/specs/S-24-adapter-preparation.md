@@ -7,11 +7,13 @@ author_email: zhangzhongteng1@huawei.com
 modules:
 - benchmark-integration
 files:
+- src/corsi/contracts/benchmark.py
 - src/corsi/substrate/evaluation/evaluator.py
 - src/corsi/substrate/preparation.py
 - src/corsi/kernel/recipe.py
-- src/corsi/adapters/benchmarks/registry.py
-- src/corsi/adapters/benchmarks/reference_answer.py
+- adapters/benchmarks/registry.py
+- src/corsi/adapters/benchmarks/registration.py
+- adapters/benchmarks/split_dataset.py
 ---
 
 
@@ -23,10 +25,12 @@ files:
 
 | 入口 | 输入及保证 | 失败条件 |
 | --- | --- | --- |
-| Experiment 注册 | 通过公开名称选择注册的数据来源、scoring 和适配器；由注册项校验 options | 未注册名称、来源或评分不符、未知选项报错 |
+| Recipe 与 Experiment 注册 | 通过 `use` 及可选 `variant` 选择注册实现，`config` 交给该实现解释 | 未注册名称、缺少或无效 variant、配置冲突报错 |
 | Recipe 直接绑定 | `module`、`name`、`config` 定位组件，经组件检查后按规范化配置准备 | 组件不可加载或接口不满足检查时拒绝；不要求先登记 Experiment 名称 |
 
-`normalize_config(config, base_dir=...)` 解释组件配置。适配器声明的输入资源由框架纳入运行准备；数据集自有来源及评分版本随实现维护。协议入口见 [BenchmarkAdapter](../../../src/corsi/substrate/evaluation/evaluator.py)，组件检查见 [recipe.py](../../../src/corsi/kernel/recipe.py)。
+`resolve_config(config, *, base_dir)` 解释组件配置。适配器声明的输入资源由框架纳入运行准备；数据集自有来源及评分版本随实现维护。协议入口见 [Benchmark](../../../src/corsi/contracts/benchmark.py)，组件检查见 [recipe.py](../../../src/corsi/kernel/recipe.py)。
+
+正式实现及其数据、评分资源位于 `adapters/benchmarks/`。`adapters/benchmarks/registry.py` 声明正式名称、variant 与绑定。框架按引用校验并加载所选实现。已冻结的旧模块路径由创建该运行的 CO-RSI 版本解释。
 
 ## 2. 准备与运行绑定
 
@@ -34,15 +38,15 @@ files:
 
 | 字段 | 含义 | 消费方 |
 | --- | --- | --- |
-| `schema_version` | 准备结构版本 | 框架准备流程 |
+| `schema_version` | 准备结构版本 `2` | 框架准备流程 |
 | `tasks` | 任务 ID、内容身份、split、公开输入 | 评估层及 Target |
 | `public_artifacts` | 执行可用资源引用 | Target 运行交接 |
 | `private_artifacts` | 答案、判分或来源资料引用 | Benchmark 判分侧 |
-| `conditions` | 评分与运行身份、指标、失败分及执行/判分条件 | 运行绑定与评估条件校验 |
+| `conditions` | 评分与运行身份、主指标、各指标的方向、聚合与失败分、判分计量及执行条件 | 运行绑定与评估条件校验 |
 
 准备入口只准备运行级任务与资源，不创建 Kernel、不选择算子，也不扩大 Scope。每项的临时环境恢复与清理由评估和受管执行流程负责。
 
-具体类型见 [preparation.py](../../../src/corsi/substrate/preparation.py)。`from_runtime(config, runtime)` 从框架交付的已保存准备事实构造判分实例；实例不能以当前外部数据替换原任务与判分资源。准备提交、中断续接和输入冻结由 [Recipe 规约](S-11-recipe-assembly.md)规定。
+具体类型见 [preparation.py](../../../src/corsi/substrate/preparation.py)。`create(prepared, context)` 从已保存的准备结果和冻结配置构造同类型的判分实例；实例不能以当前外部数据替换原任务与判分资源。准备提交、中断续接和输入冻结由 [Recipe 规约](S-11-recipe-assembly.md)规定。
 
 | 条款 | 条件 | 保证 | 观察点 |
 | --- | --- | --- | --- |
@@ -53,19 +57,7 @@ files:
 
 ## 3. 判分与失败
 
-`grade(task, output, timeout=...)` 返回指标字典，或带 `scores`、`artifacts` 及可选 `public_feedback` 的对象。`aggregate(scores)` 按声明的语义汇总，Evaluator 负责固定计划、检查指标和保存报告。评分超时、设施故障及任务失败的分类沿用评估协议；低分本身不是重试请求。
-
-参考答案型实现还有以下明确检查，其他 Benchmark 的专属要求不能从该基类推定：
-
-| 条件 | ReferenceAnswerBenchmark 行为 |
-| --- | --- |
-| 私有答案摘要改变，或任务 content_id/split 不符 | 抛出 fatal AdapterError |
-| 输出 task_id/content_id/repetition 不符 | 拒绝将输出归入该任务 |
-| 执行未完成，或不满足外部用量完成/可信超时恢复条件 | 报错，不作为正常答错评分 |
-| answer 非文本，Token 非非负整数或与输入/输出 Token 合计不符 | 报错 |
-| 合法输出与答案不同 | 按数据集评分协议返回分数 |
-
-这些检查由 [reference_answer.py](../../../src/corsi/adapters/benchmarks/reference_answer.py)实现。评估恢复次数、结束确认、失败计分和 Gate 可用性由 [S-05](S-05-evaluation-engine.md)负责，本规约不另设一套恢复规则。
+`grade(task, result, *, timeout)` 消费已关联任务和快照的 `ExecutionResult`，并返回 `TaskScore` 中的 `scores` 和 `artifacts`。评分可发布显式的 `public_feedback` 或提供 `token_usage`。Evaluator 检查指标，再按已声明的 mean、min 或 max 聚合。执行回执身份、计量、评分工件校验及故障分类由 [S-05](S-05-evaluation-engine.md) 规定。
 
 ## 4. 验证入口
 

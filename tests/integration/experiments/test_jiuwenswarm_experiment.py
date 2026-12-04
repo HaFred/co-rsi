@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Six public Jiuwen baselines, real release data/graders and Docker, local HTTP only.
+"""Six public Jiuwen baselines with official graders, Docker and a local HTTP provider.
 
 Select an existing image with CORSI_JIUWEN_TASK_IMAGE and the shared release-cache
 root with CORSI_DATASET_CACHE. CORSI_TEST_PROVIDER_NETWORK and its matching ID
@@ -17,11 +17,11 @@ from urllib.parse import quote
 import pytest
 import yaml
 
-from corsi.adapters.benchmarks.registry import BENCHMARKS
+from corsi.adapters.benchmarks.binding import resolve_reference
 from corsi.run.experiment_run import execute
 from corsi.substrate.sandbox.docker_api import DockerAPI
-from tests.run.experiment_configurations import configuration, write_single_config
 from tests.integration.sandbox.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
+from tests.run.experiment_configurations import configuration, write_single_config
 from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
@@ -116,7 +116,7 @@ def _user_inputs(calls):
                     yield envelope["content"]
 
 
-@pytest.mark.parametrize("name", tuple(BENCHMARKS))
+@pytest.mark.parametrize("name", ("aime", "searchqa", "hotpotqa", "nq", "triviaqa", "musique"))
 def test_public_baseline_keeps_context_private_grading_report_and_resume(
     name, release_cache, local_provider_network, tmp_path, monkeypatch
 ):
@@ -132,7 +132,7 @@ def test_public_baseline_keeps_context_private_grading_report_and_resume(
                 harness="jiuwenswarm",
                 dataset="sampled",
                 overrides=dict(
-                    benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
+                    benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                     agent=dict(
                         environment=environment,
                         target=dict(
@@ -149,10 +149,19 @@ def test_public_baseline_keeps_context_private_grading_report_and_resume(
         ),
         encoding="utf-8",
     )
-    write_single_config(config, yaml.safe_load(config.read_text()))
+    document = yaml.safe_load(config.read_text())
+    dataset = document["benchmark"]["config"]
+    if dataset.get("source") == "local":
+        for split, supplied in dataset["splits"].items():
+            path = tmp_path / f"{split}.jsonl"
+            first = Path(supplied).read_bytes().split(b"\n", 1)[0]
+            path.write_bytes(first + b"\n")
+            dataset["splits"][split] = str(path)
+    write_single_config(config, document)
     root = tmp_path / "experiment"
     cache = release_cache / name
-    assert cache.is_dir(), "The selected benchmark release cache must exist"
+    if dataset.get("source") != "local":
+        assert cache.is_dir(), "The selected benchmark release cache must exist"
 
     # The local provider always returns 42, independently of private benchmark
     # labels. Correctness comes from the registered independent grader, while
@@ -183,12 +192,15 @@ def test_public_baseline_keeps_context_private_grading_report_and_resume(
         assert all(len(members) == 1 for members in rows.values())
         recipe = yaml.safe_load((root / "input/recipe.yaml").read_text(encoding="utf-8"))
         binding = recipe["evaluation"]["benchmark"]
-        registered = BENCHMARKS[name]
-        assert binding["module"] == registered.module
-        assert (
-            binding["name"]
-            == registered.graders[rows["test"][0].get("grading") if name != "aime" else None]
+        assert binding["use"] == name and binding.get("variant") == document["benchmark"].get(
+            "variant"
         )
+        resolved = resolve_reference(binding)
+        assert resolved["module"] == f"adapters.benchmarks.{name}.benchmark"
+        assert resolved["name"] == {
+            "aime": "AIME", "searchqa": "SearchQA", "hotpotqa": "HotpotQA",
+            "nq": "NaturalQuestions", "triviaqa": "TriviaQA", "musique": "MuSiQue",
+        }[name]
         assert recipe["target"]["adapter"]["module"] == "corsi.adapters.targets.harness.legacy"
         assert recipe["target"]["adapter"]["config"]["backend"] == "jiuwenswarm"
         assert recipe["target"]["adapter"]["config"]["prompt_profile"] == "qa_skill_v1"

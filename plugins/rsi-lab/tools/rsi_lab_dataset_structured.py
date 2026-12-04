@@ -2,6 +2,7 @@
 """Turn a validated field mapping into a pinned, local benchmark."""
 
 import csv
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -339,48 +340,6 @@ def _render(data, source, local, plan):
     return inputs, answers
 
 
-def _insert(path, marker, text):
-    content = path.read_text(encoding="utf-8")
-    if content.count(marker) != 1:
-        raise ValueError(f"无法识别当前平台的导入模板：{path.name}")
-    path.write_text(content.replace(marker, text + marker, 1), encoding="utf-8")
-
-
-def _install_local_data_plan(staged, registry, legacy):
-    if not legacy:
-        hook = '        local_data_plan = getattr(import_module(self.data), "data_plan", None)\n'
-        registry_source = registry.read_text(encoding="utf-8")
-        if "        return self.definition()\n" in registry_source or hook in registry_source:
-            return
-        if hook not in registry_source:
-            _insert(
-                registry,
-                "        from corsi.adapters._support import load_json_strict\n",
-                hook
-                + "        if local_data_plan is not None:\n            return local_data_plan()\n",
-            )
-        return
-
-    experiment = staged / "src/corsi/run/experiment.py"
-    body = experiment.read_text(encoding="utf-8")
-    hook = '    local_data_plan = getattr(import_module(data.data), "data_plan", None)\n'
-    if hook in body:
-        return
-    anchor = '    name = benchmark["name"]\n'
-    start = body.index(anchor) + len(anchor)
-    end = body.index("    generated =", start)
-    fallback = "".join("    " + line for line in body[start:end].splitlines(keepends=True))
-    experiment.write_text(
-        body[:start]
-        + "    from importlib import import_module\n"
-        + hook
-        + "    if local_data_plan is not None:\n        definition = local_data_plan()\n    else:\n"
-        + fallback
-        + body[end:],
-        encoding="utf-8",
-    )
-
-
 def mapped(job_root, source, local, dataset):
     plan = _plan(job_root / "workspace" / "import-plan.json")
     if plan is None:
@@ -393,103 +352,58 @@ def mapped(job_root, source, local, dataset):
 
 def build(core, root, staged, dataset, slug, source, local, mapping):
     plan, inputs, answers = mapping
-    registry = staged / "src/corsi/adapters/benchmarks/registry.py"
-    legacy = "def data_plan(self, config" not in registry.read_text(encoding="utf-8")
-    splits = ("train", "gate", "sealed") if legacy else ("train", "val", "test")
+    splits = ("train", "val", "test")
     counts = dict(zip(splits, (plan["train"], plan["validation"], plan["test"]), strict=True))
     data = staged / dataset / "data"
     data.mkdir(parents=True)
+    source_hashes = {}
     for name, value in (
         ("inputs", inputs),
         ("answers", answers),
         ("source", local.name if local else source),
     ):
-        (data / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        payload = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        (data / f"{name}.json").write_bytes(payload)
+        source_hashes[name] = hashlib.sha256(payload).hexdigest()
     (data.parent / "mapping.yaml").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    package = registry.parent / slug
+    package = staged / "adapters" / "benchmarks" / slug
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
     templates = Path(__file__).with_name("rsi_lab_dataset_templates")
-    for name, destination in (
-        ("structured_data.py.txt", package / "data.py"),
-        ("structured_benchmark.py.txt", package / "benchmark.py"),
-    ):
-        content = (templates / name).read_text(encoding="utf-8")
-        if not (registry.parent / "reference_answer.py").is_file():
-            content = (
-                content.replace("corsi.substrate.json_io", "corsi.adapters._support")
-                .replace(
-                    "corsi.adapters.benchmarks.reference_answer",
-                    "corsi.adapters.benchmarks.harness_smoke",
-                )
-                .replace("ReferenceAnswerBenchmark", "HarnessSmoke")
-            )
-        destination.write_text(
-            content.replace("@SLUG@", slug)
-            .replace("@SPLITS@", repr(splits))
-            .replace("@SCORE@", repr(plan["score"]))
-            .replace("@DATA@", repr(dataset.as_posix())),
-            encoding="utf-8",
-        )
-    marker = '    "aime": Benchmark('
-    profile_argument = f', "{slug}/baseline.yaml"' if legacy else ""
-    _insert(
-        registry,
-        marker,
-        f'    "{slug}": Benchmark("corsi.adapters.benchmarks.{slug}.data", '
-        f'"corsi.adapters.benchmarks.{slug}.benchmark",'
-        f' {{None: "StructuredCall"}}{profile_argument}),\n',
-    )
-    report_marker = (
-        "    if name == 'aime'" if legacy else "    if scoring is None and (registered.module"
-    )
+    template = (templates / "structured_benchmark.py.txt").read_text(encoding="utf-8")
     label, description = _SCORE[plan["score"]]
-    reading = staged / "src/corsi/views/reading.py"
-    if not reading.is_file():
-        reading = staged / "src/corsi/reports/reading.py"
-    _insert(
-        reading,
-        report_marker,
-        f"    if name == {slug!r} and scoring is None:\n"
-        f"        return key, {label!r}, {description!r}\n",
+    (package / "benchmark.py").write_text(
+        template.replace("@SCORE@", repr(plan["score"]))
+        .replace("@LABEL@", repr(label)).replace("@DESCRIPTION@", repr(description)),
+        encoding="utf-8",
     )
-    _install_local_data_plan(staged, registry, legacy)
-    experiment = staged / dataset / "baseline.yaml"
-    config = f"benchmark:\n  name: {slug}\n  seed: {plan['seed']}\n  counts: {json.dumps(counts)}\n"
-    name = f"name: {slug.replace('_', '-')}-baseline\n"
-    if legacy:
-        experiment.write_text(
-            "extends: builtin:_base/liteagent.yaml\n"
-            + name
-            + config
-            + "agent:\n  backend: liteagent\nloop:\n  max_attempts: 0\n"
-            "system_prompt: Follow the requested answer format.\n",
-            encoding="utf-8",
-        )
-    else:
-        runtime = staged / "config/legacy/harness/liteagent-runtime.yaml"
-        baseline = core.framework_json(
-            root,
-            _FLAT_BASELINE,
-            runtime,
-            payload={
-                "name": slug.replace("_", "-") + "-baseline",
-                "benchmark": {"name": slug, "seed": plan["seed"], "counts": counts},
-            },
-        )
-        experiment.write_text(
-            json.dumps(baseline, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+    baseline = core.framework_json(
+        root,
+        _FLAT_BASELINE,
+        staged / "config/legacy/harness/liteagent-runtime.yaml",
+        payload=dict(
+            name=slug.replace("_", "-") + "-baseline",
+            benchmark=dict(
+                module=f"adapters.benchmarks.{slug}.benchmark",
+                name="StructuredCall",
+                config=dict(
+                    source_dir="data", source_hashes=source_hashes, counts=counts, seed=plan["seed"]
+                ),
+            ),
+        ),
+    )
+    (staged / dataset / "baseline.yaml").write_text(
+        json.dumps(baseline, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 _FLAT_BASELINE = """
 import json
 import sys
 from pathlib import Path
-from string import Template
 from corsi.run.experiment_composition import read_document, _paths, _limits
 
 runtime = Path(sys.argv[1]).resolve()

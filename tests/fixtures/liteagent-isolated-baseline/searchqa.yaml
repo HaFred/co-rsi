@@ -1,11 +1,12 @@
 extends: ../harness/qa-isolated.yaml
 name: searchqa-liteagent-flashrsi-native-initial
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts:
-    train: 2
-    val: 2
-    test: 8
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts:
+      train: 2
+      val: 2
+      test: 8

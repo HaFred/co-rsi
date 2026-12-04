@@ -716,7 +716,7 @@ retain their respective licensing and attribution information.
 
 Cooperative kitchen public reference data
 
-examples/kitchen_coop/task/context/maps and the public rule/schema reference files
+adapters/benchmarks/games/kitchen/context/maps and the public rule/schema reference files
 are sourced from AGX kitchen documentation, as recorded in examples/kitchen_coop/README.md.
 Source: https://agx.cool/docs/kitchen.zh.md and https://agx.cool/docs/schema/maps/kitchen.html
 Copyright remains with the original authors. No explicit open-source license was identified

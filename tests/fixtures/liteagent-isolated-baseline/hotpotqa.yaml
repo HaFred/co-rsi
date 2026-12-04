@@ -2,13 +2,12 @@ agent:
   target:
     failure_policy: score
 benchmark:
-  name: hotpotqa
-  options:
+  use: hotpotqa
+  config:
     splits:
       test: ../experiment-composition/datasets/local/hotpotqa/test.jsonl
       train: ../experiment-composition/datasets/local/hotpotqa/train.jsonl
       val: ../experiment-composition/datasets/local/hotpotqa/val.jsonl
-  scoring: hotpot_answer_em_f1
-  source: local
+    source: local
 extends: ../harness/qa-isolated.yaml
 name: hotpotqa-liteagent-flashrsi-native-initial

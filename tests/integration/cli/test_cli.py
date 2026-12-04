@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real CLI entry points, persistent operations and read-only reports."""
 
@@ -14,15 +13,14 @@ from pathlib import Path
 import pytest
 import yaml
 
+from corsi.contracts.benchmark import AdapterError
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
 from corsi.substrate.storage.archive import ArchiveError
 from tests.integration.cli.commands import checked, command, contents
 from tests.support.paths import PROJECT
-from corsi.substrate.evaluation.evaluator import AdapterError
-from tests.support.recipe_components import Benchmark
-from tests.support.recipe_components import Target
+from tests.support.recipe_components import Benchmark, Target
 
 pytestmark = pytest.mark.usefixtures("local_component_checks")
 

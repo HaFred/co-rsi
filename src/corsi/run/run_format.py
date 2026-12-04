@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Read and publish the format marker at the run entry point."""
 
@@ -13,7 +12,7 @@ from corsi.kernel.recipe import ResolvedRecipe
 from corsi.substrate.storage._archive_storage import durable_publish, encode_json, read_regular
 
 FORMAT_FILE = "run-format.json"
-RECORD_FORMAT = "recipe-v1-orchestrator"
+RECORD_FORMAT = "recipe-v1-benchmark-v2"
 
 
 def _expect(path, actual, expected):
@@ -34,7 +33,9 @@ def validate(directory, identity):
         _expect(f"{FORMAT_FILE}.record_format", data.get("record_format"), RECORD_FORMAT)
         release = data.get("framework_version")
         if not isinstance(release, str) or not release:
-            raise ValueError(f"{FORMAT_FILE}.framework_version: expected a version string, got {release!r}")
+            raise ValueError(
+                f"{FORMAT_FILE}.framework_version: expected a version string, got {release!r}"
+            )
     if identity is None:
         return
     config = identity.get("config") if isinstance(identity, dict) else None
@@ -45,10 +46,16 @@ def validate(directory, identity):
         actual = type(config.get("orchestrator")).__name__
         raise ValueError(f"recipe:identity.config.orchestrator: expected a mapping, got {actual}")
     if "operators" in config:
-        raise ValueError("recipe:identity.config.operators: expected absent, got top-level bindings")
+        raise ValueError(
+            "recipe:identity.config.operators: expected absent, got top-level bindings"
+        )
     bindings = identity.get("implementations")
-    if not isinstance(bindings, dict) or any(not isinstance(item, dict) for item in bindings.values()):
-        raise ValueError(f"recipe:identity.implementations: expected a mapping of bindings, got {bindings!r}")
+    if not isinstance(bindings, dict) or any(
+        not isinstance(item, dict) for item in bindings.values()
+    ):
+        raise ValueError(
+            f"recipe:identity.implementations: expected a mapping of bindings, got {bindings!r}"
+        )
     run_id = identity.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"recipe:identity.run_id: expected a nonempty string, got {run_id!r}")
@@ -57,7 +64,9 @@ def validate(directory, identity):
 def publish(directory):
     durable_publish(
         directory / FORMAT_FILE,
-        encode_json(dict(schema_version=1, record_format=RECORD_FORMAT, framework_version=version("corsi"))),
+        encode_json(
+            dict(schema_version=1, record_format=RECORD_FORMAT, framework_version=version("corsi"))
+        ),
     )
 
 

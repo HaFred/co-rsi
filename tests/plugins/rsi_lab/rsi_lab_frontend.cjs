@@ -739,3 +739,20 @@ test('all game component pages use external scripts and styles', () => {
   }
 });
 
+test('declared duration keeps its unit and lower value wins the comparison', () => {
+  const { element, run } = app();
+  run(`
+    const metric_definitions = {
+      duration: {label: "Elapsed time", unit: "s", format: "number", direction: "minimize"}
+    };
+    updateCard("metricTest", {duration: 5}, metric_definitions);
+    renderComparisonTable([5, 3].map((duration) => ({
+      name: "fixture-" + duration, test: {duration}, metric_definitions, group: "fixture",
+    })));
+  `);
+  assert.match(element('metricTest').innerHTML, /Elapsed time<\/dt><dd>5 s/);
+  const result = element('compareTable').innerHTML;
+  assert.match(result, /<td>5 s<\/td>/);
+  assert.match(result, /comparison-best">3 s<\/strong>/);
+  assert.doesNotMatch(result, /%/);
+});

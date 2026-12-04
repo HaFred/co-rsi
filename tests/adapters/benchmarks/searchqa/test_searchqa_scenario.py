@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Source-preserving SearchQA preparation and two intentionally distinct scorers."""
 
@@ -7,8 +6,9 @@ import random
 
 import pytest
 
-from corsi.adapters.benchmarks.searchqa import data as data
-from corsi.adapters.benchmarks.searchqa.benchmark import SearchQA, SearchQAText, metrics
+from adapters.benchmarks.searchqa import data as data
+from adapters.benchmarks.searchqa.benchmark import SearchQA, SearchQAText
+from adapters.benchmarks.searchqa.scoring import metrics
 from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 
 

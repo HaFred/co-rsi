@@ -47,7 +47,7 @@ files:
 
 ## 1. 范围与职责
 
-Recipe 支持单份 YAML、固定 Scope 和等价的 Python 配置入口。编排入口由方法注册表提供。默认编排串行调用六步，其他编排保留各自的流程与执行方式。公共装配位于 Kernel 的配置与启动层，调用快照、权限、记录、评估、计量和受管执行服务。Orchestrator 负责流程策略，算子实现具体方法，TargetAdapter 负责运行目标，BenchmarkAdapter 负责任务及判分。
+Recipe 支持单份 YAML、固定 Scope 和等价的 Python 配置入口。编排入口由方法注册表提供。默认编排串行调用六步，其他编排保留各自的流程与执行方式。公共装配位于 Kernel 的配置与启动层，调用快照、权限、记录、评估、计量和受管执行服务。Orchestrator 负责流程策略，算子实现具体方法，TargetAdapter 负责运行目标，Benchmark 负责任务及判分。
 
 原 MVP 的多阶段 Scope 切换、多分支搜索仍属于后续开发范围。统一 CLI 由 [S-12](S-12-unified-cli.md) 定义；自动发现及尚未接入的阶段能力分别设计，配置不能据接口名称自行启用这些能力。当前模块边界见 [S-01](S-01-operator-contracts.md)、[S-05](S-05-evaluation-engine.md) 和 [S-07](S-07-kernel-runtime.md)。
 
@@ -79,7 +79,7 @@ Recipe 保存用户选择与参数；生效配置是校验、补齐默认值和�
 - `orchestrator.operators` 为所选编排器的可配置阶段指定算子，支持 `module/name/config` 和 `use/config` 两种引用形式。各方法的可配置阶段、固定实现及校验条件见 [§3.9](#39-显式绑定准备与冻结)。
 - `loop`：尝试次数、运行种子、阶段超时、非评估阶段恢复配置、整次运行时限及累计 Token 和费用限制。预算和固定截止时间分别遵循 [S-06](S-06-call-metering.md) 与 S-07。
 - `observability`：过程事件、日志等级与保留配置，当前契约见 [S-14](S-14-runtime-logging.md)。该配置与运行行为身份分开，恢复可显式选择新的观测参数。
-- `evaluation`：BenchmarkAdapter 引用、任务来源或生成参数、划分配置、主指标、重复测量、评估时限与恢复配置。任务和指标语义归 Benchmark；接纳策略归 `orchestrator.operators.gate.config`。
+- `evaluation`：Benchmark 引用、任务来源或生成参数、划分配置、主指标、重复测量、评估时限与恢复配置。任务和指标语义归 Benchmark；接纳策略归 `orchestrator.operators.gate.config`。
 
 运行目录由调用入口显式提供。`run_id`、根快照身份、正式产物位置和实际环境身份由框架产生并注入，用户无需手工填写。需要目标模型的 TargetAdapter 使用自身接入参数，与 Worker 模型及用途分开。
 
@@ -89,7 +89,7 @@ Recipe 保存用户选择与参数；生效配置是校验、补齐默认值和�
 
 配置格式使用 `schema_version: 1`，`name` 为必填非空名称。`target`、`scope`、`orchestrator` 和 `evaluation` 必填；`worker` 缺省为 `null`，`loop` 缺省时补齐下述默认值。名称用于展示，不参与运行行为一致性比较。以下字段由统一入口校验并保存。
 
-目标资产和访问权限分别表达。`target.source` 是必填的资产根目录；`target.include` 是必填、非空的受管文件模式列表，`target.exclude` 默认空列表，并叠加 S-02 的固定排除规则；`target.adapter` 指定 TargetAdapter。文件模式采用 S-03 的路径模式语法，排除优先于纳入，纳入本身不授予读取或修改权限。`scope.editable`、`scope.readonly`、`scope.no_access` 均为模式列表，缺省为空，三者全空按 S-03 提示。
+目标资产和访问权限分别表达。可选的 `target.context` 指向第二个资产根目录。文件以 `context/` 前缀参与相同的纳入与排除规则，所有被捕获的文件须为只读，主资产根目录也可提供该前缀下的只读案例资源。两处的受管文件不得同名或发生文件与目录冲突。两处资产组成同一个初始快照，恢复已捕获的初始快照时直接读取归档。`target.source` 是必填的资产根目录；`target.include` 是必填、非空的受管文件模式列表，`target.exclude` 默认空列表，并叠加 S-02 的固定排除规则；`target.adapter` 指定 TargetAdapter。文件模式采用 S-03 的路径模式语法，排除优先于纳入，纳入本身不授予读取或修改权限。`scope.editable`、`scope.readonly`、`scope.no_access` 均为模式列表，缺省为空，三者全空按 S-03 提示。
 
 组件引用与算子简写遵循 [§3.2.2](#322-算子引用与冻结身份)。重试安全性与所需能力由实现声明，Recipe 不能覆盖。
 Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默认值，RSI Lab 展示生效阶段及固定 Gate。
@@ -105,7 +105,7 @@ Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默�
 - `loop.total_timeout` 默认 `null`，设置时为有限正数。新运行保存初始身份时固定截止时间，覆盖后续准备与演进；恢复不重新计时。
 - `loop.budget` 默认空映射，补齐 `token_limit: null`、`cost_limit: null`、`currency: USD`、`cost_basis: estimate`、`price_file: null`。Token 上限为非负整数；费用上限接受非负有限十进制数或数字字符串，生效值保存为十进制字符串；币种为三个大写字母，费用口径为 `estimate` 或 `provider`。`price_file` 是可选外部资源路径，缺省使用框架内置价格快照；配置入口不读取环境变量替换这一选择。预算只作用于 run，Token 为主、费用可选，settled 可见用量语义沿用 S-06；阶段只提供结算检查点，不拥有阶段预算。零上限表示已达到限额，不表示关闭。
 
-评估配置将准备参数与调度参数分开。`evaluation.benchmark` 为必填组件引用，任务数、大小、数据种子和划分等放在其 `config`；`evaluation.primary_metric` 为必填非空指标名称，准备完成后核对其是否由 Benchmark 声明。`evaluation.repetitions` 默认 `1`，为正整数；`execution_timeout`、`grading_timeout` 缺省时采用适配器声明的有限正数并保存，显式值也须为有限正数。`evaluation.total_timeout` 默认为 `null`，设置时为有限正数。`evaluation.recovery` 补齐 `max_retries: 2`、`initial_delay: 1`、`max_delay: 30`；次数为非负整数，退避上限为有限非负数且 `max_delay >= initial_delay`。调度、失败计分及恢复共享额度沿用 S-05。
+评估配置将准备参数与调度参数分开。`evaluation.benchmark` 为必填组件引用，正式项使用 `use` 及可选 `variant`，自定义项使用 `module/name`。任务数、大小、数据种子和划分等放在其 `config`。`evaluation.primary_metric` 可覆盖 Benchmark 默认主指标，准备完成后核对其是否已声明。`evaluation.repetitions` 默认 `1`，为正整数。`execution_timeout`、`grading_timeout` 缺省时采用适配器声明的有限正数，显式值也须为有限正数。`evaluation.total_timeout` 默认为 `null`，设置时为有限正数。`evaluation.recovery` 补齐 `max_retries: 2`、`initial_delay: 1`、`max_delay: 30`，次数为非负整数，退避上限为有限非负数且 `max_delay >= initial_delay`。调度、失败计分及恢复共享额度沿用 S-05。
 
 `worker` 非空时包含 `client` 组件引用及必填 `provider`、`model_name`，后二者用于计量的提供方与请求模型标识；客户端参数定义实际调用，框架提供的客户端要求两处模型名称一致。`worker.normalization` 默认使用 S-06 的输入包含缓存、输出包含推理 Token、缺省缓存分类不推断为零的口径，对应 `input_includes_cache: true`、`output_includes_reasoning: true`、`absent_cache_is_zero: false`。内置 `AgentCoreClient` 的 `config` 要求 `model`、`client_provider`、`api_base`、`api_key_env`；`timeout` 默认 `30`，`max_tokens` 默认 `4096`，`temperature` 默认 `null`。单次输出上限与累计 Token 预算分别生效。
 
@@ -137,7 +137,7 @@ YAML 文档须为字符串键的映射。重复键、未知公共字段、不支
 
 #### 3.2.1 可选输入资源声明
 
-组件可提供类方法 `input_resources(config)`，接收 `normalize_config()` 返回配置的独立副本，返回 JSON 列表。每项仅含 `field`、`path`、`kind`：field 为组件 config 内的非空字段定位，path 为组件已解析的绝对本地路径，kind 为 file 或 directory。声明仅描述运行前需要读取的输入，不表示输出位置，不下载、创建资源或调用模型。文件内容的格式、哈希及评分协议仍由原准备流程核对。
+组件可提供类方法 `input_resources(config)`，接收配置检查结果的独立副本。Benchmark 使用 `resolve_config(config, *, base_dir)`，其他组件沿用 `normalize_config`。`input_resources` 返回 JSON 列表。每项仅含 `field`、`path`、`kind`：field 为组件 config 内的非空字段定位，path 为组件已解析的绝对本地路径，kind 为 file 或 directory。声明仅描述运行前需要读取的输入，不表示输出位置，不下载、创建资源或调用模型。文件内容的格式、哈希及评分协议仍由原准备流程核对。
 
 框架在同一个受监督组件检查中收集并校验声明；非法结构、相对路径或不支持的资源类型构成组件配置错误。框架将组件引用位置与 field 拼接为完整诊断位置，不从字段名推断资源含义。组件未实现该方法表示未提供预检能力；返回空列表表示明确声明没有此类输入。旧组件保持兼容，缺少声明不构成配置错误。
 
@@ -191,7 +191,7 @@ Recipe 保存模型行为配置及凭据环境变量名称，例如 `api_key_env
 
 最小范围自检是组件阶段前置条件，四阶段分类仍为数据、组件、完整环境、资源准备。公共装配控制阶段顺序；每次启动重新自检，不复用先前 doctor 的结论。同一次 Experiment 命令在内部传递已校验计划，不在准备、初始化和运行阶段重复检查；准备生成的 Recipe 必须与计划一致。数据错误阻断依赖检查，独立字段和不依赖配置的环境问题仍应汇总。
 
-数据、最小范围自检、组件、完整环境四项全部通过前，框架不创建业务目录、不下载、不捕获快照、不调用模型。自检与组件检查可以使用受管临时资源；组件 import/normalize_config 执行可信第三方代码，同账户子进程不提供文件或网络安全隔离。S-11 §4.1 的不加载题库、不联网、不发起模型调用要求是组件应遵守的契约，不是框架可强制隔离任意插件的保证。
+数据、最小范围自检、组件、完整环境四项全部通过前，框架不创建业务目录、不下载、不捕获快照、不调用模型。自检与组件检查可以使用受管临时资源；组件导入和配置检查执行可信第三方代码，同账户子进程不提供文件或网络安全隔离。S-11 §4.1 的不加载题库、不联网、不发起模型调用要求是组件应遵守的契约，不是框架可强制隔离任意插件的保证。
 
 Experiment 先生成内存 Recipe 与资源计划，再调用同一校验核心。尚未生成的资源校验其来源和计划约束，不要求提前创建将来路径；既有输入按本次操作校验可读性。校验结果携带字段路径、原因及依赖阻断信息，公共输出按 S-20 脱敏。组件检查使用 validation_timeout 默认 5 秒；检查失败、超时或取消后先按 S-10 确认终止，再返回失败。
 
@@ -213,9 +213,9 @@ Experiment 要求 `schema_version: 3`，并校验每个配置对象的允许字�
 
 ### 3.7.2 Benchmark 与资源选择
 
-单 YAML 对应单实验，benchmark 与规模由 YAML 字段选择，不产生多基准联合分数或套件调度。Harness 和 Benchmark 从各自注册表选择；`benchmark.options` 仅接受登记项 `option_keys`，禁止覆盖 `counts/seed/scoring/name` 及策略等保留键。正式准备直接生成目标数据和 Recipe，不经过合成场景。
+单 YAML 对应单实验，Benchmark 与规模由 YAML 字段选择。Experiment 的 `benchmark` 和 Recipe 的 `evaluation.benchmark` 共享选择形状。SearchQA 的两种评分协议用命名 `variant` 区分，各 Benchmark 的采样选项、切分校验与数据准备由对应实现或数据模块负责。注册表根据名称和 variant 绑定实现及配置。正式准备直接生成目标数据和 Recipe。非零轮 ACE 在生成的 Recipe 中以内部 `module/name` 装配评分包装，保留选中的 Benchmark 在 `evaluation.benchmark.config.benchmark` 中。Experiment 将生成资源登记到内层 Benchmark 的 `config` 字段。
 
-SearchQA、HotpotQA、MRQA NQ、MRQA TriviaQA 和 MuSiQue 接受 `benchmark.source: local` 与 `options.splits`。切分路径相对声明文件，Test 为必填。Train 与演进的切分要求见 [S-15 §8](S-15-agent-components.md#8-自备问答数据)。counts 缺省时从文件导出，显式 counts 作为断言。seed 可用于训练采样，缺省为 0。计划验证数据并冻结原始文件摘要。准备时重新核对摘要，写入有序任务文件和 manifest。输入发布后，恢复使用运行目录中的准备产物。输入发布前的恢复会核对已记录的原始摘要。
+SearchQA、HotpotQA、MRQA NQ、MRQA TriviaQA 和 MuSiQue 接受 `benchmark.config.source: local` 与 `benchmark.config.splits`。切分路径相对声明文件，Test 为必填。Train 与演进的切分要求见 [S-15 §8](S-15-agent-components.md#8-自备问答数据)。counts 缺省时从文件导出，显式 counts 作为断言。seed 可用于训练采样，缺省为 0。计划验证数据并冻结原始文件摘要。准备时重新核对摘要，写入有序任务文件和 manifest。输入发布后，恢复使用运行目录中的准备产物。输入发布前的恢复会核对已记录的原始摘要。
 
 资源 profile 默认值、Target 的 `reasoning_effort`/`llm_max_retries` 透传及任务选项限制归 [S-15 §1](S-15-agent-components.md#1-快照-target)。隔离执行遵循 [S-10](S-10-managed-execution.md)，任务镜像缺失不自动拉取或降级到宿主 shell。
 
@@ -250,7 +250,7 @@ Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.ya
 
 公开研究按问题在 `experiments/<研究目录>/*.yaml` 平铺。每份 YAML 是一个完整的 V3 Experiment，直接声明 Benchmark、Harness、策略、Scope 与预算。正式示例由 `config/official_cases.json` 登记。Lab 的模板发现、方法默认值和旧标识解析归 [S-30](S-30-harness-base.md)。
 
-SearchQA 正式配置和旧入口见 [SearchQA 案例](../../../examples/searchqa_harness/README.md)。已有当前格式运行依据归档配置及运行环境恢复。
+[SearchQA 正式配置](../../../examples/searchqa_harness/README.md)通过 `builtin:searchqa/searchqa.yaml` 选择。用 `evaluate` 评测初始 Harness，用 `run` 执行演进。新运行记录所选操作，恢复读取冻结的配置及运行环境。
 
 profile复用native初始资源字节；旧benchmark-initial仍强制零候选。compare-flashrsi及baseline-32k公开入口已删除，必要旧协议与V1父本保存在tests/fixtures/liteagent-isolated-baseline，不增加公开路径转发。公共Runner的评估阶段与计量分别遵循[S-07](S-07-kernel-runtime.md)和[S-06](S-06-call-metering.md)：根Validation、Train、父本重评Validation、候选Validation和选中版本Test的请求还受轮数与重试影响，预算为已观察软预算。
 
@@ -310,7 +310,7 @@ GEPA 与 ACE 的绑定声明 Target 指令路径。OPRO Recipe 只在 Scope 声�
 
 ### 4.1 所选组件与运行资源
 
-公共装配解析本次选中的算子、TargetAdapter、BenchmarkAdapter 和模型实现，检查必要方法、参数契约及可用能力，不要求扫描全部插件。组件校验与实例化须区分：参数检查不加载题库、不联网，也不发起模型调用。
+公共装配解析本次选中的算子、TargetAdapter、Benchmark 和模型实现，检查必要方法、参数契约及可用能力，不要求扫描全部插件。组件校验与实例化须区分：参数检查不加载题库、不联网，也不发起模型调用。
 
 用户配置与运行信息分别提供，组件参数不能覆盖框架注入的运行身份或产物归属。框架保存所选绑定与生效参数，恢复继续按 S-07 核对。涉及插件代码执行的检查具有有限时限；实际执行边界遵循 [S-10](S-10-managed-execution.md)。
 

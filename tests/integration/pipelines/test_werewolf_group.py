@@ -1,20 +1,20 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Managed group Recipe with real task matches and offline edit Workers."""
 import asyncio
+import fcntl
 import json
 import shutil
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
 
+from corsi.adapters.targets.games.werewolf import Target as WerewolfTarget
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from examples.werewolf_arena.game import LANES
 from examples.werewolf_arena.managed import TASK, project, recipe
-import fcntl
-import time
-from examples.werewolf_arena.task_adapter import Target as WerewolfTarget
 
 
 def test_harness_task_declares_two_workers_per_framework_and_only_own_product():

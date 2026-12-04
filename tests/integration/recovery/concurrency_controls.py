@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Barrier-controlled operators for real scheduling acceptance."""
 
@@ -35,7 +34,9 @@ def crash_driver(directory):
         directory, concurrency=dict(max_operator_calls=3, max_active_workers=3)
     )
     kernel.operators["select"] = dict(
-        module="tests.integration.recovery.concurrency_controls", name="CrashSelect", retry_safe=True
+        module="tests.integration.recovery.concurrency_controls",
+        name="CrashSelect",
+        retry_safe=True,
     )
     runtime = OrchestrationRuntime(kernel)
     inputs = []
@@ -72,8 +73,8 @@ def crash_driver(directory):
 
 
 def rollout_kernel(directory, crash=False):
+    from corsi.contracts.benchmark import Task
     from corsi.kernel.execution.supervisor import encode
-    from corsi.substrate.evaluation.evaluator import Task
     from tests.kernel.runtime_scenarios import make_kernel
 
     kernel, root = make_kernel(

@@ -7,38 +7,37 @@ author_email: zhangzhongteng1@huawei.com
 modules:
 - benchmark-integration
 files:
-- src/corsi/adapters/benchmarks/registry.py
-- src/corsi/adapters/benchmarks/hotpotqa/data.py
-- src/corsi/adapters/benchmarks/hotpotqa/benchmark.py
-- src/corsi/adapters/benchmarks/searchqa/local.py
+- adapters/benchmarks/registry.py
+- adapters/benchmarks/hotpotqa/data.py
+- adapters/benchmarks/hotpotqa/benchmark.py
+- adapters/benchmarks/searchqa/benchmark.py
 - src/corsi/run/experiment.py
 - src/corsi/run/experiment_run.py
 ---
 
 # 用户问答数据准备规约
 
-本规约描述 Experiment 的 `benchmark.source: local` 问答接入，覆盖 SearchQA、HotpotQA、NQ、TriviaQA、MuSiQue。所属模块见 [D](../designs/D-20261105-benchmark-integration/design.md)，运行准备公共接口见 [S-24](S-24-adapter-preparation.md)。它不约束 CANNBench、论文任务或内置 AIME 的输入格式。
+本规约描述 Experiment 的 `benchmark.config.source: local` 问答接入，覆盖 SearchQA、HotpotQA、NQ、TriviaQA、MuSiQue。所属模块见 [D](../designs/D-20261105-benchmark-integration/design.md)，运行准备公共接口见 [S-24](S-24-adapter-preparation.md)。它不约束 CANNBench、论文任务或内置 AIME 的输入格式。
 
 ## 1. 来源与评分绑定
 
 | 名称 | `scoring` | 实现入口 |
 | --- | --- | --- |
-| `searchqa` | `skillopt_hard_f1` 或 `text_em_f1` | [data.py](../../../src/corsi/adapters/benchmarks/searchqa/data.py)、[local.py](../../../src/corsi/adapters/benchmarks/searchqa/local.py) |
-| `hotpotqa` | `hotpot_answer_em_f1` | [data.py](../../../src/corsi/adapters/benchmarks/hotpotqa/data.py)、[benchmark.py](../../../src/corsi/adapters/benchmarks/hotpotqa/benchmark.py) |
-| `nq` | `text_em_f1` | [data.py](../../../src/corsi/adapters/benchmarks/nq/data.py)、[benchmark.py](../../../src/corsi/adapters/benchmarks/nq/benchmark.py) |
-| `triviaqa` | `text_em_f1` | [data.py](../../../src/corsi/adapters/benchmarks/triviaqa/data.py)、[benchmark.py](../../../src/corsi/adapters/benchmarks/triviaqa/benchmark.py) |
-| `musique` | `musique_answer_em_f1` | [data.py](../../../src/corsi/adapters/benchmarks/musique/data.py)、[benchmark.py](../../../src/corsi/adapters/benchmarks/musique/benchmark.py) |
+| `searchqa` | `skillopt_hard_f1` 或 `text_em_f1` | [data.py](../../../adapters/benchmarks/searchqa/data.py)、[benchmark.py](../../../adapters/benchmarks/searchqa/benchmark.py) |
+| `hotpotqa` | `hotpot_answer_em_f1` | [data.py](../../../adapters/benchmarks/hotpotqa/data.py)、[benchmark.py](../../../adapters/benchmarks/hotpotqa/benchmark.py) |
+| `nq` | `text_em_f1` | [data.py](../../../adapters/benchmarks/nq/data.py)、[benchmark.py](../../../adapters/benchmarks/nq/benchmark.py) |
+| `triviaqa` | `text_em_f1` | [data.py](../../../adapters/benchmarks/triviaqa/data.py)、[benchmark.py](../../../adapters/benchmarks/triviaqa/benchmark.py) |
+| `musique` | `musique_answer_em_f1` | [data.py](../../../adapters/benchmarks/musique/data.py)、[benchmark.py](../../../adapters/benchmarks/musique/benchmark.py) |
 
-评分名称必须与[注册项](../../../src/corsi/adapters/benchmarks/registry.py)匹配，不根据 Harness 或文件名猜测。SearchQA 的内置 `skillopt2000` 来源继续存在，与本地输入分开选择。其余四项在此注册入口要求本地文件。
+SearchQA 用 `variant: skillopt-hard-f1` 或 `variant: text-em-f1` 选择对应评分协议。其余数据集的评分由 `use` 绑定。内部评分名称来自[注册项](../../../adapters/benchmarks/registry.py)匹配，不根据 Harness 或文件名猜测。SearchQA 的内置 `skillopt2000` 来源继续存在，与本地输入分开选择。其余四项在此注册入口要求本地文件。
 
 最小 Benchmark 配置片段如下；文件路径相对于配置来源解析。这不是可单独执行的完整 Experiment。
 
 ```yaml
 benchmark:
-  name: hotpotqa
-  source: local
-  scoring: hotpot_answer_em_f1
-  options:
+  use: hotpotqa
+  config:
+    source: local
     splits:
       test: data/test.jsonl
 ```
@@ -47,7 +46,7 @@ benchmark:
 
 | 条款 | 条件 | 保证或拒绝行为 |
 | --- | --- | --- |
-| QA-1 | 本地输入 | `options.splits.test` 必填，仅接受 train、val、test；声明的文件必须提供非空记录 |
+| QA-1 | 本地输入 | `config.splits.test` 必填，仅接受 train、val、test；声明的文件必须提供非空记录 |
 | QA-2 | 解析 JSONL | 以 LF 分隔记录，跳过空白行；每条必须为 JSON 对象。字符串内 Unicode 分隔字符不作为新记录 |
 | QA-3 | 生成任务 | 保留文件内的记录顺序；跨已提供切分拒绝重复任务 ID 或规范化问题分组，不承诺识别所有语义同题 |
 | QA-4 | 数量配置 | 未声明 counts 时从输入推导；显式 counts 须与实际成员数量及提供的切分一致 |
@@ -85,7 +84,7 @@ dataset/
 | `scoring`、`selection`、`dataset` | 判分协议、成员选择方式和数据集身份 |
 | runtime 身份 | 参考答案准备结果与来源产物摘要共同参与 |
 
-`verify_local_dataset` 核对格式、数据集与 scoring、成员、数量及文件摘要；身份或内容不一致时拒绝准备。代表实现见 [HotpotQA data.py](../../../src/corsi/adapters/benchmarks/hotpotqa/data.py)与 [benchmark.py](../../../src/corsi/adapters/benchmarks/hotpotqa/benchmark.py)。
+`verify_local_dataset` 核对格式、数据集与 scoring、成员、数量及文件摘要；身份或内容不一致时拒绝准备。代表实现见 [HotpotQA data.py](../../../adapters/benchmarks/hotpotqa/data.py)与 [benchmark.py](../../../adapters/benchmarks/hotpotqa/benchmark.py)。
 
 ## 4. 失败与恢复边界
 

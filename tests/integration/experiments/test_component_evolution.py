@@ -11,11 +11,13 @@ from corsi.run.experiment import load_experiment, prepare_experiment
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
-from tests.integration.sandbox.broker_experiment import experiment_broker_scene as experiment_broker_scene
-from tests.run.experiment_configurations import configuration, write_single_config
-from tests.support.liteagent_http import provider
-from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
+from tests.integration.sandbox.broker_experiment import (
+    experiment_broker_scene as experiment_broker_scene,
+)
 from tests.integration.sandbox.container_resources import address, assert_clean
+from tests.run.experiment_configurations import configuration, write_single_config
+from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
+from tests.support.liteagent_http import provider
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires Docker task image and socket"
@@ -99,7 +101,7 @@ def test_three_attempt_component_algorithm_real_native_protocol_scope_selection_
                 dataset="sampled",
                 overrides=dict(
                     training=dict(num_epochs=3, batch_size=1),
-                    benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
+                    benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                     agent=dict(
                         target=dict(
                             container_image=os.environ["CORSI_TASK_IMAGE"],

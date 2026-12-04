@@ -29,7 +29,7 @@ description: 为 CO-RSI 接入或修改 Target、Benchmark、Worker 适配器；
 
 1. 区分 Target 执行、Benchmark 准备/判分和 Worker 模型职责，确认超时、输出、任务身份及所需能力。复用时核对 Target/Worker 角色和接口；同名后端不表示两种角色均已支持。复用已有实现能满足需求时只修改配置。
 2. 将模板复制到目标仓库可导入的模块目录，按实际协议修改实现及 module/name/config。Target、Benchmark、Worker 不要求算子 use 注册；Experiment 接入还需按下述全流程完成注册、准备与装配，不能只增加名称登记。
-3. 在模板所在目录运行 `PYTHONPATH="$PWD:$CORSI_ROOT/src" python -m pytest test_adapter.py`。此命令适用于模板的顶层模块布局。若实现引用为 `my_adapter.target`，PYTHONPATH 还须包含 `my_adapter/` 的父目录；源码检出运行 CLI 时同时包含项目 `src/` 和项目根目录（用于 `library` 算子）。CORSI_ROOT 指目标仓库根目录，使用其已初始化 Python 环境。模板 Target 读取快照中的 answer.txt；测试自动创建种子目录，不需要在线服务。
+3. 在模板所在目录运行 `PYTHONPATH="$PWD:$CORSI_ROOT/src:$CORSI_ROOT" python -m pytest test_adapter.py`。此命令适用于模板的顶层模块布局。若实现引用为 `my_adapter.target`，PYTHONPATH 还须包含 `my_adapter/` 的父目录；源码检出运行 CLI 时同时包含项目 `src/` 和项目根目录（用于 `library` 和 `adapters`）。CORSI_ROOT 指目标仓库根目录，使用其已初始化 Python 环境。模板 Target 读取快照中的 answer.txt；测试自动创建种子目录，不需要在线服务。
 4. 检查 recipe_min.yaml 的路径，创建明确的种子资产后运行 `python -m corsi doctor --recipe recipe_min.yaml --components --format json`。配置、环境或清理未确认时停止，按检查 ID 处理，不自动换后端或重试未知进程。
 5. 使用独立目录执行 `python -m corsi prepare --recipe CONFIG --output DIR`，再执行 `python -m corsi evaluate --output DIR --snapshot SNAPSHOT_ID --split train --evaluation-id EVAL_ID`（或使用 `--split val`），最后执行 `python -m corsi report --output DIR`。SNAPSHOT_ID 取 prepare 后的实际快照，EVAL_ID 标识本次评估；需要演进时才选择 `run`。`run` 即使 `max_attempts=0` 也会先评估 Validation 基线，须计入真实调用预算；只需单题接入冒烟时优先显式 evaluate，并确认该 split 的题数与 repetitions。模板为离线协议示例，真实后端冒烟须明确模型、输入、输出上限和费用范围，遵循用户已有授权。
 

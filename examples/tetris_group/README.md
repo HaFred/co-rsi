@@ -23,11 +23,15 @@ values come from the platform's local environment file. The wall-clock limit mus
 
 
 The `corsi-game/1` interface uses `act(observation, actionSpace)` and `{action: ...}`.
-Choose `{index: i}` from `actionSpace.actions`. Inspect `python context/probe.py --describe`
-and test with `python context/probe.py --output <directory>`. Each role has a fresh private
-Worker and readonly own history; training code and weights stay in its owned directory.
+Choose `{index: i}` from `actionSpace.actions`. The model calls `benchmark_practice` and
+the trainer uses the shared Python client. Both use the role's session budget and frozen
+opponents. In an exported directory, inspect `python context/probe.py --describe`
+and run `python context/probe.py --output <directory>` for a manual check. Each role
+has a fresh private Worker and readonly history. Save training code and weights
+in the role's owned directory.
 
 Dataset sizes, final Test, independent showcase and token reporting follow the
-[shared game contract](../../docs/zh/how-to/games.md). The engine and task assets live
-under `examples/artifact_optimization/tasks/tetris_legacy_six`; the directory name records
-their origin and is still the current recipe's source.
+[shared game contract](../../docs/zh/how-to/games.md). Seed policies, optimization goals
+and training helpers live under `examples/artifact_optimization/tasks/tetris_legacy_six`.
+The engine and formal rules live under `adapters/benchmarks/games/tetris`. The Recipe
+captures both roots in the initial snapshot.

@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 import corsi
-from corsi.adapters.benchmarks.registry import BENCHMARKS
+from adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment import load_experiment
 from corsi.substrate.reporting import read_report
 from tests.run.experiment_profiles import write_experiment_profile
@@ -29,20 +29,29 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
     shutil.copytree(
         Path(corsi.__file__).parent, package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
     )
+    for name in ("library", "adapters"):
+        shutil.copytree(
+            PROJECT / name, tmp_path / name,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+    benchmarks = tmp_path / "adapters/benchmarks"
     shutil.copytree(PROJECT / "config", tmp_path / "config")
     catalog = package / "agents/registry.py"
     with catalog.open("a") as stream:
         stream.write('\nHARNESSES["fixture_harness"] = HARNESSES["liteagent"]\n')
-    catalog = package / "adapters/benchmarks/registry.py"
+    catalog = tmp_path / "adapters/benchmarks/registry.py"
     with catalog.open("a") as stream:
         stream.write(
-            '\nBENCHMARKS["fixture_math"] = Benchmark("corsi.adapters.benchmarks.fixture_math",'
-                ' "corsi.adapters.benchmarks.aime.benchmark", {None: "AIME"})\n'
+            '\nBENCHMARKS["fixture_math"] = Registration('
+            '"adapters.benchmarks.aime.benchmark", "AIME", "text",'
+            ' dataset="adapters.benchmarks.fixture_math:DATASET")\n'
         )
-    (package / "adapters/benchmarks/fixture_math.py").write_text(
-        "from corsi.adapters.benchmarks.aime.data import definition, write_dataset\n"
+    (benchmarks / "fixture_math.py").write_text(
+        "from adapters.benchmarks.aime.data import definition, write_dataset\n"
         'def sources(cache, **options):\n    assert'
         ' options["offline"]\n    return cache/"fixture"\n'
+        'import sys\nfrom adapters.benchmarks.split_dataset import SplitDataset\n'
+        'DATASET = SplitDataset(sys.modules[__name__])\n'
     )
     raw = tmp_path / "fixture"
     raw.mkdir()
@@ -55,7 +64,7 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
         name = f"aime{year}.jsonl"
         (raw / name).write_bytes(payload)
         files[name] = dict(url="fixture", sha256=hashlib.sha256(payload).hexdigest())
-    assets = package / "adapters/benchmarks/aime/assets"
+    assets = benchmarks / "aime/assets"
     assets.mkdir(parents=True, exist_ok=True)
     (assets / "source.json").write_text(
         json.dumps(dict(benchmark="AIME", cache_key="fixture", license="fixture", files=files))
@@ -63,7 +72,8 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
     path = write_experiment_profile(tmp_path / "experiment.yaml", "aime")
     config = yaml.safe_load(path.read_text())
     config["agent"]["backend"] = "fixture_harness"
-    config["benchmark"].update(name="fixture_math", counts=dict(train=2, gate=2, test=2))
+    config["benchmark"]["use"] = "fixture_math"
+    config["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
     config["loop"]["max_attempts"] = 0
     config["mode"] = "baseline"
     config["orchestrator"] = dict(use="evaluation", config={}, operators={})
@@ -73,7 +83,7 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
     with provider() as (llm, requests):
         env = dict(
             os.environ,
-            PYTHONPATH=str(tmp_path / "src") + os.pathsep + str(PROJECT),
+            PYTHONPATH=str(tmp_path / "src") + os.pathsep + str(tmp_path),
             OPENAI_API_KEY=llm["api_key"],
             OPENAI_BASE_URL=llm["base_url"],
             MODEL_NAME=llm["model_name"],
@@ -114,7 +124,7 @@ def test_incompatible_task_kind_is_rejected_before_preparation(tmp_path, monkeyp
     )
     path = write_experiment_profile(tmp_path / "experiment.yaml", "aime")
     config = yaml.safe_load(path.read_text())
-    config["benchmark"]["name"] = "workspace_fixture"
+    config["benchmark"]["use"] = "workspace_fixture"
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match="task kind"):
         load_experiment(path)

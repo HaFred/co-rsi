@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Importable agent-core client configuration; secrets are resolved only in workers."""
 
@@ -78,7 +77,7 @@ class AgentCoreClient:
                 typed_messages.append(message_class(content=message["content"]))
             return await self.model.invoke(messages=typed_messages, **kwargs)
         except Exception as exc:
-            from corsi.substrate.evaluation.evaluator import AdapterError
+            from corsi.contracts.benchmark import AdapterError
 
             cause, seen = exc, set()
             while cause is not None and id(cause) not in seen:

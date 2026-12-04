@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Managed operator execution, durable state and version capabilities."""
 
@@ -122,7 +121,9 @@ class OrchestrationRuntime:
             raise TypeError("Expected a bound operator")
         role = operator.role or operator.stage
         if "ctx" in call_input:
-            call_input = dict(call_input, ctx=self._kernel.round_configuration.context(role, call_input["ctx"]))
+            call_input = dict(
+                call_input, ctx=self._kernel.round_configuration.context(role, call_input["ctx"])
+            )
         prepared = None if operator.managed_inputs else operator.prepare(call_input)
         attempt = call_input["attempt"] if prepared is None else prepared[0]
         if not self.started(attempt):
@@ -478,6 +479,7 @@ class OrchestrationRuntime:
 
     def context(self, attempt, *, baseline=None):
         import hashlib
+
         from corsi.contracts.models import OperatorContext
         from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 
@@ -928,6 +930,12 @@ class OrchestrationRuntime:
         self._kernel.checkpoint(label)
 
     @event_operation
+    def execute_showcase(self, key, snapshot_id, task):
+        from corsi.run.game_showcase import execute_managed
+
+        return execute_managed(self._kernel, key, snapshot_id, task)
+
+    @event_operation
     def evaluate(self, key, snapshot_id, split, attempt=None, task_ids=None, **options):
         return self._kernel.evaluate(key, snapshot_id, split, attempt, task_ids, **options)
 
@@ -999,6 +1007,7 @@ class OrchestrationRuntime:
     def artifact(self, call_key, name, *, max_bytes=None, required=False, allow_rejected=False):
         import hashlib
         from pathlib import Path
+
         from corsi.substrate.storage._archive_storage import read_regular
 
         kernel = self._kernel

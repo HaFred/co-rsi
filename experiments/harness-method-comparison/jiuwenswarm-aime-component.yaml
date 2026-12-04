@@ -2,13 +2,13 @@ schema_version: 3
 name: jiuwenswarm-aime
 mode: evolution
 benchmark:
-  name: aime
-  counts:
-    train: 30
-    val: 10
-    test: 20
-  seed: 42
-  options:
+  use: aime
+  config:
+    counts:
+      train: 30
+      val: 10
+      test: 20
+    seed: 42
     prompt_protocol: flashrsi-v1
 agent:
   backend: jiuwenswarm

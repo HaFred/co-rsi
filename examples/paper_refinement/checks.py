@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Deterministic Paper checks before formal evaluation."""
 
@@ -8,7 +7,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from corsi.adapters.benchmarks.paper.evidence import (
+from adapters.benchmarks.paper.evidence import (
     EVIDENCE_DIR,
     EvidenceIndex,
     check_citations,

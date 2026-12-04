@@ -11,7 +11,7 @@ invent timings, utilization or benefit percentages. Consult the actual API/SDK
 references supplied by the task before assigning implementation steps.
 
 Use the configured PLATFORM PROFILING API when evidence is needed. You may stage
-independent probe source under PROBE EXPERIMENTS and submit it through the client;
+independent probe source using the interface supplied for this stage;
 never edit the parent or directly compile/run/SSH. Public case and A/B receipts
 are evidence. A timeout/NO_VERDICT is a gap, not a zero measurement.
 

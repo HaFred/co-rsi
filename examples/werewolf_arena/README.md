@@ -16,7 +16,7 @@ Jiuwen 与 Codex 的活跃会话数据放在容器本地临时目录，局终清
 
 ## 配方与评分
 
-`task/context/runtime.json` 定义阵容、角色与规则，`task/context/task.json` 定义六个目标文件。`task/recipe.yaml` 绑定通用 `artifact_group` 与 `artifact_single_agent`；游戏规则不进入通用算子。
+`adapters/benchmarks/games/werewolf/context/` 提供阵容和规则，`task/context/` 提供六个优化目标和优化器设置。配方从 `task/agents/` 读取初始 Harness，并将只读游戏材料纳入同一快照。`task/recipe.yaml` 绑定通用 `artifact_group` 与 `artifact_single_agent`；游戏规则不进入通用算子。
 
 默认每阵容评估 6 局，完整轮转六个座位，使每方向覆盖 2 次狼人、1 次预言家、1 次守卫、2 次村民。父子共享本轮计划，仅替换被测角色。狼人/好人胜率等权平均，严格提升才晋升，平局进入分母。默认 rollout 并发 4、优化并发 6，分别配置；最多每轮 6 局基线 + 6×6 局候选评估，共 42 局，实际取决于提交情况。
 

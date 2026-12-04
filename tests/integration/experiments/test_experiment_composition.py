@@ -10,29 +10,28 @@ from pathlib import Path
 import pytest
 import yaml
 
-from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.agents.registry import HARNESSES
 from corsi.run.experiment_run import execute
-from tests.integration.experiments.liteagent_search_fixtures import offline_scene
+from tests.integration.experiments.liteagent_search_fixtures import offline_scene as offline_scene
 from tests.run.experiment_configurations import configuration, entry, write_single_config
 from tests.run.experiment_fixture_materialization import write_fixture
 from tests.support.liteagent_http import provider
-from tests.adapters.benchmarks.synthetic_splits import LocalMethodBenchmark
-from tests.run.synthetic_benchmark_plan import synthetic_source_plan
+from tests.support.synthetic_dataset import install_synthetic_dataset, set_offline_models
 
 
 def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_path, monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
+        replace(
+            HARNESSES["liteagent"],
+            target="tests.agents.liteagent.local_execution:LocalMethodTarget",
+        ),
     )
-    monkeypatch.setitem(
-        BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))
-    )
-    synthetic_source_plan(monkeypatch)
+    install_synthetic_dataset(monkeypatch, "searchqa")
+    set_offline_models(monkeypatch)
     config = entry(method="gepa", dataset="sampled")
-    config["overrides"] = {"benchmark": {"counts": {"train": 2, "val": 1, "test": 1}}}
+    config["overrides"] = {"benchmark": {"config": {"counts": {"train": 2, "val": 1, "test": 1}}}}
     # An external checkout can be removed after prepare. Keep source checkout fixtures intact.
     for role in ("dataset", "method"):
         source = Path(config[role])
@@ -77,12 +76,13 @@ def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
+        replace(
+            HARNESSES["liteagent"],
+            target="tests.agents.liteagent.local_execution:LocalMethodTarget",
+        ),
     )
-    monkeypatch.setitem(
-        BENCHMARKS, "searchqa", LocalMethodBenchmark(**vars(BENCHMARKS["searchqa"]))
-    )
-    synthetic_source_plan(monkeypatch)
+    install_synthetic_dataset(monkeypatch, "searchqa")
+    set_offline_models(monkeypatch)
     selected = tmp_path / "local_runs/.rsi_lab/configs/generated/baseline.yaml"
     selected.parent.mkdir(parents=True)
     config = entry(mode="baseline", dataset="sampled")
@@ -93,7 +93,7 @@ def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp
         path = tmp_path / removed
         assert not path.exists()
         config[role] = os.path.relpath(path, selected.parent)
-    config["overrides"] = {"benchmark": {"counts": {"train": 2, "val": 1, "test": 1}}}
+    config["overrides"] = {"benchmark": {"config": {"counts": {"train": 2, "val": 1, "test": 1}}}}
     selected.write_text(yaml.safe_dump(config), encoding="utf-8")
     migrated = selected.with_name("single.yaml")
     write_fixture(selected, migrated)
@@ -128,13 +128,14 @@ def test_old_workspace_baseline_completes_and_resumes_without_replaying_test(tmp
         assert (output / "README.md").is_file()
 
 
-def test_zero_attempt_ahe_runs_only_frozen_test(tmp_path, monkeypatch, offline_scene):
+@pytest.mark.usefixtures("offline_scene")
+def test_zero_attempt_ahe_runs_only_frozen_test(tmp_path, monkeypatch):
     document = configuration(
         method="ahe",
         mode="evolution",
         dataset="sampled",
         overrides={
-            "benchmark": {"counts": {"train": 1, "val": 1, "test": 1}},
+            "benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}},
             "loop": {"max_attempts": 0},
         },
     )

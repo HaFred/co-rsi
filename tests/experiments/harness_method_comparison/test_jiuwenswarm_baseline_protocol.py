@@ -6,13 +6,13 @@ import json
 import pytest
 import yaml
 
-from corsi.adapters.benchmarks.registry import benchmark
+from corsi.adapters.benchmarks.binding import resolve_reference
 from corsi.agents.components import rules
 from corsi.agents.registry import harness
 from corsi.run.experiment import load_experiment, plan_experiment
 from corsi.run.harness import prepare_profile
-from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 from tests.run.experiment_configurations import entry, write_config, write_single_config
+from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 
 __all__ = ["searchqa_source_fixture"]
 
@@ -38,11 +38,12 @@ def test_baseline_keeps_the_approved_benchmark_protocol_and_explicit_transport(n
         if name == "aime"
         else (dict(train=16, val=10, test=32) if name == "nq" else dict(train=32, val=16, test=32))
     )
-    expected = dict(name=name, counts=counts, seed=42)
+    expected = dict(use=name, config=dict(counts=counts, seed=42))
     if name == "aime":
-        expected["options"] = dict(prompt_protocol="flashrsi-v1")
+        expected["config"]["prompt_protocol"] = "flashrsi-v1"
     elif name == "searchqa":
-        expected.update(source="skillopt2000", scoring="skillopt_hard_f1")
+        expected["variant"] = "skillopt-hard-f1"
+        expected["config"]["source"] = "skillopt2000"
     assert config["benchmark"] == expected
     assert config["loop"]["max_attempts"] == 0 and config["training"] is None
     assert config["orchestrator"] == dict(use="evaluation", config={}, operators={})
@@ -77,7 +78,7 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
         mode="baseline",
         harness="jiuwenswarm",
         dataset="sampled",
-        overrides=dict(benchmark=dict(counts=dict(train=1, gate=1, sealed=1))),
+        overrides=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
     )
     config = load_experiment(config_path)["config"]
     native = dict(
@@ -120,7 +121,6 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
         dataset_cache=raw.parent,
         offline=True,
         cancelled=lambda: False,
-        scenario=name,
         profile=plan["profile"],
         container_only=True,
     )
@@ -136,14 +136,16 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
     )
     assert recipe["target"]["adapter"]["name"] == "AgentTarget"
     assert recipe["worker"] is None
-    assert recipe["evaluation"]["benchmark"] == benchmark(name).adapter(plan["profile"]["dataset"])
+    binding = resolve_reference(recipe["evaluation"]["benchmark"])
+    assert binding["module"] == f"adapters.benchmarks.{name}.benchmark"
+    assert binding["config"] == {"manifest": "dataset/manifest.json"}
     assert (
         rules(yaml.safe_load((destination / "source/components.yaml").read_bytes())) == DECLARATIONS
     )
     assert (destination / "source/prompts/system.md").read_text(encoding="utf-8") == config[
         "system_prompt"
     ] + "\n"
-    options = plan["profile"]["dataset"]
+    options = plan["profile"]["dataset_plan"]["options"]
     if name in ("aime", "searchqa"):
         manifest, files, _ = data.build(raw, **options)
     else:
@@ -158,7 +160,7 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
 def test_aime_baseline_prepares_original_fixed_data_without_models(
     aime_source, tmp_path, monkeypatch
 ):
-    from corsi.adapters.benchmarks.aime import data as aime_data
+    from adapters.benchmarks.aime import data as aime_data
 
     _prepare("aime", aime_source, aime_data, tmp_path, monkeypatch)
 
@@ -166,14 +168,14 @@ def test_aime_baseline_prepares_original_fixed_data_without_models(
 def test_searchqa_baseline_prepares_original_context_without_models(
     searchqa_source, tmp_path, monkeypatch
 ):
-    from corsi.adapters.benchmarks.searchqa import data as searchqa_data
+    from adapters.benchmarks.searchqa import data as searchqa_data
 
     _prepare("searchqa", searchqa_source, searchqa_data, tmp_path, monkeypatch)
 
 
 @pytest.fixture(name="aime_source")
 def aime_source(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.aime import data as data
+    from adapters.benchmarks.aime import data as data
 
     raw = tmp_path / "raw"
     raw.mkdir()

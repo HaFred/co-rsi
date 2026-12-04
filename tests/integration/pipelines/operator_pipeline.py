@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline model and benchmark used only by S_08 real-process acceptance."""
 
@@ -7,12 +6,14 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+from corsi.contracts.benchmark import AdapterError, Task
 from corsi.kernel.runtime import Kernel
-from corsi.substrate.evaluation.evaluator import AdapterError, Recovery, Task
+from corsi.substrate.evaluation.evaluator import Recovery
 from corsi.substrate.metering.llm_meter import UsageMeter, UsageRecorder
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.substrate.solver_snapshot import solver_snapshot
+from tests.support.benchmark import evaluation_prepared
 
 
 class Usage:
@@ -69,11 +70,12 @@ class Benchmark:
     }
     failure_scores = None
 
-    def grade(self, task, output, *, timeout):
-        return {"score": int(output["output"] == 2)}
+    @classmethod
+    def create(cls, prepared, context):
+        return cls()
 
-    def aggregate(self, scores):
-        return {"score": sum(s["score"] for s in scores) / len(scores)}
+    def grade(self, task, output, *, timeout):
+        return dict(scores={"score": int(output["payload"] == 2)}, artifacts=[])
 
 
 def spec(module, name, **config):
@@ -137,19 +139,27 @@ def make_kernel(
         if point == crash:
             os._exit(79)
 
+    tasks = tuple(
+        Task(f"{split}-{kind}", "v1", split, {})
+        for split in ("train", "val", "test")
+        for kind in ("good", "bad")
+    )
     kernel = Kernel(
         archive,
         store,
         operators,
         spec(
-            "tests.integration.pipelines.operator_pipeline", "Target", directory=str(directory), fail_all=fail_all
+            "tests.integration.pipelines.operator_pipeline",
+            "Target",
+            directory=str(directory),
+            fail_all=fail_all,
         ),
-        spec("tests.integration.pipelines.operator_pipeline", "Benchmark"),
-        tuple(
-            Task(f"{split}-{kind}", "v1", split, {})
-            for split in ("train", "val", "test")
-            for kind in ("good", "bad")
+        dict(
+            spec("tests.integration.pipelines.operator_pipeline", "Benchmark"),
+            prepared=evaluation_prepared(Benchmark, tasks),
+            runtime=dict(directory=str(archive.directory), run_id="run", root_id=root.snapshot_id),
         ),
+        tasks,
         scope=scope,
         implementation_id="offline-v1",
         primary_metric="score",

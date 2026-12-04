@@ -2,14 +2,15 @@
 schema_version: 3
 name: searchqa-liteagent-rrsi
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts:
-    train: 40
-    test: 100
-    val: 40
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts:
+      train: 40
+      test: 100
+      val: 40
 agent:
   backend: liteagent
   target:

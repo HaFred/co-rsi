@@ -196,6 +196,6 @@ external 只在结束提供汇总时，仅在任务边界控制后续工作，�
 
 外部 Agent 在派发前保存用量回执。Agentic 的 `agentic-usage` 由底座按稳定执行身份登记，恢复重复收集不重复计量。没有可靠计数时保留已知部分和 unknown；实际已派发的外部消耗可能超过可观测预算。 `ctx.record` 的诊断产物与正式账本分别维护，Worker 回执见 [S-15](S-15-agent-components.md#外部-agent-请求与暂存交接)。
 
-原 S-12 的 `usage_context` 是账本解释视图。它与成本分组只消费主报告 sequence 内的已提交用量；不改写原报告 usage，也不把后续事件算入旧报告。只有已知内置确定性评分且 `metering=none` 才可说明该评分无模型调用。真实漏账、未知调用次数、第三方未计量评分和缺价格仍分别标注。 `budget_exhausted` 且存在 `incomplete_usage` 时，阅读页解释用量保护，使用已提交的停止原因。 [阅读层用量解释](../../../src/corsi/views/usage.py)
+原 S-12 的 `usage_context` 是账本解释视图。它与成本分组只消费主报告 sequence 内的已提交用量，旧报告保留当时的原始用量。只有冻结的评分计量声明为 `mode=none, no_model=true` 且账目来自相应的 grading 调用时，才解释为无模型评分。原始用量、Target 未知事实、第三方未计量评分和缺价格仍单独保留。 `budget_exhausted` 且存在 `incomplete_usage` 时，阅读页使用已提交的停止原因。 [阅读层用量解释](../../../src/corsi/views/usage.py)
 
 当 Rollout 算子退出而评估仍在进行，已发生的 Target 或 grade 用量按各自执行和模型调用身份保存。重读已存结果不增加用量，实际重派另计。流中的累计计数不能认证为终止用量；若已取得合法的提供方终止用量，结果因缺 DONE 或其他协议错误仍失败，但已知用量可保留。其余未结算部分标为未知。 [流传输边界](S-10-managed-execution.md#可信模型流传输)

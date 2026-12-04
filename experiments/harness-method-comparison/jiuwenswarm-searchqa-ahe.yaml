@@ -1,14 +1,15 @@
 schema_version: 3
 name: jiuwenswarm-searchqa-ahe
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts:
-    train: 32
-    val: 16
-    test: 32
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts:
+      train: 32
+      val: 16
+      test: 32
 agent:
   backend: jiuwenswarm
   resources: resources
@@ -86,8 +87,7 @@ orchestrator:
     max_evidence_chars: 30000
   operators:
     rollout:
-      module: library.common.operators.rollout.epoch_batch
-      name: EpochBatchSampler
+      use: full_or_random_sampler
     diagnose:
       config: {}
       module: library.algorithms.ahe.operators.diagnose.ahe_debugger

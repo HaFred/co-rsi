@@ -2,15 +2,19 @@
 
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 import yaml
 
-from examples.tank_arena.task.context.engine import Arena, parse_packet
-from examples.tank_arena.task_adapter import Benchmark, ROLES, Target
+from adapters.benchmarks.games.tank.benchmark import Benchmark
+from adapters.benchmarks.games.tank.context.engine import Arena, parse_packet
+from corsi.adapters.targets.games.tank import ROLES, Target
+from tests.adapters.workers.continuous_session.session_inputs import (
+    fixture_import_path as fixture_import_path,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE = ROOT / "examples/tank_arena"
@@ -60,7 +64,9 @@ def test_frozen_observations_and_json_copies_cannot_modify_world():
 def test_queue_blocks_body_but_moving_tank_can_fire():
     a = arena()
     t = place(a, 0, (5, 5))
-    step(a, {0: {"commands": [{"type": "go"}, {"type": "fire"}, {"type": "turn", "side": "right"}]}})
+    step(
+        a, {0: {"commands": [{"type": "go"}, {"type": "fire"}, {"type": "turn", "side": "right"}]}}
+    )
     assert t.ammo == 3 and t.movement and t.queue[0]["type"] == "turn"
     step(a)
     assert t.hull == 1
@@ -221,7 +227,7 @@ def test_maps_are_reproducible_symmetric_and_have_connected_goals():
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node >=22 required")
 def test_isolated_policy_hosts_timeout_imports_and_no_host_objects(tmp_path):
-    context = CASE / "task/context"
+    context = ROOT / "adapters/benchmarks/games/tank/context"
     sys.path.insert(0, str(context))
     try:
         from match import Controller
@@ -252,11 +258,14 @@ def test_recipe_and_plugin_are_discoverable():
     assert catalog["artifacts"]["tank_arena"] == "examples/tank_arena/rsi-lab-artifact.yaml"
     recipe = yaml.safe_load((CASE / "recipe.yaml").read_text())
     assert recipe["orchestrator"]["use"] == "artifact_group"
-    task = json.loads((CASE / "task/context/task.json").read_text())
+    context = CASE / "task/context"
+    task = json.loads((context / "task.json").read_text())
     assert {r["id"] for r in task["agents"]} == set(ROLES)
     for role in task["agents"]:
-        assert (CASE / "task" / role["objective_file"]).is_file()
-    assert Benchmark.prepare({}, None)["conditions"]["execution"]["rules"] == Target.normalize_config({}, base_dir=CASE)
+        assert (context.parent / role["objective_file"]).is_file()
+    assert Benchmark.prepare({}, None)["conditions"]["execution"][
+        "rules"
+    ] == Target.normalize_config({}, base_dir=CASE)
 
 
 @pytest.mark.usefixtures("local_component_checks", "fixture_import_path")
@@ -267,8 +276,9 @@ def test_real_tank_recipe_group_evaluations_and_resume(tmp_path):
     config = yaml.safe_load((CASE / "recipe.yaml").read_text())
     rules = dict(map_size=21, max_ticks=300, lives=3)
     config["target"]["source"] = str(CASE / "task")
+    config["target"]["context"] = str(ROOT / "adapters/benchmarks/games/tank/context")
     config["target"]["adapter"]["config"] = rules
-    config["evaluation"]["benchmark"]["config"] = rules
+    config["evaluation"]["benchmark"]["config"] = dict(rules, seed_sets=dict(val=[101]))
     config["loop"]["max_attempts"] = 1
     config["loop"]["total_timeout"] = 600
     session = session_config(tmp_path)["session"]
@@ -277,8 +287,12 @@ def test_real_tank_recipe_group_evaluations_and_resume(tmp_path):
     # Legacy session compatibility remains covered independently of the private
     # stateless production Worker selected by the tank Recipe.
     config["orchestrator"]["config"]["persistent_sessions"] = True
-    config['orchestrator']['config'].pop('showcase', None)  # Legacy scoring/recovery fixture counts scoring games only.
-    config["orchestrator"]["operators"]["optimize"] = dict(use="artifact_single_session", config=dict(session=session, timeout=45))
+    config["orchestrator"]["config"].pop(
+        "showcase", None
+    )  # Legacy scoring/recovery fixture counts scoring games only.
+    config["orchestrator"]["operators"]["optimize"] = dict(
+        use="artifact_single_session", config=dict(session=session, timeout=45)
+    )
     directory = tmp_path / "run"
 
     def checkpoint(label):
@@ -291,33 +305,48 @@ def test_real_tank_recipe_group_evaluations_and_resume(tmp_path):
         with pytest.raises(RuntimeError, match="tank interruption"):
             run.run()
     evidence = list((directory / "task-evidence").glob("*/summary.json"))
-    assert len(evidence) == 20  # Four baseline rotations plus four candidates x four rotations.
+    assert (
+        len(evidence) == 21
+    )  # One Train game and five Validation evaluations with four rotations each.
     identities = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in evidence}
     traces = {str(p): p.read_bytes() for p in (tmp_path / "turns").glob("*.json")}
     assert len(traces) == 4
     summaries = [json.loads(p.read_text()) for p in evidence]
     assert all(s["lifecycle"]["scope_closed"] for s in summaries)
-    assert len({s["result"]["seed"] for s in summaries}) == 1
-    assert len({tuple(p["id"] for p in s["result"]["roster"]) for s in summaries}) == 4
+    train = [summary for summary in summaries if summary["result"]["seed"] == 17]
+    validation = [summary for summary in summaries if summary["result"]["seed"] == 101]
+    assert len(train) == 1 and train[0]["snapshot"] == root_id
+    assert len(validation) == 20
+    assert len({tuple(p["id"] for p in s["result"]["roster"]) for s in validation}) == 4
     for summary in summaries:
         result = summary["result"]
         assert result["complete"] and result["reason"] in ("time_limit", "last_standing")
         changed = []
         for player in result["roster"]:
-            expected = hashlib.sha256((CASE / f"task/agents/{player['id']}/policy.js").read_bytes()).hexdigest()
+            expected = hashlib.sha256(
+                (CASE / f"task/agents/{player['id']}/policy.js").read_bytes()
+            ).hexdigest()
             if expected != player["source_sha256"]:
                 changed.append(player["id"])
         assert len(changed) <= 1
     with resume_run(directory) as run:
         result = run.run()
     assert result["selected_version"] == root_id
-    assert {r["status"] for r in result["group_rounds"][0]["decisions"].values()} == {"rejected_gate"}
+    assert {r["status"] for r in result["group_rounds"][0]["decisions"].values()} == {
+        "rejected_gate"
+    }
+    resumed_evidence = {
+        str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (directory / "task-evidence").glob("*/summary.json")
+    }
+    assert {path: resumed_evidence[path] for path in identities} == identities
+    new_summary_path, = resumed_evidence.keys() - identities.keys()
+    new_summary = json.loads(Path(new_summary_path).read_text())
+    assert new_summary["snapshot"] == root_id
+    assert new_summary["result"]["seed"] == 17  # The group Train game follows Gate.
+    assert new_summary["lifecycle"]["scope_closed"]
     with resume_run(directory) as run:
         assert run.run() == result
-    assert identities == {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
-                          for p in (directory / "task-evidence").glob("*/summary.json")}
+    assert resumed_evidence == {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+                                for p in (directory / "task-evidence").glob("*/summary.json")}
     assert traces == {str(p): p.read_bytes() for p in (tmp_path / "turns").glob("*.json")}
-
-
-# Imports the shared transport's path fixture for native-session subprocesses.
-from tests.adapters.workers.continuous_session.session_inputs import fixture_import_path as fixture_import_path

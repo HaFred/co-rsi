@@ -14,6 +14,7 @@ services:
     volumes:
       - ../../src:/opt/corsi/src:ro
       - ../../library:/opt/corsi/library:ro
+      - ../../adapters:/opt/corsi/adapters:ro
       - ../../config:/opt/corsi/config:ro
       - ../../examples/cannbench_operator/cannbench_product.py:/opt/corsi/examples/cannbench_operator/cannbench_product.py:ro
       - ../../examples/cannbench_operator/checks.py:/opt/corsi/examples/cannbench_operator/checks.py:ro

@@ -1,10 +1,13 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Run preparation resources and adapter handoff, independent of scheduling."""
 
+import hashlib
+import os
 import time
+from pathlib import Path
 from typing import TypedDict
 
+from corsi.substrate.storage._archive_storage import read_regular
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 
@@ -19,16 +22,33 @@ class TargetRuntime(TypedDict):
     conditions: dict
 
 
-class BenchmarkRuntime(TargetRuntime):
-    private_artifacts: list
+class ScoringContext:
+    def __init__(self, prepared, config, *, directory, run_id, root_id, evaluation_dispatch=None):
+        self.directory, self.run_id, self.root_id = Path(directory), run_id, root_id
+        self.config, self.dispatch = json_copy(config), json_copy(evaluation_dispatch)
+        self._references = {
+            ref["path"]: ref["sha256"]
+            for ref in prepared["public_artifacts"] + prepared["private_artifacts"]
+        }
 
+    def read_artifact(self, reference):
+        path, digest = reference["path"], reference["sha256"]
+        if self._references.get(path) != digest:
+            raise ValueError("Undeclared Benchmark artifact")
+        data = read_regular(self.directory, path)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Benchmark artifact digest changed")
+        return data
 
-class PreparedBenchmark(TypedDict):
-    schema_version: int
-    tasks: list[dict]
-    public_artifacts: list[dict]
-    private_artifacts: list[dict]
-    conditions: dict
+    def write_artifact(self, path, value):
+        execution = os.environ.get("CORSI_EXECUTION_ID")
+        if not execution:
+            raise ValueError("Benchmark evidence requires an active managed call")
+        scope = hashlib.sha256(execution.encode()).hexdigest()
+        prefix = f"grading-evidence/{scope}"
+        archive = Archive(self.directory / prefix, self.run_id)
+        ref = archive.write_artifact(path, value)
+        return dict(ref, path=f"{prefix}/{ref['path']}")
 
 
 class PreparationContext:

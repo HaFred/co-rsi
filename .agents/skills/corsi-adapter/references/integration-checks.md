@@ -16,15 +16,15 @@
 
 ## 适配接口与准备结果
 
-从对应最小模板开始，只实现本次角色。以下方法在目标仓库的可导入模块中定义；组件 normalize_config 返回新配置，from_runtime 使用框架已保存的运行资源，不重新下载或重划数据。
+从对应最小模板开始，只实现本次角色。以下方法在目标仓库的可导入模块中定义；Benchmark 的 resolve_config 和其他组件的 normalize_config 返回新配置，from_runtime 使用框架已保存的运行资源，不重新下载或重划数据。
 
 | 角色 | 常规接口与交接 |
 | --- | --- |
 | Target | 声明有限正数 execution_timeout；实现 normalize_config(config, *, base_dir)、from_runtime(config, runtime)、execute(snapshot_id, task, *, timeout)。execute 返回可序列化的 output、status、有限非负 elapsed；读取指定快照，不以当前源目录替代候选。task 提供 task_id、content_id、split、public_input 及 repetition/seed。 |
-| Benchmark | 声明 grading_timeout、grader_id、runtime_id、metrics、failure_scores；实现 normalize_config、prepare(config, context)、from_runtime、grade(task, output, *, timeout)、aggregate(scores)。grade 接收 Target 的完整返回对象；指标名称与 primary_metric/metrics 一致，数值有限。 |
+| Benchmark | 实现 resolve_config、prepare(config, context)、create(prepared, context)。create 返回当前 Benchmark 的运行实例，实例提供 grade(task, result, *, timeout)，接收 ExecutionResult，返回含 scores 与 artifacts 的 TaskScore。框架按声明的指标汇总，数值须有限。 |
 | Worker | 客户端实现 normalize_config，并可用归一化 config 构造。普通模型路径提供 async invoke，接受实际算子传入的参数；最小模板接受 messages，返回含 content、response_model、usage_metadata 的对象。仅在调用者需要时提供 stream。原生 Agent 的 ask/edit 与 agent_usage 协议使用 AgentClient 作为参照，不能将 Target.execute 直接当 Worker。 |
 
-Benchmark.prepare 返回 schema_version=1、tasks、public_artifacts、private_artifacts、conditions。每项任务包含 task_id、content_id、split、public_input；ID 唯一，train/val/test 成员互不重叠。conditions 固定 grader_id、runtime_id、metrics、failure_scores 及 execution/grading 条件。使用 context 的产物保存接口生成路径与摘要引用，结构参照 benchmark_min.py；答案引用放入 private_artifacts 和评分条件，不能放进 public_input。
+Benchmark.prepare 返回 schema_version=2、tasks、public_artifacts、private_artifacts、conditions。每项任务包含 task_id、content_id、split、public_input，ID 唯一，train/val/test 成员互不重叠。conditions 固定 grader_id、runtime_id、primary_metric、metrics 及 execution/grading 条件，指标各自声明失败分和聚合。使用 context 的产物保存接口生成路径与摘要引用，结构见 benchmark_min.py。答案引用放入 private_artifacts 和评分条件，Target 只获得公开任务与资源。
 
 metrics 为每个指标声明 unit、direction、aggregation、zero_is_failure。零分代表失败的指标可用默认失败分；耗时等零值不代表失败时，显式定义 failure_scores 与适用汇总方式。恢复复用已保存任务和准备结果，不因种子相同就重新生成。grade 可返回纯指标映射，或 scores/artifacts/public_feedback 对象；artifacts 使用相对运行目录的路径和 SHA-256，并保持评分侧私有。
 
@@ -92,12 +92,12 @@ Recipe 要求六个阶段绑定。max_attempts=0 不删除这些绑定，也不�
 
 ## Experiment 接入全流程
 
-Experiment 将名称和选项转换为数据、候选资源及 Recipe。登记名称只是其中一步；按当前仓库实现检查以下链路，只修改本次接入所需部分。源码路径相对 CORSI_ROOT/src。
+Experiment 将名称和选项转换为数据、候选资源及 Recipe。登记名称只是其中一步；按当前仓库实现检查以下链路，只修改本次接入所需部分。源码路径相对 CORSI_ROOT。
 
-1. **确定能力和入口。** 核对 `corsi/adapters/benchmarks/registry.py` 的 BENCHMARKS 和 `corsi/agents/registry.py` 的 HARNESSES，明确新增哪一项，以及 Target、Worker 各由谁承担。Target 能运行不表示同一 harness 已满足 Worker 契约。
+1. **确定能力和入口。** 核对 `adapters/benchmarks/registry.py` 的 BENCHMARKS 和 `src/corsi/agents/registry.py` 的 HARNESSES，明确新增哪一项，以及 Target、Worker 各由谁承担。Target 能运行不表示同一 harness 已满足 Worker 契约。
 2. **完成底层适配。** 实现执行、数据读取和评分接口，先完成离线契约及 Recipe 装配检查。保留真实响应解析测试，并交接具体参数和限制。
-3. **接入 Benchmark 准备。** 核对 Benchmark 定义的数据来源、选项、划分、指标、评分器和 profile。让数据准备输出与生成的 adapter config 一致；当前默认装配使用 dataset/manifest.json，不能直接套给只接收 data_root/selection 的实现。检查 `corsi/scenarios/experiment.py` 的计划、来源元数据及预检路径，必要时扩展，不能假定新增字典项即可支持新数据源。
-4. **接入 Harness 装配。** 在 `corsi/agents/<backend>/resources.yaml` 按类别列出可优化路径。精确路径、`目录/**` 与一级 `skills/*/SKILL.md` 和现有 Scope 规则共用匹配语义。为 `HARNESSES` 登记 `resource_manifest`、`resources`、`task` 与所需执行选项。runner 实现 `run_task(materialized_dir, task_prompt, working_dir, ctx=None)`，返回 `(answer, trace, UsageStats, error)`。从候选目录加载运行实际采用的资源，通过 `candidate_check` 校验需要保护的内容。对同一题用两份候选写入不同标记，检查上游真正接收的提示词或工具读取结果。检查 wheel 中包含清单与种子，并用安装后的代码准备资源。新接入沿用 `AgentTarget` 的快照与归档流程。
+3. **接入 Benchmark 准备。** 核对 Benchmark 定义的数据来源、选项、划分、指标、评分器和 profile。让数据准备输出与生成的 adapter config 一致；当前默认装配使用 dataset/manifest.json，不能直接套给只接收 data_root/selection 的实现。检查 `src/corsi/run/experiment.py` 的计划、来源元数据及预检路径，必要时扩展，不能假定新增字典项即可支持新数据源。
+4. **接入 Harness 装配。** 在 `src/corsi/agents/<backend>/resources.yaml` 按类别列出可优化路径。精确路径、`目录/**` 与一级 `skills/*/SKILL.md` 和现有 Scope 规则共用匹配语义。为 `HARNESSES` 登记 `resource_manifest`、`resources`、`task` 与所需执行选项。runner 实现 `run_task(materialized_dir, task_prompt, working_dir, ctx=None)`，返回 `(answer, trace, UsageStats, error)`。从候选目录加载运行实际采用的资源，通过 `candidate_check` 校验需要保护的内容。对同一题用两份候选写入不同标记，检查上游真正接收的提示词或工具读取结果。检查 wheel 中包含清单与种子，并用安装后的代码准备资源。新接入沿用 `AgentTarget` 的快照与归档流程。
 5. **验证公共准备路径。** 提供最小 Experiment YAML，通过 `doctor --experiment CONFIG --components --format json` 和 `prepare --config CONFIG --output DIR`；离线准备使用已有缓存和 --offline。核对生成 Recipe 的实际实现、数据路径、划分和参数，并验证非法名称、选项及缺失数据的诊断。准备成功只证明装配，不证明真实执行。
 6. **验证运行并交接。** 在授权预算内通过 `run --output DIR --resume` 执行所选模式，核对评分、用量、清理及 Experiment 报告；根据目标验证恢复或 transfer，不默认扩大调用范围。由 corsi-experiment 承接具体运行操作，明确哪些模式已验证，哪些尚未支持或未验证。
 

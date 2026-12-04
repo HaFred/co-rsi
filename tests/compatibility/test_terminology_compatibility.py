@@ -1,29 +1,37 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """New contracts and fixed predecessor wire samples for the naming transition."""
-
+import json
 
 import pytest
 
+from corsi.adapters.benchmarks.binding import resolve_reference
 from corsi.compatibility import (
     normalize_legacy_jiuwen_bindings,
     record,
-    require_active_benchmark,
 )
-from corsi.substrate.configuration import ConfigurationError
+from corsi.kernel.assembly import RunConflict, resume_run
+from corsi.run.run_format import FORMAT_FILE
 
 
-def test_legacy_binding_exports_still_accept_original_keywords():
-    retired = {"module": "corsi.adapters.benchmarks.hotpotqa"}
-    wrapped = {
-        "module": "corsi.adapters.benchmarks.ace_reflection",
-        "config": {"benchmark": retired},
-    }
-    with pytest.raises(ConfigurationError, match="Historical QA benchmark retired"):
-        require_active_benchmark(reference=wrapped)
+def test_benchmark_rejects_legacy_selection_and_archive(tmp_path):
+    with pytest.raises(ValueError, match="use/variant or module/name"):
+        resolve_reference({"name": "hotpotqa", "scoring": "hotpot_answer_em_f1"})
+    selected = resolve_reference({"use": "hotpotqa", "config": {"manifest": "manifest.json"}})
+    assert selected["module"] == "adapters.benchmarks.hotpotqa.benchmark"
+    marker = {"schema_version": 1, "record_format": "recipe-v1-orchestrator",
+              "framework_version": "previous"}
+    (tmp_path / FORMAT_FILE).write_text(json.dumps(marker))
+    with pytest.raises(RunConflict, match="run-format.json.record_format"):
+        with resume_run(tmp_path):
+            pytest.fail("An old Benchmark archive was opened")
 
+
+def test_legacy_jiuwen_operator_binding_still_accepts_original_keywords():
     operators = {
-        "rollout": {"module": "library.common.operators.rollout.epoch_batch", "name": "EpochBatchSampler"},
+        "rollout": {
+            "module": "library.common.operators.rollout.epoch_batch",
+            "name": "EpochBatchSampler",
+        },
         "gate": {"use": "ahe_attribution_gate"},
     }
     normalize_legacy_jiuwen_bindings(experiment={

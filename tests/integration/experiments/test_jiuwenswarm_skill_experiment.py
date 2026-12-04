@@ -1,24 +1,21 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Real Task/Worker edits and evaluation loading Prompt, Skill and configuration."""
 
-import hashlib
 import json
 import os
 import re
-from pathlib import Path
 
 import pytest
 import yaml
 
-from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
-from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.run.experiment import _bind_evolution
 from corsi.run.experiment_run import execute
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
-from tests.run.experiment_configurations import configuration, write_single_config
 from tests.integration.sandbox.jiuwenswarm_broker import jiuwenswarm_broker
-from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
+from tests.run.experiment_configurations import configuration, write_single_config
+from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from tests.support.liteagent_http import provider
+from tests.support.synthetic_dataset import SyntheticDataset, install_synthetic_dataset
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
@@ -41,66 +38,28 @@ PRIVATE = (
 )
 
 
-class SkillSelectionScorer(ReferenceAnswerBenchmark):
+class SkillSelectionBenchmark(ReferenceAnswerBenchmark):
     def grade(self, task, output, *, timeout):
         result = super().grade(task, output, timeout=timeout)
         marker = {"val": PRIVATE[4], "test": PRIVATE[5]}.get(task.split, "TRAIN_PUBLIC_FEEDBACK")
         return dict(result, public_feedback=dict(marker=marker))
 
 
-class SkillSelectionBenchmark(SyntheticBenchmark):
-    def prepare(self, destination, cache, options, *, offline, cancelled):
-        super().prepare(destination, cache, options, offline=offline, cancelled=cancelled)
-        for split, expected in (("val", PRIVATE[2]), ("test", PRIVATE[3])):
-            path = Path(destination) / (split + ".jsonl")
-            rows = [
-                dict(json.loads(line), expected=expected) for line in path.read_text().splitlines()
-            ]
-            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-        root = Path(destination)
-        (root / "manifest.json").write_text(
-            json.dumps(
-                dict(
-                    sha256={
-                        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                        for path in root.glob("*.jsonl")
-                    }
-                )
-            ),
-            encoding="utf-8",
-        )
-
-    def adapter(self, options):
-        return dict(
-            module=__name__,
-            name="SkillSelectionScorer",
-            config={split: f"dataset/{split}.jsonl" for split in ("train", "val", "test")},
-        )
+class SkillSelectionDataset(SyntheticDataset):
+    def rows(self, split, count):
+        rows = super().rows(split, count)
+        if split in ("val", "test"):
+            expected = PRIVATE[2] if split == "val" else PRIVATE[3]
+            return [dict(row, expected=expected) for row in rows]
+        return rows
 
 
 def use_synthetic_skill_tasks(monkeypatch):
     """Keep public and private evidence distinct in the Skill handoff."""
-    benchmark = "searchqa"
-    from corsi.run import experiment
-
-    monkeypatch.setitem(BENCHMARKS, benchmark, SkillSelectionBenchmark(**vars(BENCHMARKS[benchmark])))
-    original = experiment.plan_experiment
-
-    def planned(*args, **kwargs):
-        plan = original(*args, **kwargs)
-        if plan["resolved"]["config"]["benchmark"]["name"] == benchmark:
-            plan["data_plan"] = dict(benchmark="synthetic", cache_key="synthetic", files={})
-            plan["generated_resources"] += [
-                dict(
-                    field="evaluation.benchmark.config." + split,
-                    path=str(Path(plan["base_dir"]) / "dataset" / (split + ".jsonl")),
-                    kind="file",
-                )
-                for split in ("train", "val", "test")
-            ]
-        return plan
-
-    monkeypatch.setattr(experiment, "plan_experiment", planned)
+    install_synthetic_dataset(
+        monkeypatch, "searchqa", SkillSelectionDataset,
+        module=__name__, scorer="SkillSelectionBenchmark",
+    )
 
 
 def tool(choice, name, args, index):
@@ -151,7 +110,7 @@ def test_native_task_reads_selected_prompt_skill_and_config(tmp_path, monkeypatc
                 max_tokens=4096, max_turns=1, max_calls=30, timeout=120, upstream_stream=True
             ),
         ),
-        benchmark=dict(counts=dict(train=1, val=1, test=1)),
+        benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
         loop=dict(stage_timeout=600, total_timeout=1800),
         evaluation=dict(execution_timeout=150, total_timeout=600, recovery=dict(max_retries=0)),
     )

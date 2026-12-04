@@ -13,12 +13,14 @@ from corsi.run.experiment import load_experiment, prepare_experiment
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
 from corsi.substrate.reporting import read_report
-from tests.integration.sandbox.broker_experiment import experiment_broker_scene as experiment_broker_scene
+from tests.integration.sandbox.broker_experiment import (
+    experiment_broker_scene as experiment_broker_scene,
+)
+from tests.integration.sandbox.container_resources import address, assert_clean
 from tests.run.experiment_configurations import write_single_config
+from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
-from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
-from tests.integration.sandbox.container_resources import address, assert_clean
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a built task image and Docker socket"
@@ -221,7 +223,7 @@ def test_public_yaml_runner_selects_multiresource_candidate_and_transfers(tmp_pa
         yaml.safe_dump(
             dict(
                 extends=str(project / "tests/fixtures/evolution/resources.yaml"),
-                benchmark=dict(counts=dict(train=1, gate=1, test=1)),
+                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                 evolution=dict(modules={}),
                 agent=dict(
                     target=dict(

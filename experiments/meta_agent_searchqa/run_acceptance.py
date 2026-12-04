@@ -1,5 +1,4 @@
 """Real SearchQA bad-prompt acceptance with a disabled-meta control."""
-import hashlib
 import json
 import os
 import pathlib
@@ -21,14 +20,14 @@ import yaml
 
 def main():
     source, checkout = pathlib.Path('/workspace'), pathlib.Path('/tmp/corsi-meta')
-    for name in ('src', 'library', 'config', 'experiments/meta_agent_searchqa'):
+    for name in ('src', 'library', 'adapters', 'config', 'experiments/meta_agent_searchqa'):
         shutil.copytree(source/name, checkout/name)
     shutil.copy2(source/'pyproject.toml', checkout/'pyproject.toml')
     os.chdir(checkout)
     sys.path[:0] = [str(checkout), str(checkout/'src')]
     import importlib
     importlib.invalidate_caches()
-    from corsi.adapters.benchmarks.searchqa.data import write_dataset
+    from adapters.benchmarks.searchqa.data import write_dataset
     from corsi.run import hotfix
     from corsi.run.meta_agent.observation import observe
     from corsi.views import records
@@ -46,7 +45,9 @@ def main():
     if not reused:
         (seed/'prompts').mkdir(parents=True)
         (seed/'prompts/system.md').write_text(initial)
-    private = yaml.safe_load(pathlib.Path('/model/config.yaml').read_text())['models']['defaults'][0]['model_client_config']
+    private = yaml.safe_load(pathlib.Path("/model/config.yaml").read_text())["models"]["defaults"][0][
+        "model_client_config"
+    ]
     variables = {}
     for line in pathlib.Path('/model/.env').read_text().splitlines():
         if line.strip() and not line.lstrip().startswith('#') and '=' in line:
@@ -83,12 +84,18 @@ def main():
                 if 'text/event-stream' not in content_type:
                     entry['usage'] = json.loads(payload).get('usage', {})
             except urllib.error.HTTPError as error:
-                payload, status, content_type = error.read(), error.code, 'application/json'
+                payload, status, content_type = error.read(), error.code, "application/json"
             except Exception as error:
-                payload, status, content_type = json.dumps({'error': {'message': type(error).__name__}}).encode(), 502, 'application/json'
+                payload, status, content_type = (
+                    json.dumps({"error": {"message": type(error).__name__}}).encode(),
+                    502,
+                    "application/json",
+                )
             entry['http_status'] = status
             with lock:
-                (root/'model-calls.json').write_text(json.dumps(dict(model=model, limits=dict(target=40, meta=1), calls=ledger), indent=2))
+                (root / "model-calls.json").write_text(
+                    json.dumps(dict(model=model, limits=dict(target=40, meta=1), calls=ledger), indent=2)
+                )
             self.send_response(status)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(payload)))
@@ -99,7 +106,10 @@ def main():
                 pass
     if reused:
         from urllib.parse import urlsplit
-        port = urlsplit(yaml.safe_load((root/'experiment.yaml').read_text())['target']['adapter']['config']['api_base']).port
+
+        port = urlsplit(
+            yaml.safe_load((root / "experiment.yaml").read_text())["target"]["adapter"]["config"]["api_base"]
+        ).port
     else:
         port = 0
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
@@ -122,7 +132,7 @@ def main():
             gate=dict(use='simple_hillclimb_gate'))),
         loop=dict(max_attempts=5, stage_timeout=180, max_retries=0, total_timeout=1200,
                   budget=dict(token_limit=150000, cost_limit=None)),
-        evaluation=dict(benchmark=dict(module='corsi.adapters.benchmarks.searchqa.benchmark', name='SearchQA',
+        evaluation=dict(benchmark=dict(use='searchqa', variant='skillopt-hard-f1',
             config=dict(manifest=str(root/'dataset/manifest.json'))), primary_metric='f1', repetitions=1,
             execution_timeout=120, grading_timeout=30, total_timeout=500,
             recovery=dict(max_retries=0, initial_delay=1, max_delay=1)))
@@ -147,9 +157,11 @@ def main():
             recipes[name] = path
         if not reused:
             cli('control-run.log', 'run', '--resume', '--output', root/'control', timeout=600)
-        control = records.summary(root/'control')
+        records.summary(root/'control')
         control_evidence = observe(root/'control', 'f1', time.time())
-        assert control_evidence['train_feedback'] and all(f['answer'].strip()=='BANANA' for f in control_evidence['train_feedback'])
+        assert control_evidence["train_feedback"] and all(
+            f["answer"].strip() == "BANANA" for f in control_evidence["train_feedback"]
+        )
         meta = dict(metric='f1', direction='maximize', interval=1, stall_seconds=600,
             plateau_rounds=1, observe_rounds=2, queued_seconds=400,
             allow={'orchestrator.operators.optimize.config.repair': dict(group='prompt', type='prompt', max_chars=300)},
@@ -172,7 +184,11 @@ def main():
                 events=[json.loads(p.read_bytes()) for p in sorted((root/'monitor').glob('event-*.json'))]
                 if any(e['kind']=='improved' for e in events):
                     break
-                bad=[e for e in events if e['kind'] in {'diagnosis_failed','repair_blocked','terminal','terminal_diagnosis_failed'}]
+                bad = [
+                    e
+                    for e in events
+                    if e["kind"] in {"diagnosis_failed", "repair_blocked", "terminal", "terminal_diagnosis_failed"}
+                ]
                 assert not bad, [(e['kind'],e['data']) for e in bad][-2:]
                 assert monitor.poll() is None and run.poll() is None and time.monotonic()<deadline
                 time.sleep(.5)

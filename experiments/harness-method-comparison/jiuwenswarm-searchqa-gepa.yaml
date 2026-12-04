@@ -1,14 +1,15 @@
 schema_version: 3
 name: jiuwenswarm-searchqa-gepa
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts:
-    train: 32
-    val: 16
-    test: 32
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts:
+      train: 32
+      val: 16
+      test: 32
 agent:
   backend: jiuwenswarm
   resources: resources
@@ -89,8 +90,7 @@ orchestrator:
     select:
       use: greedy_best
     rollout:
-      module: library.common.operators.rollout.epoch_batch
-      name: EpochBatchSampler
+      use: gepa_minibatch_sampler
     diagnose:
       config:
         components:

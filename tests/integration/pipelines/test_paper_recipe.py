@@ -1,7 +1,7 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Paper recipe end to end with fake judges and an offline worker (I-08)."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -68,7 +68,15 @@ def test_recipe_one_round_end_to_end(tmp_path, compare_pair):
         assert node["status"] == "promoted" and node["reason"].startswith("accept:tie")
         assert result["selected_version"] == node["snapshot_id"]
         [report_path] = reports
-        assert report_path.parent == tmp_path / "run" / "grading" / "paper-judge"
+        run_directory = tmp_path / "run"
+        relative = report_path.relative_to(run_directory)
+        executions = [
+            json.loads(path.read_bytes())
+            for path in (run_directory / "executions").rglob("request.json")
+        ]
+        (comparison,) = [request for request in executions if request["method"] == "compare"]
+        execution_digest = hashlib.sha256(comparison["execution_id"].encode()).hexdigest()
+        assert relative.parts[:-1] == ("grading-evidence", execution_digest, "paper-judge")
         assert '"raw_winner"' not in node["reason"]
         report = json.loads(report_path.read_text())
         assert report["parent_snapshot_id"] == root["snapshot_id"]

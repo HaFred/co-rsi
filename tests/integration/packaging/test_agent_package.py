@@ -102,7 +102,7 @@ def test_installed_wheel_check_prepare_relocate_run_resume(tmp_path):
     # Test-only material is transferred as an external Recipe, independently of the wheel.
     from tests.agents.smoke_recipe import prepare
 
-    prepare(tmp_path / "prepared")
+    prepare(tmp_path / "prepared", external_benchmark=True)
     recipes = subprocess.check_output(
         [
             python,
@@ -118,12 +118,14 @@ assert files('examples').joinpath('artifact_optimization/artifact_single.yaml').
 assert files('examples').joinpath('artifact_optimization/artifact_group.yaml').is_file()
 from library.algorithms.ace.operators._shared.ace import playbook
 assert callable(playbook.split)
-modules = {item.name for item in files('library.common.operators').iterdir() if item.name.endswith('.py')}
+modules = {item.name for item in files('library.common.operators').iterdir()
+           if item.name.endswith('.py')}
 assert modules == {'__init__.py', '_artifact_task.py', '_task_function.py'}
 base_path = Path(sys.argv[1])
 base = yaml.safe_load(base_path.read_text())
 for name in ('gepa', 'ace', 'ahe', 'opro', 'rrsi'):
-    overlay = yaml.safe_load(files('library').joinpath('algorithms', name, 'recipe.yaml').read_text())
+    resource = files('library').joinpath('algorithms', name, 'recipe.yaml')
+    overlay = yaml.safe_load(resource.read_text())
     config = dict(base, orchestrator=overlay['orchestrator'], loop={**base['loop'], *\
 *overlay['loop']})
     normalized = normalize_recipe(config, base_dir=base_path.parent, components=False)
@@ -143,7 +145,7 @@ for name in ('gepa', 'ace', 'ahe', 'opro', 'rrsi'):
     )
     assert recipes.splitlines() == ["gepa 6", "ace 4", "ahe 5", "opro 3", "rrsi 6"]
     assert (
-        command("agent", "plan", "--config", "builtin:searchqa/evolution.yaml")["status"]
+        command("agent", "plan", "--config", "builtin:searchqa/searchqa.yaml")["status"]
         == "planned"
     )
     for backend in ("codex", "dsh", "pi", "claude"):
@@ -151,7 +153,7 @@ for name in ('gepa', 'ace', 'ahe', 'opro', 'rrsi'):
         assert packed["status"] == "planned"
         assert packed["config"]["agent"]["backend"] == backend
         assert packed["config"]["mode"] == "baseline"
-        assert packed["config"]["benchmark"]["counts"] == dict(train=0, val=0, test=1)
+        assert packed["config"]["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
     codex_recipe = Path(
         __file__
     ).resolve().parents[3] / "tests/fixtures/evolution/codex-searchqa.yaml"
@@ -176,7 +178,7 @@ print(json.dumps(load_experiment('builtin:hello_world/jiuwenswarm.yaml')['config
     )
     jiuwen = json.loads(config)
     assert jiuwen["agent"]["backend"] == "jiuwenswarm"
-    assert jiuwen["benchmark"]["counts"] == {"train": 0, "val": 0, "test": 1}
+    assert jiuwen["benchmark"]["config"]["counts"] == {"train": 0, "val": 0, "test": 1}
     assert all(
         not (Path(origin).parent / relative).exists()
         for relative in ("scenarios", "tests", "experiments")
@@ -186,6 +188,7 @@ print(json.dumps(load_experiment('builtin:hello_world/jiuwenswarm.yaml')['config
         requests = recorded
         configured = dict(
             environment,
+            PYTHONPATH=str(tmp_path / "relocated"),
             OPENAI_API_KEY=llm["api_key"],
             OPENAI_BASE_URL=llm["base_url"],
             MODEL_NAME=llm["model_name"],
@@ -225,7 +228,10 @@ print(json.dumps(load_experiment('builtin:hello_world/jiuwenswarm.yaml')['config
         opro_run = tmp_path / "opro"
         result = command("run", "--recipe", recipe_path, "--output", opro_run, env=configured)
         assert result["attempts"][0]["terminal"]["event"]["status"] == "evaluated"
-        assert result["selected_evaluation"]["evaluation_id"] == "attempt-0-candidate-0:candidate-train"
+        assert (
+            result["selected_evaluation"]["evaluation_id"]
+            == "attempt-0-candidate-0:candidate-train"
+        )
         report = command("report", "--output", opro_run, env=without_credentials)
         assert [row["split"] for row in report["evaluations"]] == ["train", "train"]
         count = len(requests)
@@ -239,7 +245,7 @@ print(json.dumps(load_experiment('builtin:hello_world/jiuwenswarm.yaml')['config
 def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
     import re
 
-    from corsi.adapters.benchmarks.searchqa import data
+    from adapters.benchmarks.searchqa import data
 
     python = os.environ["CORSI_INSTALLED_PYTHON"]
     environment = dict(os.environ, PYTHONPATH="")
@@ -257,8 +263,23 @@ def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
     fixture_path = tmp_path / "local_data"
     fixture_path.mkdir()
     (fixture_path / "sitecustomize.py").write_text(
-        "from corsi.adapters.benchmarks.searchqa import data\n"
+        "from adapters.benchmarks.searchqa import data\n"
         f"data.definition = lambda: {source!r}\n"
+        """
+import os
+import signal
+from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
+
+if os.environ.get("CORSI_TEST_INTERRUPT_AFTER_GRADE"):
+    record = EvaluationRecorder.__call__
+
+    def record_and_interrupt(self, fact):
+        record(self, fact)
+        if fact["kind"] == "item":
+            os.kill(os.getpid(), signal.SIGKILL)
+
+    EvaluationRecorder.__call__ = record_and_interrupt
+"""
     )
     cache = tmp_path / "cache"
     shutil.copytree(searchqa_source, cache / source["cache_key"])
@@ -278,11 +299,12 @@ def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
         assert run.returncode == 0, run.stderr or run.stdout
         return json.loads(run.stdout)
 
-    config = command("agent", "plan", "--config", "builtin:searchqa/baseline.yaml")["config"]
+    config = command("agent", "plan", "--config", "builtin:searchqa/searchqa.yaml")["config"]
     assert config["schema_version"] == 3
-    config["mode"] = "baseline"
     config["agent"]["resources"] = "text"
-    config["benchmark"]["counts"] = {"train": 1, "val": 1, "test": 1}
+    config["benchmark"]["config"]["counts"] = {"train": 1, "val": 1, "test": 1}
+    config["training"] = None
+    config.pop("evolution")
     target = config["agent"]["target"]
     for key in (
         "container_image",
@@ -313,12 +335,25 @@ def test_installed_wheel_runs_one_experiment_yaml(tmp_path, searchqa_source):
             MODEL_NAME=llm["model_name"],
         )
         root = tmp_path / "evaluated"
-        result = command(
-            "evaluate", "--config", path, "--output", root, "--dataset-cache", cache, "--offline"
+        interrupted = subprocess.run(
+            [python, "-m", "corsi", "evaluate", "--config", str(path), "--output", str(root),
+             "--dataset-cache", str(cache), "--offline", "--format", "json"],
+            cwd=directory, env=dict(environment, CORSI_TEST_INTERRUPT_AFTER_GRADE="1"),
+            capture_output=True, text=True, timeout=90,
         )
-        assert result["final_complete"] and result["metrics"]["correct"] == 1
+        assert interrupted.returncode == -9, interrupted.stderr
+        assert len(requests) == 1
         path.unlink()
+        result = command("evaluate", "--resume", "--output", root)
+        assert result["final_complete"] and result["metrics"]["correct"] == 1
+        receipt = json.loads((root / "reports/experiment.json").read_text())
+        assert receipt["operation"] == "evaluate"
+        recipe = yaml.safe_load((root / "input/recipe.yaml").read_text())
+        assert recipe["loop"]["max_attempts"] == 0
+        assert recipe["orchestrator"]["use"] == "evaluation"
+        assert recipe["worker"] is None
         assert command("evaluate", "--resume", "--output", root)["metrics"] == result["metrics"]
+        assert command("run", "--resume", "--output", root)["reason"] == "evaluation_only"
         assert len(requests) == 1
 
 
@@ -364,7 +399,8 @@ assert {stage: paper_recipe.config['orchestrator']['operators'][stage]['name']
 assert paper.with_name('rsi-lab-artifact.yaml').is_file()
 assert paper.with_name('seed').joinpath('context', 'KNOWLEDGE.md').is_file()
 assert paper.with_name('seed').joinpath('evidence', 'numbers.json').is_file()
-assert all(callable(f) for f in (task.diagnosis_input, task.patch_input, checks.check_artifact, gate.admit))
+functions = (task.diagnosis_input, task.patch_input, checks.check_artifact, gate.admit)
+assert all(callable(f) for f in functions)
 
 directory = Path('run')
 with create_run(paper_recipe, run_dir=directory) as run:

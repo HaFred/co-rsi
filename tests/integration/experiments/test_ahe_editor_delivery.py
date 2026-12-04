@@ -6,22 +6,23 @@ import os
 import shutil
 import sys
 from contextlib import ExitStack
-from pathlib import Path
+
 import pytest
 import yaml
+
 from corsi.run.experiment_run import execute
 from corsi.run.resource_transfer import selected_resources
-from tests.integration.experiments.liteagent_search_fixtures import offline_scene
+from tests.integration.experiments.liteagent_search_fixtures import offline_scene as offline_scene
 from tests.run.experiment_configurations import configuration, write_single_config
 from tests.support.liteagent_http import provider
-
 
 MARKER = "REUSABLE_METHOD_RULE"
 
 
 @pytest.mark.parametrize("profile", ["process", "container"])
+@pytest.mark.usefixtures("offline_scene")
 def test_ahe_external_editor_manifest_resource_guard_final_and_resume(
-    tmp_path, monkeypatch, offline_scene, profile
+    tmp_path, monkeypatch, profile
 ):
     log = tmp_path / "editor-calls.jsonl"
     script = """import json,sys
@@ -51,7 +52,7 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
             harness="liteagent",
             dataset="sampled",
             overrides=dict(
-                benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
+                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                 training=None,
                 loop=dict(max_attempts=1),
                 agent=dict(target=dict(max_turns=1, max_tokens=256)),
@@ -147,8 +148,9 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
 
 
 @pytest.mark.parametrize("resource", ["prompt_skill", "new_rail"])
+@pytest.mark.usefixtures("offline_scene")
 def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
-    tmp_path, monkeypatch, offline_scene, resource
+    tmp_path, monkeypatch, resource
 ):
     workers = []
     requests = []
@@ -227,7 +229,7 @@ def test_builtin_ahe_edits_two_resources_with_metered_tool_calls_and_resume(
                 harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
-                    benchmark=dict(counts=dict(train=1, gate=1, sealed=1)),
+                    benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                     agent=dict(
                         target=dict(max_turns=1, max_tokens=256),
                         worker=dict(

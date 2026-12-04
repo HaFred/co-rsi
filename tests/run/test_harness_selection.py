@@ -137,7 +137,15 @@ def test_official_hello_world_matches_the_default_broker_policy():
 
 
 def test_builtin_hello_world_uses_the_public_jiuwenswarm_contract():
+    from corsi.run.experiment_scope import query_experiment_scope
+
     config = load_experiment("builtin:hello_world/jiuwenswarm.yaml")["config"]
     assert config["agent"]["backend"] == "jiuwenswarm"
     assert config["system_prompt"].strip()
-    assert config["benchmark"]["counts"] == dict(train=0, val=0, test=1)
+    assert config["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
+    result = query_experiment_scope(
+        config, {"ahe": {"evolution": {"strategy": "ahe"}}}, method="ahe",
+    )
+    assert result["selection"]["kind"] == "frozen"
+    assert result["selection"]["frozen_reason"] == "initial"
+    assert result["methods"]["ahe"] == dict(available=False, reason="该模板只评估冻结资源")

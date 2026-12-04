@@ -13,24 +13,30 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from corsi.adapters.shared import broker_task as broker_target
 from corsi.adapters.targets.harness.agent import AgentTarget
 from corsi.agents.codex import materialize_benchmark as materialize_codex
 from corsi.agents.codex.runner import CodexAdapter
 from corsi.agents.liteagent import materialize_benchmark as materialize_liteagent
 from corsi.agents.liteagent.runner import LiteAgentAdapter
-from corsi.substrate.evaluation.evaluator import Evaluator, Task
+from corsi.contracts.benchmark import Task
+from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
+from corsi.substrate.evaluation.evaluator import Evaluator
+from corsi.substrate.metering.llm_meter import UsageMeter, UsageRecorder
+from corsi.substrate.preparation import PreparationContext, ScoringContext
 from corsi.substrate.sandbox.gateways.chat import handler
 from corsi.substrate.sandbox.gateways.responses import ResponsesGateway
 from corsi.substrate.sandbox.payload import decode_files
 from corsi.substrate.storage._archive_storage import artifact_digest
+from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import (
     FileRules,
     FileState,
     SnapshotStore,
     build_snapshot,
 )
+from tests.support.benchmark import evaluation_prepared
+from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from tests.support.codex_provider import events, serve
 from tests.support.liteagent_http import provider
 
@@ -186,8 +192,12 @@ def test_codex_gateway_failure_agrees_with_broker_settlement(tmp_path, monkeypat
     (tmp_path / "reproduction.json").write_text(json.dumps(evidence, indent=2))
 
 
-@pytest.mark.parametrize("expected", ["42", "43"])
-def test_liteagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, expected):
+class BeforeUsageCommit(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("expected,limit", [("42", 13), ("43", 13), ("42", 12)])
+def test_liteagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, expected, limit):
     source = materialize_liteagent(tmp_path / "source")
     original = http.client.HTTPConnection
 
@@ -219,26 +229,91 @@ def test_liteagent_timeout_retries_inside_logical_step(tmp_path, monkeypatch, ex
             path.relative_to(source).as_posix(): FileState(path.read_bytes())
             for path in source.rglob("*") if path.is_file()
         }))
-        task = Task("task", "content", "test", {"prompt": "Edit editable.txt, then answer."})
-        answers = tmp_path / "answers.json"
-        answers.write_text(json.dumps({
-            task.task_id: dict(split=task.split, content_id=task.content_id,
-                               expected=expected, grading="exact")
-        }))
-        benchmark = ReferenceAnswerBenchmark(
-            tmp_path, "runtime",
-            dict(path=answers.name, sha256=artifact_digest(tmp_path, answers.name)),
+        directory = tmp_path
+        archive = Archive(directory, "run", snapshots={"run": store})
+        answers = tmp_path / "answers.jsonl"
+        answers.write_text(json.dumps(dict(
+            task_id="task", group="content", prompt="Edit editable.txt, then answer.",
+            expected=expected, grading="exact",
+        )) + "\n")
+        config = dict(test=str(answers))
+        prepared = ReferenceAnswerBenchmark.prepare(
+            config, PreparationContext(directory, "run", "prepare-test", None)
         )
-        report = Evaluator((task,), target, benchmark, lambda _: None).evaluate(
+        task = Task(**prepared["tasks"][0])
+        prepared["conditions"]["grading_metering"] = dict(mode="none", no_model=True)
+        benchmark = ReferenceAnswerBenchmark.create(
+            prepared, ScoringContext(
+                prepared, config, directory=directory, run_id="run", root_id=snapshot.snapshot_id,
+            )
+        )
+        options = dict(
             run_id="run", evaluation_id="test", snapshot_id=snapshot.snapshot_id, split="test",
         )
+        grade_calls = []
+        grade = benchmark.grade
 
-    assert report["valid"] == 1 and report["failure_scored"] == 0
-    assert report["metrics"]["correct"] == int(expected == "42")
-    result = report["items"][0]["calls"][0]["result"]
+        def count_grade(task, output, *, timeout):
+            grade_calls.append(task.task_id)
+            return grade(task, output, timeout=timeout)
+
+        benchmark.grade = count_grade
+
+        def interrupt(fact):
+            assert fact["context"]["purpose"] == "target_usage"
+            raise BeforeUsageCommit
+
+        def evaluate(archive, meter):
+            return Evaluator(
+                (task,), target, benchmark, EvaluationRecorder(archive),
+                prepared=prepared, usage_meter=meter,
+            ).evaluate(**options)
+
+        with pytest.raises(BeforeUsageCommit):
+            evaluate(archive, UsageMeter("run", interrupt, token_limit=limit))
+        assert UsageRecorder(archive).facts() == []
+        assert grade_calls == [] and len(attempts) == 3
+        assert [
+            row["call"]["stage"] for row in EvaluationRecorder(archive).load("test")
+            if row["kind"] == "call"
+        ] == ["execute"]
+
+        archive = Archive(directory, "run", snapshots={"run": store})
+        ledger = UsageRecorder(archive)
+        meter = UsageMeter("run", ledger, token_limit=limit)
+        report = evaluate(archive, meter)
+        bills = ledger.facts()
+        (target_bill,) = [row for row in bills if row["context"]["purpose"] == "target_usage"]
+        assert target_bill["usage"]["known_tokens"] == 12
+        assert target_bill["usage"]["complete"] is False and target_bill["call_count"] == 3
+        assert target_bill["context"]["snapshot_id"] == snapshot.snapshot_id
+        assert target_bill["context"]["task_id"] == task.task_id
+        assert meter.summary(purpose="target_usage")["incomplete_usage"] == 1
+        assert len(attempts) == 3
+        again = UsageMeter("run", ledger, token_limit=limit)
+        again.restore(bills)
+        assert evaluate(archive, again) == report
+        assert ledger.facts() == bills and len(attempts) == 3
+
+    (item,) = report["items"]
+    if limit == 12:
+        assert item["status"] == "cancelled" and item["score_source"] == "failure"
+        assert report["valid"] == 0 and report["failure_scored"] == 1
+        assert report["metrics"]["correct"] == 0 and grade_calls == []
+        assert [call["stage"] for call in item["calls"]] == ["execute"]
+        assert bills == [target_bill]
+    else:
+        assert item["status"] == "graded" and report["valid"] == 1
+        assert report["failure_scored"] == 0 and grade_calls == [task.task_id]
+        assert report["metrics"]["correct"] == int(expected == "42")
+        assert report["metrics"]["tokens"] == 12
+    result = item["calls"][0]["result"]
     assert result["token_usage"]["complete"] is False
-    output = result["output"]
+    (reference,) = result["artifacts"]
+    assert reference["sha256"] == artifact_digest(directory, reference["path"])
+    output = json.loads((directory / reference["path"]).read_text())
     assert output["answer"] == "42" and output["error"] is None
+    assert output["recovered_gateway_timeout"] and output["external_usage_complete"] is False
     usage = output["usage"]
     assert len(attempts) == usage["llm_calls"] == 3
     assert usage["missing_usage_calls"] == 1 and usage["total_tokens"] == 12
@@ -460,8 +535,8 @@ def test_contradictory_terminal_preserves_independent_recovery(
         failure_scores = {"score": 0}
 
         def grade(self, task, output, *, timeout):
-            assert output["output"]["answer"] == "42"
-            return {"score": 1}
+            assert output["answer"] == "42"
+            return dict(scores={"score": 1}, artifacts=[])
 
     with responses_provider([wire_events(terminal), events("42")]) as (upstream, requests):
 
@@ -500,12 +575,10 @@ def test_contradictory_terminal_preserves_independent_recovery(
                 return result
 
         monkeypatch.setattr(broker_target, "client_from_environment", LocalTransport)
-        evaluator = Evaluator(
-            [Task("question", "question", "test", {"prompt": "Return only 42."})],
-            target,
-            AnswerBenchmark(),
-            facts.append,
-        )
+        tasks = [Task("question", "question", "test", {"prompt": "Return only 42."})]
+        benchmark = AnswerBenchmark()
+        evaluator = Evaluator(tasks, target, benchmark, facts.append,
+                              prepared=evaluation_prepared(benchmark, tasks))
         report = evaluator.evaluate(
             run_id="recovery",
             evaluation_id="eval",
@@ -521,7 +594,7 @@ def test_contradictory_terminal_preserves_independent_recovery(
         failure["failure_kind"]
         == classify_failure(failure["error"], failure["trace"])
         == expected_kind
-    )
+    ), failure["error"]
     assert "Upstream Responses protocol error" in failure["error"]
     assert not failure["answer"] and failure["usage"]["total_tokens"] == 23
     first = attempts[0]["gateway"]

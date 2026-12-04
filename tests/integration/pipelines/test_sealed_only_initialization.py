@@ -1,12 +1,11 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Only zero-search frozen evaluation may initialize without a Gate split."""
 
 import pytest
 
 from corsi.kernel.assembly import RunConflict, create_run, resume_run
-from tests.support.recipe import resolve
 from corsi.substrate.configuration import fields
+from tests.support.recipe import resolve
 from tests.support.recipe_components import Benchmark
 
 
@@ -67,11 +66,13 @@ class SplitBenchmark(Benchmark):
 
     @classmethod
     def prepare(cls, config, context):
+        from tests.support.benchmark import prepare_benchmark
+
         public = context.write_json("public/input.json", {"value": 1})
         private = context.write_json("private/answer.json", {"answer": 1})
-        return dict(
-            schema_version=1,
-            tasks=[
+        return prepare_benchmark(
+            cls,
+            [
                 dict(
                     task_id=split,
                     content_id="content-" + split,
@@ -80,14 +81,7 @@ class SplitBenchmark(Benchmark):
                 )
                 for split in config["splits"]
             ],
-            public_artifacts=[public],
-            private_artifacts=[private],
-            conditions=dict(
-                grader_id=cls.grader_id,
-                runtime_id=cls.runtime_id,
-                metrics=cls.metrics,
-                failure_scores=None,
-                execution={},
-                grading={"answer": private},
-            ),
+            public=[public],
+            private=[private],
+            grading={"answer": private},
         )

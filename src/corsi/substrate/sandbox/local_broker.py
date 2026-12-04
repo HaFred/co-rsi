@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Prepare a shared, authenticated Experiment Broker on the local Docker Engine."""
 
@@ -20,7 +19,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from filelock import lock_descriptor
-
 
 from corsi.substrate.process.command import run, run_supervised
 from corsi.substrate.sandbox.client import BrokerClient, SandboxError
@@ -83,7 +81,7 @@ def source_root():
 
 
 def source_inputs(root):
-    directories = ("src", "library", "config", "examples")
+    directories = ("src", "library", "adapters", "config", "examples")
     files = (
         "pyproject.toml", "uv.lock", "LICENSE", "Third_Party_Open_Source_Software_Notice.txt",
         ".dockerignore", DOCKERFILE.as_posix(), "tools/verify_experiment_pair.py",

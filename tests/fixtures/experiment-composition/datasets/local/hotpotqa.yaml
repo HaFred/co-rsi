@@ -1,9 +1,8 @@
 benchmark:
-  name: hotpotqa
-  options:
+  use: hotpotqa
+  config:
     splits:
       test: hotpotqa/test.jsonl
       train: hotpotqa/train.jsonl
       val: hotpotqa/val.jsonl
-  scoring: hotpot_answer_em_f1
-  source: local
+    source: local

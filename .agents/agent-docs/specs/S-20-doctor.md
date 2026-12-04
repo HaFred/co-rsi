@@ -60,7 +60,7 @@ files:
 | config.data | 公共结构、类型、路径及模式 | 委托 S-11 数据校验 | 通过为 pass；失败为 fail，保留字段路径 |
 | config.components | 所选组件的方法、参数和能力 | 显式组件检查及启动时，先自检再校验组件 | 默认 skip；前置自检失败为 blocked；组件非法为 fail；通过为 pass |
 | data.cache | Experiment 源数据缓存计划 | 按明确的文件清单和 SHA256 检查源文件 | 可用为 pass；离线必需输入缺失或内容不符为 fail；允许在线获取的缺失为 warn；无数据计划为 skip |
-| input.resources | S-11 组件声明及框架明确的 target.source | 检查已有输入文件/目录的类型和可读性；目录还需可访问 | 缺失或类型、权限不符为 fail；明确声明无输入为 pass；未声明或未执行组件检查为 skip；计划生成项准备前 skip、准备后检查 |
+| input.resources | S-11 组件声明及框架明确的 target.source 和可选的 target.context | 检查已有输入文件/目录的类型和可读性；目录还需可访问 | 缺失或类型、权限不符为 fail；明确声明无输入为 pass；未声明或未执行组件检查为 skip；计划生成项准备前 skip、准备后检查 |
 | model.credentials | 所选服务的凭据引用 | 核对必需变量是否存在，只输出变量名称及存在性 | 存在性检查通过为 pass；必需变量缺失为 fail；未请求模型探测为 skip，不表示服务已验证；显式模型探测通过为 pass，失败为 fail |
 | model.prices | 所用费用口径及价格数据 | 按 S-06 核对本次预算所需数据，不以缺失价格冒充零费用 | 完整为 pass；缺项为 warn，即使配置 cost_limit 且没有 token_limit 也不因此阻断；费用降级与有效限额按 S-06 报告 |
 | run.directory | 本次目录及恢复输入 | 检查最近存在父目录的写权限、冲突及恢复输入可读性；不创建或试写业务目录 | 满足为 pass；冲突、必需权限不足或恢复输入不可读为 fail |

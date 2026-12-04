@@ -14,9 +14,9 @@ files:
 - plugins/rsi-lab/tools/rsi_lab_core.py
 - examples/paper_refinement/gate.py
 - src/corsi/adapters/targets/paper.py
-- src/corsi/adapters/benchmarks/paper/benchmark.py
-- src/corsi/adapters/benchmarks/paper/pairwise_evaluator.py
-- src/corsi/adapters/benchmarks/paper/judge/decision.py
+- adapters/benchmarks/paper/benchmark.py
+- adapters/benchmarks/paper/pairwise_evaluator.py
+- adapters/benchmarks/paper/judge/decision.py
 - tests/integration/pipelines/test_paper_recipe.py
 - tests/examples/paper_refinement/test_admission.py
 ---
@@ -44,7 +44,7 @@ Train 用章节级 General 反馈；Gate 用同条件的父稿和候选正式 L1
 
 缺少成对评估端口、成对回执不是映射，或 `outcome` 不在支持集合内时，Gate 报配置错误（`OperatorConfigurationError`）。L1 通过且成对端口返回受支持的 `outcome=invalid` 时，Gate 记录 `abstain:invalid`。
 
-`evaluation.pairwise` 绑定 `PaperPairwiseEvaluator`。默认 `skip_when_l1_rejects=true`；其 `l1_min_delta` 应与任务 Gate 一致，默认 0。通过 L1 时，L2 对候选和本轮父稿去标识，以交换顺序的两次评判归一到同一对快照。裁判条件与文稿进入缓存身份，缓存和判分用量沿用 [S-05](S-05-evaluation-engine.md) 和 [S-06](S-06-call-metering.md)。 [双向比较](../../../src/corsi/adapters/benchmarks/paper/pairwise_evaluator.py)
+`evaluation.benchmark.use: paper` 固定 rubric、角色及外部 Judge 计量模式。`evaluation.pairwise` 绑定 `PaperPairwiseEvaluator`，默认 `skip_when_l1_rejects=true`。`l1_min_delta` 应与任务 Gate 一致，默认 0。通过 L1 时，L2 对候选和本轮父稿去标识，以交换顺序的两次评判归一到同一对快照。裁判条件与文稿进入缓存身份，缓存和判分用量沿用 [S-05](S-05-evaluation-engine.md) 和 [S-06](S-06-call-metering.md)。 [双向比较](../../../adapters/benchmarks/paper/pairwise_evaluator.py)
 
 ## 3. 裁决表
 

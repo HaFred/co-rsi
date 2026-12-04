@@ -14,7 +14,8 @@ agent:
     model_api: chat_completions
     llm_max_retries: 1
 benchmark:
-  counts: {train: 4, val: 4, test: 8}
+  config:
+    counts: {train: 4, val: 4, test: 8}
 loop:
   max_attempts: 1
   stage_timeout: 900

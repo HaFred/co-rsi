@@ -21,9 +21,10 @@ def _config(tmp_path, name, scoring, splits, *, ensure_ascii=True):
     config["loop"]["max_attempts"] = 0
     config["loop"]["concurrency"] = dict(max_operator_calls=1, max_active_workers=1)
     config["benchmark"] = dict(
-        name=name, source="local", scoring=scoring,
-        options=dict(splits={split: f"{split}.jsonl" for split in splits}),
+        use=name, config=dict(source="local", splits={split: f"{split}.jsonl" for split in splits}),
     )
+    if name == "searchqa":
+        config["benchmark"]["variant"] = scoring.replace("_", "-")
     for split, rows in splits.items():
         (tmp_path / f"{split}.jsonl").write_text(
             "".join(json.dumps(row, ensure_ascii=ensure_ascii) + "\n" for row in rows),
@@ -137,15 +138,34 @@ def test_searchqa_train_executes_with_skillopt_scoring(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("source", ("flashrsi_fixed_v1", "flashrsi_prepared_v1"))
-def test_retired_experiment_reports_migration_before_creating_output(tmp_path, source):
+def test_retired_experiment_source_is_rejected_before_creating_output(tmp_path, source):
     config = _config(tmp_path, "musique", "musique_answer_em_f1", {})
     value = yaml.safe_load(config.read_text())
-    value["benchmark"].update(source=source, overlapping_families="exclude")
+    value["benchmark"]["config"]["source"] = source
+    value["benchmark"]["config"].pop("splits")
     config.write_text(yaml.safe_dump(value))
     output = tmp_path / "output"
     result = cli("prepare", "--config", config, "--output", output, "--offline", code=2)
-    assert any("Historical QA data source retired" in check["reason"] for check in result["checks"])
+    assert any("Historical QA data source retired" in check["reason"]
+               for check in result["checks"])
     assert not output.exists()
+
+
+def test_same_scoring_protocol_does_not_allow_another_datasets_manifest(tmp_path):
+    from adapters.benchmarks.nq import data
+    from adapters.benchmarks.triviaqa.benchmark import TriviaQA
+
+    source = tmp_path / "test.jsonl"
+    row = dict(qid="first", question="An MRQA question?", context="Some context", answers=["42"])
+    source.write_text(json.dumps(row) + "\n")
+    manifest, payloads = data.build_local({"test": source}, data.SCORING, cancelled=lambda: False)
+    destination = tmp_path / "dataset"
+    data.write_local_dataset(destination, manifest, payloads)
+    assert data.SCORING == TriviaQA.scoring
+
+    config = TriviaQA.resolve_config({"manifest": "dataset/manifest.json"}, base_dir=tmp_path)
+    with pytest.raises(ValueError, match="unsupported format or scorer"):
+        TriviaQA.prepare(config, None)
 
 
 def test_duplicate_members_and_replaced_inputs_are_rejected(tmp_path, monkeypatch):
@@ -176,18 +196,14 @@ def test_duplicate_members_and_replaced_inputs_are_rejected(tmp_path, monkeypatc
     "corsi.adapters.benchmarks.context_qa.nq",
     "corsi.adapters.benchmarks.nq",
 ))
-def test_retired_grader_reports_restoration_version_when_wrapped(tmp_path, module):
-    from corsi.kernel.recipe import ComponentCheck
+def test_retired_grader_module_is_rejected_when_wrapped(tmp_path, module):
+    from library.algorithms.ace.reflection_grading import ACEReflectionBenchmark
 
-    binding = dict(
-        module="corsi.adapters.benchmarks.ace_reflection", name="ACEReflectionBenchmark",
-        config=dict(benchmark=dict(
+    with pytest.raises((ModuleNotFoundError, ValueError), match="corsi.adapters.benchmarks"):
+        ACEReflectionBenchmark.resolve_config(dict(benchmark=dict(
             module=module, name="NaturalQuestions",
             config={"manifest": "dataset/manifest.json"},
-        )),
-    )
-    result = ComponentCheck().check(binding, "benchmark", tmp_path)
-    assert "Resume with the CO-RSI version that created the run" in result["error"]["reason"]
+        )), base_dir=tmp_path)
 
 
 def test_opro_uses_local_train_and_test_without_validation(tmp_path, monkeypatch):
@@ -198,8 +214,12 @@ def test_opro_uses_local_train_and_test_without_validation(tmp_path, monkeypatch
     from corsi.run.native_methods import method_recipe
 
     monkeypatch.setitem(
-        HARNESSES, "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
+        HARNESSES,
+        "liteagent",
+        replace(
+            HARNESSES["liteagent"],
+            target="tests.agents.liteagent.local_execution:LocalMethodTarget",
+        ),
     )
     monkeypatch.setattr("corsi.run.broker_environment.connection", lambda *_, **__: nullcontext())
     rows = {

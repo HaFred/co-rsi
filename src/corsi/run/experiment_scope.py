@@ -126,7 +126,7 @@ def frozen_evaluation_reason(template):
     """Identify templates dedicated to evaluation independently of the attempt budget."""
     if template.get("transfer_from"):
         return "transfer"
-    if (template.get("benchmark") or {}).get("name") == "hello_world":
+    if (template.get("benchmark") or {}).get("use") == "hello_world":
         return "initial"
     if (template.get("agent") or {}).get("resources") == "benchmark-initial":
         return "initial"

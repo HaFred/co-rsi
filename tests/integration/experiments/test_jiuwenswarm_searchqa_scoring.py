@@ -4,10 +4,11 @@
 import os
 import re
 import shutil
+
 import pytest
 import yaml
-from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 
+from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
@@ -18,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(
     tmp_path, monkeypatch, searchqa_source
 ):
-    from corsi.adapters.benchmarks.searchqa import data
+    from adapters.benchmarks.searchqa import data
     from corsi.run.experiment_run import execute
     from tests.integration.sandbox.jiuwenswarm_broker import jiuwenswarm_broker
     from tests.support.liteagent_http import provider
@@ -31,13 +32,13 @@ def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(
     fixture = tmp_path / "fixtures"
     fixture.mkdir()
     (fixture / "sitecustomize.py").write_text(
-        "from corsi.adapters.benchmarks.searchqa import data\n"
+        "from adapters.benchmarks.searchqa import data\n"
         f"data.definition = lambda: {definition!r}\n"
     )
     monkeypatch.syspath_prepend(str(fixture))
     source = PROJECT / "experiments/harness-method-comparison/jiuwenswarm-searchqa-baseline.yaml"
     config = yaml.safe_load(source.read_bytes())
-    config["benchmark"]["counts"] = dict(train=1, val=1, test=1)
+    config["benchmark"]["config"]["counts"] = dict(train=1, val=1, test=1)
     config["agent"]["target"].update(container_image=image, max_turns=1, max_calls=10, timeout=120)
     path = tmp_path / "baseline.yaml"
     path.write_text(yaml.safe_dump(config))
@@ -54,3 +55,6 @@ def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(
             )
         assert len(model_calls) == 1
     assert code == 0 and result["final_complete"] and result["metrics"]["correct"] == 1
+
+
+__all__ = ["searchqa_source_fixture"]

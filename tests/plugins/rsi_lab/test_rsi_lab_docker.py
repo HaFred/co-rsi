@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Opt-in real Docker acceptance through the Lab request router.
 
@@ -53,7 +52,7 @@ def test_concurrent_interrupt_resume_and_cold_gateway_view(tmp_path, monkeypatch
     monkeypatch.setattr(core, "resolve_env_file", lambda root, payload=None: None)
     root = tmp_path / "platform"
     root.mkdir()
-    for name in ("src", "config"):
+    for name in ("src", "config", "adapters"):
         (root / name).symlink_to(PROJECT / name, target_is_directory=True)
     shutil.copytree(
         PROJECT / "library", root / "library", ignore=shutil.ignore_patterns("__pycache__")

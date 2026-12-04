@@ -85,7 +85,9 @@ def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiment
     assert mini["system_prompt"] == jiuwen["system_prompt"]
     assert mini["loop"]["max_attempts"] == jiuwen["loop"]["max_attempts"] == 0
     assert mini["training"] is jiuwen["training"] is None
-    assert jiuwen["benchmark"]["counts"]["test"] == {"aime": 20, "searchqa": 32}.get(benchmark, 2)
+    assert jiuwen["benchmark"]["config"]["counts"]["test"] == {"aime": 20, "searchqa": 32}.get(
+        benchmark, 2
+    )
 
 
 def test_gepa_baseline_uses_same_larger_answer_budget(experiments):
@@ -153,7 +155,7 @@ def test_search_hard_protocol_is_shared_only_for_sampled_skillopt_source(experim
     for backend in ("liteagent", "jiuwenswarm"):
         sampled = selected(experiments, backend, "searchqa")
         fixed = selected(experiments, backend, "searchqa", source="local")
-        assert sampled["benchmark"]["source"] == "skillopt2000"
-        assert sampled["benchmark"]["scoring"] == "skillopt_hard_f1"
-        assert fixed["benchmark"]["source"] == "local"
-        assert fixed["benchmark"]["scoring"] == "text_em_f1"
+        assert sampled["benchmark"]["config"]["source"] == "skillopt2000"
+        assert sampled["benchmark"]["variant"] == "skillopt-hard-f1"
+        assert fixed["benchmark"]["config"]["source"] == "local"
+        assert fixed["benchmark"]["variant"] == "text-em-f1"

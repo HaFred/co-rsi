@@ -1,17 +1,23 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Execute Target and grading calls under the same process owner as operators."""
 
 import importlib
 
+from corsi.adapters.benchmarks.binding import create_instance
+from corsi.contracts.benchmark import AdapterError
 from corsi.kernel.execution.supervisor import decode
-from corsi.substrate.evaluation.evaluator import AdapterError
+from corsi.substrate.preparation import ScoringContext
 
 
 def construct(spec):
     cls = importlib.import_module(spec["module"])
     for part in spec["name"].split("."):
         cls = getattr(cls, part)
+    if "prepared" in spec:
+        prepared = decode(spec["prepared"])
+        return create_instance(
+            cls, prepared, ScoringContext(prepared, spec.get("config", {}), **spec["runtime"])
+        )
     if "runtime" in spec:
         instance = cls.from_runtime(spec.get("config", {}), spec["runtime"])
     else:
@@ -31,6 +37,7 @@ def plan_dispatch(kernel, requests):
     """
     import hashlib
     import json
+
     from corsi.kernel.batching import _policy
     from corsi.kernel.execution.supervisor import encode
     cls = importlib.import_module(kernel.benchmark["module"])
@@ -40,16 +47,25 @@ def plan_dispatch(kernel, requests):
     if enabled is None or not enabled(kernel.benchmark.get("config", {})):
         return None
     identity = encode(requests)
-    key = "evaluation-dispatch:" + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    key = (
+        "evaluation-dispatch:"
+        + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    )
 
     def validate(value):
-        error = "Benchmark dispatch requires one JSON assignment with nonnegative wave/phase per evaluation"
+        error = (
+            "Benchmark dispatch requires one JSON assignment "
+            "with nonnegative wave/phase per evaluation"
+        )
         if not isinstance(value, list) or len(value) != len(requests):
             raise ValueError(error)
         for assignment in value:
             if not isinstance(assignment, dict):
                 raise ValueError(error)
-            if any(type(assignment.get(key)) is not int or assignment[key] < 0 for key in ("wave", "phase")):
+            if any(
+                type(assignment.get(key)) is not int or assignment[key] < 0
+                for key in ("wave", "phase")
+            ):
                 raise ValueError(error)
 
     return _policy(kernel, key, kernel.benchmark, "plan_evaluations", [requests], validate)
@@ -61,20 +77,11 @@ def recipe_bindings(config, prepared, directory, run_id, root_id):
         public_artifacts=prepared["public_artifacts"],
         conditions=prepared["conditions"]["execution"],
     )
-    private = dict(
-        public, private_artifacts=prepared["private_artifacts"], conditions=prepared["conditions"],
-    )
+    private = dict(directory=str(directory), run_id=run_id, root_id=root_id)
     return (
         dict(config["target"]["adapter"], runtime=public),
-        dict(config["evaluation"]["benchmark"], runtime=private),
+        dict(config["evaluation"]["benchmark"], prepared=prepared, runtime=private),
     )
-
-
-def changed_preparation(benchmark, prepared):
-    return next((
-        key for key in ("grader_id", "runtime_id", "metrics", "failure_scores")
-        if getattr(benchmark, key) != prepared["conditions"][key]
-    ), None)
 
 
 class ManagedEvaluation:

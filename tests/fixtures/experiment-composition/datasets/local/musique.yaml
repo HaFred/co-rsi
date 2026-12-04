@@ -1,9 +1,8 @@
 benchmark:
-  name: musique
-  options:
+  use: musique
+  config:
     splits:
       test: musique/test.jsonl
       train: musique/train.jsonl
       val: musique/val.jsonl
-  scoring: musique_answer_em_f1
-  source: local
+    source: local

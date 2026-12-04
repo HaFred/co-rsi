@@ -38,12 +38,17 @@ def test_preview_six_game_ends_with_valid_privacy_and_roles(tmp_path):
     assert not any(role == 'witch' for role in record['roles'])
 
 
-def test_local_probe_exposes_records_without_native_session_storage(monkeypatch, capsys):
+def test_local_probe_exposes_records_without_native_session_storage(monkeypatch, capsys, tmp_path):
     import json
     import runpy
+    import shutil
+    import sys
     from pathlib import Path
+    from types import SimpleNamespace
 
-    from examples.werewolf_arena.managed import TASK
+    from examples.werewolf_arena.managed import CONTEXT, TASK
+    shutil.copytree(TASK / 'agents', tmp_path / 'agents')
+    shutil.copytree(CONTEXT, tmp_path / 'context')
     created = []
 
     async def fake_match(request):
@@ -51,21 +56,16 @@ def test_local_probe_exposes_records_without_native_session_storage(monkeypatch,
         created.append(output)
         (output / 'private-session.json').write_text('{"session_id":"PRIVATE-NATIVE-ID"}')
         replay = dict(seed=1, roles=list(ROLES), lineup=LANES, winner='wolf', reason='fixture',
-            events=[dict(kind='decision', action=dict(target=4),
+            events=[dict(kind='decision', visibility=0, action=dict(target=4),
                 evidence=dict(session_id='PRIVATE-NATIVE-ID'))])
         path = output / 'replay.json'
         path.write_text(json.dumps(replay))
-        return dict(replay=str(path), winner='wolf')
-    run_script = runpy.run_path
-
-    def load_match(path):
-        assert Path(path) == TASK / 'context/tools/match.py'
-        return {'match': fake_match}
-
-    monkeypatch.setattr(runpy, 'run_path', load_match)
+        return dict(replay=str(path), winner='wolf',
+                    development_metrics={LANES[0]['id']+'.development_score': 1})
+    monkeypatch.setitem(sys.modules, 'context.tools.match', SimpleNamespace(match=fake_match))
     monkeypatch.setenv('CORSI_ACTIVE_AGENT', LANES[0]['id'])
-    monkeypatch.chdir(TASK)
-    run_script(str(TASK / 'context/tools/probe.py'), run_name='__main__')
+    monkeypatch.chdir(tmp_path)
+    runpy.run_path(str(tmp_path / 'context/tools/probe.py'), run_name='__main__')
     output = capsys.readouterr().out
     result = json.loads(output)
     assert result['training_record']['events'][0]['action'] == dict(target=4)
@@ -74,13 +74,20 @@ def test_local_probe_exposes_records_without_native_session_storage(monkeypatch,
 
 
 def test_six_rotations_have_equal_faction_weight(monkeypatch, tmp_path):
+    from adapters.benchmarks.games.werewolf.context.tools import match as entry
     from examples.werewolf_arena.managed import TASK
-    from examples.werewolf_arena.task.context.tools import match as entry
     monkeypatch.chdir(TASK)
     winner = ['wolf']
 
     async def fake_play(plan, *args, **kwargs):
-        return dict(winner=winner[0], reason='fixture', mode='preview', events=[])
+        return dict(
+            winner=winner[0],
+            reason="fixture",
+            mode="preview",
+            evaluation_kind=kwargs["evaluation_kind"],
+            events=[],
+        )
+
     monkeypatch.setattr(entry, 'play', fake_play)
 
     async def scenario():

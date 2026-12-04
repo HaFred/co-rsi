@@ -96,15 +96,14 @@ loop:
     cost_limit: null
 evaluation:
   benchmark:
-    module: corsi.adapters.benchmarks.paper.benchmark
-    name: PaperJudgeBenchmark
+    use: paper
     config:
       paper: seed
       judge_model_env: CORSI_JUDGE_MODEL
       max_tokens: 32000
       max_concurrency: 2
   pairwise:
-    module: corsi.adapters.benchmarks.paper.pairwise_evaluator
+    module: adapters.benchmarks.paper.pairwise_evaluator
     name: PaperPairwiseEvaluator
   primary_metric: l1_composite
   repetitions: 1

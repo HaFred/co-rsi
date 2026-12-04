@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Publish method state after the corresponding round has been decided."""
 
@@ -210,10 +209,11 @@ def report_conditions(evaluator, report, evaluation):
     return expected == observed
 
 
-def validate_imported_reports(archive, tasks, target, benchmark, evaluation):
+def validate_imported_reports(archive, tasks, target, benchmark, evaluation, prepared):
     from corsi.substrate.evaluation.evaluator import Evaluator
 
-    evaluator = Evaluator(tasks, target, benchmark, None)
+    evaluator = Evaluator(tasks, target, benchmark, None, prepared=prepared,
+                          primary_metric=evaluation.get("primary_metric"))
     for row in archive.query(kind="evaluation_recorded"):
         event = row["event"]
         if event.get("metadata", {}).get("imported_from"):

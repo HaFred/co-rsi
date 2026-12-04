@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Agent-core model configuration and error adaptation without network calls."""
 
@@ -55,7 +54,7 @@ def test_release_client_configuration_and_messages_are_adapted_without_network(m
 def test_release_client_transient_error_uses_stage_recovery():
     import asyncio
 
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.metering.model_client import AgentCoreClient
 
     class Model:

@@ -14,12 +14,12 @@ from corsi.reports.comparison import check_inputs
 from corsi.run import experiment_run, harness
 from corsi.run.experiment import load_experiment
 from corsi.run.experiment_run import execute
-from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from corsi.substrate.reporting import read_report
+from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.run.experiment_configurations import write_single_config
+from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
-from tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 
 
 @pytest.fixture
@@ -27,7 +27,9 @@ def offline_scene(monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalTarget"),
+        replace(
+            HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalTarget"
+        ),
     )
     install_synthetic_benchmark(monkeypatch)
 
@@ -79,7 +81,7 @@ def test_public_resource_evolution_selected_audit_cost_and_resume(
         yaml.safe_dump(
             dict(
                 extends=str(PROJECT / f"tests/fixtures/evolution/{kind}.yaml"),
-                benchmark=dict(counts=dict(train=1, gate=1, test=1)),
+                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                 agent=dict(
                     target=dict(max_turns=2, max_tokens=256),
                     worker=dict(execution="process", container_image=None, max_tokens=512),
@@ -218,7 +220,7 @@ def test_resource_failure_is_visible_and_does_not_promote(
         yaml.safe_dump(
             dict(
                 extends=str(PROJECT / "tests/fixtures/evolution/skill.yaml"),
-                benchmark=dict(counts=dict(train=1, gate=1, test=1)),
+                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
                 agent=dict(
                     target=dict(max_turns=1, max_tokens=256),
                     worker=dict(execution="process"),

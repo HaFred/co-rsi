@@ -9,11 +9,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from corsi.adapters.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from corsi.adapters.targets.harness.legacy import SnapshotHarness
+from corsi.contracts.benchmark import AdapterError, Task
 from corsi.contracts.models import FileState, ScopeSpec
-from corsi.substrate.evaluation.evaluator import AdapterError, Task
+from corsi.substrate.evaluation.evaluator import _execution_result
 from corsi.substrate.metering.external_usage import UsageStats
+from corsi.substrate.preparation import ScoringContext
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.storage.snapshot_store import (
     CandidateDirectory,
@@ -21,6 +22,7 @@ from corsi.substrate.storage.snapshot_store import (
     SnapshotStore,
     build_snapshot,
 )
+from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from tests.support.formal_agent_components_fixtures import ArtifactSink
 from tests.support.paths import PROJECT
 
@@ -61,16 +63,14 @@ class FormalAgentComponents(unittest.TestCase):
 
     def benchmark(self):
         scene = PROJECT / "tests/fixtures/harness/tasks"
-        config = ReferenceAnswerBenchmark.normalize_config(
+        config = ReferenceAnswerBenchmark.resolve_config(
             dict(train="train.jsonl", gate="val.jsonl"), base_dir=scene
         )
         prepared = ReferenceAnswerBenchmark.prepare(config, ArtifactSink(self.root))
-        runtime = dict(
-            directory=str(self.root),
-            conditions=prepared["conditions"],
-            private_artifacts=prepared["private_artifacts"],
+        context = ScoringContext(
+            prepared, config, directory=self.root, run_id="run", root_id="root"
         )
-        return prepared, ReferenceAnswerBenchmark.from_runtime(config, runtime)
+        return prepared, ReferenceAnswerBenchmark.create(prepared, context)
 
     def test_benchmark_private_answers_and_exact_json_grading(self):
         prepared, benchmark = self.benchmark()
@@ -81,27 +81,30 @@ class FormalAgentComponents(unittest.TestCase):
             prepared["tasks"], ("42", "2.5", "false", '{"name": "Lin"}'), strict=True
         ):
             task = Task(**raw)
-            output = dict(
-                status="completed",
+            receipt = dict(
+                status="completed", elapsed=0.0, answer=answer, token_usage=dict(complete=True),
                 output=dict(
                     task_id=task.task_id,
                     content_id=task.content_id,
                     repetition=0,
                     answer=answer,
-                    external_usage_complete=True,
-                    usage=dict(prompt_tokens=3, completion_tokens=2, total_tokens=5),
                 ),
             )
-            self.assertEqual(benchmark.grade(task, output, timeout=1)["scores"]["correct"], 1)
-        output["output"]["answer"] = '{"name":"Lin","name":"Lin"}'
+            output = _execution_result(receipt, task, "root", SnapshotHarness)
+            self.assertEqual(benchmark.grade(task, output, timeout=1)["scores"], dict(correct=1))
+        self.assertEqual(
+            prepared["conditions"]["metrics"]["tokens"]["source"], "observed_execution_tokens"
+        )
+        output["answer"] = '{"name":"Lin","name":"Lin"}'
         self.assertEqual(benchmark.grade(task, output, timeout=1)["scores"]["correct"], 0)
-        output["output"]["external_usage_complete"] = False
-        with self.assertRaises(AdapterError):
-            benchmark.grade(task, output, timeout=1)
+        receipt["token_usage"]["complete"] = False
+        with self.assertRaisesRegex(AdapterError, "usage"):
+            _execution_result(receipt, task, "root", SnapshotHarness)
 
     def test_benchmark_rejects_private_artifact_tampering(self):
         prepared, benchmark = self.benchmark()
-        (self.root / benchmark.answers["path"]).write_text("{}")
+        answers = prepared["conditions"]["grading"]["answers"]
+        (self.root / answers["path"]).write_text("{}")
         with self.assertRaises(AdapterError):
             benchmark.grade(Task(**prepared["tasks"][0]), {}, timeout=1)
 
@@ -110,7 +113,7 @@ class FormalAgentComponents(unittest.TestCase):
         first, second = self.root / "train.jsonl", self.root / "val.jsonl"
         first.write_text(json.dumps(row))
         second.write_text(json.dumps(dict(row, task_id="two", group="two")))
-        config = ReferenceAnswerBenchmark.normalize_config(
+        config = ReferenceAnswerBenchmark.resolve_config(
             dict(train=str(first), gate=str(second)), base_dir=self.root
         )
         with self.assertRaisesRegex(ValueError, "Duplicate"):

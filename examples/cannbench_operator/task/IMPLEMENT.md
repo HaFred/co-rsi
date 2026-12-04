@@ -6,15 +6,15 @@ diagnosis or substitute an unrelated mechanism. Read only references needed to
 resolve actual implementation/API questions. Preserve input/output semantics,
 dtypes/layouts, tail handling, indexing/ties/NaN and numerical tolerances.
 
-You are allowed and required to test through PLATFORM PROFILING API. Invoke its
-provided absolute probe.py path from your shell. The platform executes your
-submitted probes with its verifier credentials and returns public results. Do
+Use the named platform tools `benchmark_compare_sources` and `benchmark_profile`.
+The platform executes submitted measurements with its verifier credentials and returns public results. Do
 not directly SSH, install dependencies, run private checkers or fabricate a PASS.
 
-1. First submit the plan's independent A/B ablation: stage full copies of the
-   parent at PROBE EXPERIMENTS/<id>-A and <id>-B, changing only existing op_kernel
-   source, with fixed build scripts and host wrappers. Submit --experiment <id>
-   --a-description "control mechanism" --b-description "changed mechanism".
+1. First submit the plan's independent A/B ablation. With
+   `benchmark_compare_sources`, supply A and B as mappings from project-relative
+   paths to replacement source text, and provide both mechanism descriptions.
+   Change only existing op_kernel source and keep
+   build scripts and host wrappers fixed.
    Both arms must compile, pass correctness and have official public-suite scores
    before verdict=PASS. Repair failed arms using the diagnostics and resubmit;
    compile/accuracy failure does not consume a successful-call allowance, but time
@@ -23,8 +23,8 @@ not directly SSH, install dependencies, run private checkers or fabricate a PASS
    fusion or synchronization changes are allowed when required by the plan.
    Keep build.sh, setup.py and cann_bench/__init__.py. Resolve C++ dispatch and
    scratch/buffer sizes against actual active branches; do not invent SDK APIs.
-3. Submit ordinary --case <public_numeric_id> probes against the FINAL current
-   project. Cover the changed dtypes, fast/slow routes and tails specified in the
+3. Measure a public case of the final current project using
+   `benchmark_profile`. Cover the changed dtypes, fast/slow routes and tails specified in the
    plan. Require build_status=passed AND correctness_status=passed, and record
    the returned delivery_source_sha256. An A/B receipt is not final validation;
    build success alone is insufficient. Fix compilation, runtime or accuracy

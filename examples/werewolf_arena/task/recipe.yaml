@@ -2,6 +2,7 @@ schema_version: 1
 name: werewolf-harness-group
 target:
   source: .
+  context: ../../../adapters/benchmarks/games/werewolf/context
   include:
   - agents/jiuwenswarm-evidence/harness.json
   - agents/jiuwenswarm-planning/harness.json
@@ -11,7 +12,7 @@ target:
   - agents/codex-planning/harness.json
   - context/**
   adapter:
-    module: examples.werewolf_arena.task_adapter
+    module: corsi.adapters.targets.games.werewolf
     name: Target
     config:
       mode: native
@@ -267,8 +268,7 @@ loop:
     max_active_workers: 12
 evaluation:
   benchmark:
-    module: examples.werewolf_arena.task_adapter
-    name: Benchmark
+    use: werewolf
     config:
       cohorts: 1
   primary_metric: jiuwenswarm-evidence.balanced_win_rate

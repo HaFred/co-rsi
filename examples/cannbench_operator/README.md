@@ -15,17 +15,25 @@ RSIagent 的 `cannforge` 提供算子 agent，平台只负责固定输入、切�
 | 角色 | 实现 | 说明 |
 | --- | --- | --- |
 | 目标 | `corsi.adapters.targets.cannbench.cannforge.CannforgeAgent` | 每个算子调一次 `cannforge`，把产出的算子目录打包成运行产物 |
-| 基准 | `corsi.adapters.benchmarks.cannbench.benchmark.CannBenchOperators` | 扫描 `tasks/levelN/<算子>`，按 seed 切分 Train/Validation/Test，用官方脚本判分 |
+| 基准 | `use: cannbench`、`variant: operator-split` | 扫描 `tasks/levelN/<算子>`，按 seed 切分 Train/Validation/Test，用官方脚本判分 |
 | 可编辑面 | `brief.md` | 追加给算子 agent 的环境与依赖说明，是唯一的演化面 |
 | 命令入口 | `python -m examples.cannbench_operator.cannbench` | `init` / `run` 的薄封装，可配合 `corsi prepare/run` |
+
+固定算子源码调优使用 `use: cannbench`、`variant: fixed-operator`，在 `config.operator` 中填写算子路径，例如 `level1/exp`。Train 和 Validation 使用同一公开用例集，分别派发。报告从已归档的条件读取模式、固定算子及用例策略。固定模式的成绩衡量同一算子上的源码调优效果。
 
 数据集按算子切分：一个 Task 就是一个算子，`content_id` 是 `desc.md`、`proto.yaml`、
 `cases.yaml`、`cases.csv`、`golden.py` 五个文件的合并摘要；任一文件变化都会改变
 `dataset_revision`，恢复运行会拒绝继续。切分由 `seed` 固定，Validation 集在整个运行内不变。
 
+固定算子动态配方可通过 `--agent-backend codex` 选择会话级 MCP 工具，或通过
+`--agent-backend pi` 选择 Pi 扩展。Pi 的阶段工具要求使用单独的 Agent UID 和满足
+`--corsi-agent-probe` 契约的启动器。工具清单按阶段绑定。串行 Optimize 的 Filter 校验成功
+A/B 后的最终源码 case 回执，并行 Optimize 的 Filter 校验最终源码的完整公开套件回执。
+默认 WorkSwarm 容器以隔离 UID 启动，并通过原生逐会话 host tools 注册。自定义 WorkSwarm 隔离启动器须转发 `--corsi-stage-tools`。
+
 ## 判分
 
-两种模式，写在 `evaluation.benchmark.config.mode`：
+评分方式由 `evaluation.benchmark.config.mode` 指定。固定算子模式要求 `official`。
 
 - `official`：解包候选工程，按 `config.eval.command` 模板执行 `scripts/run_evaluation.sh`，
   读取最新的 `cann_final_eval_*.json`。`score` 取报告里的 `overall_score`（0–100 的 HAP 综合分，
@@ -160,4 +168,4 @@ python examples/cannbench_operator/grade_project.py `
 2026-11-09 已用验证机现有 Exp 源码工程完成正式评分：20/20 case 通过，
 `correct=1.0`、官方 `score=56.91351598746899`，全程约 123 秒。
 证据保存在 `local_runs/exp-real-20261109-03/`，实施记录见
-评分身份、报告发现和分数校验由 [Benchmark 实现](../../src/corsi/adapters/benchmarks/cannbench/benchmark.py)统一维护。
+评分身份、报告发现和分数校验由 [Benchmark 实现](../../adapters/benchmarks/cannbench/benchmark.py)统一维护。

@@ -1,6 +1,6 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""case-0 fixture (I-03): planted defects present; L0 sees only the undefined citation; real compile ~4 pages."""
+"""case-0 fixture (I-03): planted defects present; L0 sees only the undefined citation; real
+compile ~4 pages."""
 
 import json
 import shutil
@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.evidence import EvidenceIndex
+from adapters.benchmarks.paper.evidence import EvidenceIndex
 from corsi.contracts.models import FileChange, SurfaceView
 from examples.paper_refinement import _paper_latex as latex
 from examples.paper_refinement import checks

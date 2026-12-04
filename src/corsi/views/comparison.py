@@ -1,12 +1,20 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared read-only checks for paired experiment inputs."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import yaml
 
 from corsi.substrate.storage._archive_storage import read_regular
-from corsi.views.reading_view import scoped_reading
+from corsi.views.reading_view import reading_directory, scoped_reading
+from corsi.views.reporting import (
+    committed_prepared,
+    committed_runtime,
+    open_committed_archive,
+    prepared_declaration,
+)
 
 
 def require(condition, message):
@@ -49,43 +57,74 @@ def prepared_target(root):
     return target
 
 
-def dataset_member_paths(root, counts):
-    """Interpret declared split filenames without rewriting frozen input bytes."""
-    from corsi.compatibility import DATASET_FILES, SPLITS, aliases
-    from corsi.substrate.json_io import load_json_strict
+@scoped_reading
+def benchmark_condition(root, report=None, *, evaluation=None):
+    """Compare frozen tasks and conditions without reading private task inputs."""
+    from corsi.run.run_format import validate
 
-    root = Path(root)
-    counts = aliases(counts, SPLITS)
-    require(
-        isinstance(counts, dict) and set(counts) == {"train", "val", "test"},
-        "Frozen dataset counts must declare Train/Validation/Test",
-    )
-    manifest = load_json_strict(read_regular(root, "input/dataset/manifest.json"))
-    require(isinstance(manifest, dict), "Frozen dataset manifest must be a mapping")
-    fields = [name for name in ("sha256", "files_sha256") if name in manifest]
-    require(len(fields) == 1, "Frozen dataset must have one file checksum declaration")
-    declared = manifest[fields[0]]
-    require(isinstance(declared, dict), "Frozen dataset file checksums must be a mapping")
-    aliases(
-        declared, DATASET_FILES
-    )  # Reject ambiguous old/new declarations, including empty roles.
-    previous = {current: old for old, current in DATASET_FILES.items()}
-    paths = {}
-    for role, count in counts.items():
-        current = role + ".jsonl"
-        legacy = previous.get(current, current)
-        names = {current, legacy}
-        if count == 0:
+    report = report or {}
+    directory = reading_directory(Path(root) / "run", sequence=report.get("sequence"))
+    require((directory / "archive.jsonl").is_file(), "Missing committed Benchmark preparation")
+    archive = open_committed_archive(directory, run_id=report.get("run_id"))
+    identity = committed_runtime(archive, "recipe:identity")
+    require(identity is not None, "Missing committed Recipe identity")
+    validate(archive.directory, identity)
+    prepared = committed_prepared(archive)
+    require(prepared is not None, "Missing committed Benchmark preparation")
+    conditions = dict(prepared["conditions"])
+    conditions.update(prepared_declaration(prepared, identity))
+    if evaluation is not None:
+        frozen = evaluation["conditions"]
+        for recorded, declared in (
+            ("grader", "grader_id"), ("runtime", "runtime_id"),
+            ("primary_metric", "primary_metric"), ("metrics", "metrics"),
+            ("grading_metering", "grading_metering"),
+        ):
             require(
-                not names & declared.keys()
-                and not any((root / "input/dataset" / name).exists() for name in names),
-                "Test-only paired inputs contain invented members: " + role,
+                frozen[recorded] == conditions[declared],
+                f"Final evaluation {recorded} differs from committed Benchmark preparation",
             )
-            continue
-        filename = current if current in declared else legacy
-        require(filename in declared, "Frozen dataset has no declared members: " + role)
-        paths[role] = "input/dataset/" + filename
-    return paths
+    private = prepared["private_artifacts"]
+    grading = dict(conditions["grading"])
+    ace_origins = grading.pop("ace_original_tasks", None)
+    if ace_origins is not None:
+        require(
+            ace_origins in private
+            and ace_origins["path"] == "preparation/private/ace-original-tasks.json",
+            "Missing committed ACE original tasks reference",
+        )
+        private = [artifact for artifact in private if artifact != ace_origins]
+    conditions["grading"] = grading
+    return dict(
+        members=[
+            (
+                task["split"], task["task_id"], task["content_id"],
+                hashlib.sha256(json.dumps(
+                    task["public_input"], sort_keys=True, ensure_ascii=False, allow_nan=False,
+                ).encode()).hexdigest(),
+            )
+            for task in prepared["tasks"]
+        ],
+        private=sorted((ref["path"], ref["sha256"]) for ref in private),
+        public=sorted((ref["path"], ref["sha256"]) for ref in prepared["public_artifacts"]),
+        runtime=conditions.pop("runtime_id"),
+        ace_origins=ace_origins["sha256"] if ace_origins is not None else None,
+        conditions=conditions,
+    )
+
+
+def same_benchmark_runtime(left, right):
+    left_origins, right_origins = left["ace_origins"], right["ace_origins"]
+    if left_origins is None and right_origins is None:
+        return left["runtime"] == right["runtime"]
+    if left_origins is not None and right_origins is not None:
+        return left_origins == right_origins and left["runtime"] == right["runtime"]
+    base, wrapped = (left, right) if left_origins is None else (right, left)
+    payload = dict(original=base["runtime"], ace_origins_sha256=wrapped["ace_origins"])
+    digest = hashlib.sha256(json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, allow_nan=False,
+    ).encode()).hexdigest()
+    return digest == wrapped["runtime"]
 
 
 @scoped_reading
@@ -99,8 +138,6 @@ def actual_target_models(directory, report):
 
     root = Path(directory)
     run = root if (root / "archive.jsonl").is_file() else root / "run"
-    from corsi.views.reading_view import reading_directory
-
     run = reading_directory(run, sequence=report.get("sequence"))
     store = SnapshotStore(run, FileRules(lambda _: True, "model identity reading"), create=False)
     archive = Archive(run, report["run_id"], snapshots={report["run_id"]: store}, read_only=True)
@@ -132,7 +169,6 @@ def check_actual_models(experiments, *, reader=None):
 
 def transfer_inputs(candidate, config, *, source_run=None):
     """Revalidate a frozen transfer's source and bytes; stored audits are not authority."""
-    import json
 
     from corsi.adapters.shared.native_options import normalize_native
     from corsi.run.experiment import _target_reference
@@ -172,7 +208,7 @@ def transfer_inputs(candidate, config, *, source_run=None):
     return provenance, states(initial), source
 
 
-def check_inputs(baseline, candidate):
+def check_inputs(baseline, candidate, *, reports=None, finals=None):
     from corsi.views.publication import execution_config, metadata, root_path
 
     baseline, candidate = root_path(baseline), root_path(candidate)
@@ -186,21 +222,26 @@ def check_inputs(baseline, candidate):
     # search operators and training budgets do not execute in that condition.
     agents = [{k: v for k, v in c["agent"].items() if k != "worker"} for c in configs]
     require(agents[0] == agents[1], "Paired configuration differs: agent")
-    for key in ("benchmark", "evaluation", "system_prompt"):
+    for key in ("evaluation", "system_prompt"):
         require(left.get(key) == right.get(key), "Paired configuration differs: " + key)
     require(
         left["loop"].get("run_seed") == right["loop"].get("run_seed"), "Paired run seeds differ"
     )
-    members = [
-        dataset_member_paths(root, config["benchmark"]["counts"])
-        for root, config in zip((baseline, candidate), configs, strict=True)
+    prepared = [
+        benchmark_condition(root, (reports or {}).get(root), evaluation=(finals or {}).get(root))
+        for root in (baseline, candidate)
     ]
-    require(members[0].keys() == members[1].keys(), "Paired dataset roles differ")
-    for role in members[0]:
+    for field, error in (
+        ("members", "Paired task members or public inputs differ"),
+        ("private", "Paired private scoring material differs"),
+        ("public", "Paired public Benchmark artifacts differ"),
+        ("conditions", "Paired Benchmark scoring or execution conditions differ"),
+    ):
         require(
-            read_regular(baseline, members[0][role]) == read_regular(candidate, members[1][role]),
-            "Paired members differ: " + role,
+            prepared[0][field] == prepared[1][field],
+            error,
         )
+    require(same_benchmark_runtime(*prepared), "Paired Benchmark runtime identities differ")
     require(
         prepared_target(baseline) == prepared_target(candidate), "Prepared Task adapters differ"
     )

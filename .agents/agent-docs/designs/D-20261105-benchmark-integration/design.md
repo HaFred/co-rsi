@@ -7,8 +7,8 @@ author_email: zhangzhongteng1@huawei.com
 modules:
 - benchmark-integration
 files:
-- src/corsi/adapters/benchmarks/registry.py
-- src/corsi/adapters/benchmarks/reference_answer.py
+- adapters/benchmarks/registry.py
+- src/corsi/contracts/benchmark.py
 - src/corsi/substrate/evaluation/evaluator.py
 - src/corsi/substrate/preparation.py
 - src/corsi/run/experiment.py
@@ -36,20 +36,17 @@ Benchmark 将数据或任务定义转成可执行的公开任务，再按自己�
 本模块维护 Benchmark 的接入方式、数据解释和评分实现。它覆盖多种实现，共享的是准备与判分接口，不要求所有数据集使用同一种题面、评分算法或数据来源。
 
 ```text
-src/corsi/adapters/benchmarks/
-├── registry.py              # Experiment 的公开名称、数据来源和评分绑定
-├── reference_answer.py      # 参考答案型任务的准备、身份核验与判分基类
-├── pinned_data.py           # 数据摘要、编码及固定数据准备辅助能力
-├── hello_world.py          # 内嵌一题的接入自检
-├── aime/                   # 数学题数据与判分
-├── searchqa/               # 内置来源与用户输入；两种评分协议
-├── hotpotqa/               # 各数据集独立维护 data.py、benchmark.py、来源声明
-├── nq/                     # NQ 原始记录与评分
-├── triviaqa/               # TriviaQA 原始记录与评分
-├── musique/                # MuSiQue 原始记录与评分
-├── cannbench/              # 官方测量、报告核对及专属运行接入
-├── paper/                  # 论文 Judge 与证据处理
-└── ace_reflection.py       # 对已有 Benchmark 的评分反馈包装
+adapters/benchmarks/
+├── split_dataset.py     # QA 数据切分与准备的共享逻辑
+├── searchqa/            # 固定来源、用户输入及两种评分协议
+├── cannbench/           # 官方评分、报告核验与阶段工具
+├── paper/               # Judge 判分与证据处理
+└── games/tasks.py       # 游戏种子分区与任务计划
+adapters/benchmarks/registry.py         # 正式名称、变体与绑定声明
+src/corsi/adapters/benchmarks/registration.py # 注册数据类型、校验与按需加载
+src/corsi/contracts/benchmark.py        # Task、准备及判分契约
+src/corsi/adapters/benchmarks/binding.py # 接入及运行绑定
+library/algorithms/ace/reflection_grading.py # ACE 专属评分包装
 ```
 
 | 协作者 | 拥有的决定 | 与 Benchmark 的交接 |
@@ -58,20 +55,18 @@ src/corsi/adapters/benchmarks/
 | Experiment/Recipe 装配 | 选择组件、解析配置、准备与冻结运行输入 | 调用数据准备或适配器准备，保存配置与准备事实 |
 | Benchmark | 解释数据、构造任务、定义评分和汇总语义 | 提供公开任务、私有判分资源及条件；返回评分 |
 | Target/Harness | 执行候选、返回输出和执行事实 | 只取得执行所需的公开输入与资源 |
-| Evaluator/受管执行 | 计划、调用、有限恢复、结果校验与报告 | 调用 `grade`、`aggregate`，保存输出及判分事实 |
+| Evaluator/受管执行 | 计划、调用、有限恢复、结果校验与报告 | 调用 `grade` 并按声明汇总，保存输出及判分事实 |
 | Gate | 根据正式结果决定准入 | 消费评估报告，不由 Benchmark 代做准入决策 |
 
-代码入口：[注册表](../../../../src/corsi/adapters/benchmarks/registry.py)、[适配器协议](../../../../src/corsi/substrate/evaluation/evaluator.py)、[准备数据结构](../../../../src/corsi/substrate/preparation.py)。评估调度仍由 [S-05](../../specs/S-05-evaluation-engine.md)维护；Recipe 初始化与恢复由 [S-11](../../specs/S-11-recipe-assembly.md)维护。
+代码入口：[注册表](../../../../adapters/benchmarks/registry.py)、[Benchmark 契约](../../../../src/corsi/contracts/benchmark.py)、[准备数据结构](../../../../src/corsi/substrate/preparation.py)。评估调度仍由 [S-05](../../specs/S-05-evaluation-engine.md)维护；Recipe 初始化与恢复由 [S-11](../../specs/S-11-recipe-assembly.md)维护。
 
 ## 2. 两种接入入口
 
-Experiment 通过 `registry.py` 的公开名称选择数据和评分实现。当前注册了 Hello World、AIME、SearchQA、HotpotQA、NQ、TriviaQA 和 MuSiQue。注册项校验数据来源、评分名称和选项，并为生成的 Recipe 提供适配器绑定。更换 Harness 不会自动更换评分协议。
-
-Recipe 也可以直接以 `module`、`name`、`config` 绑定 Benchmark；[Recipe 组件检查](../../../../src/corsi/kernel/recipe.py)负责加载和接口检查。因此上述注册表不是所有 Benchmark 的总清单。CANNBench、论文 Judge 等实现按各自入口装配；它们的专属行为继续由 [CANNBench S-16](../../specs/S-16-cannbench-grading.md)和[论文 S-23](../../specs/S-23-paper-refinement.md)维护。
+Recipe 和 Experiment 共用 `use`、可选 `variant` 和 `config`。SearchQA 用 `skillopt-hard-f1` 和 `text-em-f1` 区分评分语义。CANNBench 用 `operator-split` 和 `fixed-operator` 区分任务计划。框架将选择展开为冻结的实现及配置。仓外组件可直接使用 `module/name`，经 Recipe 组件检查后走同一准备及评分链路。ACE 在非零演进时以内部绑定装配包装，并保留内层 Benchmark 的配置。 [支持清单](../../../../docs/zh/reference/supported-components.md)
 
 ## 3. 准备结果与事实归属
 
-数据集准备和运行准备是两个交接点。本地 QA 先将原始记录转换为数据集文件及 manifest，随后适配器校验这些文件，生成公开 Task 与私有答案，交给框架保存。`registry.Benchmark.prepare` 与 `BenchmarkAdapter.prepare` 虽然同名，承担的正是这两个不同阶段。
+数据集准备和运行准备是两个交接点。本地 QA 先将原始记录转换为数据集文件及 manifest，随后适配器校验这些文件，生成公开 Task 与私有答案，交给框架保存。数据规划与物化由 Experiment 调用数据提供者，`Benchmark.prepare` 完成公开任务与私有评分产物的运行交接。
 
 | 对象 | 写入方 | 用途与事实来源 |
 | --- | --- | --- |
@@ -81,11 +76,11 @@ Recipe 也可以直接以 `module`、`name`、`config` 绑定 Benchmark；[Recip
 | conditions | Benchmark 运行准备 | 声明 grader/runtime 身份、指标、失败分以及执行和判分条件 |
 | 评估记录与报告 | 评估层 | 保存实际执行、评分、失败及覆盖率；不是适配器内存对象的替代副本 |
 
-[ReferenceAnswerBenchmark](../../../../src/corsi/adapters/benchmarks/reference_answer.py)复用私有答案的保存、摘要核验、任务身份检查和用量检查。各数据集独立维护输入解释和评分，避免一个公共 QA 分支逐渐承担不同数据集的所有特殊规则。
+源数据、切分与评分协议由各数据集维护。框架验证工件摘要和消费权限后，`Benchmark.create` 绑定评分资源。
 
 ## 4. 一次本地 HotpotQA Test 运行
 
-用户在 Experiment 中声明 `source: local`、`scoring: hotpot_answer_em_f1` 和 Test 文件。路径相对配置来源解析，规划时固定输入摘要；数据发布前再次核对输入。HotpotQA 将原生 context 转成题面，将 answer 留在私有判分侧。
+用户在 Experiment 中声明 `benchmark.use: hotpotqa`、`benchmark.config.source: local` 和 Test 文件。路径相对配置来源解析，规划时固定输入摘要；数据发布前再次核对输入。HotpotQA 将原生 context 转成题面，将 answer 留在私有判分侧。
 
 ```mermaid
 sequenceDiagram
@@ -102,14 +97,12 @@ sequenceDiagram
     B-->>F: tasks、产物引用、conditions
     F->>T: 执行公开 Task
     T-->>F: 输出与执行事实
-    F->>B: grade(task, output, timeout)
+    F->>B: grade(task, result, timeout)
     B-->>F: scores 与判分产物引用
-    F->>B: aggregate(scores)
-    B-->>F: 汇总指标
-    F->>F: 校验并保存正式报告
+    F->>F: 按指标声明汇总并保存正式报告
 ```
 
-这里的两个准备步骤可能分属不同运行阶段；完整运行的提交和恢复顺序由框架保证。已发布输入和已完成结果的复用不能通过重新读取用户原始文件来替代。相关调用链见[实验规划](../../../../src/corsi/run/experiment.py)、[实验执行](../../../../src/corsi/run/experiment_run.py)、[HotpotQA 准备与评分](../../../../src/corsi/adapters/benchmarks/hotpotqa/benchmark.py)和[受管评估](../../../../src/corsi/kernel/evaluation/managed.py)。
+这里的两个准备步骤可能分属不同运行阶段；完整运行的提交和恢复顺序由框架保证。已发布输入和已完成结果的复用不能通过重新读取用户原始文件来替代。相关调用链见[实验规划](../../../../src/corsi/run/experiment.py)、[实验执行](../../../../src/corsi/run/experiment_run.py)、[HotpotQA 准备与评分](../../../../adapters/benchmarks/hotpotqa/benchmark.py)和[受管评估](../../../../src/corsi/kernel/evaluation/managed.py)。
 
 ## 5. 失败与边界
 
@@ -123,7 +116,7 @@ Benchmark 声明指标单位、方向、聚合方式与失败分，评估层按�
 | --- | --- |
 | [S-24 接入与准备](../../specs/S-24-adapter-preparation.md) | 接入入口、准备接口、运行绑定及判分交接 |
 | [S-29 用户问答数据](../../specs/S-29-local-qa-inputs.md) | 本地 QA 来源、成员、切分、评分绑定和失败条件 |
-| [相关设计](design.md) | 为什么不隐式替换实验题集，以及旧运行怎样处理 |
+| [S-22 运行记录](../../specs/S-22-run-record-migration.md) | 新旧归档格式及读取入口 |
 
 本设计承接旧[评估设计](../D-20261105-evaluation/design.md)中的 Benchmark 职责；评估引擎本身未在本轮迁移。旧实现记录的内容去向见上述 N，历史实施和验证结论保留原版本语义。
 

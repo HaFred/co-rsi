@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Readable projections preserve facts and refuse misleading comparisons."""
 
@@ -10,11 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from corsi.contracts.benchmark import f1, metric
 from corsi.contracts.models import FileState
 from corsi.reports import catalog as catalog
-from corsi.reports.reading import changes, overview, score, score_protocol
+from corsi.reports.reading import changes, overview, score
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from tests.reports.pair_archive import pair as pair_fixture
+from tests.reports.pair_conditions import commit_preparation, score_conditions
 from tests.support.paths import PROJECT
 
 __all__ = ["pair_fixture"]
@@ -73,7 +74,7 @@ def test_changes_use_archived_snapshots_include_rejected_candidates_and_redact(
 
 def finished(final_score):
     return dict(
-        run_id="test",
+        run_id="unit",
         complete_read=True,
         reason="attempt_limit",
         status="stopped",
@@ -84,7 +85,7 @@ def finished(final_score):
                 split="test",
                 complete=True,
                 coverage=0.75,
-                conditions=dict(require_all_attempted=True),
+                conditions=dict(score_conditions(), require_all_attempted=True),
                 snapshot_id="v",
                 metrics=dict(correct=final_score),
                 valid=3,
@@ -110,28 +111,27 @@ def test_unknown_usage_terminal_is_not_overridden_by_current_render_stage(pair):
     assert "· 运行中**" not in text
 
 
-@pytest.mark.parametrize(
-    "name,scoring,label",
-    [
-        ("aime", None, "Accuracy"),
-        ("searchqa", "skillopt_hard_f1", "Hard"),
-        ("searchqa", "text_em_f1", "EM"),
-        ("hotpotqa", "hotpot_answer_em_f1", "EM"),
-        ("musique", "musique_answer_em_f1", "EM"),
-        ("nq", "text_em_f1", "EM"),
-        ("triviaqa", "text_em_f1", "EM"),
-    ],
-)
-def test_report_names_frozen_answer_protocol_not_benchmark_overview(name, scoring, label):
-    config = dict(benchmark=dict(name=name, scoring=scoring))
-    key, actual, description = score_protocol(config)
-    assert key == "correct" and actual == label
-    final = dict(metrics=dict(correct=0.5, f1=0.75), valid=4, planned=4)
-    assert score(config, final) == f"{label}=0.5 / F1=0.75"
-    if name in ("hotpotqa", "musique"):
-        assert "context" in description and "不含支持事实" in description
-    with pytest.raises(ValueError, match="Unknown report scoring"):
-        score_protocol(dict(benchmark=dict(name=name, scoring="unsupported")))
+@pytest.mark.parametrize("label", ["Accuracy", "EM", "Hard", "Custom score"])
+def test_report_uses_metric_label_and_visibility_from_archive(label):
+    definitions = dict(
+        correct=metric(label, "Summary", failure_score=0),
+        f1=f1(),
+        debug=metric(
+            "Debug",
+            "Details only",
+            failure_score=0,
+            format="integer",
+            unit="count",
+            visibility="detail",
+        ),
+    )
+    final = dict(
+        metrics=dict(correct=0.5, f1=0.75, debug=2),
+        conditions=dict(primary_metric="correct", metrics=definitions),
+    )
+    assert score(final) == f"{label}=50.00% / F1=75.00%"
+    assert score(final, details=True).endswith(" / Debug=2 count / F1=75.00%")
+    assert score(None) == "暂无完整成绩"
 
 
 def test_finished_count_is_not_answer_accuracy():
@@ -143,7 +143,10 @@ def test_finished_count_is_not_answer_accuracy():
         loop=dict(max_attempts=0),
     )
     final = dict(
-        metrics=dict(correct=0.5, f1=0.75), valid=4, planned=4, failure_scored=0, denominator=4
+        metrics=dict(correct=0.5, f1=0.75), valid=4, planned=4, failure_scored=0, denominator=4,
+        conditions=dict(primary_metric="correct", metrics=dict(
+            correct=metric("EM", "context 答案评分，不含支持事实", failure_score=0), f1=f1(),
+        )),
     )
     text = overview(
         config, dict(root_id="v", selected_version="v"), final, "completed", [], None, None
@@ -179,7 +182,11 @@ def test_pair_uses_real_inputs_and_rejects_unconfirmed_conditions(pair, monkeypa
     elif mutation == "unknown_model":
         monkeypatch.setattr(catalog, "target_models", lambda *_: set())
     elif mutation == "members":
-        (candidate / "input/dataset/test.jsonl").write_text("different")
+        (candidate / "run").rename(candidate / "prior-run")
+        counts = catalog.metadata(candidate)["experiment"]["config"]["benchmark"]["config"][
+            "counts"
+        ]
+        commit_preparation(candidate, counts, change="members")
     elif mutation == "resources":
         (candidate / "input/source/skills/main/SKILL.md").write_text("different")
     elif mutation == "mode":
@@ -189,7 +196,7 @@ def test_pair_uses_real_inputs_and_rejects_unconfirmed_conditions(pair, monkeypa
     elif mutation == "extra_test":
         reports[candidate]["evaluations"] *= 2
     result = catalog.compare(baseline, candidate, reports)
-    assert result["passed"] == (mutation in ("none", "shared_baseline"))
+    assert result["passed"] == (mutation in ("none", "shared_baseline")), result
     if mutation in ("none", "shared_baseline"):
         assert result["delta_percentage_points"] == 25
         assert result["primary_metric"] == "correct" and result["primary_label"] == "Hard"
@@ -207,6 +214,7 @@ def test_catalog_compares_multiple_methods_with_one_baseline(pair, tmp_path, mon
     import shutil
 
     shutil.copytree(candidate / "input", other / "input")
+    shutil.copytree(candidate / "run", other / "run")
     meta = catalog.metadata(candidate, canonical=False)
     meta["experiment"]["config"]["name"] = "another-method"
     (other / "reports").mkdir()

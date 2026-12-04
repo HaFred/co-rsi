@@ -1,9 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """S_05 JSON-interoperable reports shared by operators and substrate."""
 
 from math import isfinite
 from typing import NotRequired, TypedDict
+
+from corsi.contracts.benchmark import GradingMetering, MetricDefinition, validate_metrics
 
 
 class EvaluationConditions(TypedDict):
@@ -12,7 +13,10 @@ class EvaluationConditions(TypedDict):
     seed: int | None
     grader: str
     runtime: str
-    metrics: dict
+    primary_metric: str
+    metrics: dict[str, MetricDefinition]
+    grading_metering: GradingMetering
+    execution_tokens_all_attempts: bool
     failure_scores: dict[str, float]
     execution_timeout: float
     grading_timeout: float
@@ -50,6 +54,10 @@ class EvalReport(TypedDict):
     failure_scored: int
 
 
+def _is_bool(value):
+    return value is True or value is False
+
+
 def _finite(value):
     return type(value) in (int, float) and isfinite(value)
 
@@ -71,8 +79,22 @@ def validate_report(report: dict) -> None:
         len(t) != 2 or not all(isinstance(v, str) and v for v in t) for t in tasks
     ):
         raise ValueError(invalid_conditions)
-    if not conditions["metrics"]:
-        raise ValueError(invalid_conditions)
+    validate_metrics(conditions["metrics"])
+    if conditions.get("primary_metric") not in conditions["metrics"]:
+        raise ValueError("Evaluation primary metric is not declared by Benchmark")
+    metering = conditions.get("grading_metering")
+    if (
+        not isinstance(metering, dict)
+        or metering.keys() != {"mode", "no_model"}
+    ):
+        raise ValueError("Invalid evaluation grading metering")
+    if (
+        metering["mode"] not in ("none", "gateway", "external")
+        or not _is_bool(metering["no_model"])
+    ):
+        raise ValueError("Invalid evaluation grading metering")
+    if metering["mode"] != "none" and metering["no_model"]:
+        raise ValueError("Invalid evaluation grading metering")
     expected = {
         (task_id, repetition)
         for task_id, _ in report["conditions"]["tasks"]
@@ -93,37 +115,34 @@ def validate_report(report: dict) -> None:
             or not all(_finite(value) for value in item["scores"].values())
         ):
             raise ValueError("Invalid scores")
-    # Legacy reports retain their original completeness semantics. New reports
-    # bind failure scores to the evaluation identity and mark each score source.
-    failure_scores = conditions.get("failure_scores")
-    if failure_scores is not None:
-        if set(failure_scores) != set(conditions["metrics"]) or not all(
-            _finite(v) for v in failure_scores.values()
+    failure_scores = conditions["failure_scores"]
+    expected_failures = {
+        name: metric["failure_score"] for name, metric in conditions["metrics"].items()
+    }
+    if failure_scores != expected_failures or not all(_finite(v) for v in failure_scores.values()):
+        raise ValueError("Invalid failure scoring rule")
+    for item in report["items"]:
+        expected_source = "graded" if item["status"] == "graded" else "failure"
+        if set(item.get("scores", {})) != set(failure_scores) or not all(
+            _finite(v) for v in item["scores"].values()
         ):
-            raise ValueError("Invalid failure scoring rule")
-        for item in report["items"]:
-            expected_source = "graded" if item["status"] == "graded" else "failure"
-            if set(item.get("scores", {})) != set(failure_scores) or not all(
-                _finite(v) for v in item["scores"].values()
-            ):
-                raise ValueError("Invalid item scores")
-            if item.get("score_source") != expected_source:
-                raise ValueError("Invalid score source")
-            if expected_source == "failure" and item.get("scores") != failure_scores:
-                raise ValueError("Missing or inconsistent failure scores")
-        if type(report.get("failure_scored")) is not int or report["failure_scored"] != sum(
-            i["status"] != "graded" for i in report["items"]
-        ):
-            raise ValueError("Invalid failure score count")
-        if report["missing_policy"] != "failure_score":
-            raise ValueError("Failure scoring requires the full planned denominator")
+            raise ValueError("Invalid item scores")
+        if item.get("score_source") != expected_source:
+            raise ValueError("Invalid score source")
+        if expected_source == "failure" and item["scores"] != failure_scores:
+            raise ValueError("Missing or inconsistent failure scores")
+    if type(report.get("failure_scored")) is not int or report["failure_scored"] != sum(
+        i["status"] != "graded" for i in report["items"]
+    ):
+        raise ValueError("Invalid failure score count")
+    if report["missing_policy"] != "failure_score":
+        raise ValueError("Failure scoring requires the full planned denominator")
     if not isinstance(conditions.get("require_all_graded", False), bool):
         raise ValueError("Invalid required execution policy")
     if not isinstance(conditions.get("require_all_attempted", False), bool):
         raise ValueError("Invalid attempted execution policy")
     complete = (
         bool(expected)
-        and (failure_scores is not None or all(i["status"] == "graded" for i in report["items"]))
         and (
             not conditions.get("require_all_graded", False)
             or all(i["status"] == "graded" for i in report["items"])
@@ -152,9 +171,7 @@ def validate_report(report: dict) -> None:
     coverage = counts["graded"] / len(expected) if expected else 0
     if not _finite(report["coverage"]) or report["coverage"] != coverage:
         raise ValueError("Invalid coverage")
-    if report["missing_policy"] not in ("unscored", "failure_score"):
-        raise ValueError("Invalid missing score policy")
-    denominator = counts["graded"] if report["missing_policy"] == "unscored" else len(expected)
+    denominator = len(expected)
     if report["denominator"] != denominator:
         raise ValueError("Invalid statistical denominator")
     if denominator and (

@@ -27,7 +27,8 @@ def lab(tmp_path, monkeypatch):
                 "schema_version": 1,
                 "name": "searchqa-pilot",
                 "agent": {"backend": "liteagent"},
-                "benchmark": {"name": "searchqa", "counts": {"train": 8, "gate": 4, "sealed": 4}},
+                "benchmark": {"use": "searchqa", "variant": "skillopt-hard-f1",
+                              "config": {"counts": {"train": 8, "val": 4, "test": 4}}},
                 "loop": {"max_attempts": 3, "budget": {"token_limit": 10000}},
             }
         ),

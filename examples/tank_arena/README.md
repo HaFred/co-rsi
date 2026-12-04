@@ -1,6 +1,6 @@
 # 本地坦克竞技场
 
-根据 [AGX 公开坦克规则](https://agx.cool/#/docs/tank)独立实现的四人游戏，接入 CO-RSI 通用 `artifact_group`，提供本地对战、训练轨迹及独立 Canvas 回放。不是官方引擎，没有使用官方源码或美术；尚未做官方轨迹差分验收。规则与差异见 [RULES.md](task/context/RULES.md)。
+根据 [AGX 公开坦克规则](https://agx.cool/#/docs/tank)独立实现的四人游戏，接入 CO-RSI 通用 `artifact_group`，提供本地对战、训练轨迹及独立 Canvas 回放。不是官方引擎，没有使用官方源码或美术；尚未做官方轨迹差分验收。规则与差异见 [RULES.md](../../adapters/benchmarks/games/tank/context/RULES.md)。
 
 ## 不调用模型的本地对战
 
@@ -36,7 +36,7 @@ uv run python -m examples.tank_arena.cli render logs/tank-baseline/task-evidence
 
 每轮冻结父本，四个 Worker 并行修改；对每个候选只替换一个角色，用相同种子和四种座位对照。Gate 依次最小化本人故障数、最小化名次、最大化积分；严格提升才晋升，失败保留父本。默认3个Valid世界各轮换四席，全部候选有变化时每轮12局基线加48局候选评测。方向符合性依据实际prompt、提案、代码和训练产物另行核对，不将正式得分或自述当作训练证据。
 
-优化器可以本地执行 `python context/probe.py --output <practice-directory>` 练习。正式 Train/Validation/Test 分别使用不同种子域。已提交对局和评分由原框架恢复，不以任务目录是否存在自行判断缓存命中。
+模型使用 `benchmark_practice`，训练脚本通过共享 Python 客户端请求同一宿主练习服务。导出的目录支持人工运行 `python context/probe.py --output <practice-directory>`。正式 Train/Validation/Test 分别使用不同种子域。已提交对局和评分由原框架恢复，不以任务目录是否存在自行判断缓存命中。
 
 神经网络训练配套见 [LEARNING.md](task/context/LEARNING.md)：共用镜像提供CPU PyTorch，`context/learning.py collect` 从真实玩家观察生成训练数据，`fit` 提供可选的模仿学习示例，输出实际训练报告、JSON权重及自包含JS推理策略。允许agent自主编写其他训练算法；训练中不能用全知回放补齐玩家未见信息，不能用Validation/Test种子调参。
 

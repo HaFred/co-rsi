@@ -1,13 +1,13 @@
 from contextlib import nullcontext
 from types import SimpleNamespace
+
 import pytest
 
 
 @pytest.mark.parametrize('is_game',[False,True])
 def test_completed_game_requires_final_test_without_cli_flag(monkeypatch,tmp_path,is_game):
+    from corsi.run import game_finish, native_methods, run_format
     from corsi.run.command import _recipe
-    from corsi.run import run_format
-    from corsi.run import game_finish, native_methods
     from corsi.views import reporting
     calls=[]
     result=dict(selected_version='a'*64,reason='attempt_limit',versions=['a'*64])
@@ -26,9 +26,10 @@ def test_completed_game_requires_final_test_without_cli_flag(monkeypatch,tmp_pat
 
 
 def test_showcase_never_hides_uncertain_cleanup(monkeypatch, tmp_path):
-    from corsi.run.game_finish import showcase
     import importlib
-    module = importlib.import_module('corsi.adapters.targets.games.showcase')
+
+    from corsi.run.game_finish import showcase
+    module = importlib.import_module('corsi.run.game_showcase')
     from corsi.substrate.evaluation.evaluator import ExecutionUncertain
     def uncertain(*args, **kwargs):
         raise ExecutionUncertain('scope still active')
