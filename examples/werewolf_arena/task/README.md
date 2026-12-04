@@ -8,12 +8,14 @@ scoped candidate files. Here those files are `agents/<id>/harness.json`, execute
 as prompt, evidence preparation, memory and action postprocessing by native
 players. Do not optimize the game implementation.
 
-- `context/task.json`: eight agents, editable paths and objective file references.
+The Recipe combines the six seed Harnesses and case-specific optimizer context with the package resources in `adapters/benchmarks/games/werewolf/context/`. Inside each snapshot:
+
+- `context/task.json`: six agents, editable paths and objective file references.
 - `context/objectives/*.md`: direction-specific optimization goals.
 - `context/KNOWLEDGE.md`: rules, optimization workflow and intermediate delivery.
 - `context/API.md` / `PLAYER.md`: precise harness and game-action interfaces.
-- `context/runtime.json`: native player roster and local probe limits.
-- `context/game/*`: readonly authoritative game, player execution and JS sandbox.
+- `context/runtime.json`: local probe time limits.
+- `context/game/*`: readonly rules, player roster, native execution and JS sandbox.
 - `context/tools/*` / `worker.json`: optional task-owned local feedback command.
 
 Each native Worker starts with the current frozen parent files and the framework
@@ -24,8 +26,9 @@ to readonly files or another role. A malformed final product is rejected by task
 evaluation. There is no automatic rollback to an earlier write.
 
 Local probes are optional. The final product does not need a matching probe.
-Formal evaluation reruns a frozen parent and each one-role candidate with four
-role assignments and all eight seat rotations. The task reports weighted game
+Formal evaluation reruns a frozen parent and each one-role candidate with the
+same role assignments and all six seat rotations. The default cohort has one
+role assignment. The task reports weighted game
 wins whose mean equals balanced faction win rate. Only strict improvement
 promotes that role; ties retain its parent. Game draws remain non-wins.
 

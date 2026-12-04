@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """POSIX supervised calls with durable results and parent-death cleanup.
 
@@ -9,7 +8,6 @@ PID existence alone. This manages process groups, not an OS filesystem sandbox.
 import base64
 import dataclasses
 import hashlib
-import zlib
 import json
 import math
 import os
@@ -19,6 +17,7 @@ import subprocess
 import sys
 import time
 import traceback
+import zlib
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -80,7 +79,11 @@ def _encode(value, buffers):
     if dataclasses.is_dataclass(value):
         fields = {}
         for field in dataclasses.fields(value):
-            if isinstance(value, models.OperatorContext) and field.name == "inputs" and not value.inputs:
+            if (
+                isinstance(value, models.OperatorContext)
+                and field.name == "inputs"
+                and not value.inputs
+            ):
                 continue
             fields[field.name] = _encode(getattr(value, field.name), buffers)
         return {"$type": type(value).__name__, "fields": fields}
@@ -136,7 +139,8 @@ def _decode(value, buffers, cache):
     if "$type" in value:
         cls = getattr(models, value["$type"], None) or getattr(interfaces, value["$type"], None)
         if value["$type"] in ("Task", "Recovery"):
-            from corsi.substrate.evaluation.evaluator import Recovery, Task
+            from corsi.contracts.benchmark import Task
+            from corsi.substrate.evaluation.evaluator import Recovery
 
             cls = {"Task": Task, "Recovery": Recovery}[value["$type"]]
         if cls is None or not dataclasses.is_dataclass(cls):
@@ -279,7 +283,7 @@ def _supervise(directory, owner_fd, parent_fd):
 def _supervise_windows(directory):
     from threading import Event, Thread
 
-    from corsi.substrate.process.supervision import _Scope, _resume_suspended_process
+    from corsi.substrate.process.supervision import _resume_suspended_process, _Scope
 
     directory = Path(directory)
     scheduler_exited = Event()
@@ -306,8 +310,16 @@ def _supervise_windows(directory):
         worker = capture = None
         try:
             worker = subprocess.Popen(
-                [sys.executable, "-m", "corsi.kernel.execution.supervisor", "worker", str(directory)],
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                [
+                    sys.executable,
+                    "-m",
+                    "corsi.kernel.execution.supervisor",
+                    "worker",
+                    str(directory),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 creationflags=0x00000004,  # CREATE_SUSPENDED
             )
             scope.attach(worker.pid)
@@ -428,10 +440,28 @@ def _work(directory):
         method = getattr(operator, request["method"])
         initialized = True
         value = method(*args, **kwargs)
-        result.update(status="completed", value=encode(value))
+        encoded = encode(value)
+        if request["method"] == "grade":
+            try:
+                encode_json(encoded)
+            except (ValueError, TypeError) as exc:
+                from corsi.contracts.benchmark import AdapterError
+
+                facts = {}
+                if isinstance(value, dict) and isinstance(value.get("token_usage"), dict):
+                    try:
+                        encode_json(value["token_usage"])
+                    except (ValueError, TypeError):
+                        pass
+                    else:
+                        facts["token_usage"] = value["token_usage"]
+                raise AdapterError(f"Invalid grade result: {exc}", facts=facts) from exc
+        result.update(status="completed", value=encoded)
     except Exception as exc:
-        from corsi.kernel.execution.supervisor import RecoverableExecutionError as WorkerRecoverableExecutionError
-        from corsi.substrate.evaluation.evaluator import AdapterError
+        from corsi.contracts.benchmark import AdapterError
+        from corsi.kernel.execution.supervisor import (
+            RecoverableExecutionError as WorkerRecoverableExecutionError,
+        )
         from corsi.substrate.metering.llm_meter import BudgetExhausted, MeterPersistenceError
 
         result.update(
@@ -508,7 +538,9 @@ class ProcessExecutor:
             probe=probe_service is not None,
         )
         capture_context = event_context is None and self.run_id
-        if capture_context and (not request_path.exists() or read(request_path).get("event_context")):
+        if capture_context and (
+            not request_path.exists() or read(request_path).get("event_context")
+        ):
             from corsi.substrate.storage.run_events import event_context as current_context
 
             inherited = current_context.get()
@@ -562,7 +594,9 @@ class ProcessExecutor:
             try:
                 if windows:
                     arguments = ["supervise-windows", str(directory)]
-                    options = dict(stdin=parent_read, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+                    options = dict(
+                        stdin=parent_read, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+                    )
                 else:
                     owner = os.open(directory / "owner.lock", os.O_CREAT | os.O_RDWR, 0o600)
                     if not lock_descriptor(owner, blocking=False):
@@ -581,7 +615,11 @@ class ProcessExecutor:
                     [sys.executable, "-m", "corsi.kernel.execution.supervisor", *arguments],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    env=dict(os.environ, **(environment or {}), PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
+                    env=dict(
+                        os.environ,
+                        **(environment or {}),
+                        PYTHONPATH=os.pathsep.join(filter(None, sys.path)),
+                    ),
                     **options,
                 )
                 if owner is not None:

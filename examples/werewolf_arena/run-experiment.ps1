@@ -33,7 +33,7 @@ $launchScript = @'
 set -eu
 mkdir -p /runtime/examples
 cp -R /source/src /runtime/src
-cp -R /source/library /runtime/library
+cp -R /source/library /source/adapters /runtime/
 cp -R /source/config /runtime/config
 cp /source/pyproject.toml /runtime/pyproject.toml
 cp /source/examples/__init__.py /runtime/examples/__init__.py

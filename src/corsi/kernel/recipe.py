@@ -196,16 +196,12 @@ class ComponentCheck:
     @staticmethod
     def check(reference, kind, base_dir):
         try:
-            if kind == "benchmark":
-                from corsi.compatibility import require_active_benchmark
-
-                require_active_benchmark(reference)
             module = importlib.import_module(reference["module"])
             cls = module
             for part in reference["name"].split("."):
                 cls = getattr(cls, part)
             method = METHODS[kind]
-            if not callable(getattr(cls, method, None)):
+            if kind != "benchmark" and not callable(getattr(cls, method, None)):
                 raise ConfigurationError("", "Missing required method")
             arity = dict(
                 select=3,
@@ -225,17 +221,23 @@ class ComponentCheck:
                 keywords = {"messages": []}
             if kind == "pairwise":
                 keywords = {"context": {}}
-            inspect.signature(getattr(cls, method)).bind(None, *([None] * arity), **keywords)
-            config = cls.normalize_config(reference["config"], base_dir=Path(base_dir))
+            if kind != "benchmark":
+                inspect.signature(getattr(cls, method)).bind(None, *([None] * arity), **keywords)
+            resolve_config = cls.resolve_config if kind == "benchmark" else cls.normalize_config
+            config = resolve_config(reference["config"], base_dir=Path(base_dir))
             config = json_copy(config)
             _no_secrets(config)
-            if kind in ("target", "benchmark", "pairwise"):
+            if kind in ("target", "pairwise"):
                 inspect.signature(cls.from_runtime).bind(config, {})
-            else:
+            elif kind != "benchmark":
                 inspect.signature(cls).bind(**config)
             if kind == "benchmark":
                 inspect.signature(cls.prepare).bind(config, None)
-                inspect.signature(cls.aggregate).bind(None, [])
+                inspect.signature(cls.create).bind({}, None)
+                inspect.signature(cls.grade).bind(None, None, None, timeout=1)
+                no_model = getattr(cls, "no_model", False)
+                if no_model is not True and no_model is not False:
+                    raise ConfigurationError("", "Benchmark no_model must be a boolean")
             capabilities = getattr(cls, "required_capabilities", ())
             if not isinstance(capabilities, (tuple, list)) or any(
                 not isinstance(v, str) for v in capabilities
@@ -282,7 +284,13 @@ class ComponentCheck:
                 kind
             )
             if timeout_field:
-                info[timeout_field] = number(getattr(cls, timeout_field), timeout_field)
+                if kind == "benchmark":
+                    from corsi.contracts.benchmark import DEFAULT_GRADING_TIMEOUT
+
+                    timeout = getattr(cls, timeout_field, DEFAULT_GRADING_TIMEOUT)
+                else:
+                    timeout = getattr(cls, timeout_field)
+                info[timeout_field] = number(timeout, timeout_field)
             from corsi.substrate.input_resources import declarations
 
             resources = declarations(cls, config)
@@ -362,8 +370,14 @@ def _normalize_components(
     base = Path(base_dir).resolve()
 
     def target_fields():
-        t = fields(config["target"], {"exclude": []}, ("source", "include", "adapter"))
+        t = fields(
+            config["target"], {"exclude": [], "context": None}, ("source", "include", "adapter")
+        )
         t["source"] = _resource(t["source"], base, "source")
+        if t["context"] is None:
+            t.pop("context")
+        else:
+            t["context"] = _resource(t["context"], base, "context")
         for k in ("include", "exclude"):
             t[k] = _patterns(t[k], k)
         if not t["include"]:
@@ -458,13 +472,15 @@ def _normalize_components(
                 grading_timeout=None,
                 total_timeout=None,
                 recovery={},
+                primary_metric=None,
                 pairwise=None,
             ),
-            ("benchmark", "primary_metric"),
+            ("benchmark",),
         )
         if e["pairwise"] is None:
             e.pop("pairwise")  # optional port; absent keeps existing recipes byte-identical
-        text(e["primary_metric"], "primary_metric")
+        if e["primary_metric"] is not None:
+            text(e["primary_metric"], "primary_metric")
         integer(e["repetitions"], "repetitions", 1)
         for k in ("execution_timeout", "grading_timeout", "total_timeout"):
             if e[k] is not None:
@@ -531,10 +547,23 @@ def _normalize_components(
         references.append(("experience.operator", experience, "operator", "experience"))
         if experience["model"]:
             references.append(("experience.model.client", experience["model"], "client", "client"))
+
+    def benchmark_reference(value, resolve):
+        try:
+            return _reference(resolve(value))
+        except ValueError as exc:
+            raise ConfigurationError("", str(exc)) from exc
+
     for path, parent, key, _kind in references:
         if parent is operators or (parent is experience and key == "operator"):
             parent[key] = checked(
                 path, lambda p=parent, k=key, kind=_kind: _operator_reference(p[k], kind, registry)
+            )
+        elif _kind == "benchmark":
+            from corsi.adapters.benchmarks.binding import resolve_reference
+
+            parent[key] = checked(
+                path, lambda p=parent, k=key, resolve=resolve_reference: benchmark_reference(p[k], resolve)
             )
         else:
             parent[key] = checked(path, lambda p=parent, k=key: _reference(p[k]))

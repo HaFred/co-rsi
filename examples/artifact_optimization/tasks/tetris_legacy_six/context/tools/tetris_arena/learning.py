@@ -1,10 +1,9 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Local CPU policy training and arena probes, with replay and model exports."""
 
-import os
 import argparse
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -12,7 +11,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from league import RULES, digest, publish, standings, write
+from match_files import digest, publish, write
+from match_rules import RULES, standings
 
 FEATURES = """
 function features(s,a){
@@ -55,7 +55,9 @@ export function decide(s,actions){
  let r=(rng>>>0)/4294967296*p.reduce((a,b)=>a+b,0);
  for(let i=0;i<p.length;i++){r-=p[i];if(r<=0)return i;}return p.length-1;
 }
-export function act(observation, actionSpace) {return {action:{index:decide(observation, actionSpace.actions)}};}
+export function act(observation, actionSpace) {
+ return {action:{index:decide(observation, actionSpace.actions)}};
+}
 """
     )
 
@@ -211,7 +213,9 @@ def execute(args):
             else:
                 eliminated = game['eliminations']
                 survived = eliminated[player] if eliminated[player] is not None else end
-                rank = standings(end, eliminated, game['record']['result']['winnerId'])[player]['rank']
+                rank = standings(end, eliminated, game["record"]["result"]["winnerId"])[player][
+                    "rank"
+                ]
             episodes.append(
                 dict(
                     seed=args.seed + episode,

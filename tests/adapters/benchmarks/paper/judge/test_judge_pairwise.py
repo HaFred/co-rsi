@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """L2 pairwise judging, blinding (PAPER-V05/V06/V07/V09/V20)."""
 
@@ -6,10 +5,10 @@ import json
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.judge.blind import blind
-from corsi.adapters.benchmarks.paper.judge.cache import JudgeCache
-from corsi.adapters.benchmarks.paper.judge.client import JudgeCallPolicy, JudgeOutputError, empty_usage
-from corsi.adapters.benchmarks.paper.judge.pairwise import (
+from adapters.benchmarks.paper.judge.blind import blind
+from adapters.benchmarks.paper.judge.cache import JudgeCache
+from adapters.benchmarks.paper.judge.client import JudgeCallPolicy, JudgeOutputError, empty_usage
+from adapters.benchmarks.paper.judge.pairwise import (
     RUBRIC_V1,
     FakePairwiseJudge,
     PairwiseCalls,

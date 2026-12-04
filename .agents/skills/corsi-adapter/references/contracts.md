@@ -6,10 +6,10 @@
 
 Recipe 绑定执行组件，Experiment 将 benchmark/harness 名称及选项转换为数据计划、资源和 Recipe。配置复用优先；新增底层适配器不要求注册算子名称，新增 Experiment 能力才需要补全注册和准备链路。
 
-- Recipe 使用 `schema_version: 1`，填写 name、target、scope、operators、evaluation。target.source 指向种子资产，include 声明受管文件；include 不授予修改权限。相对资源路径以配置文件目录为基准，组件在 normalize_config 中解析自己的路径。
-- Target、Benchmark 和 Worker 客户端使用 `{module, name, config}` 引用，config 缺省为空。六个算子 select、rollout、diagnose、optimize、filter、gate 均须绑定；算子可使用 `{use, config}` 简写，不能与 module/name 混用。
+- Recipe 使用 `schema_version: 1`，填写 name、target、scope、operators、evaluation。target.source 指向种子资产，include 声明受管文件；include 不授予修改权限。相对资源路径以配置文件目录为基准，Benchmark 在 resolve_config 中解析自己的路径，Target 与 Worker 在 normalize_config 中解析。
+- Target 和 Worker 客户端使用 `{module, name, config}` 引用。Benchmark 的正式实现使用 `{use, variant?, config?}`，自定义实现使用 `{module, name, config?}`。六个算子 select、rollout、diagnose、optimize、filter、gate 按编排接口绑定，算子可使用 `{use, config}` 简写。
 - `worker: null` 适用于不需要模型能力的配置。唯一的未使用 optimize 模型能力例外是：max_attempts=0、worker=null，且 optimize 仅声明 model 能力。其他阶段和其他能力仍检查，不能删除六阶段绑定来绕过校验。
-- normalize_config 只校验并归一化配置；input_resources 只声明已有本地输入。两者不加载题库、不联网、不调用模型、不准备业务资源。Benchmark.prepare 才负责运行级资源准备。详细方法和返回结构见接入检查。
+- Benchmark 的 resolve_config 与 Target、Worker 的 normalize_config 只校验并归一化配置；input_resources 只声明已有本地输入。两者不加载题库、不联网、不调用模型、不准备业务资源。Benchmark.prepare 才负责运行级资源准备。详细方法和返回结构见接入检查。
 - 凭据通过所选实现支持的环境变量引用传入，不在 YAML、快照或报告中保存密钥。Target 和 Worker 分别核对实际模型配置；worker 的 provider/model_name 是计量标识，须与实际客户端一致。
 
 ## 文件权限与私有数据
@@ -41,4 +41,4 @@ Benchmark 将答案、隐藏测试及私有判分文件留在评分侧。Target 
 | 新增 Agent/Worker 协议或组件权限类型 | 同目录 `S_15_agent-components.md` 的快照 Target、Worker 生命周期；`S_03_scope-permissions.md` 的权限规则 |
 | 改变计量来源、缓存归一化或费用策略 | 同目录 `S_06_call-metering.md` 的计量接入、Token 口径与预算 |
 | 改变评估身份、失败计分或反馈可见性 | 同目录 `S_05_evaluation-engine.md` 的评估身份、划分与完整性 |
-| 当前实现与模板的方法签名不一致 | `src/corsi/substrate/evaluation/evaluator.py` 的 TargetAdapter/BenchmarkAdapter Protocol；Worker 查所选客户端与调用算子 |
+| 当前实现与模板的方法签名不一致 | Benchmark 查 `src/corsi/contracts/benchmark.py`，Target 查 `src/corsi/substrate/evaluation/evaluator.py` 中的 TargetAdapter，Worker 查所选客户端与调用算子 |

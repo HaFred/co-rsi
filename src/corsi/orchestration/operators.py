@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Stage bindings: business input adaptation and substrate-owned validation."""
 
@@ -6,11 +5,16 @@ import json
 from functools import partial
 
 from corsi.contracts.interfaces import DiagnoseContext, FilterContext, GateContext, OptimizeContext
-from corsi.contracts.models import VersionSummary, ScopeView, screened_versions
+from corsi.contracts.models import ScopeView, VersionSummary, screened_versions
 from corsi.contracts.validation import (
     InvalidEvaluationResult,
-    validate_selection, validate_rollout_plan, validate_diagnosis,
-    validate_optimize_result, validate_decision, validate_train_feedback, validate_joint_diagnosis,
+    validate_decision,
+    validate_diagnosis,
+    validate_joint_diagnosis,
+    validate_optimize_result,
+    validate_rollout_plan,
+    validate_selection,
+    validate_train_feedback,
 )
 from corsi.kernel.execution.supervisor import decode
 from corsi.kernel.runtime import operator_class
@@ -86,7 +90,8 @@ class OperatorBindings:
 
     def _operator_config(self, item, stage):
         config = item["ctx"].config
-        if self.kernel.operators[stage]["config"].get("benchmark_measurement", False):
+        options = self.kernel.operators[stage]["config"]
+        if options.get("benchmark_measurement", False) or options.get("benchmark_tools"):
             return dict(config, benchmark=json.dumps(self.kernel.benchmark))
         return config
 
@@ -183,12 +188,21 @@ class OperatorBindings:
     def _filter(self, item):
         kernel = self.kernel
         parent = kernel.snapshots.load(item["parent"])
-        candidate = kernel.snapshots.load(item["mutation"]["snapshot_id"])
+        candidate = kernel.snapshots.load(item["mutation"]["snapshot_id"] or item["parent"])
         parent_view = kernel.snapshots.view(parent, kernel.scope)
         candidate_view = kernel.snapshots.view(candidate, kernel.scope)
         inputs = dict(item["ctx"].inputs)
         if self.compares_candidate_values():
             inputs.update(self._comparison_inputs(item, candidate_view))
+        if "benchmark_tool_artifacts" in item["mutation"]:
+            from corsi.substrate.storage._archive_storage import artifact_digest, read_regular
+
+            receipts = []
+            for ref in item["mutation"]["benchmark_tool_artifacts"]:
+                if artifact_digest(kernel.archive.directory, ref["path"]) != ref["sha256"]:
+                    raise ValueError("Benchmark tool receipt changed after Optimize")
+                receipts.append(json.loads(read_regular(kernel.archive.directory, ref["path"])))
+            inputs["benchmark_tool_receipts"] = receipts
         diff = decode(item["mutation"]["diff"])
         feedback = validation_feedback if item.get("group_validation") else operator_feedback
         report = feedback(item["report"])

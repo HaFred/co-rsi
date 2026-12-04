@@ -77,7 +77,9 @@ CANNBench 通过 examples/cannbench_operator/task/operators.yaml 选择 builtin_
 
 ## 受管会话服务扩展
 
-AgenticMutator.session_service(workspace, state, candidate, ctx) 默认返回 None；子类可返回含 instructions() 的平台 callable。说明注入真实 prompt；callable 只在平台 ProcessExecutor.execute(session_service=...) 的监督循环中执行，不序列化进 Agent 请求，不改变通用 Context。Benchmark 适配器维护有预算的 profiling 邮箱辅助代码；通用模板默认不提供测量接口。CANN 案例当前在任务 operators.yaml 中显式配置 CANNProbeSession，注入公开用例/A/B 探针并校验交付回执，协议与失败日志由 Benchmark 维护，见 S-17。
+AgenticMutator.session_service(workspace, state, candidate, ctx) 默认返回 None；子类可返回含 instructions() 的平台 callable。说明注入真实 prompt；callable 只在平台 ProcessExecutor.execute(session_service=...) 的监督循环中执行，不序列化进 Agent 请求，不改变通用 Context。
+
+通用 `session_service` 仍可绑定独立的受监督服务。CANNBench 通过 `benchmark_tools` 选择当前阶段具名能力，最终源码验证由 Filter 完成。
 
 
 AgenticMutator先调用agentic_cli.launch生成参数和backend运行目录，再执行prepare_session进行UID/权限交接，最后启动CLI。平台不得在UID交接后新建Agent必需且不可访问的root-only运行目录。
@@ -187,3 +189,9 @@ Linux root supervisor 管理、配置正数隔离 UID、且非嵌套 container s
 ## WorkSwarm原生用量旁路
 
 受管执行结束后，从state归属UID对应Agent home下本次session_id的session_token_usage.sqlite3只读提取usage_events，以request_id去重，将可用provider输入/输出Token发布为native-usage小产物。字段缺失和无数据库保持未知，不由日志或上下文长度估算。读取器参与实现身份，不修改已有冻结运行。
+
+## 阶段 Benchmark 工具
+
+工具模式使用 `benchmark_tools` 显式授权。已选 Benchmark 注册具名工具的声明与真实处理函数。框架按阶段选择工具，每次调用将 Agent 参数传给 `handler(arguments, *, context)`，由框架注入工作区、候选访问能力、冻结 Benchmark 配置、截止时间、预算状态和记录能力。Codex 通过专属 MCP 服务追加工具，Pi 通过原生扩展注册工具并核对会话清单。Pi 工具模式要求隔离 Agent UID。未知工具、无授权调用、重名和不支持的平台沙箱配置在相应边界拒绝。
+
+调用参数、版本、终态和可公开结果随受管执行落盘。仅把与已完成 Optimize 执行绑定的工件交给 Filter。返回有效失败用例时，工具仍返回结构化结果供 Agent 修正，执行错误有独立状态。终态不确定的远端测量保留可核对的派发身份，当前会话停止后续测量。默认 WorkSwarm 入口使用原生逐会话 host tools 的 JSONL 请求与回调协议。

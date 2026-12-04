@@ -1,16 +1,20 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Generic wave/phase dispatch and frozen assignment reuse, without real backends."""
 from types import SimpleNamespace
 
-from corsi.kernel.runtime import Kernel
 from corsi.kernel.evaluation.managed import plan_dispatch
 from corsi.kernel.execution.supervisor import encode
+from corsi.kernel.runtime import Kernel
 
 
 def test_waves_separate_cards_and_pair_phases_preserve_result_order(monkeypatch):
-    hints = [dict(wave=0, phase=0, device="0"), dict(wave=0, phase=1, device="0"),
-             dict(wave=0, phase=0, device="1"), dict(wave=0, phase=1, device="1"), dict(wave=1, phase=0, device="0")]
+    hints = [
+        dict(wave=0, phase=0, device="0"),
+        dict(wave=0, phase=1, device="0"),
+        dict(wave=0, phase=0, device="1"),
+        dict(wave=0, phase=1, device="1"),
+        dict(wave=1, phase=0, device="0"),
+    ]
     monkeypatch.setattr("corsi.kernel.evaluation.managed.plan_dispatch", lambda *a: hints)
     calls = []
 
@@ -36,12 +40,20 @@ def test_recovery_reuses_frozen_plan_without_new_load_query():
     def execute(*args, **kw):
         calls.append(args)
         return dict(status="completed", value=encode(value))
-    kernel = SimpleNamespace(benchmark=dict(module="corsi.adapters.benchmarks.cannbench.benchmark",
-        name="CannBenchOperators",
-        config={"eval": {"device_selection": {"policy": "least_busy"}}}),
-        journal=SimpleNamespace(get=facts.get, put=put), stop_reason=lambda: None,
-        archive=SimpleNamespace(run_id="run"), config={"stage_timeout": 20}, deadline=None, cancelled=lambda: False,
-        executor=SimpleNamespace(recover=lambda _: None, execute=execute))
+    kernel = SimpleNamespace(
+        benchmark=dict(
+            module="adapters.benchmarks.cannbench.benchmark",
+            name="CannBench",
+            config={"eval": {"device_selection": {"policy": "least_busy"}}},
+        ),
+        journal=SimpleNamespace(get=facts.get, put=put),
+        stop_reason=lambda: None,
+        archive=SimpleNamespace(run_id="run"),
+        config={"stage_timeout": 20},
+        deadline=None,
+        cancelled=lambda: False,
+        executor=SimpleNamespace(recover=lambda _: None, execute=execute),
+    )
     request = [dict(evaluation_id="one", snapshot_id="s", split="train")]
     assert plan_dispatch(kernel, request) == value
     assert plan_dispatch(kernel, request) == value

@@ -4,10 +4,10 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
 
@@ -38,7 +38,7 @@ def main():
     os.environ.update(CORSI_MODEL_API_KEY=key, CORSI_MODEL_BASE_URL=base, PYTHONUTF8="1")
     runtime = args.root / "runtime"
     runtime.mkdir(parents=True, exist_ok=False)
-    for name in ("src", "library", "config", "examples/tank_arena"):
+    for name in ("src", "library", "adapters", "config", "examples/tank_arena"):
         shutil.copytree(args.platform / name, runtime / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copyfile(args.platform / "examples/__init__.py", runtime / "examples/__init__.py")
@@ -56,14 +56,24 @@ def main():
     recipe["loop"]["stage_overrides"]["optimize"]["timeout"] = args.optimize_seconds + 160
     recipe_path.write_text(yaml.safe_dump(recipe, sort_keys=False))
     args.export.mkdir(parents=True, exist_ok=True)
-    plan = dict(model=model, rounds=args.rounds, agents=4, worker_calls_max=4 * args.rounds,
-                formal_matches_max=20 * args.rounds,
-                showcase_matches_max=(args.rounds + 1) if recipe["orchestrator"]["config"].get("showcase") else 0,
-                optimize_seconds=args.optimize_seconds, max_tokens=None,
-                max_turns=None, cpus_training="CPU PyTorch", persistent_sessions=False,
-                isolation="private-role-view+UID+Landlock", history="per-role readonly files",
-                directions=dict(hunter="rules", collector="neural-training", guardian="search", tactician="expected-return"),
-                recipe_sha256=hashlib.sha256(recipe_path.read_bytes()).hexdigest(), status="preflight")
+    plan = dict(
+        model=model,
+        rounds=args.rounds,
+        agents=4,
+        worker_calls_max=4 * args.rounds,
+        formal_matches_max=20 * args.rounds,
+        showcase_matches_max=(args.rounds + 1) if recipe["orchestrator"]["config"].get("showcase") else 0,
+        optimize_seconds=args.optimize_seconds,
+        max_tokens=None,
+        max_turns=None,
+        cpus_training="CPU PyTorch",
+        persistent_sessions=False,
+        isolation="private-role-view+UID+Landlock",
+        history="per-role readonly files",
+        directions=dict(hunter="rules", collector="neural-training", guardian="search", tactician="expected-return"),
+        recipe_sha256=hashlib.sha256(recipe_path.read_bytes()).hexdigest(),
+        status="preflight",
+    )
     shutil.copyfile(recipe_path, args.export / "recipe.yaml")
     run_dir = args.root / "run"
 

@@ -9,9 +9,19 @@ from pathlib import Path
 
 import yaml
 
+from corsi.adapters.benchmarks.binding import (
+    dataset_provider,
+    experiment_binding,
+    experiment_entry,
+    experiment_name,
+    resolve_input_paths,
+    resolve_reference,
+    resolve_type,
+    verify_dataset_inputs,
+)
 from corsi.adapters.shared.native_options import normalize_native
 from corsi.agents.registry import harness, load_managed_environment
-from corsi.run.profiles import SEARCHQA_BASELINE, legacy_searchqa_path, profile_path
+from corsi.run.profiles import profile_path
 from corsi.substrate.configuration import integer, number
 from corsi.substrate.yaml_config import load_configuration
 
@@ -24,6 +34,13 @@ def _merge(base, override, path=()):
     if path in (("evolution", "modules"), ("agent", "components")):
         return deepcopy(override)
     both_mappings = isinstance(base, dict) and isinstance(override, dict)
+    if both_mappings and path == ("benchmark",):
+        identity_keys = {"use", "module", "name", "variant"}
+        if any(override[key] != base.get(key) for key in identity_keys & override.keys()):
+            identity = {}
+            if set(override) & identity_keys == {"variant"}:
+                identity["use"] = base.get("use")
+            return dict(identity, **deepcopy(override))
     if both_mappings and path == ("evolution",):
         if "strategy" in override and override["strategy"] != base.get("strategy"):
             return deepcopy(override)
@@ -47,26 +64,11 @@ def _merge(base, override, path=()):
 def _config_path(value):
     value = os.fspath(value)
     if not value.startswith("builtin:"):
-        path = Path(value)
-        legacy = legacy_searchqa_path(path)
-        if legacy is None:
-            return path
-        value = f"builtin:searchqa/{legacy}"
+        return Path(value)
     try:
         return profile_path(value.removeprefix("builtin:"))
     except (ValueError, OSError) as exc:
         raise ExperimentError(str(exc)) from exc
-
-
-def _baseline_alias(reference, content):
-    return content is None and (
-        os.fspath(reference) == SEARCHQA_BASELINE
-        or legacy_searchqa_path(Path(reference)) == "baseline.yaml"
-    )
-
-
-def _legacy_searchqa_baseline(value):
-    return dict(effective_experiment_config(value, "evaluate"), name="searchqa-baseline")
 
 
 def _bind_evolution(result, explicit):
@@ -99,7 +101,6 @@ def _bind_evolution(result, explicit):
 
 
 def _read(path, active, sources, *, content=None):
-    baseline_alias = _baseline_alias(path, content)
     try:
         path = _config_path(path).resolve(strict=content is None)
     except OSError as exc:
@@ -119,8 +120,6 @@ def _read(path, active, sources, *, content=None):
     from corsi.compatibility import experiment as canonical_experiment
 
     value = canonical_experiment(value)
-    if baseline_alias:
-        value = _legacy_searchqa_baseline(value)
     parent = value.pop("extends", None)
     inherited = {}
     if parent is not None:
@@ -189,8 +188,6 @@ def _read(path, active, sources, *, content=None):
         result["loop"]["budget"]["price_file"] = str((path.parent / budget["price_file"]).resolve())
     benchmark = result.get("benchmark")
     if isinstance(benchmark, dict):
-        from corsi.adapters.benchmarks.registry import resolve_input_paths
-
         resolve_input_paths(benchmark, path.parent)
     return result
 
@@ -287,13 +284,11 @@ def load_experiment(path, *, content=None):
         _keys(policy, allowed, "evolution")
     from corsi.run.experiment_composition import _reference
 
-    sources = [source]
-    value = _paths(value, owner, sources)
-    if _baseline_alias(path, content):
-        value = _legacy_searchqa_baseline(value)
-    if value.get("transfer_from") is not None:
-        value["transfer_from"] = str(_reference(value["transfer_from"], owner))
     try:
+        sources = [source]
+        value = _paths(value, owner, sources)
+        if value.get("transfer_from") is not None:
+            value["transfer_from"] = str(_reference(value["transfer_from"], owner))
         return _validate_config(value, owner, sources)
     except ExperimentError:
         raise
@@ -339,8 +334,24 @@ def _require_active_data_source(benchmark):
     if benchmark.get("source") in ("flashrsi_fixed_v1", "flashrsi_prepared_v1"):
         raise ExperimentError(
             "Historical QA data source retired. Use the original CO-RSI version for the "
-            "old experiment, or prepare your own files with benchmark.source: local."
+            "old experiment, or prepare your own files with benchmark.config.source: local."
         )
+
+
+def _benchmark_config(reference, base_dir):
+    entry = experiment_entry(reference)
+    config = reference.setdefault("config", {})
+    _require_active_data_source(config)
+    provider = entry.dataset_provider() if entry is not None else None
+    validate_sampling = getattr(provider, "validate_sampling", None)
+    if validate_sampling is None or not validate_sampling(config):
+        binding = resolve_reference(reference)
+        definition = resolve_type(binding)
+        normalized = definition.resolve_config(binding["config"], base_dir=base_dir)
+        if entry is not None and "source" in config:
+            normalized["source"] = config["source"]
+        reference["config"] = config = normalized
+    return entry, config
 
 
 def _validate_config(value, path, sources):
@@ -375,7 +386,7 @@ def _validate_config(value, path, sources):
     single_file = version == 3
     if not isinstance(value.get("name"), str) or not value["name"].strip():
         raise ExperimentError("Experiment name is required")
-    agent, benchmark = value.get("agent"), value.get("benchmark")
+    agent, benchmark_ref = value.get("agent"), value.get("benchmark")
     _keys(agent, ("backend", "environment", "resources", "target", "worker", "components"), "agent")
     orchestrator = value.get("orchestrator")
     selected = harness(agent.get("backend"))
@@ -416,54 +427,29 @@ def _validate_config(value, path, sources):
                 "Custom components require the isolated liteagent evolution profile"
             )
         agent["components"] = declarations
-    _require_active_data_source(benchmark)
-    _keys(
-        benchmark,
-        (
-            "name",
-            "source",
-            "counts",
-            "seed",
-            "scoring",
-            "options",
-        ),
-        "benchmark",
-    )
-    from corsi.adapters.benchmarks.registry import benchmark as registered_benchmark
-
-    registered = registered_benchmark(benchmark.get("name"))
-    registered.validate(benchmark)
+    entry, benchmark = _benchmark_config(benchmark_ref, Path(path).resolve().parent)
+    provider = entry.dataset_provider() if entry is not None else None
+    task_kind = entry.task_kind if entry is not None else None
+    if task_kind is None:
+        task_kind = getattr(resolve_type(experiment_binding(benchmark_ref)), "task_kind", None)
     evaluation_only = (value.get("loop") or {}).get("max_attempts") == 0
     from corsi.adapters.benchmarks.pinned_data import full_pool
 
-    counts = benchmark.get("counts")
+    counts = benchmark.get("counts", dict(train=0, val=0, test=0))
     policy = value.get("evolution")
     strategy = policy.get("strategy") if isinstance(policy, dict) else None
-    local_train_search = benchmark.get("source") == "local" and strategy == "opro"
-    if benchmark.get("source") == "local":
-        splits = benchmark["options"]["splits"].keys()
-        if local_train_search:
-            if not evaluation_only and "train" not in splits:
-                raise ExperimentError("Local QA OPRO requires a Train file")
-        elif (not evaluation_only or "train" in splits) and not {"train", "val"} <= splits:
-            raise ExperimentError("Local QA evolution requires Train and Validation files")
-    else:
-        minimum = 0 if benchmark["name"] == "hello_world" else 1
-        if full_pool(counts):
-            if not registered.supports_full_pool:
-                raise ExperimentError("This benchmark does not support full-pool sampling")
-        else:
-            count_error = "Benchmark counts must be three positive integers or all for every split"
-            if not isinstance(counts, dict) or set(counts) != {"train", "val", "test"}:
-                raise ExperimentError(count_error)
-            invalid_counts = any(type(n) is not int or n < minimum for n in counts.values())
-            if invalid_counts or counts["test"] < 1:
-                raise ExperimentError(count_error)
-        if type(benchmark.get("seed")) is not int:
-            raise ExperimentError("Benchmark seed must be an integer")
+    validate_splits = getattr(provider, "validate_run_splits", None)
+    train_only_search = validate_splits(
+        benchmark, evaluation_only=evaluation_only, strategy=strategy,
+    ) if validate_splits is not None else False
+    if not full_pool(counts):
+        valid_counts = isinstance(counts, dict) and set(counts) == {"train", "val", "test"}
+        if not valid_counts or any(type(count) is not int or count < 0 for count in counts.values()):
+            raise ExperimentError(
+                "Benchmark counts must be three nonnegative integers or all for every split"
+            )
     method_operators = None
     if single_file:
-        from corsi.compatibility import normalize_legacy_jiuwen_bindings
         from corsi.orchestration.assembly import configurable_bindings, load
         from corsi.run.native_methods import METHOD_FLOWS
         from corsi.substrate.configuration import ConfigurationError
@@ -477,7 +463,6 @@ def _validate_config(value, path, sources):
             raise ExperimentError("orchestrator.use: conflicts with evolution.strategy")
         if (evaluation_only or strategy in METHOD_FLOWS) and value.get("training") is not None:
             raise ExperimentError("training: expected null for this orchestrator")
-        normalize_legacy_jiuwen_bindings(value)
         configurable_bindings(use, orchestrator.get("operators"))
         options = orchestrator.get("config", {})
         try:
@@ -496,7 +481,7 @@ def _validate_config(value, path, sources):
                 value["loop"].pop(field, None)
         else:
             method_operators = configure(value, sources=sources)
-    if not counts["train"] or (not local_train_search and not counts["val"]):
+    if not counts["train"] or (not train_only_search and not counts["val"]):
         if value.get("loop", {}).get("max_attempts") != 0 or value.get("training") is not None:
             raise ExperimentError(
                 "Evaluation-only datasets require zero evolution and training: null"
@@ -543,13 +528,13 @@ def _validate_config(value, path, sources):
                 ("batch_size", "num_epochs", "seed"),
                 "epoch rollout config; use training instead of sample_size",
             )
-            expected = dict(training, seed=benchmark["seed"])
+            expected = dict(training, seed=benchmark.get("seed", 0))
             if any(expected[key] != val for key, val in rollout["config"].items()):
                 raise ExperimentError("Rollout parameters must match training and benchmark.seed")
         value["orchestrator"]["operators"]["rollout"] = dict(
             module="library.common.operators.rollout.epoch_batch",
             name="EpochBatchSampler",
-            config=dict(training, seed=benchmark["seed"]),
+            config=dict(training, seed=benchmark.get("seed", 0)),
             **({"metering": rollout["metering"]} if "metering" in rollout else {}),
         )
     if agent.get("resources") in ("benchmark-initial", "benchmark-evolution"):
@@ -629,7 +614,7 @@ def _validate_config(value, path, sources):
             raise ExperimentError(
                 "transfer_method requires transfer_resources and a registered evolution method"
             )
-    if registered.task_kind not in selected.task_kinds:
+    if task_kind not in selected.task_kinds:
         raise ExperimentError("Harness does not support this benchmark task kind")
     # Native normalizers reject typos, unsupported options and credential values.
     from corsi.adapters.workers.client import AgentClient
@@ -789,7 +774,7 @@ def _validate_config(value, path, sources):
 
 
 def builtin_experiment(name):
-    return profile_path(f"{name}/baseline.yaml")
+    return profile_path(f"{name}/{name}.yaml")
 
 
 def effective_experiment_config(config, operation):
@@ -810,7 +795,7 @@ def effective_experiment_config(config, operation):
 
 
 def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled=lambda: False):
-    """Compile future inputs without creating directories or loading plugins."""
+    """Compile future inputs by inspecting the selected Benchmark without creating directories."""
     resolved = load_experiment(path) if frozen is None else frozen
     path = _config_path(path)
     from corsi.compatibility import experiment as canonical_experiment
@@ -832,10 +817,11 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
             modules = (config.get("evolution") or {}).get("modules") or {}
             for name, paths in modules.items():
                 modules[name] = [current_source_path(path, backend) for path in paths]
-    _require_active_data_source(benchmark)
+    _require_active_data_source(benchmark["config"])
     selected = harness(agent["backend"])
     native = {}
     from corsi.run.harness import (
+        ACE_REFLECTION_GRADER,
         _recipe,
         container_only_target,
         resource_declaration,
@@ -895,16 +881,37 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
         transfer, prompt = _transfer_prompt(config["transfer_from"])
     else:
         prompt = config["system_prompt"]
-    from corsi.adapters.benchmarks.registry import benchmark as registered_benchmark
-
-    data = registered_benchmark(benchmark["name"])
-    options = data.options(benchmark)
-    definition = data.data_plan(benchmark, cancelled=cancelled)
-    if definition.get("kind") == "qa_splits":
-        options["input_checksums"] = definition["inputs"]
+    provider = dataset_provider(benchmark)
+    planner = getattr(provider, "plan_dataset", None)
+    name = experiment_name(benchmark)
+    sources = resolved["sources"]
+    dataset_source = resolved.get("composition", {}).get("references", {}).get("dataset")
+    source = dataset_source or (sources[0] if sources else {"path": path})
+    dataset_plan = planner(
+        deepcopy(benchmark["config"]),
+        dict(benchmark=name, base_dir=Path(source["path"]).resolve().parent, cancelled=cancelled),
+    ) if callable(planner) else None
+    if dataset_plan is not None:
+        if not isinstance(dataset_plan, dict) or not isinstance(dataset_plan.get("data"), dict):
+            raise ExperimentError("Benchmark dataset plan must declare a data mapping")
+        if dataset_plan.get("generated_resources") and not callable(
+            getattr(provider, "materialize_dataset", None)
+        ):
+            raise ExperimentError("Generated Benchmark resources require materialize_dataset")
+        json.dumps(dataset_plan, allow_nan=False)
+        verify_dataset_inputs(dataset_plan)
+    definition = (
+        {"benchmark": name, **dataset_plan["data"]}
+        if dataset_plan is not None else dict(kind="embedded", benchmark=name, files={})
+    )
+    grading = dict(benchmark=experiment_binding(benchmark))
+    if dataset_plan is not None and "recipe_config" in dataset_plan:
+        grading["benchmark"] = dict(grading["benchmark"], config=dataset_plan["recipe_config"])
     profile = dict(
         explicit_bindings=config["schema_version"] == 3,
-        dataset=options,
+        benchmark=benchmark,
+        dataset_plan=dataset_plan,
+        grading=grading,
         target=agent["target"],
         worker=deepcopy(worker_options) if worker_options is not None else {},
         loop=config["loop"],
@@ -921,7 +928,7 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
         selected,
         native,
         profile,
-        dict(benchmark=data.adapter(options), primary_metric=data.primary_metric),
+        grading,
     )
     recipe["name"] = config["name"]
     generated = [
@@ -931,11 +938,34 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
             kind="directory",
         ),
     ]
-    if definition.get("kind") != "embedded":
+    benchmark_field = "evaluation.benchmark.config."
+    benchmark_reference = recipe["evaluation"]["benchmark"]
+    if (
+        benchmark_reference.get("module"),
+        benchmark_reference.get("name"),
+    ) == ACE_REFLECTION_GRADER:
+        benchmark_field += "benchmark.config."
+    for item in (dataset_plan or {}).get("generated_resources", ()):
+        resource_path = Path(item["path"])
+        if (
+            resource_path.is_absolute()
+            or not resource_path.parts
+            or ".." in resource_path.parts
+        ):
+            raise ExperimentError(
+                "Generated Benchmark resources require a distinct relative input path"
+            )
+        if (
+            resource_path.parts[0] in ("source", "recipe.yaml", "resolved-experiment.yaml",
+                                         "resolved-experiment.json")
+        ):
+            raise ExperimentError(
+                "Generated Benchmark resources require a distinct relative input path"
+            )
         generated.append(dict(
-            field="evaluation.benchmark.config.manifest",
-            path=str(Path(destination).resolve() / "dataset/manifest.json"),
-            kind="file",
+            item,
+            field=benchmark_field + item["field"],
+            path=str(Path(destination).resolve() / resource_path),
         ))
     return dict(
         resolved=resolved,
@@ -1017,7 +1047,7 @@ def prepare_validated_experiment(
 
     config = canonical_experiment(plan["resolved"]["config"])
     resolved, profile = plan["resolved"], plan["profile"]
-    agent, benchmark = config["agent"], config["benchmark"]
+    agent = config["agent"]
     transfer, resource_transfer, prompt = (
         plan["transfer"],
         plan["resource_transfer"],
@@ -1033,15 +1063,14 @@ def prepare_validated_experiment(
         dataset_cache=dataset_cache,
         offline=offline,
         cancelled=cancelled,
-        scenario=benchmark["name"],
         profile=profile,
         container_only=container_only_target(config),
     )
     from corsi.doctor import PreflightError, failed, input_resource_checks
 
     prepared = plan["checked_recipe"]
-    resources = prepared.input_resources
-    actual_config = prepared.config
+    resources = deepcopy(prepared.input_resources)
+    actual_config = deepcopy(prepared.config)
     planned_root = Path(plan["base_dir"])
     actual_root = Path(destination).resolve()
 

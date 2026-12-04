@@ -1,10 +1,8 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline Target example: read a snapshot-owned answer, with no private data."""
 
-from corsi.substrate.snapshot_store import FileRules, SnapshotStore
-
 from corsi.substrate.configuration import fields
+from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 
 
 class MinimalTarget:

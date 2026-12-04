@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """GEPA screening consumes one bound candidate probe and the parent rollout."""
 
@@ -60,11 +59,13 @@ def test_probe_failure_cannot_become_low_gain_rejection(failure):
     probe = Mock()
     child = report("child")
     expected = InvalidEvaluationResult
+    reason = "Invalid Train probe association or coverage"
     if failure == "snapshot":
         # A valid report for the wrong snapshot still violates the association.
         child = report("foreign")
     elif failure == "conditions":
         child["conditions"]["seed"] = 99
+        reason = "Incomparable Train probe conditions"
     elif failure == "split":
         child["split"] = "val"
     elif failure in ("incomplete", "failed"):
@@ -76,12 +77,16 @@ def test_probe_failure_cannot_become_low_gain_rejection(failure):
         if failure == "incomplete":
             child["conditions"]["require_all_graded"] = True
             child["complete"] = False
+        else:
+            reason = "Train probe failed"
     elif failure == "budget":
         expected = BudgetExhausted
-        probe.run.side_effect = BudgetExhausted("budget_exhausted")
+        reason = "budget_exhausted"
+        probe.run.side_effect = BudgetExhausted(reason)
     else:
         expected = RuntimeError
-        probe.run.side_effect = RuntimeError("probe facility unavailable")
+        reason = "probe facility unavailable"
+        probe.run.side_effect = RuntimeError(reason)
     probe.run.return_value = child
     ctx = FilterContext(
         call_id="a",
@@ -93,7 +98,7 @@ def test_probe_failure_cannot_become_low_gain_rejection(failure):
             population=json.dumps(dict(acceptance_criterion="strict_improvement")),
         ),
     )
-    with pytest.raises(expected):
+    with pytest.raises(expected, match=reason):
         GEPAMinibatchGuard().check(
             ScopeView("parent", {}), ScopeView("child", {}), (), report(), ctx
         )

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Small deterministic components for real Lab/Docker acceptance.
 
@@ -14,6 +13,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from corsi.contracts.benchmark import Task, metric, prepared_benchmark
 from corsi.contracts.models import DiagnosisReport, OperatorContext
 from corsi.substrate.configuration import fields
 from corsi.substrate.telemetry.runtime_logging import emit
@@ -142,47 +142,33 @@ class Target:
 
 class Benchmark:
     grader_id, runtime_id = "lab-grader", "lab-runtime"
-    metrics = dict(
-        score=dict(unit="count", direction="maximize", aggregation="mean", zero_is_failure=True)
-    )
-    failure_scores = None
+    metrics = {"score": metric("Score", "Result of the fixture", unit="count",
+                               failure_score=0, format="number")}
     grading_timeout = 5
     retry_safe = True
 
     @classmethod
-    def normalize_config(cls, config, *, base_dir):
+    def resolve_config(cls, config, *, base_dir):
         return fields(config, {})
 
     @classmethod
     def prepare(cls, config, context):
-        return dict(
-            schema_version=1,
+        return prepared_benchmark(
             tasks=[
-                dict(task_id=s, content_id=s, split=s, public_input=dict(input=s))
-                for s in ("train", "val", "test")
+                Task(split, split, split, {"input": split}) for split in ("train", "val", "test")
             ],
             public_artifacts=[],
             private_artifacts=[],
-            conditions=dict(
-                grader_id="lab-grader",
-                runtime_id="lab-runtime",
-                metrics=dict(
-                    score=dict(
-                        unit="count", direction="maximize", aggregation="mean", zero_is_failure=True
-                    )
-                ),
-                failure_scores=None,
-                execution={},
-                grading={},
-            ),
+            grader_id=cls.grader_id,
+            runtime_id=cls.runtime_id,
+            metrics=cls.metrics,
+            execution={},
+            grading={},
         )
 
     @classmethod
-    def from_runtime(cls, config, runtime):
+    def create(cls, prepared, context):
         return cls()
 
-    def grade(self, task, output, *, timeout):
-        return dict(score=output["output"])
-
-    def aggregate(self, scores):
-        return dict(score=sum(item["score"] for item in scores) / len(scores))
+    def grade(self, task, result, *, timeout):
+        return dict(scores={"score": result["payload"]}, artifacts=[])

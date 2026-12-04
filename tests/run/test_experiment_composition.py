@@ -85,9 +85,9 @@ def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, method):
         fixed["composition"]["references"]["method"]
         == sampled["composition"]["references"]["method"]
     )
-    assert left["benchmark"]["source"] == "local"
-    assert right["benchmark"]["source"] == "skillopt2000"
-    assert "options" not in right["benchmark"]
+    assert left["benchmark"]["config"]["source"] == "local"
+    assert right["benchmark"]["config"]["source"] == "skillopt2000"
+    assert "splits" not in right["benchmark"]["config"]
     if method == "component":
         assert left["training"]["batch_size"] == right["training"]["batch_size"] == 20
         assert (left["loop"]["max_attempts"], right["loop"]["max_attempts"]) == (1, 2)
@@ -95,8 +95,8 @@ def test_method_is_shared_by_data_modes_and_counts_are_derived(assets, method):
         assert left["loop"]["max_attempts"] < right["loop"]["max_attempts"]
     elif method == "ace":
         assert left["loop"]["max_attempts"] < right["loop"]["max_attempts"]
-    assert left["benchmark"]["scoring"] == "text_em_f1"
-    assert right["benchmark"]["scoring"] == "skillopt_hard_f1"
+    assert left["benchmark"]["variant"] == "text-em-f1"
+    assert right["benchmark"]["variant"] == "skillopt-hard-f1"
     assert left["evaluation"]["total_timeout"] < right["evaluation"]["total_timeout"]
 
 
@@ -205,7 +205,7 @@ def test_transfer_preserves_budget_and_method_scope_but_uses_zero_search(assets,
     assert config["loop"]["max_attempts"] == 0 and config["training"] is None
     assert config["benchmark"] == target_baseline["config"]["benchmark"]
     assert config["evaluation"] == target_baseline["config"]["evaluation"]
-    assert config["benchmark"]["counts"] == dict(train=2, val=2, test=2)
+    assert config["benchmark"]["config"]["counts"] == dict(train=2, val=2, test=2)
     assert config["transfer_resources"] == resources
     assert config["transfer_from"] == str(archived_path.resolve())
     assert config["agent"]["target"] == source["config"]["agent"]["target"]
@@ -266,7 +266,9 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
             lambda value: value.update(agent=dict(worker={})),
         )
     elif case == "method_data":
-        update(assets / "evolution-policies/component.yaml", lambda value: value.update(benchmark={}))
+        update(
+            assets / "evolution-policies/component.yaml", lambda value: value.update(benchmark={})
+        )
     elif case == "harness_search":
         update(
             assets / "_base/liteagent.yaml",
@@ -283,17 +285,22 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
         update(
             path,
             lambda value: value.update(
-                overrides=dict(benchmark=dict(counts=dict(train=0, gate=16, sealed=32)))
+                overrides=dict(benchmark=dict(config=dict(counts=dict(train=0, val=16, test=32))))
             ),
         )
     elif case == "entry_source":
         update(
-            path, lambda value: value.update(overrides=dict(benchmark=dict(source="skillopt2000")))
+            path, lambda value: value.update(
+                overrides=dict(benchmark=dict(config=dict(source="skillopt2000")))
+            )
         )
     elif case == "transfer_fields":
         update(path, lambda value: value.update(transfer_from="source/run"))
     elif case == "fragment_extends":
-        update(assets / "evolution-policies/component.yaml", lambda value: value.update(extends="other.yaml"))
+        update(
+            assets / "evolution-policies/component.yaml",
+            lambda value: value.update(extends="other.yaml"),
+        )
     elif case == "cycle":
         update(path, lambda value: value.update(method=path.name))
     else:
@@ -306,6 +313,16 @@ def test_invalid_composition_is_rejected_before_any_outputs(assets, case):
     with pytest.raises(ValueError):
         load_experiment(path)
     assert not (assets / "output").exists()
+
+
+def test_harness_variant_conflict_is_rejected_before_scheduling(assets):
+    path = select(assets, source="sampled")
+    update(
+        assets / "datasets/sampled/searchqa.yaml",
+        lambda value: value["benchmark"].update(variant="text-em-f1"),
+    )
+    with pytest.raises(ValueError, match="Harness does not support Benchmark variant"):
+        load_experiment(path)
 
 
 @pytest.mark.parametrize(

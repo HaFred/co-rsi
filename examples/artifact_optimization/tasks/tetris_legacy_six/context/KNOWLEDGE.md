@@ -18,7 +18,7 @@ Failed and rejected attempts remain available as files, while the current policy
 comes from the selected parent. Use `TMPDIR` for private scratch; save trainers,
 weights and concise reports in your own directory. Finish child jobs before delivery.
 
-Test with `python context/probe.py --output <new-directory> --seed 17 --seat 0`.
+Use the native `benchmark_practice` tool for model-driven checks and the Python client from trainers. Exported workspaces support manual `context/probe.py` runs.
 The shared private API returns only your decisions and standing against frozen
 supervisor-side opponents; no spectator frames or opponent sources are supplied.
 Tests are diagnostic; only the formal evaluator and Gate determine promotion.

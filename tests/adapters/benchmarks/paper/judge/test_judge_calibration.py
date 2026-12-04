@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Calibration runners end to end with fake judges on a synthetic review_iclr_bench layout."""
 
@@ -7,12 +6,12 @@ import json
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.judge.calibration import (
+from adapters.benchmarks.paper.judge.calibration import (
     build_iclr_manifest,
     run_pairwise,
     run_rubric,
 )
-from corsi.adapters.benchmarks.paper.judge.calibration.common import (
+from adapters.benchmarks.paper.judge.calibration.common import (
     auc,
     balanced_acc_at_median,
     pearson,

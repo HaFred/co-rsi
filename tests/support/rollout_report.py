@@ -3,9 +3,16 @@
 
 import copy
 
+from corsi.contracts.benchmark import metric
+
 METRICS = {
-    "score": dict(unit="count", direction="maximize", aggregation="mean", zero_is_failure=True),
-    "target_cost": dict(unit="ms", direction="minimize", aggregation="mean", zero_is_failure=True),
+    "score": metric(
+        "Score", "Synthetic task score", unit="count", failure_score=0, format="number"
+    ),
+    "target_cost": metric(
+        "Target cost", "Synthetic execution time", unit="ms", direction="minimize",
+        failure_score=0, format="number",
+    ),
 }
 
 
@@ -33,8 +40,13 @@ def report(snapshot="parent", scores=(1, 0), costs=(2, 2), split="train"):
             seed=0,
             grader="g",
             runtime="r",
+            primary_metric="score",
             metrics=copy.deepcopy(METRICS),
-            failure_scores=dict(score=0, target_cost=0),
+            grading_metering=dict(mode="none", no_model=True),
+            execution_tokens_all_attempts=False,
+            failure_scores={
+                name: definition["failure_score"] for name, definition in METRICS.items()
+            },
             execution_timeout=5,
             grading_timeout=5,
         ),

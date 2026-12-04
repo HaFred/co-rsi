@@ -1,27 +1,30 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Assemble the task with reusable group operators; no independent evolution loop."""
 import asyncio
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import time
+from pathlib import Path
 
 import yaml
+
+from adapters.benchmarks.games.werewolf import benchmark as game_benchmark
 from corsi.substrate.process.supervision import ProcessRun
+
 from .game import LANES
 
 TASK = Path(__file__).parent / 'task'
+CONTEXT = Path(game_benchmark.__file__).parent / 'context'
 
 
 def project(directory):
     """Read only committed framework facts for the existing frontend."""
-    from corsi.substrate.storage.archive import Archive
-    from corsi.substrate.storage.snapshot_store import SnapshotStore, FileRules
     from corsi.kernel.state.journal import Journal
     from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
+    from corsi.substrate.storage.archive import Archive
+    from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
     directory = Path(directory)
     path = directory / 'archive.jsonl'
     if not path.exists():
@@ -122,16 +125,16 @@ def recipe(
             ],
         )
 
-    def ref(name):
-        return dict(module='examples.werewolf_arena.task_adapter', name=name)
     return dict(
         schema_version=1,
         name="werewolf-harness-group",
         target=dict(
             source=str(Path(source).resolve()),
+            context=str(CONTEXT),
             include=["agents/**", "context/**"],
             adapter=dict(
-                ref("Target"),
+                module="corsi.adapters.targets.games.werewolf",
+                name="Target",
                 config=dict(
                     mode=mode,
                     decision_seconds=decision_seconds,
@@ -178,7 +181,7 @@ def recipe(
             ),
         ),
         evaluation=dict(
-            benchmark=dict(ref("Benchmark"), config=dict(cohorts=games // len(LANES))),
+            benchmark=dict(use="werewolf", config=dict(cohorts=games // len(LANES))),
             primary_metric=LANES[0]["id"] + ".balanced_win_rate",
             execution_timeout=game_seconds + 30,
             grading_timeout=15,
@@ -199,7 +202,9 @@ async def evolve(output, *, rounds=10, optimize_seconds=1800, evaluation_games=6
     output.mkdir(parents=True, exist_ok=False)
     source = output / 'task'
     shutil.copytree(TASK, source, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-    runtime_file = source / 'context/runtime.json'
+    context = output / 'context'
+    shutil.copytree(CONTEXT, context, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    runtime_file = context / 'runtime.json'
     runtime = json.loads(runtime_file.read_text(encoding='utf-8'))
     runtime.update(decision_seconds=decision_seconds, game_seconds=game_seconds)
     runtime_file.write_text(json.dumps(runtime, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -213,6 +218,7 @@ async def evolve(output, *, rounds=10, optimize_seconds=1800, evaluation_games=6
         optimizer_workers=optimizer_workers,
         rollout_workers=match_workers,
     )
+    config['target']['context'] = str(context)
     path = output / 'recipe.yaml'
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding='utf-8')
     report = dict(status='running', rounds=[], active=dict(phase='managed_prepare'),

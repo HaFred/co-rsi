@@ -614,6 +614,31 @@ def test_compare_preserves_test_completeness_gate_boundary_and_unknown_usage(lab
         assert [e["id"] for e in row["val_series"]] == ["gate"]
 
 
+def test_compare_uses_archived_metric_declaration_and_preserves_scoring_alias(lab):
+    _, core, root = lab
+    declaration = dict(primary_metric="duration", metrics=dict(duration=dict(
+        label="Elapsed time", unit="s", format="number", direction="minimize",
+    )))
+    for name, score in (("a", 5), ("b", 3)):
+        base = core.local_runs_dir(root) / name
+        run = RecordBuilder(base / "run")
+        run.fact(
+            "evaluation_recorded",
+            evaluation_id="test",
+            purpose="test",
+            metrics=dict(duration=score),
+            metadata=dict(complete=True, coverage=1),
+        )
+        write_json_fixture(base / "report.json", dict(
+            benchmark=declaration,
+            evaluations=[dict(evaluation_id="test", conditions=declaration)],
+        ))
+    compared = core.compare_runs(root, ["a", "b"])["runs"]
+    assert [row["scoring"] for row in compared] == ["duration", "duration"]
+    assert [row["metric_definitions"] for row in compared] == [declaration["metrics"]] * 2
+    assert [row["test"]["duration"] for row in compared] == [5, 3]
+
+
 def test_run_list_uses_committed_events_and_batches_container_inspection(lab, monkeypatch):
     _, core, root = lab
     first = RecordBuilder(core.local_runs_dir(root) / "first/run")
@@ -698,16 +723,14 @@ def test_lab_catalog_import_and_method_configs_use_user_workspace(lab):
             "jiuwenswarm")),
     }
     assert all(row["origin"] == "example" for row in examples)
-    for alias in (
-        "searchqa/baseline.yaml",
-        "builtin:searchqa/baseline.yaml",
-        "examples/searchqa_harness/baseline.yaml",
-    ):
-        assert core.resolve_experiment(root, alias)["config"]["loop"]["max_attempts"] == 0
-        planned = core.start_run(root, dict(run_name="legacy-baseline", experiment=alias))
-        commands = planned["commands"]
-        assert "builtin:searchqa/baseline.yaml" in commands[0]["argv"]
-        assert "evaluate" in commands[-1]["argv"]
+    resolved = core.resolve_experiment(root, "builtin:searchqa/searchqa.yaml")
+    assert resolved["config"]["loop"]["max_attempts"] == 4
+    for retired in ("baseline.yaml", "evolution.yaml"):
+        with pytest.raises(core.LabError, match="无效的内置配置"):
+            core.resolve_experiment(root, f"builtin:searchqa/{retired}")
+    planned = core.start_run(root, dict(run_name="official-evolution", experiment=base))
+    assert f"/opt/corsi/{base}" in planned["commands"][0]["argv"]
+    assert "run" in planned["commands"][-1]["argv"]
 
     new_baseline = core.create_experiment(root, dict(
         base=base, action="preview-yaml", name="new-baseline", training_mode="attempts",
@@ -864,7 +887,7 @@ def test_dataset_candidate_config_is_applied_to_workspace(lab):
     baseline = directory / "baseline.yaml"
     target = stage / baseline
     target.parent.mkdir(parents=True)
-    target.write_text("name: demo\nbenchmark: {name: demo}\n")
+    target.write_text("name: demo\nbenchmark: {module: demo, name: Demo}\n")
     write_json_fixture(job / "baseline.json", {})
     write_json_fixture(
         job / "changes.json", {baseline.as_posix(): hashlib.sha256(target.read_bytes()).hexdigest()}
@@ -887,8 +910,8 @@ def _dataset_import_workspace(root, mapping_fallback):
         skill.parent.mkdir(parents=True)
         skill.write_text("# Fixture skill")
     references = (
-        "src/corsi/adapters/benchmarks/registry.py",
-        "src/corsi/adapters/benchmarks/searchqa/data.py",
+        "adapters/benchmarks/registry.py",
+        "adapters/benchmarks/searchqa/data.py",
         "examples/searchqa_harness/searchqa.yaml",
     )
     for reference in references:
@@ -965,7 +988,7 @@ def test_custom_dataset_import_dispatches_staged_request(
             assert reference in request
             assert (workspace / reference).is_file()
         assert ".agents/skills/corsi-adapter/SKILL.md" in request
-        assert "src/corsi/adapters/benchmarks/custom_fixture/" in request
+        assert "adapters/benchmarks/custom_fixture/" in request
         _, input_heading, input_data = request.partition("\n## 输入数据\n")
         assert input_heading, "WorkSwarm 请求缺少输入数据章节"
         assert json.loads(input_data) == {
@@ -978,8 +1001,9 @@ def test_custom_dataset_import_dispatches_staged_request(
             (workspace / target / "baseline.yaml").write_text(
                 json.dumps(
                     {
-                        "schema_version": 1,
-                        "benchmark": {"name": "custom_fixture"},
+                        "schema_version": 3,
+                        "benchmark": {"module": "adapters.benchmarks.custom_fixture.benchmark",
+                                      "name": "CustomFixture"},
                     }
                 )
             )
@@ -1021,12 +1045,12 @@ def test_custom_dataset_import_dispatches_staged_request(
         assert (target / "baseline.yaml").as_posix() in result["files"]
 
 
-def test_dataset_import_packages_registered_benchmark_and_grades(lab, monkeypatch):
+def test_dataset_import_packages_explicit_benchmark_and_grades(lab, monkeypatch):
     _, core, root = lab
     dataset = load("lab_dataset_test", PLUGIN / "tools/rsi_lab_dataset.py")
     project = PLUGIN.parents[1]
     workspace = root / "checkout"
-    for part in ("src", "examples", "library", "config"):
+    for part in ("src", "examples", "library", "adapters", "config"):
         shutil.copytree(
             project / part, workspace / part, ignore=shutil.ignore_patterns("__pycache__")
         )
@@ -1105,10 +1129,9 @@ def test_dataset_import_packages_registered_benchmark_and_grades(lab, monkeypatc
     assert status["status"] == "review", status.get("error")
     assert dataset.apply(core, workspace, job.name)["status"] == "applied"
 
-    benchmarks = workspace / "src/corsi/adapters/benchmarks"
+    benchmarks = workspace / "adapters/benchmarks"
     assert {p.name for p in (benchmarks / slug).iterdir()} == {
         "__init__.py",
-        "data.py",
         "benchmark.py",
     }
     assert not (benchmarks / f"{slug}.py").exists()
@@ -1120,6 +1143,13 @@ def test_dataset_import_packages_registered_benchmark_and_grades(lab, monkeypatc
     baseline = workspace / relative
     flat = json.loads(baseline.read_text())
     assert flat["schema_version"] == 3 and flat["mode"] == "baseline"
+    assert flat["benchmark"]["module"] == "adapters.benchmarks.fixture_sums.benchmark"
+    assert (workspace / "adapters/benchmarks/registry.py").read_bytes() == (
+        project / "adapters/benchmarks/registry.py"
+    ).read_bytes()
+    assert (workspace / "src/corsi/views/reading.py").read_bytes() == (
+        project / "src/corsi/views/reading.py"
+    ).read_bytes()
     assert not {"extends", "dataset", "method", "harness"} & flat.keys()
     assert not baseline.with_name("dataset.yaml").exists()
 
@@ -1127,36 +1157,34 @@ def test_dataset_import_packages_registered_benchmark_and_grades(lab, monkeypatc
         workspace,
         "-c",
         """
-from importlib import import_module
 from pathlib import Path
 import sys
-from corsi.adapters.benchmarks.registry import benchmark
-from corsi.substrate.evaluation.evaluator import Task
-from corsi.substrate.preparation import PreparationContext
+from corsi.adapters.benchmarks.binding import resolve_type
+from corsi.contracts.benchmark import Task
+from corsi.run.experiment import load_experiment
+from corsi.substrate.preparation import PreparationContext, ScoringContext
 
 root = Path(sys.argv[1])
-entry = benchmark("fixture_sums")
-assert entry.data == "corsi.adapters.benchmarks.fixture_sums.data"
-assert entry.definition()["directory"] == str(Path.cwd() / sys.argv[2] / "data")
-config = entry.adapter({})
-assert config["module"] == "corsi.adapters.benchmarks.fixture_sums.benchmark"
-cls = getattr(import_module(config["module"]), config["name"])
-options = cls.normalize_config(config["config"], base_dir=root / "input")
+config = load_experiment(Path(sys.argv[2]) / "baseline.yaml")["config"]["benchmark"]
+cls = resolve_type(config)
+options = config["config"]
 prepared = cls.prepare(options, PreparationContext(root, "grading", "fixture", None))
-grade = cls.from_runtime(options, dict(prepared, directory=str(root)))
+assert prepared["conditions"]["metrics"]["correct"]["label"] == "Accuracy"
+assert prepared["public_artifacts"] == [] and len(prepared["private_artifacts"]) == 2
+grade = cls.create(prepared, ScoringContext(
+    prepared, options, directory=root, run_id="grading", root_id="fixture",
+))
 assert {row["split"] for row in prepared["tasks"]} == {"train", "val", "test"}
 answers = ["2", "4", "6"]
 for row in prepared["tasks"]:
     task = Task(**row)
     answer = answers[int(task.task_id)]
     assert "expected" not in task.public_input
-    output = dict(task_id=task.task_id, content_id=task.content_id, repetition=task.repetition,
-                  answer=answer, external_usage_complete=True, usage={"total_tokens": 0})
-    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["sco\
-res"]["correct"] == 1
-    output["answer"] = "wrong"
-    assert grade.grade(task, dict(status="completed", output=output), timeout=1)["sco\
-res"]["correct"] == 0
+    output = dict(status="completed", snapshot_id="fixture", task_id=task.task_id,
+                  content_id=task.content_id, repetition=task.repetition, answer=answer,
+                  elapsed=0, payload={}, artifacts=[])
+    assert grade.grade(task, output, timeout=1)["scores"]["correct"] == 1
+    assert grade.grade(task, dict(output, answer="wrong"), timeout=1)["scores"]["correct"] == 0
 """,
         str(root / "prepared"),
         str(Path(relative).parent),
@@ -1264,7 +1292,7 @@ def test_external_resume_requires_a_known_framework_run_entry(lab, monkeypatch, 
 def scope_project(lab):
     api, core, root = lab
     project = PLUGIN.parents[1]
-    for folder in ("src", "experiments", "library", "examples", "tools", "config"):
+    for folder in ("src", "experiments", "library", "adapters", "examples", "tools", "config"):
         shutil.copytree(
             project / folder,
             root / folder,
@@ -1331,11 +1359,12 @@ agent:
   components_file: _scope-components.yaml
   worker: {max_turns: 1}
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts: {train: 2, val: 1, test: 1}
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts: {train: 2, val: 1, test: 1}
 evolution:
   strategy: bounded_patch
   editable_components: [prompt, skill]
@@ -1374,10 +1403,10 @@ evolution:
         folder = root / "experiments" / name
         folder.mkdir(exist_ok=True)
         if name == "nq":
-            for split, filename in benchmark["options"]["splits"].items():
+            for split, filename in benchmark["config"]["splits"].items():
                 source = fragment.parent / filename
                 shutil.copyfile(source, folder / source.name)
-                benchmark["options"]["splits"][split] = str(folder / source.name)
+                benchmark["config"]["splits"][split] = str(folder / source.name)
         value = yaml.safe_load((root / "examples/searchqa_harness/searchqa.yaml").read_text())
         value.update(
             name=f"{name}-baseline",
@@ -1495,6 +1524,8 @@ def test_scope_catalog_does_not_expand_seeds_and_preserves_jiuwen_task_owner(
         rows = {row["path"]: row for row in core.list_experiments(root)}
     for path in templates:
         assert rows[path]["error"] is None, rows[path]
+    assert rows[base]["benchmark"] == "searchqa"
+    assert rows[base]["scoring"] == "skillopt-hard-f1"
     assert len(catalog_requests) == 1
     assert len(catalog_requests[0]) == len(templates)
     assert all(request.get("expand", False) is False for request in catalog_requests[0])
@@ -1729,7 +1760,7 @@ def test_research_ace_uses_its_own_policy_and_launched_config(scope_project, mon
     )
 
     old = "experiments/harness-method-comparison/searchqa/methods/full/ace.yaml"
-    launched = core.start_run(root, {"run_name": "ace-research", "experiment": old})
+    launched = core.start_run(root, {"run_name": "ace-research", "experiment": reference})
     assert launched["experiment"] == reference
     assert f"/opt/corsi/{reference}" in launched["commands"][0]["argv"]
     recipe = _planned_recipe(root, reference)
@@ -1756,7 +1787,7 @@ def test_research_ace_uses_its_own_policy_and_launched_config(scope_project, mon
     reports = core.local_runs_dir(root) / "ace-research/experiment/reports"
     reports.mkdir(parents=True)
     (reports / "experiment.yaml").write_text(
-        yaml.safe_dump(core.resolve_experiment(root, old)["config"])
+        yaml.safe_dump(core.resolve_experiment(root, reference)["config"])
     )
     seed_jobs(
         core,
@@ -2227,13 +2258,21 @@ def test_round_progress_separates_branches_from_loop_budget(lab, flow):
     run.runtime("recipe:identity", dict(config=config))
     for index in range(5):
         if flow == "artifact_group":
-            run.runtime(f"attempt-{index}-group:plan", dict(round=index, orders=[["a", "b", "c", "d"]]))
+            run.runtime(
+                f"attempt-{index}-group:plan", dict(round=index, orders=[["a", "b", "c", "d"]])
+            )
         if flow == "tree_exploration":
             control = f"attempt-{index}-selection"
             run.fact("attempt_started", attempt_id=control, metadata=dict(control=True))
             run.fact("stage_result", attempt_id=control, stage="select", status="completed")
         for slot in range(4 if parallel else 1):
-            suffix = f"-agent-player_{slot}" if flow == "artifact_group" else f"-branch-{slot}" if parallel else ""
+            suffix = (
+                f"-agent-player_{slot}"
+                if flow == "artifact_group"
+                else f"-branch-{slot}"
+                if parallel
+                else ""
+            )
             attempt = f"attempt-{index}{suffix}"
             run.fact("attempt_started", attempt_id=attempt)
             if index < 4:
@@ -2243,7 +2282,11 @@ def test_round_progress_separates_branches_from_loop_budget(lab, flow):
                 run.runtime(f"call:{attempt}:optimize:attempt", dict(attempt_id=attempt))
                 run.runtime(f"{attempt}:optimize:start:0", dict(execution_id=f"worker-{slot}"))
         if index < 4 and parallel:
-            key = f"attempt-{index}-group:finished" if flow == "artifact_group" else f"evolution-round:round-{index}:commit"
+            key = (
+                f"attempt-{index}-group:finished"
+                if flow == "artifact_group"
+                else f"evolution-round:round-{index}:commit"
+            )
             run.runtime(key, dict(round=index, selected="parent"))
     archive = core.records.summary(run.directory, lightweight=True)
     progress = archive["round_progress"]
@@ -2269,7 +2312,13 @@ def test_overview_scores_follow_retained_snapshot_not_last_parallel_result(lab, 
             metadata=dict(complete=True, **metadata))
     run.fact("snapshot_recorded", snapshot=dict(snapshot_id="root"))
     evaluate("baseline", "root", 40)
-    attempt = "attempt-0-agent-one" if flow == "artifact_group" else "attempt-0-branch-0" if flow == "tree_exploration" else "attempt-0"
+    attempt = (
+        "attempt-0-agent-one"
+        if flow == "artifact_group"
+        else "attempt-0-branch-0"
+        if flow == "tree_exploration"
+        else "attempt-0"
+    )
     run.fact("attempt_started", attempt_id=attempt)
     evaluate(attempt + ":candidate-val", "kept", 60)
     def select(snapshot, index):
@@ -2283,9 +2332,22 @@ def test_overview_scores_follow_retained_snapshot_not_last_parallel_result(lab, 
     evaluate("rejected:candidate-val", "rejected", 99)
     evaluate("kept:showcase", "kept", 999)
     evaluate("partial", "kept", 1000, coverage=0.5)
-    monkeypatch.setattr(core, "discover_runs", lambda *a, **k: [dict(name="one", run_root=str(run.directory.parent), run_dir=str(run.directory), status="running")])
+    monkeypatch.setattr(
+        core,
+        "discover_runs",
+        lambda *a, **k: [
+            dict(
+                name="one",
+                run_root=str(run.directory.parent),
+                run_dir=str(run.directory),
+                status="running",
+            )
+        ],
+    )
     monkeypatch.setattr(core, "_overview_config", lambda *a: dict(primary_metric="score"))
-    monkeypatch.setattr(core, "_read_archive", lambda *a: pytest.fail("Overview must not load full detail"))
+    monkeypatch.setattr(
+        core, "_read_archive", lambda *a: pytest.fail("Overview must not load full detail")
+    )
     row = core._build_overview(root, 5)["board"][0]
     assert row["score"] == 60 and row["val"] == dict(score=60)
     assert row["selected_version"] == "kept" and not row["score_pending"]

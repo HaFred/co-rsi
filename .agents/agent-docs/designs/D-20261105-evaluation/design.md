@@ -46,7 +46,7 @@ Benchmark 的当前接入职责、任务准备与评分绑定已由[Benchmark �
 
 ## 任务准备与三分评估
 
-准备过程固定数据来源、成员、顺序、分割及评分协议，将题面与判分资料分开。抽样、全量与固定包具有不同身份；固定包校验预期成员和摘要。QA 的上下文、答案规约和评分细则随基准适配器维护。SearchQA 的文本 EM/F1 与 SkillOpt Hard/F1 保持独立，HotpotQA 只按所选答案评分协议汇总。协议、任务成员、执行条件或 grader 变化时，保留为独立比较条件。Train 提供允许的逐题反馈，Gate 比较父子报告并向普通优化输入投影公开字段，Test 用于最终审计。独立基线或冻结迁移可以走 evaluate，Sealed-only 的真实分割保留为零 Train、零 Gate。 [评分契约](../../specs/S-05-evaluation-engine.md) · [Benchmark 注册](../../../../src/corsi/adapters/benchmarks/registry.py) · [相关设计](../D-20261105-benchmark-integration/design.md)
+准备过程固定数据来源、成员、顺序、分割及评分协议，将题面与判分资料分开。抽样、全量与固定包具有不同身份；固定包校验预期成员和摘要。QA 的上下文、答案规约和评分细则随基准适配器维护。SearchQA 的文本 EM/F1 与 SkillOpt Hard/F1 保持独立，HotpotQA 只按所选答案评分协议汇总。协议、任务成员、执行条件或 grader 变化时，保留为独立比较条件。Train 提供允许的逐题反馈，Gate 比较父子报告并向普通优化输入投影公开字段，Test 用于最终审计。独立基线或冻结迁移可以走 evaluate，Sealed-only 的真实分割保留为零 Train、零 Gate。 [评分契约](../../specs/S-05-evaluation-engine.md) · [Benchmark 注册](../../../../adapters/benchmarks/registry.py) · [相关设计](../D-20261105-benchmark-integration/design.md)
 
 ## 一道题从执行到分数
 

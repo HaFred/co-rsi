@@ -1,3 +1,4 @@
+variant: operator-split
 # Benchmark config for examples/cannbench_operator/grade_project.py. Password stays in the environment.
 dataset_root: /path/to/cann-bench
 operators: [level1/exp]

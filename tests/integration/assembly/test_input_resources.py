@@ -6,8 +6,8 @@ import yaml
 
 from corsi.doctor import diagnose, failed, input_resource_checks
 from corsi.kernel.recipe import RecipeError, load_recipe
-from tests.support.recipe import make_config
 from corsi.substrate.configuration import fields
+from tests.support.recipe import make_config
 from tests.support.recipe_components import Target
 
 
@@ -129,7 +129,7 @@ def test_experiment_checks_real_temporary_outputs(tmp_path, monkeypatch):
     from corsi.run import experiment, harness
 
     final = tmp_path / "input"
-    config = dict(name="test", agent=dict(backend="liteagent"), benchmark=dict(name="aime"))
+    config = dict(name="test", agent=dict(backend="liteagent"), benchmark=dict(use="aime"))
     raw_recipe = dict(name="test")
     checked = ResolvedRecipe(
         dict(target=dict(source=str(final / "source"))),
@@ -191,7 +191,9 @@ def test_experiment_plan_defers_only_generated_paths(tmp_path):
     from corsi.kernel.recipe import normalize_recipe
     from corsi.run.experiment import plan_experiment
 
-    plan = plan_experiment("builtin:searchqa/baseline.yaml", tmp_path / "input")
+    plan = plan_experiment(
+        "builtin:searchqa/searchqa.yaml", tmp_path / "input", operation="evaluate"
+    )
     resolved = normalize_recipe(plan["recipe"], base_dir=plan["base_dir"])
     before = input_resource_checks(
         resolved.config, resolved.input_resources, generated=plan["generated_resources"]

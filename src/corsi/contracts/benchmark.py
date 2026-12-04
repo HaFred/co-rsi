@@ -1,0 +1,253 @@
+"""Task preparation and scoring contracts for Benchmark implementations."""
+
+from copy import deepcopy
+from dataclasses import asdict, dataclass
+from math import isfinite
+from pathlib import Path
+from typing import Literal, NotRequired, Protocol, Self, TypedDict, Unpack
+
+DEFAULT_GRADING_TIMEOUT = 10
+
+
+@dataclass(frozen=True)
+class Task:
+    task_id: str
+    content_id: str
+    split: str
+    public_input: dict
+    repetition: int = 0
+    seed: int | None = None
+
+
+class AdapterError(Exception):
+    """Classify an explicit adapter failure, optionally carrying evidence."""
+
+    def __init__(
+        self, reason, *, retryable=False, fatal=False, cancelled=False, wait=0, facts=None
+    ):
+        super().__init__(reason)
+        self.retryable = retryable
+        self.fatal = fatal
+        self.cancelled = cancelled
+        self.wait = wait
+        self.facts = deepcopy(facts) if facts is not None else {}
+
+
+class ArtifactRef(TypedDict):
+    path: str
+    sha256: str
+
+
+class MetricDefinition(TypedDict):
+    label: str
+    description: str
+    unit: str
+    direction: Literal["maximize", "minimize"]
+    aggregation: Literal["mean", "min", "max"]
+    failure_score: float
+    source: Literal["benchmark", "observed_execution_tokens"]
+    format: NotRequired[Literal["number", "percent", "integer"]]
+    visibility: NotRequired[Literal["summary", "detail"]]
+    zero_is_failure: NotRequired[bool]
+
+
+class GradingMetering(TypedDict):
+    mode: Literal["external", "gateway", "none"]
+    no_model: bool
+
+
+class BenchmarkConditions(TypedDict):
+    grader_id: str
+    runtime_id: str
+    primary_metric: str
+    metrics: dict[str, MetricDefinition]
+    execution: dict
+    grading: dict
+    grading_metering: NotRequired[GradingMetering]
+
+
+class PreparedBenchmark(TypedDict):
+    schema_version: Literal[2]
+    tasks: list[dict]
+    public_artifacts: list[ArtifactRef]
+    private_artifacts: list[ArtifactRef]
+    conditions: BenchmarkConditions
+
+
+class ExecutionResult(TypedDict):
+    snapshot_id: str
+    task_id: str
+    content_id: str
+    repetition: int
+    status: Literal["completed", "failed"]
+    elapsed: float
+    payload: object
+    artifacts: list[ArtifactRef]
+    answer: NotRequired[str]
+
+
+class TaskScore(TypedDict):
+    scores: dict[str, float]
+    artifacts: list[ArtifactRef]
+    public_feedback: NotRequired[dict]
+    token_usage: NotRequired[dict]
+
+
+class BenchmarkPreparationContext(Protocol):
+    run_id: str
+    execution_id: str
+    deadline: float | None
+
+    def write_json(self, path: str, value: object) -> ArtifactRef:
+        ...
+
+    def write_bytes(self, path: str, value: bytes) -> ArtifactRef:
+        ...
+
+
+class BenchmarkContext(Protocol):
+    config: dict
+    directory: Path
+    run_id: str
+    root_id: str
+    dispatch: dict | None
+
+    def read_artifact(self, reference: ArtifactRef) -> bytes:
+        ...
+
+    def write_artifact(self, path: str, value: bytes) -> ArtifactRef:
+        ...
+
+
+class Benchmark(Protocol):
+    def grade(self, task: Task, result: ExecutionResult, *, timeout: float) -> TaskScore:
+        """Score one associated execution. Explicit public feedback must be safe to disclose."""
+        ...
+
+    @classmethod
+    def resolve_config(cls, config: dict, *, base_dir: Path) -> dict:
+        ...
+
+    @classmethod
+    def prepare(cls, config: dict, context: BenchmarkPreparationContext) -> PreparedBenchmark:
+        """Prepare immutable tasks and declare public and private artifacts."""
+        ...
+
+    @classmethod
+    def create(cls, prepared: PreparedBenchmark, context: BenchmarkContext) -> Self:
+        """Create a runtime instance from verified preparation and frozen configuration."""
+        ...
+
+
+class _MetricPresentation(TypedDict, total=False):
+    format: str
+
+
+def metric(label, description, *, failure_score, unit="fraction", direction="maximize",
+           aggregation="mean", source="benchmark", visibility="summary", **presentation: Unpack[_MetricPresentation]):
+    display_format = presentation.pop("format", "percent")
+    if presentation:
+        key = next(iter(presentation))
+        raise TypeError(f"metric() got an unexpected keyword argument {key!r}")
+    return dict(label=label, description=description, unit=unit, direction=direction,
+                aggregation=aggregation, failure_score=failure_score, source=source,
+                format=display_format, visibility=visibility)
+
+
+def accuracy(label="Accuracy"):
+    return metric(label, "Fraction of correct answers", failure_score=0)
+
+
+def exact_match():
+    return metric("EM", "Exact match under the declared answer normalization", failure_score=0)
+
+
+def f1():
+    return metric("F1", "Answer token overlap F1", failure_score=0)
+
+
+def observed_tokens():
+    return metric("Observed tokens", "Known input and output tokens", failure_score=0, unit="token",
+                  direction="minimize", source="observed_execution_tokens",
+                  format="number", visibility="detail")
+
+
+def prepared_benchmark(*, tasks, public_artifacts, private_artifacts, grader_id, runtime_id,
+                       metrics, failure_scores=None, execution, grading, primary_metric=None):
+    """Assemble a JSON preparation from tasks and explicit metric declarations."""
+    definitions = {}
+    for name, definition in metrics.items():
+        named = metric(
+            name, name, failure_score=0,
+            format="percent" if definition.get("unit") == "fraction" else "number",
+        )
+        if failure_scores is not None:
+            named["failure_score"] = failure_scores[name]
+        elif "failure_score" not in definition and definition.get("zero_is_failure") is not True:
+            raise ValueError(f"Metric {name} requires an explicit failure_score")
+        definitions[name] = {**named, **definition}
+    return dict(
+        schema_version=2,
+        tasks=[asdict(item) if isinstance(item, Task) else deepcopy(item) for item in tasks],
+        public_artifacts=deepcopy(public_artifacts),
+        private_artifacts=deepcopy(private_artifacts),
+        conditions=dict(
+            grader_id=grader_id,
+            runtime_id=runtime_id,
+            metrics=definitions,
+            primary_metric=primary_metric
+            if primary_metric is not None
+            else next(iter(definitions)),
+            execution=deepcopy(execution),
+            grading=deepcopy(grading),
+        ),
+    )
+
+
+def validate_metrics(metrics: dict[str, MetricDefinition]) -> None:
+    if not isinstance(metrics, dict) or not metrics:
+        raise ValueError("Expected nonempty metric declarations")
+    for name, definition in metrics.items():
+        invalid = f"Invalid metric declaration: {name}"
+        if not isinstance(name, str) or not name.strip() or not isinstance(definition, dict):
+            raise ValueError(invalid)
+        if set(definition) - MetricDefinition.__annotations__.keys():
+            raise ValueError(invalid)
+        if not all(isinstance(definition.get(key), str) and definition[key].strip()
+                   for key in ("unit", "label", "description")):
+            raise ValueError(invalid)
+        failure = definition.get("failure_score")
+        if (
+            definition.get("direction") not in ("minimize", "maximize")
+            or definition.get("aggregation") not in ("mean", "min", "max")
+            or definition.get("source") not in ("benchmark", "observed_execution_tokens")
+        ):
+            raise ValueError(invalid)
+        if (
+            definition.get("format", "number") not in ("number", "percent", "integer")
+            or definition.get("visibility", "detail") not in ("summary", "detail")
+        ):
+            raise ValueError(invalid)
+        zero_is_failure = definition.get("zero_is_failure", False)
+        if zero_is_failure is not True and zero_is_failure is not False:
+            raise ValueError(invalid)
+        if (
+            type(failure) not in (float, int)
+            or not isfinite(failure)
+        ):
+            raise ValueError(invalid)
+
+
+def aggregate_scores(metrics: dict[str, MetricDefinition], scores: list[dict]) -> dict[str, float]:
+    """Aggregate all planned item scores, including explicitly scored failures."""
+    if not scores:
+        return {}
+    result = {}
+    for name, definition in metrics.items():
+        values = [row[name] for row in scores]
+        rule = definition["aggregation"]
+        if rule == "mean":
+            result[name] = sum(values) / len(values)
+        else:
+            result[name] = (min if rule == "min" else max)(values)
+    return result

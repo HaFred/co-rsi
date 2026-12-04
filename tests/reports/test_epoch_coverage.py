@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Complete epoch coverage, deterministic recovery, and YAML compilation."""
 
@@ -14,6 +13,7 @@ def test_report_does_not_claim_coverage_after_early_stop():
     facts = dict(
         status="stopped",
         reason="budget_exhausted",
+        task_counts=config["benchmark"]["config"]["counts"],
         evaluations=[
             dict(evaluation_id="attempt-0:train", split="train", complete=True, planned=8, valid=8)
         ],

@@ -11,7 +11,7 @@ def selected_game(directory, result):
 
 
 def showcase(directory, snapshot):
-    from corsi.adapters.targets.games.showcase import create
+    from corsi.run.game_showcase import create
     from corsi.substrate.evaluation.evaluator import ExecutionUncertain
     try:
         return create(directory, snapshot, reuse=True)

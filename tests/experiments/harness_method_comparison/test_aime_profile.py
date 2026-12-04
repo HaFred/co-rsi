@@ -6,7 +6,7 @@ import json
 import pytest
 import yaml
 
-from corsi.adapters.benchmarks.aime import data as data
+from adapters.benchmarks.aime import data as data
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ def test_formal_profile_is_neutral_and_does_not_put_dataset_into_target(
 
     config = write_experiment_profile(tmp_path / "aime.yaml", "aime")
     document = yaml.safe_load(config.read_text())
-    document["benchmark"]["counts"] = dict(train=2, val=2, test=2)
+    document["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
     config.write_text(yaml.safe_dump(document))
     monkeypatch.setattr(data, "sources", lambda *args, **kwargs: aime_source)
 
@@ -80,7 +80,9 @@ def test_formal_profile_is_neutral_and_does_not_put_dataset_into_target(
     )
     recipe = yaml.safe_load(path.read_text())
     assert recipe["loop"]["max_attempts"] == 3
-    assert recipe["evaluation"]["benchmark"]["name"] == "AIME"
+    assert recipe["evaluation"]["benchmark"] == dict(
+        use="aime", config=dict(manifest="dataset/manifest.json"),
+    )
     assert recipe["scope"]["editable"] == ["prompts/system.md"]
     assert not (path.parent / "source/dataset").exists()
     assert (path.parent / "dataset/test.jsonl").exists()

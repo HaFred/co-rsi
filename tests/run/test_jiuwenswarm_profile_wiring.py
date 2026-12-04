@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Frozen C profile identity is enforced across public Target boundaries."""
 
@@ -61,7 +60,7 @@ def test_resume_rejects_drift_in_frozen_profile_resource_bytes(tmp_path, monkeyp
     from corsi.agents.jiuwenswarm.runtime import profile
     from corsi.kernel.recipe import RecipeError
     from corsi.run import experiment_run
-    from corsi.run.experiment import load_experiment
+    from corsi.run.experiment import plan_experiment
     from tests.run.experiment_configurations import write_config
 
     config = write_config(
@@ -75,8 +74,9 @@ def test_resume_rejects_drift_in_frozen_profile_resource_bytes(tmp_path, monkeyp
         "corsi.run.experiment.load_managed_environment",
         lambda *args: dict(source_dir=str(tmp_path), python_executable=sys.executable),
     )
-    resolved = load_experiment(config)
-    run = experiment_run._initialize(tmp_path / "experiment", config, plan={"resolved": resolved})
+    root = tmp_path / "experiment"
+    plan = plan_experiment(config, root / "input")
+    run = experiment_run._initialize(root, config, plan=plan)
     report = run / "reports/experiment.yaml"
     frozen = report.read_bytes()
 

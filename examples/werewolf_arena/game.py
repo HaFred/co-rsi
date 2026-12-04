@@ -1,6 +1,7 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Compatibility import for the task-owned game."""
 import sys
-from .task.context.game import game as implementation
+
+from adapters.benchmarks.games.werewolf.context.game import game as implementation
+
 sys.modules[__name__] = implementation

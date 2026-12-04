@@ -96,7 +96,7 @@ Pi 和 DSH 的 Node 构建端先在私有环境的 `artifact-identities/` 写入
 
 ## Harness 公共注册与资源交接
 
-agents/registry 显式登记资源声明、种子准备、任务执行器、可选 Worker、环境/资源检查、配置 normalizer 与 task_kinds；benchmarks/registry 登记固定来源、数据入口参数、grader、协议、默认 YAML 与 task_kind。工厂、配置校验、CLI 和正式准备共享登记，不增加动态插件发现或第二套循环。不兼容任务类型在下载或模型执行前拒绝。当前共享桥处理文本 Prompt；非文本任务需另行实现所需 Target/环境契约，登记本身不代表组合验收。
+agents/registry 显式登记资源声明、种子准备、任务执行器、可选 Worker、环境/资源检查、配置 normalizer 与 task_kinds；`adapters/benchmarks/registry.py` 登记正式 Benchmark 名称、variant、实现、数据提供者与 task_kind。来源、参数与评分协议由具体实现维护。工厂、配置校验、CLI 和正式准备共享登记，不增加动态插件发现或第二套循环。不兼容任务类型在下载或模型执行前拒绝。当前共享桥处理文本 Prompt；非文本任务需另行实现所需 Target/环境契约，登记本身不代表组合验收。
 
 ### 三种资源文件
 
@@ -233,11 +233,11 @@ Worker 调用组的退出确认、父进程退出及 Windows Job 清理遵循 [S
 
 Jiuwen无工具ask经Worker loopback网关调用；成功、失败、取消均先停止新派发并有限回收在途账单，再从可信audit交接agent_usage，取消结果附在CancelledError.agent_result。临时审计释放后迟到线程不能再改账单，也不得在关闭后重新连接派发。已知计数保留，未结算标unknown，不回退原生summary；外层强制终止仍按既有started凭据记录未知。
 
-## 4. 合成 Benchmark 与 Gate
+## 4. 合成测试组件与 Gate
 
-`HarnessSmoke` 实现正式 BenchmarkAdapter 的 normalize_config、prepare、from_runtime、grade、aggregate。Train/Validation JSONL 必填，Test 默认 null。配置路径按 Recipe 基准解析，准备阶段固定任务身份，拒绝跨划分重复 task_id、group 或公开内容。
+`tests/support/benchmarks/reference_answer.py` 提供合成测试 Benchmark，使用 `module/name` 引用。仓外测试单独交付模块。Train/Validation JSONL 必填，Test 默认 null。配置路径按 Recipe 基准解析，准备阶段固定任务身份，拒绝跨划分重复 task_id、group 或公开内容。
 
-Task.public_input 只含 prompt。expected、grading 和任务身份存为声明的 private artifact；运行身份纳入任务及答案产物摘要。grade 每次检查答案摘要、任务内容和划分身份、输出任务与 repetition、执行状态和外部用量。已恢复超时的评分条件见本规约的可信网关条款。exact 判分忽略答案首尾空白；json 拒绝重复键和非有限数，再按 JSON 规范化比较。correct 与 tokens 分别按均值汇总；明确失败分为零，但严格执行条件使设施失败报告不能作为完整评测使用。
+Task.public_input 只含 prompt。expected、grading 和任务身份存为声明的 private artifact，运行身份纳入任务及答案产物摘要。评分器核对私有答案和任务身份，并使用框架验证过的回答。Target 与评估框架校验执行完成、回执归属和外部用量，受信网关的恢复例外见本规约的可信网关条款。exact 判分忽略答案首尾空白，json 拒绝重复键和非有限数再比较。框架按声明汇总 correct 与已观察 tokens，失败分为零，严格执行条件使设施失败报告不能作为完整评测使用。
 
 AgentGate 默认要求质量严格提高、原已答对任务保留率为 1、候选 Target Token 均值不超过父本的 2 倍。正式 Recipe 使用 YAML 中的显式 Gate 配置，内部合成回归使用固定夹具参数。Token 比例不是费用估算或成本节省证明；价格未知与 Token 用量未知分开表达。
 

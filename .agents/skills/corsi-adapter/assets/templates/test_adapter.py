@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Exercise these template assets through public preparation/evaluation."""
 
@@ -44,18 +43,18 @@ def test_offline_public_contract(tmp_path, monkeypatch):
 
 
 def test_invalid_config_and_permissions(tmp_path):
-    from corsi.frozen.models import ScopeSpec
-    from corsi.substrate.scope_guard import ScopeGuard
     from target_min import MinimalTarget
 
+    from corsi.contracts.models import ScopeSpec
     from corsi.substrate.configuration import ConfigurationError
+    from corsi.substrate.storage.scope_guard import ScopeGuard
 
     with pytest.raises(ConfigurationError):
         MinimalTarget.normalize_config({"unexpected": True}, base_dir=tmp_path)
     from corsi.kernel.recipe import RecipeError, normalize_recipe
 
     config = yaml.safe_load((Path(__file__).parent / "recipe_min.yaml").read_text())
-    config["operators"].pop("gate")
+    config["orchestrator"]["operators"].pop("gate")
     with pytest.raises(RecipeError):
         normalize_recipe(config, base_dir=tmp_path)
     with pytest.raises(TimeoutError):

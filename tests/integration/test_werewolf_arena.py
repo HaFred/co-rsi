@@ -157,7 +157,14 @@ class ArenaTests(unittest.TestCase):
                     await asyncio.Event().wait()
                 finally:
                     cleaned.append(obs['seat'])
-            with tempfile.TemporaryDirectory() as tmp, patch.object(Player, 'decide', decide):
+            from adapters.benchmarks.games.werewolf.context.game.players import (
+                Player as RuntimePlayer,
+            )
+
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch.object(RuntimePlayer, "decide", decide),
+            ):
                 with self.assertRaises(ExecutionUncertain):
                     await play(schedule(3, 6)[0], work=Path(tmp), mode='native')
                 self.assertEqual(len(active), 2)
@@ -247,8 +254,11 @@ class ArenaTests(unittest.TestCase):
                 return dict(game.record(), plan_index=plan['index'], mode='preview')
             finally:
                 in_flight[0] -= 1
-        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf'
-        '_arena.arena.play', match):
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("examples.werewolf_arena.arena.play", match),
+        ):
             records, scores = asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p
                 in LANES},
                 Path(tmp), workers=3))
@@ -268,8 +278,11 @@ class ArenaTests(unittest.TestCase):
                 await asyncio.sleep(10)
             finally:
                 in_flight.remove(plan['index'])
-        with tempfile.TemporaryDirectory() as tmp, patch('examples.werewolf'
-        '_arena.arena.play', match):
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("examples.werewolf_arena.arena.play", match),
+        ):
             with self.assertRaisesRegex(RuntimeError, 'fixture infrastructure failure'):
                 asyncio.run(evaluate(schedule(42, 6), {p['id']: baseline(p) for p in LANES},
                     Path(tmp), workers=3))
@@ -323,13 +336,13 @@ vation,memory}) { return {observation,memory,guidance:"测试候选证据整理"
 export function finish({answer}) { return {action:{speech:"候选后处理发言"},memory:answer.memory}; }
 ''')
             with (tempfile.TemporaryDirectory() as tmp,
-                patch('examples.werewolf_arena.task.context'
+                patch('adapters.benchmarks.games.werewolf.context'
                 '.game.conversation.Conversation', fake_conversation(model))
             ):
                 game = Game(7, roles=ROLES)
                 game.phase, game.queue = 'speech', [4]
                 a = Player(LANES[0], candidate, mode='native', work=Path(tmp) / 'a')
-                b = Player(LANES[4], mode='native', work=Path(tmp) / 'b')
+                b = Player(LANES[4], baseline(LANES[4]), mode='native', work=Path(tmp) / 'b')
                 action, _, fault = await a.decide(game.observation(4), 10)
                 self.assertIsNone(fault)
                 self.assertEqual(action['speech'], '候选后处理发言')
@@ -352,7 +365,7 @@ export function finish({answer}) { return {action:{speech:"候选后处理发言
                     'backend': backend, 'status': 'finished', 'error': None,
                     'usage': {'unknown': True}}
             with (tempfile.TemporaryDirectory() as tmp,
-                patch('examples.werewolf_arena.task.context'
+                patch('adapters.benchmarks.games.werewolf.context'
                 '.game.conversation.Conversation', fake_conversation(model))
             ):
                 record = await play(schedule(42, 6)[0], mode='native', work=Path(tmp), max_days=1)
@@ -421,10 +434,10 @@ export function finish({answer}) { return {action:{speech:"候选后处理发言
             async def uncertain(*args):
                 raise ExecutionUncertain('Owned process cleanup unconfirmed')
             with (tempfile.TemporaryDirectory() as tmp,
-                patch('examples.werewolf_arena.task.context.game.conversation.Conversation',
+                patch('adapters.benchmarks.games.werewolf.context.game.conversation.Conversation',
                     fake_conversation(uncertain))
             ):
-                player = Player(LANES[0], mode='native', work=Path(tmp))
+                player = Player(LANES[0], baseline(LANES[0]), mode='native', work=Path(tmp))
                 game = Game(7, roles=ROLES)
                 with self.assertRaises(ExecutionUncertain):
                     await player.decide(game.observation(0), 10)

@@ -1,10 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Aggregate external calls, bound attribution and interrupted-call recovery."""
 
 import asyncio
 import hashlib
+import os
+import sys
 from dataclasses import asdict
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -15,12 +17,9 @@ from corsi.kernel.execution.supervisor import ProcessExecutor, publish
 from corsi.kernel.execution.worker_model import collect_usage
 from corsi.substrate.metering.external_agent_meter import BoundExternalAgent
 from corsi.substrate.metering.llm_meter import CallContext, UsageMeter, UsageRecorder
+from corsi.substrate.process.supervision import ProcessRun
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
-import os
-import sys
-from pathlib import Path
-from corsi.substrate.process.supervision import ProcessRun
 
 
 def configuration():
@@ -125,7 +124,7 @@ def test_supervised_hard_timeout_keeps_unknown_worker_receipt(tmp_path):
 
 
 def test_required_target_failure_records_unknown_usage():
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from tests.support.evaluation import run, setup
 
     evaluator, target, _, _ = setup()
@@ -198,8 +197,11 @@ class ProcessAgent(HangingAgent):
         self.pid_file = pid_file
 
     async def invoke(self, **kwargs):
-        code = ("import os,time,pathlib; pathlib.Path(__import__('sys').argv[1]).write_text(str(os.getpid())); "
-            "time.sleep(60)")
+        code = (
+            "import os,time,pathlib; "
+            "pathlib.Path(__import__('sys').argv[1]).write_text(str(os.getpid())); "
+            "time.sleep(60)"
+        )
         await ProcessRun().execute(
             [sys.executable, "-c", code, self.pid_file],
             b"",

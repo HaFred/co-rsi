@@ -1,12 +1,11 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Stage a Worker workspace and supervise source delivery."""
 
+import hashlib
 import os
 import stat
 import tempfile
 import uuid
-import hashlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +14,6 @@ from corsi.adapters.workers.agentic import cli as agentic_cli
 from corsi.contracts.models import validate_relative_path
 from corsi.contracts.validation import InvalidOperatorOutput
 from corsi.substrate.telemetry.log_redaction import redact_text, secrets_from
-
 
 _SHARED = {}
 
@@ -61,6 +59,51 @@ def scan(root, max_bytes, shared=None):
                 if total > max_bytes:
                     raise InvalidOperatorOutput("Agent product exceeds max_product_bytes")
                 files[relative] = path.read_bytes()
+    return files
+
+
+def scan_live(root, max_bytes):
+    """Snapshot a live POSIX workspace while refusing redirected file opens."""
+    shared = _SHARED.get(str(root), {})
+    files = {}
+    remaining = max_bytes
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    root_fd = os.open(root, flags, mode=0o600)
+    try:
+        for folder, dirs, names, descriptor in os.fwalk(".", dir_fd=root_fd):
+            for name in dirs:
+                mode = os.stat(name, dir_fd=descriptor, follow_symlinks=False).st_mode
+                if not stat.S_ISDIR(mode):
+                    raise InvalidOperatorOutput("Agent workspace contains a directory symlink")
+            for name in names:
+                relative = (Path(folder) / name).as_posix()
+                validate_relative_path(relative)
+                info = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+                if stat.S_ISLNK(info.st_mode):
+                    trusted = shared.get(relative)
+                    if trusted is None:
+                        raise InvalidOperatorOutput("Agent workspace contains an untrusted symlink")
+                    target, data = trusted
+                    if (
+                        os.readlink(name, dir_fd=descriptor) != str(target)
+                        or target.read_bytes() != data
+                    ):
+                        raise InvalidOperatorOutput("Shared readonly resource changed")
+                else:
+                    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                    with os.fdopen(os.open(name, flags, dir_fd=descriptor), "rb") as stream:
+                        info = os.fstat(stream.fileno())
+                        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                            raise InvalidOperatorOutput(
+                                "Agent workspace contains a special or hard-linked file"
+                            )
+                        data = stream.read(remaining + 1)
+                remaining -= len(data)
+                if remaining < 0:
+                    raise InvalidOperatorOutput("Agent product exceeds max_product_bytes")
+                files[relative] = data
+    finally:
+        os.close(root_fd)
     return files
 
 
@@ -129,14 +172,33 @@ def execute(
     service,
     prepare_session,
     execute_container,
+    tool_endpoint=None,
 ):
     from corsi.kernel.execution.supervisor import ProcessExecutor
 
     workspace, state = execution.workspace, execution.state
     session_id = str(uuid.uuid4())
-    trusted = service.trusted_directories() if service is not None and hasattr(service, "trusted_directories") else ()
-    command = agentic_cli.launch(config["agent"], workspace, state, execution.prompt_file, session_id,
-                               trusted_dirs=trusted)
+    trusted = (
+        service.trusted_directories()
+        if service is not None and hasattr(service, "trusted_directories")
+        else ()
+    )
+    tool_arguments = ()
+    if tool_endpoint is not None:
+        from corsi.adapters.workers.agentic.benchmark_tools import native_arguments
+
+        tool_arguments = native_arguments(
+            config["agent"], state, tool_endpoint, timeout=config["timeout"]
+        )
+    command = agentic_cli.launch(
+        config["agent"],
+        workspace,
+        state,
+        execution.prompt_file,
+        session_id,
+        trusted_dirs=trusted,
+        tool_arguments=tool_arguments,
+    )
     # Backends may create runtime directories; transfer ownership only
     # after all of them exist, before launching the isolated UID.
     prepare_session(workspace, state, execution.prompt_file, ctx)
@@ -170,10 +232,14 @@ def execute(
     records = []
     locations = [(state, "state/")]
     if config["agent"]["backend"] == "workswarm":
-        locations.append((Path.home() / ".jiuwenswarm/agent/sessions" / session_id, "workswarm-session/"))
+        locations.append(
+            (Path.home() / ".jiuwenswarm/agent/sessions" / session_id, "workswarm-session/")
+        )
     for location, prefix in locations:
         for path in sorted(location.rglob("*")):
-            if path.is_symlink() or any(p.is_symlink() for p in path.parents if p != location.parent):
+            if path.is_symlink() or any(
+                p.is_symlink() for p in path.parents if p != location.parent
+            ):
                 continue
             if path.is_file():
                 with path.open("rb") as stream:

@@ -17,11 +17,11 @@ from corsi.adapters.shared.broker_task import ExperimentClient
 from corsi.substrate.sandbox.docker_api import DockerAPI, DockerError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
-from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
+from tests.integration.sandbox.container_resources import address
 from tests.run.experiment_configurations import write_config
+from tests.support.benchmark_sources import searchqa_source as searchqa_source_fixture
 from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
-from tests.integration.sandbox.container_resources import address
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a prepared Docker image"
@@ -408,15 +408,13 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
     import subprocess
     import sys
 
-    from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
-    from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
-    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
+    from tests.support.synthetic_dataset import install_synthetic_dataset, set_offline_models
     from tools.verify_experiment_pair import verify
 
     dataset = {}
     if real_searchqa:
-        from corsi.adapters.benchmarks.searchqa import data
+        from adapters.benchmarks.searchqa import data
 
         source = data.definition()
         cache = tmp_path / "cache"
@@ -424,15 +422,14 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
         fixture = tmp_path / "fixture-runtime"
         fixture.mkdir()
         (fixture / "sitecustomize.py").write_text(
-            "from corsi.adapters.benchmarks.searchqa import data\n"
+            "from adapters.benchmarks.searchqa import data\n"
             f"data.definition = lambda: {source!r}\n"
         )
         monkeypatch.syspath_prepend(str(fixture))
         dataset["dataset_cache"] = cache
     else:
-        monkeypatch.setitem(BENCHMARKS, "searchqa",
-            SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
-        synthetic_source_plan(monkeypatch)
+        install_synthetic_dataset(monkeypatch, "searchqa")
+        set_offline_models(monkeypatch)
 
     def run_experiment(output, *, evaluate_only=False, config=None, resume=False,
         audit_final=False):
@@ -507,7 +504,7 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(
             response["choices"][0]["message"]["content"] = answer if marker in text else "wrong"
 
     options = dict(
-        benchmark=dict(counts=dict(train=2, gate=1, test=1)),
+        benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))),
         agent=dict(
             target=dict(
                 container_image=image, max_tokens=256, max_turns=1, max_calls=10, timeout=30

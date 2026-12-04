@@ -260,4 +260,6 @@ Lab 启动时保存运行名、配置引用和可控制的执行身份。外部�
 | `B_20261123_1746_rsi-lab-host-integration` | guoyork | yongkang_guo@pku.edu.cn |
 | `B_20261123_1707_rsi-lab-external-run-control` | guoyork | yongkang_guo@pku.edu.cn |
 
+游戏配方可分别声明选手资产根目录 `target.source` 与只读材料根目录 `target.context`。RSI Lab 从选手资产列出可编辑文件，优先从案例源目录的 `context/task.json` 读取角色声明，兼容旧配方的独立只读材料目录，并在生成容器配方时重定位这两个路径。
+
 游戏执行与回放迁移见[S-36](../../specs/S-36-games.md)和[迁移记录](../../notes/N-20261203-games-migration.md)。

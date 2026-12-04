@@ -1,54 +1,47 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Explain deterministic grading without rewriting the authoritative ledger."""
 
 import json
 
-from corsi.views.reading_view import reading_directory, scoped_reading
 from corsi.substrate.storage._archive_storage import read_regular
-from corsi.substrate.storage.archive import Archive
-from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
+from corsi.views.reading_view import reading_directory, scoped_reading
+from corsi.views.reporting import committed_prepared, open_committed_archive
 
 
-def deterministic(binding):
-    from corsi.compatibility import reference
-
-    binding = reference(binding)
-    if (binding.get("module"), binding.get("name")) == (
-        "corsi.adapters.benchmarks.ace_reflection",
-        "ACEReflectionBenchmark",
-    ):
-        return deterministic(binding.get("config", {}).get("benchmark", {}))
-    return (binding.get("module"), binding.get("name")) in {
-        ("corsi.adapters.benchmarks.reference_answer", "ReferenceAnswerBenchmark"),
-        ("corsi.adapters.benchmarks.aime.benchmark", "AIME"),
-        ("corsi.adapters.benchmarks.searchqa.benchmark", "SearchQA"),
-        ("corsi.adapters.benchmarks.searchqa.local", "SearchQA"),
-        ("corsi.adapters.benchmarks.searchqa.local", "SearchQAText"),
-        ("corsi.adapters.benchmarks.searchqa.benchmark", "SearchQAText"),
-        ("corsi.adapters.benchmarks.context_qa.hotpotqa", "HotpotQA"),
-        ("corsi.adapters.benchmarks.hotpotqa.benchmark", "HotpotQA"),
-        ("corsi.adapters.benchmarks.context_qa.nq", "NaturalQuestions"),
-        ("corsi.adapters.benchmarks.nq.benchmark", "NaturalQuestions"),
-        ("corsi.adapters.benchmarks.context_qa.triviaqa", "TriviaQA"),
-        ("corsi.adapters.benchmarks.triviaqa.benchmark", "TriviaQA"),
-        ("corsi.adapters.benchmarks.context_qa.musique", "MuSiQue"),
-        ("corsi.adapters.benchmarks.musique.benchmark", "MuSiQue"),
-        ("corsi.adapters.benchmarks.fixed_dataset.benchmark", "FixedSearchQA"),
-        ("corsi.adapters.benchmarks.fixed_dataset.benchmark", "FixedHotpotQA"),
-        ("corsi.adapters.benchmarks.fixed_dataset.benchmark", "FixedNaturalQuestions"),
-        ("corsi.adapters.benchmarks.fixed_dataset.benchmark", "FixedTriviaQA"),
-        ("corsi.adapters.benchmarks.fixed_dataset.benchmark", "FixedMuSiQue"),
-    }
-
-
-def explain(usage, facts, binding):
+def explain(usage, facts, grading_metering):
+    policy = grading_metering or {}
     selected = []
-    for fact in facts:
-        if not deterministic(binding):
-            continue
-        if fact.get("metering") == "none" and fact.get("context", {}).get("purpose") == "grading_usage":
+    if policy.get("mode") == "none" and policy.get("no_model") is True:
+        grades = [
+            fact for fact in facts if fact.get("context", {}).get("purpose") == "grading_usage"
+        ]
+
+        def scope(fact):
+            context = fact["context"]
+            return (fact.get("scope_id"), context.get("evaluation_id"),
+                    context.get("snapshot_id"), context.get("task_id"))
+
+        detailed = {
+            scope(fact) for fact in grades
+            if fact.get("granularity") == "detail" and fact.get("scope_id") is not None
+        }
+        selected = []
+        for fact in grades:
+            if fact.get("metering") != "none":
+                continue
+            if fact.get("granularity") == "aggregate" and scope(fact) in detailed:
+                continue
             selected.append(fact)
+
+    def incomplete_cost(fact):
+        field = "provider_cost" if usage.get("cost_basis") == "provider" else "estimate"
+        cost = fact.get(field) or {}
+        return (
+            cost.get("amount") is None
+            or cost.get("currency") != usage.get("currency")
+            or not cost.get("complete", True)
+        )
+
     return dict(
         deterministic_grading_records=len(selected),
         incomplete_usage=max(
@@ -59,7 +52,9 @@ def explain(usage, facts, binding):
             usage.get("unknown_call_counts", 0)
             - sum(f.get("call_count") is None for f in selected),
         ),
-        incomplete_cost=max(0, usage.get("incomplete_cost", 0) - len(selected)),
+        incomplete_cost=max(
+            0, usage.get("incomplete_cost", 0) - sum(incomplete_cost(fact) for fact in selected)
+        ),
     )
 
 
@@ -76,17 +71,13 @@ def committed_facts(archive, sequence):
 
 @scoped_reading
 def interpretation(directory, report):
+    if "usage_context" in report:
+        return report["usage_context"]
     directory = reading_directory(directory, sequence=report.get("sequence"))
-    store = SnapshotStore(directory, FileRules(lambda _: True, "usage reading"), create=False)
-    archive = Archive(
-        directory, report["run_id"], snapshots={report["run_id"]: store}, read_only=True
+    archive = open_committed_archive(directory, run_id=report["run_id"])
+    prepared = committed_prepared(archive)
+    return explain(
+        report["usage"],
+        committed_facts(archive, report.get("sequence")),
+        prepared["conditions"].get("grading_metering") if prepared else None,
     )
-    for row in archive.query(kind="runtime_recorded"):
-        event = row["event"]
-        if event.get("metadata", {}).get("key") == "recipe:identity":
-            identity = json.loads(read_regular(directory, event["artifacts"][0]["path"]))
-            binding = identity["config"]["evaluation"]["benchmark"]
-            return explain(
-                report["usage"], committed_facts(archive, report.get("sequence")), binding
-            )
-    raise ValueError("No committed scoring identity for usage explanation")

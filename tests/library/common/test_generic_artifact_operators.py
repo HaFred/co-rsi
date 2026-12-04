@@ -11,9 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from corsi.contracts.benchmark import Task
 from corsi.contracts.interfaces import DiagnoseContext, OptimizeContext
 from corsi.contracts.models import DiagnosisReport, ScopeView
-from corsi.substrate.evaluation.evaluator import Evaluator, Task
+from corsi.substrate.evaluation.evaluator import Evaluator
 from library.common.operators.diagnose.artifact import ArtifactAgentDiagnoser, ArtifactDiagnoser
 from library.common.operators.optimize.artifact import ArtifactAgent, ArtifactPatch
 from library.common.operators.optimize.artifact_single import (
@@ -22,6 +23,7 @@ from library.common.operators.optimize.artifact_single import (
     ArtifactSingleSession,
 )
 from tests.adapters.workers.continuous_session.session_inputs import config as session_config
+from tests.support.benchmark import evaluation_prepared
 from tests.support.evaluation import Benchmark, Target
 from tests.support.paths import PROJECT
 
@@ -96,7 +98,10 @@ def test_same_diagnosis_patch_and_evaluator_use_task_owned_context(path, knowled
         for data in seen
     )
     benchmark, target, events = Benchmark(), Target(), []
-    evaluator = Evaluator((Task("one", "one", "train", {}),), target, benchmark, events.append)
+    tasks = (Task("one", "one", "train", {}),)
+    evaluator = Evaluator(
+        tasks, target, benchmark, events.append, prepared=evaluation_prepared(benchmark, tasks)
+    )
     result = evaluator.evaluate(
         run_id="run", evaluation_id="eval", snapshot_id="candidate", split="train"
     )
@@ -121,11 +126,11 @@ def test_tetris_resolves_six_directions_and_parent_policy_paths():
 
     root = PROJECT / "examples/artifact_optimization/tasks/tetris_legacy_six"
     files = {}
-    for folder in ("agents", "context"):
-        for path in (root / folder).rglob("*"):
+    for folder in (root / "agents", root / "context"):
+        for path in folder.rglob("*"):
             if path.is_file():
-                files[path.relative_to(root).as_posix()] = path.read_bytes()
-    source = json.loads(files["context/reference/provenance.json"])
+                files[path.relative_to(folder.parent).as_posix()] = path.read_bytes()
+    source = json.loads((root / "context/reference/provenance.json").read_bytes())
     expected = {"expectimax", "monte-carlo", "tactics", "adaptive", "distillation", "self-play"}
     assert json.loads(files["context/task.json"])["num_agents"] == 6
     resolved = roles(files, access=Candidate.access)
@@ -332,7 +337,10 @@ def test_diagnosis_report_is_writable_with_existing_file_only_tools():
     from corsi.agents.liteagent.resources.runtime.workspace import WorkspaceBundle
     from corsi.agents.liteagent.resources.tools.files import attach
     from corsi.contracts.validation import InvalidOperatorOutput
-    from library.common.operators.diagnose.agentic_diagnoser import AgenticDiagnoser, _DiagnosisWorkspace
+    from library.common.operators.diagnose.agentic_diagnoser import (
+        AgenticDiagnoser,
+        _DiagnosisWorkspace,
+    )
 
     parent = ScopeView("parent", {"main.tex": b"unchanged"})
     workspace = _DiagnosisWorkspace(parent)
@@ -368,10 +376,14 @@ def test_diagnosis_report_is_writable_with_existing_file_only_tools():
 @pytest.mark.parametrize("mode", ["distill", "self-play"])
 def test_tetris_training_rejects_missing_feature_rows(mode, tmp_path, monkeypatch):
     pytest.importorskip("torch")
-    arena = (
-        PROJECT
-        / "examples/artifact_optimization/tasks/tetris_legacy_six/context/tools/tetris_arena"
-    )
+    import shutil
+
+    arena = tmp_path / "context/tools/tetris_arena"
+    formal = PROJECT / "adapters/benchmarks/games/tetris/context/tools"
+    case = PROJECT / "examples/artifact_optimization/tasks/tetris_legacy_six/context/tools"
+    shutil.copytree(formal / "tetris_arena", arena)
+    shutil.copytree(formal / "tetris_battle", arena.parent / "tetris_battle")
+    shutil.copytree(case / "tetris_arena", arena, dirs_exist_ok=True)
     monkeypatch.syspath_prepend(str(arena))
     import learning
 

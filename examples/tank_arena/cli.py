@@ -2,24 +2,29 @@
 
 import argparse
 import asyncio
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from pathlib import Path
 import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
+from adapters.benchmarks.games.tank import rules
+from adapters.benchmarks.games.tank.rules import ROLES
 from corsi.substrate.process.supervision import ProcessRun
-from .task_adapter import ROLES
 
 HERE = Path(__file__).resolve().parent
+CONTEXT = Path(rules.__file__).parent / "context"
 
 
 def render(replay, destination):
     data = json.loads(Path(replay).read_text(encoding="utf-8"))
-    template = (HERE / "viewer.html").read_text(encoding="utf-8")
+    template = (CONTEXT / "viewer.html").read_text(encoding="utf-8")
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(template.replace("__REPLAY_DATA__", json.dumps(data).replace("<", "\\u003c")), encoding="utf-8")
+    destination.write_text(
+        template.replace("__REPLAY_DATA__", json.dumps(data).replace("<", "\\u003c")),
+        encoding="utf-8",
+    )
 
 
 def main():
@@ -32,7 +37,9 @@ def main():
     replay = commands.add_parser("render", help="Render an archived replay.json")
     replay.add_argument("replay", type=Path)
     replay.add_argument("--output", type=Path, required=True)
-    serve = commands.add_parser("serve", help="Serve a demo or rendered replay directory on loopback")
+    serve = commands.add_parser(
+        "serve", help="Serve a demo or rendered replay directory on loopback"
+    )
     serve.add_argument("--directory", type=Path, required=True)
     serve.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
@@ -41,7 +48,11 @@ def main():
         print(args.output.resolve())
     elif args.command == "serve":
         from functools import partial
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), partial(SimpleHTTPRequestHandler, directory=str(args.directory.resolve())))
+
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", args.port),
+            partial(SimpleHTTPRequestHandler, directory=str(args.directory.resolve())),
+        )
         print(f"http://127.0.0.1:{server.server_port}/replay.html", flush=True)
         try:
             server.serve_forever()
@@ -52,10 +63,19 @@ def main():
     else:
         args.output.mkdir(parents=True, exist_ok=True)
         task = HERE / "task"
-        request = dict(seed=args.seed, rules=dict(max_ticks=args.max_ticks), output=str(args.output.resolve()),
-                       roster=[dict(id=role, source=(task / f"agents/{role}/policy.js").read_text(encoding="utf-8")) for role in ROLES])
+        request = dict(
+            seed=args.seed,
+            rules=dict(max_ticks=args.max_ticks),
+            output=str(args.output.resolve()),
+            roster=[
+                dict(
+                    id=role, source=(task / f"agents/{role}/policy.js").read_text(encoding="utf-8")
+                )
+                for role in ROLES
+            ],
+        )
         run = ProcessRun()
-        stdout, stderr = asyncio.run(run.execute([sys.executable, str(task / "context/match.py")],
+        stdout, stderr = asyncio.run(run.execute([sys.executable, str(CONTEXT / "match.py")],
             json.dumps(request).encode(), cwd=task, env=dict(os.environ), timeout=180,
             output_limit=1024 * 1024, fail_on_output_limit=True))
         if run.process.returncode or not run.state.get("scope_closed"):

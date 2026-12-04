@@ -2,10 +2,9 @@
 """Published SearchQA full-pool comparison conditions."""
 
 import pytest
-import yaml
+
 from corsi.run.experiment import load_experiment
 from tests.support.paths import PROJECT
-
 
 ROOT = PROJECT / "experiments"
 
@@ -15,7 +14,7 @@ def test_searchqa_full_pool_method_defaults(method):
     config = load_experiment(
         ROOT / "harness-method-comparison" / f"liteagent-searchqa-{method}-full.yaml"
     )["config"]
-    assert config["benchmark"]["counts"] == dict(train="all", val="all", test="all")
+    assert config["benchmark"]["config"]["counts"] == dict(train="all", val="all", test="all")
     assert config["loop"]["max_attempts"] == 3
     assert config["loop"]["budget"]["token_limit"] is None
     if method == "opro":

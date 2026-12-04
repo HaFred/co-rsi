@@ -95,7 +95,7 @@ def test_snapshot_harness_usage_requirement_is_independent(tmp_path, required):
     from types import SimpleNamespace
 
     from corsi.adapters.targets.harness.legacy import SnapshotHarness
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.metering.external_usage import UsageStats
 
     harness = object.__new__(SnapshotHarness)

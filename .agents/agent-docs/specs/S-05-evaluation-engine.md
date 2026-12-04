@@ -12,7 +12,7 @@ files:
 - src/corsi/contracts/evaluation.py
 - src/corsi/kernel/evaluation/managed.py
 - src/corsi/kernel/runtime.py
-- src/corsi/adapters/benchmarks/ace_reflection.py
+- library/algorithms/ace/reflection_grading.py
 - tests/integration/recovery/test_evaluation_resume.py
 ---
 
@@ -30,7 +30,7 @@ Gate 投影追加 usage_complete 布尔值，不暴露私有输出或原始调�
 
 ## 1. 范围与职责
 
-TargetAdapter 负责运行被评估对象，BenchmarkAdapter 负责组织任务、准备任务环境、判分和定义指标汇总规则。Evaluator 固定评估计划，协调执行与判分，校验结果并生成报告。Gate 算子消费完整且可比的正式结果，决定接受或拒绝候选。
+TargetAdapter 负责运行被评估对象，Benchmark 负责组织任务、准备任务环境、判分和定义指标汇总规则。Evaluator 固定评估计划，协调执行与判分，校验结果并生成报告。Gate 算子消费完整且可比的正式结果，决定接受或拒绝候选。
 
 Rollout 算子选择 Train 任务或申请复用已有反馈，底座校验后执行评估或读取有效结果。Rollout 反馈可以来自代码、文档产物或 Harness 执行，不要求包含 Agent 对话轨迹。
 
@@ -61,7 +61,7 @@ Benchmark 定义指标名称、单位、优化方向、汇总规则及失败计�
 
 受管评估由执行器按持久化请求的截止时间实施超时控制。方法返回及终止均确认后，不用包含调用方归档和恢复开销的外围耗时覆盖有效结果；elapsed仍如实记录。非受管适配器继续使用外围限时。真实评分超时仍为不可重试设施失败，结束未确认仍阻断恢复，见[S-10](S-10-managed-execution.md)。
 
-`TargetAdapter.execute(snapshot_id, task, timeout=...)` 返回输出、执行事实及可选用量；`BenchmarkAdapter.grade(task, output, timeout=...)` 返回指标或带证据引用的判分对象，`aggregate(scores)` 汇总指标。`Evaluator.evaluate(...)` 固定计划并调度，`operator_feedback(report)` 产生用途对应的反馈投影。适配器超时、错误分类与停止旧执行的责任随接口生效。
+`TargetAdapter.execute(snapshot_id, task, timeout=...)` 返回输出、执行事实及可选用量；`Benchmark.grade(task, result, *, timeout)` 返回含单题分数及工件引用的 `TaskScore`。框架按准备结果的指标声明执行汇总。`Evaluator.evaluate(...)` 固定计划并调度，`operator_feedback(report)` 产生用途对应的反馈投影。适配器超时、错误分类与停止旧执行的责任随接口生效。
 
 定义入口：[evaluator.py](../../../src/corsi/substrate/evaluation/evaluator.py)、[evaluation_records.py](../../../src/corsi/substrate/evaluation/evaluation_records.py)、[evaluation.py](../../../src/corsi/contracts/evaluation.py)、[evaluation.py](../../../src/corsi/kernel/evaluation/managed.py)。
 
@@ -90,7 +90,9 @@ TargetAdapter 的结果包括任务输出、执行事实和可选过程证据。
 
 执行器负责临时工作区及进程生命周期，快照物化遵循[快照管理规格](S-02-snapshot-management.md)。被判分或正式记录引用的产物必须在临时工作区清理前保存到持久化位置，并关联实际执行的快照和任务。
 
-Benchmark 的判分返回值支持纯指标字典，或包含 `scores` 和 `artifacts` 的对象。后者用 `scores` 保存指标，用 `artifacts` 保存相对运行目录的路径和 SHA-256。判分证据随调用结果持久化，并进入正式评估记录的产物引用；提交正式报告时校验引用的文件及内容摘要。评分恢复复用原结果和引用，证据写入或校验失败时停止提交。判分侧证据留在完整记录中，不通过 Train、Validation 或 Test 反馈交给优化算子。
+评分器接收 `ExecutionResult`。框架从受管调用绑定快照、任务及重复序号，校验回执身份，文本回答使用 `answer`，结构化结果使用 `payload`。原始 Target 回执与账务事实留在执行记录中。可判定的业务失败回执仍交给评分器，取消和设施异常执行失败路径。受信网关内重试成功的答案允许评分，其账务保持不完整。账务先结算，可用预算不足时取消尚未开始的评分调用。
+
+评分器返回 `TaskScore`，包含 `scores` 和 `artifacts`，可选 `public_feedback` 与 `token_usage`。框架从执行回执填充声明为框架来源的分数。已观察 Token 与 Validation 的用量完整性使用账本相同的回执校验，格式错误的回执标为不完整，仍可累计可核对的计数。证据路径和 SHA-256 随调用固定并进入正式评估记录，提交时核对摘要。正式评估事件通过 `metadata.report_path` 明确标识归档中保存的总报告，其余引用可保存二进制或其他格式证据。恢复沿用已保存的执行输入、判分结果和证据。评分证据仅留在完整记录，公开反馈只走明确投影。
 
 ### 3.3 完整性、失败报告与计分
 
@@ -181,7 +183,7 @@ Rollout 算子退出并确认结束后释放其执行额度，后处理中的 Ta
 
 ## 8. ACE 派生题评分
 
-原 S-12 的 ACE 多轮反思评分由 ACE 非零演进的 `ACEReflectionBenchmark` 包装选中的答案评分器。原任务映射存为带摘要的私有引用；原始输入须完全一致。派生只允许 Train 使用固定反思前缀、反思文本和完整原题，保持其他字段不变并核对派生 `content_id`，输出继续绑定任务、内容和 repetition。仅在评分局部副本恢复原题身份。Validation/Test 禁止派生；篡改私有引用、改题、错配输出或越界为 fatal。Worker 无权读取私有映射，旧冻结评分器及既有失败不自动改写。 [实现](../../../src/corsi/adapters/benchmarks/ace_reflection.py) · [相关设计](../designs/D-20261105-evaluation/design.md)
+ACE 非零演进用算法内部的 `ACEReflectionBenchmark` 包装声明支持文本回答的无模型评分器。Recipe 以 `module/name` 绑定该包装，正式 Benchmark 注册表仅提供可独立选择的实现。原任务映射存为带摘要的私有引用，原始输入须完全一致。派生只允许 Train 使用固定反思前缀、反思文本和完整原题，保持其他字段不变。派生题的 `content_id` 接受原数据内容身份或前代派生题面哈希，输出继续绑定任务、内容和 repetition。仅在评分局部副本恢复原题身份。Validation/Test 禁止派生。篡改私有引用、改题、错配输出或越界为 fatal。Worker 无权读取私有映射。 [实现](../../../library/algorithms/ace/reflection_grading.py) · [评估设计](../designs/D-20261105-evaluation/design.md)
 
 ## 通用共享 rollout 调度
 

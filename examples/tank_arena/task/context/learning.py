@@ -4,13 +4,13 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import secrets
 import subprocess
 import time
+from pathlib import Path
 
-from match import run_match
 from engine import RULES_VERSION
+from match import run_match
 
 ROLES = ("hunter", "collector", "guardian", "tactician")
 # This exact extractor is used for both dataset preparation and exported inference.
@@ -25,12 +25,18 @@ function features(o){
   for(const c of '.gsbmw')x.push(Number(t===c));
  }
  const rivals=o.rivals.slice().sort((a,b)=>Math.hypot(a.x-m.x,a.y-m.y)-Math.hypot(b.x-m.x,b.y-m.y));
- for(let i=0;i<3;i++){const r=rivals[i];x.push(...(r?[1,dx(r.x-m.x),dx(r.y-m.y),r.hp/3,r.turret/7]:[0,0,0,0,0]));}
+ for(let i=0;i<3;i++){
+  const r=rivals[i];
+  x.push(...(r?[1,dx(r.x-m.x),dx(r.y-m.y),r.hp/3,r.turret/7]:[0,0,0,0,0]));}
  for(const kind of ['star','repair','ammo']){
-  const p=o.pickups.filter(p=>p[0]===kind).sort((a,b)=>Math.hypot(a[1]-m.x,a[2]-m.y)-Math.hypot(b[1]-m.x,b[2]-m.y))[0];
+  const p=o.pickups.filter(p=>p[0]===kind)
+   .sort((a,b)=>Math.hypot(a[1]-m.x,a[2]-m.y)-Math.hypot(b[1]-m.x,b[2]-m.y))[0];
   x.push(...(p?[1,dx(p[1]-m.x),dx(p[2]-m.y)]:[0,0,0]));
  }
- for(let i=0;i<4;i++){const s=o.shells[i];x.push(...(s?[1,dx(s[0]-m.x),dx(s[1]-m.y),s[2]/7,Number(s[3]===m.seat)]:[0,0,0,0,0]));}
+ for(let i=0;i<4;i++){
+  const s=o.shells[i];
+  x.push(...(s?[1,dx(s[0]-m.x),dx(s[1]-m.y),s[2]/7,Number(s[3]===m.seat)]
+   :[0,0,0,0,0]));}
  return x;
 }
 """
@@ -47,7 +53,11 @@ def write(path, value):
 
 
 def feature_rows(observations):
-    script = FEATURES + "\nlet s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(features))));"
+    script = (
+        FEATURES
+        + "\nlet s='';process.stdin.on('data',c=>s+=c);"
+        "process.stdin.on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(features))));"
+    )
     result = subprocess.run(["node", "-e", script], input=json.dumps(observations),
                             text=True, capture_output=True, timeout=60, check=True)
     return json.loads(result.stdout)
@@ -71,7 +81,9 @@ def collect(args):
         return private_collect(args)
     root = Path(__file__).resolve().parents[1]
     args.output.mkdir(parents=True, exist_ok=False)
-    sources = {role: (root / f"agents/{role}/policy.js").read_text(encoding="utf-8") for role in ROLES}
+    sources = {
+        role: (root / f"agents/{role}/policy.js").read_text(encoding="utf-8") for role in ROLES
+    }
     sources[args.role] = args.policy.read_text(encoding="utf-8")
     seed = args.seed if args.seed is not None else secrets.randbelow(1_000_000_000) + 1_000_000
     rows, episodes = [], []
@@ -80,8 +92,14 @@ def collect(args):
         order = list(ROLES[episode % 4:] + ROLES[:episode % 4])
         seat = order.index(args.role)
         directory = args.output / f"episode-{episode:03d}"
-        result = run_match(dict(seed=seed + episode, rules=dict(max_ticks=args.max_ticks),
-                                output=str(directory), roster=[dict(id=r, source=sources[r]) for r in order]))
+        result = run_match(
+            dict(
+                seed=seed + episode,
+                rules=dict(max_ticks=args.max_ticks),
+                output=str(directory),
+                roster=[dict(id=r, source=sources[r]) for r in order],
+            )
+        )
         terrain, complete, outcome = None, False, None
         for line in (directory / "training.jsonl").read_text(encoding="utf-8").splitlines():
             event = json.loads(line)
@@ -108,13 +126,13 @@ def collect(args):
 
 
 def private_collect(args):
-    from private_probe import practice
+    from corsi.adapters.targets.games.client import practice
     args.output.mkdir(parents=True, exist_ok=False)
     source = args.policy.read_text(encoding="utf-8")
     seed = args.seed if args.seed is not None else secrets.randbelow(1_000_000_000) + 1_000_000
     rows, episodes = [], []
     for episode in range(args.episodes):
-        value = practice(source, seed + episode, episode % 4, args.max_ticks)
+        value = practice(source, seed + episode, episode % 4, args.max_ticks, timeout=120)
         if value["role"] != args.role or value["standing"]["faults"]:
             raise ValueError("Wrong role or faulted teacher in private practice")
         rows.extend(dict(observation=d["observation"], commands=d["action"].get("commands", []))
@@ -123,8 +141,18 @@ def private_collect(args):
         write(path, value)
         episodes.append(dict(seed=value["seed"], seat=value["seat"], standing=value["standing"],
                              trace_sha256=digest(path)))
-    write(args.output / "dataset.json", dict(schema_version=1, rules_version=RULES_VERSION,
-          complete=True, role=args.role, teacher_sha256=digest(args.policy), episodes=episodes, rows=rows))
+    write(
+        args.output / "dataset.json",
+        dict(
+            schema_version=1,
+            rules_version=RULES_VERSION,
+            complete=True,
+            role=args.role,
+            teacher_sha256=digest(args.policy),
+            episodes=episodes,
+            rows=rows,
+        ),
+    )
     print(args.output / "dataset.json", flush=True)
 
 
@@ -134,7 +162,11 @@ def fit(args):
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     data = json.loads(args.data.read_text(encoding="utf-8"))
-    if not data.get("complete") or data.get("rules_version") != RULES_VERSION or not data.get("rows"):
+    if (
+        not data.get("complete")
+        or data.get("rules_version") != RULES_VERSION
+        or not data.get("rows")
+    ):
         raise ValueError("Need a complete compatible dataset")
     args.output.mkdir(parents=True, exist_ok=False)
     rows = data["rows"]
@@ -163,18 +195,43 @@ def fit(args):
             loss.backward()
             optimizer.step()
         losses.append(float(torch.nn.functional.cross_entropy(network(x), y).detach()))
-    weights = {k: p.detach().tolist() for k, p in zip(("w1", "b1", "w2", "b2"), network.parameters(), strict=True)}
+    weights = {
+        k: p.detach().tolist()
+        for k, p in zip(("w1", "b1", "w2", "b2"), network.parameters(), strict=True)
+    }
     export = args.output / "policy.js"
     export.write_text(policy(weights, action_values, args.loadout), encoding="utf-8")
-    write(args.output / "weights.json", dict(features=FEATURES, actions=action_values, weights=weights))
-    delta = sum(float((p.detach() - b).abs().sum()) for p, b in zip(network.parameters(), before, strict=True))
-    write(args.output / "report.json", dict(complete=True, mode="behavior-cloning-example",
-          torch_version=torch.__version__, dataset_sha256=digest(args.data), teacher_sha256=data["teacher_sha256"],
-          checkpoint_sha256=digest(args.checkpoint) if args.checkpoint else None,
-          examples=len(rows), classes=len(actions), features=x.shape[1], hidden=args.hidden,
-          epochs=args.epochs, seed=args.seed, initial_loss=initial, losses=losses,
-          parameter_l1_change=delta, policy_sha256=digest(export), weights_sha256=digest(args.output / "weights.json"),
-          elapsed_seconds=time.monotonic() - started))
+    write(
+        args.output / "weights.json",
+        dict(features=FEATURES, actions=action_values, weights=weights),
+    )
+    delta = sum(
+        float((p.detach() - b).abs().sum())
+        for p, b in zip(network.parameters(), before, strict=True)
+    )
+    write(
+        args.output / "report.json",
+        dict(
+            complete=True,
+            mode="behavior-cloning-example",
+            torch_version=torch.__version__,
+            dataset_sha256=digest(args.data),
+            teacher_sha256=data["teacher_sha256"],
+            checkpoint_sha256=digest(args.checkpoint) if args.checkpoint else None,
+            examples=len(rows),
+            classes=len(actions),
+            features=x.shape[1],
+            hidden=args.hidden,
+            epochs=args.epochs,
+            seed=args.seed,
+            initial_loss=initial,
+            losses=losses,
+            parameter_l1_change=delta,
+            policy_sha256=digest(export),
+            weights_sha256=digest(args.output / "weights.json"),
+            elapsed_seconds=time.monotonic() - started,
+        ),
+    )
     print(args.output / "report.json", flush=True)
 
 
@@ -196,7 +253,9 @@ def main():
     f.add_argument("--batch-size", type=int, default=64)
     f.add_argument("--lr", type=float, default=.003)
     f.add_argument("--seed", type=int, default=1)
-    f.add_argument("--loadout", choices=("shield", "boost", "repair", "cloak", "pierce"), default="boost")
+    f.add_argument(
+        "--loadout", choices=("shield", "boost", "repair", "cloak", "pierce"), default="boost"
+    )
     for p in (c, f):
         p.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

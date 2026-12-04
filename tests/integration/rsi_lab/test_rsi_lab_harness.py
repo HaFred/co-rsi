@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Keep the selected Harness template independent of the mutation CLI."""
 
@@ -16,7 +15,7 @@ def test_harness_template_drives_the_preview_and_run(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("rsi_lab_harness_test", tool)
     core = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(core)
-    for folder in ("src", "experiments", "library", "examples", "tools", "config"):
+    for folder in ("src", "experiments", "library", "adapters", "examples", "tools", "config"):
         shutil.copytree(
             project / folder,
             tmp_path / folder,

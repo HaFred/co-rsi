@@ -1,36 +1,71 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Use generated benchmark splits while exercising real experiment preflight."""
 
-from pathlib import Path
+import hashlib
+import json
 
-from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
+from adapters.benchmarks.registry import BENCHMARKS
+from corsi.adapters.benchmarks.registration import Registration
+
+
+class SyntheticRegistration(Registration):
+    def dataset_provider(self):
+        return self
+
+    def validate_sampling(self, config):
+        return super().dataset_provider().validate_sampling(config)
+
+    def resolve_input_paths(self, config, base_dir):
+        return super().dataset_provider().resolve_input_paths(config, base_dir)
+
+    def binding(self, config):
+        return dict(
+            module="tests.support.benchmarks.reference_answer",
+            name="ReferenceAnswerBenchmark",
+            config={split: f"dataset/{split}.jsonl" for split in ("train", "val", "test")},
+        )
+
+    def plan_dataset(self, config, context):
+        return dict(
+            data=dict(benchmark="synthetic", files={}),
+            counts=config["counts"],
+            generated_resources=[
+                dict(field=split, path=f"dataset/{split}.jsonl", kind="file")
+                for split in ("train", "val", "test")
+            ],
+        )
+
+    def materialize_dataset(self, plan, context):
+        root = context["root"] / "dataset"
+        root.mkdir()
+        checksums = {}
+        for split, count in plan["counts"].items():
+            rows = [
+                dict(
+                    task_id=f"{split}-{index}",
+                    group=f"{split}-family-{index}",
+                    prompt=(
+                        f"{split.upper()}_QUESTION_{index}: "
+                        f"Reply with the required exact format."
+                    ),
+                    expected="42",
+                    grading="exact",
+                )
+                for index in range(count)
+            ]
+            path = root / f"{split}.jsonl"
+            payload = "".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")
+            path.write_bytes(payload)
+            checksums[path.name] = hashlib.sha256(payload).hexdigest()
+        (root / "manifest.json").write_text(json.dumps(dict(sha256=checksums)), encoding="utf-8")
 
 
 def install_synthetic_benchmark(monkeypatch):
     """Use synthetic preparation and declare its actual generated inputs."""
-    from corsi.adapters.benchmarks.registry import BENCHMARKS
-    from corsi.run import experiment
-
-    monkeypatch.setitem(BENCHMARKS, "searchqa", SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
-    original = experiment.plan_experiment
-
-    def planned(*args, **kwargs):
-        plan = original(*args, **kwargs)
-        if plan["resolved"]["config"]["benchmark"]["name"] == "searchqa":
-            # SyntheticBenchmark.prepare generates JSONL directly, without a raw cache.
-            plan["data_plan"] = dict(benchmark="synthetic", files={})
-            plan["generated_resources"] = [plan["generated_resources"][0]] + [
-                dict(
-                    field=f"evaluation.benchmark.config.{split}",
-                    path=str(Path(plan["base_dir"]) / "dataset" / f"{split}.jsonl"),
-                    kind="file",
-                )
-                for split in ("train", "val", "test")
-            ]
-        return plan
-
-    monkeypatch.setattr(experiment, "plan_experiment", planned)
-
+    variants = BENCHMARKS["searchqa"]
+    monkeypatch.setitem(BENCHMARKS, "searchqa", {
+        protocol: SyntheticRegistration(**vars(entry)) for protocol, entry in variants.items()
+    })
 
 
 def synthetic_source_plan(monkeypatch):
@@ -42,14 +77,6 @@ def synthetic_source_plan(monkeypatch):
     def planned(*args, **kwargs):
         plan = original(*args, **kwargs)
         plan["data_plan"] = dict(benchmark="synthetic", cache_key="synthetic", files={})
-        plan["generated_resources"] += [
-            dict(
-                field="evaluation.benchmark.config." + split,
-                path=str(Path(plan["base_dir"]) / "dataset" / (split + ".jsonl")),
-                kind="file",
-            )
-            for split in ("train", "val", "test")
-        ]
         return plan
 
     monkeypatch.setattr(experiment, "plan_experiment", planned)

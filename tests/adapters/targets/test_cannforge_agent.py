@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """CannforgeAgent boundary: seed snapshot, stub project, cannforge invocation."""
 
@@ -7,12 +6,14 @@ import os
 
 import pytest
 
-from corsi.adapters.benchmarks.cannbench.benchmark import CannBenchOperators
+from adapters.benchmarks.cannbench.benchmark import CannBench
 from corsi.adapters.shared.project_bundle import digest
 from corsi.adapters.targets.cannbench.cannforge import CannforgeAgent, _project_directory, _slug
+from corsi.contracts.benchmark import Task
 from corsi.contracts.models import FileState
 from corsi.substrate.configuration import ConfigurationError
-from corsi.substrate.evaluation.evaluator import Task
+from corsi.substrate.evaluation.evaluator import _execution_result
+from corsi.substrate.preparation import ScoringContext
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 
 
@@ -44,12 +45,23 @@ def scene(dataset, tmp_path):
     (seed / "brief.md").write_text("# brief\n保持命令可复现。\n", encoding="utf-8")
     store = SnapshotStore(run_dir, FileRules(lambda path: path == "brief.md", "seed"))
     root = store.save(build_snapshot({"brief.md": FileState((seed / "brief.md").read_bytes())}))
-    benchmark_config = CannBenchOperators.normalize_config(
-        {"dataset_root": str(dataset), "levels": [1], "gate": 1, "mode": "stub"}, base_dir=None
+    benchmark_config = CannBench.resolve_config(
+        {
+            "variant": "operator-split",
+            "dataset_root": str(dataset),
+            "levels": [1],
+            "gate": 1,
+            "mode": "stub",
+        },
+        base_dir=None,
     )
-    prepared = CannBenchOperators.prepare(benchmark_config, None)
-    runtime = dict(directory=str(run_dir), run_id="run-1", conditions=prepared["conditions"])
-    benchmark = CannBenchOperators.from_runtime(benchmark_config, runtime)
+    prepared = CannBench.prepare(benchmark_config, None)
+    benchmark = CannBench.create(
+        prepared, ScoringContext(
+            prepared, benchmark_config, directory=run_dir, run_id="run-1",
+            root_id=root.snapshot_id,
+        )
+    )
     task = Task(**next(item for item in prepared["tasks"] if item["split"] == "val"))
     return dict(
         run_dir=run_dir,
@@ -132,7 +144,7 @@ def test_stub_execution_produces_a_gradable_project(scene, tmp_path):
     evidence = scene["run_dir"] / output["evidence"]["path"]
     assert json.loads(evidence.read_bytes())["agent_mode"] == "stub"
 
-    grade = scene["benchmark"].grade(scene["task"], result, timeout=60)
+    grade = grade_cannforge(scene, target, result)
     assert grade["scores"]["correct"] == 1.0
     assert grade["scores"]["score"] > 0
 
@@ -216,7 +228,7 @@ def test_agent_mode_drives_the_outer_script(scene, tmp_path, dataset):
     output = result["output"]
     assert output["experiment_id"] == "exp-1"
     assert output["slots"][0]["passed"] == ["M0"]
-    assert scene["benchmark"].grade(scene["task"], result, timeout=60)["scores"]["correct"] == 1.0
+    assert grade_cannforge(scene, target, result)["scores"]["correct"] == 1.0
     assert (scene["run_dir"] / output["project"]["path"]).is_file()
 
 
@@ -248,7 +260,14 @@ def test_agent_mode_without_artifacts_reports_failure(scene, tmp_path, dataset):
     result = target.execute(scene["root"].snapshot_id, scene["task"], timeout=120)
     assert result["status"] == "failed"
     assert "no operator directory" in result["output"]["reason"]
-    grade = scene["benchmark"].grade(scene["task"], result, timeout=60)
+    grade = grade_cannforge(scene, target, result)
     assert grade["scores"] == {"correct": 0.0, "score": 0.0}
     evidence = scene["run_dir"] / result["output"]["evidence"]["path"]
     assert evidence.is_file()
+
+
+def grade_cannforge(scene, target, receipt):
+    task = scene["task"]
+    scoring = _execution_result(receipt, task, scene["root"].snapshot_id, target)
+    assert scoring["snapshot_id"] == scene["root"].snapshot_id
+    return scene["benchmark"].grade(task, scoring, timeout=60)

@@ -4,6 +4,7 @@
 import asyncio
 import json
 import os
+import shutil
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,9 @@ import pytest
 
 from corsi.adapters.targets.harness.agent import AgentTarget
 from corsi.adapters.workers.client import AgentClient
+from corsi.agents import node_source
 from corsi.agents.dsh import materialize_benchmark
+from corsi.contracts.benchmark import AdapterError
 from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
 from corsi.substrate.sandbox.payload import decode_files
 from corsi.substrate.storage.snapshot_store import (
@@ -23,9 +26,6 @@ from corsi.substrate.storage.snapshot_store import (
 )
 from tests.support.codex_provider import provider, wire_events
 from tests.support.sandbox_broker import SECRET, service
-import shutil
-from corsi.agents import node_source
-from corsi.substrate.evaluation.evaluator import AdapterError
 
 
 def messages_reply(text=None, *, command=None):
@@ -143,7 +143,7 @@ def test_dsh_fixed_target_reads_each_snapshot_plugin(tmp_path, dsh):
 
 
 def test_dsh_bad_plugin_stops_before_model(tmp_path, dsh):
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
 
     broker, config = dsh
     target, task, (snapshot,) = _target(tmp_path, config, [{
@@ -410,7 +410,9 @@ def check_source_publication_recovery(
         set_gateway(broker, url)
         receipt.unlink()
         artifact.unlink()
-        with pytest.raises(AdapterError, match="Previously published .+ source artifact is missing"):
+        with pytest.raises(
+            AdapterError, match="Previously published .+ source artifact is missing"
+        ):
             restored.execute(snapshot.snapshot_id, task, timeout=90)
         if not (not requests and not receipt.exists() and not artifact.exists()):
             raise AssertionError
@@ -430,6 +432,8 @@ def check_source_publication_recovery(
             raise AssertionError
         if not (outcome["output"]["answer"] == "restored"):
             raise AssertionError
-        identity = next(row for row in outcome["output"]["trace"] if row["type"] == "runtime_identity")
+        identity = next(
+            row for row in outcome["output"]["trace"] if row["type"] == "runtime_identity"
+        )
         if not (identity["artifact"] == descriptor):
             raise AssertionError

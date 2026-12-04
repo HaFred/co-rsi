@@ -12,7 +12,6 @@ import base64
 import difflib
 import hashlib
 import importlib.util
-import inspect
 import json
 import os
 import re
@@ -451,18 +450,7 @@ def _builtin_config(root: Path, name: str) -> Path:
     return root / relative
 
 
-def _config_reference(root: Path, identifier: str) -> str:
-    if identifier == "searchqa/baseline.yaml":
-        return "builtin:" + identifier
-    path = (root / identifier).resolve()
-    before = root / "examples/searchqa_harness/baseline.yaml"
-    if path == before and not before.is_file():
-        return "builtin:searchqa/baseline.yaml"
-    return identifier
-
-
 def _config_path(root: Path, identifier: str) -> Path:
-    identifier = _config_reference(root, identifier)
     if identifier.startswith("builtin:"):
         path = _builtin_config(root, identifier.removeprefix("builtin:"))
     else:
@@ -512,7 +500,7 @@ def resolve_experiment(
     if depth >= 16:
         raise LabError("EXPERIMENT_DEPTH", "实验配置 extends 层级超过 16")
     root = root.resolve()
-    reference = _config_reference(root, rel_path)
+    reference = rel_path
     path = _config_path(root, rel_path)
     if _has_scope_query(root):
         source = reference if reference.startswith("builtin:") else str(path)
@@ -753,7 +741,7 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
             continue
         config = resolved["config"]
         benchmark = config.get("benchmark")
-        if not isinstance(benchmark, dict) or not benchmark.get("name"):
+        if not isinstance(benchmark, dict) or not (benchmark.get("use") or benchmark.get("name")):
             if path == root / PAPER_TEMPLATE:
                 loop = config["loop"]
                 scope = config.get("scope") or config["surface"]
@@ -791,12 +779,12 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
                 "research_group": path.relative_to(root / "experiments").parts[0]
                 if path.is_relative_to(root / "experiments")
                 else None,
-                "benchmark": benchmark.get("name"),
+                "benchmark": benchmark.get("use") or benchmark.get("name"),
                 "optimization_objects": ["harness"],
-                "scoring": benchmark.get("scoring"),
-                "dataset_source": benchmark.get("source"),
-                "counts": benchmark.get("counts")
-                if isinstance(benchmark.get("counts"), dict)
+                "scoring": benchmark.get("variant"),
+                "dataset_source": (benchmark.get("config") or {}).get("source"),
+                "counts": (benchmark.get("config") or {}).get("counts")
+                if isinstance((benchmark.get("config") or {}).get("counts"), dict)
                 else {},
                 "max_attempts": _int_or_none(loop.get("max_attempts")),
                 "token_limit": _int_or_none(budget.get("token_limit")),
@@ -1248,7 +1236,11 @@ def _artifact_method_manifest(root: Path, manifest: dict[str, Any], method: str,
                               recipe: dict[str, Any] | None = None) -> dict[str, Any]:
     result = deepcopy(manifest)
     for key, value in artifact_method(root, method).get("runtime", {}).items():
-        if recipe is not None and key in ("run_paths", "recipe_environment") and isinstance(value, dict):
+        if (
+            recipe is not None
+            and key in ("run_paths", "recipe_environment")
+            and isinstance(value, dict)
+        ):
             active = {}
             for field, setting in value.items():
                 try:
@@ -1264,6 +1256,12 @@ def _artifact_method_manifest(root: Path, manifest: dict[str, Any], method: str,
     return result
 
 
+def _artifact_task_agents(source: Path, context: Path):
+    case_task = source / "context/task.json"
+    task = case_task if case_task.is_file() else context / "task.json"
+    return (_read_json(task) or {}).get("agents", [])
+
+
 def _artifact_recipe(
     path: Path,
     manifest: dict[str, Any],
@@ -1277,10 +1275,15 @@ def _artifact_recipe(
     _reject_yaml_credentials(recipe)
     target, source_key = _artifact_field(recipe, "target.source")
     source = (path.parent / target[source_key]).resolve()
+    context = (path.parent / target.get("context", source / "context")).resolve()
     owning_root = operator_root or runtime
+    if owning_root is not None and (
+        not source.is_relative_to(owning_root) or not context.is_relative_to(owning_root)
+    ):
+        raise LabError("ARTIFACT_RESOURCE", "产物目标和上下文须位于运行时目录内")
     if overrides.get("method"):
         method = artifact_method(owning_root, overrides["method"])
-        agents = (_read_json(source / "context/task.json") or {}).get("agents", [])
+        agents = _artifact_task_agents(source, context)
         if overrides["method"] == "artifact_group" and (
             not isinstance(agents, list) or len(agents) < 2
         ):
@@ -1312,9 +1315,8 @@ def _artifact_recipe(
                 "concurrency", deepcopy(method["loop"]["concurrency"])
             )
         manifest = _artifact_method_manifest(owning_root, manifest, overrides["method"], recipe)
-    if owning_root is not None and not source.is_relative_to(owning_root):
-        raise LabError("ARTIFACT_RESOURCE", "产物目标须位于运行时目录内")
-    for field in dict.fromkeys(("target.source", *manifest.get("relative_paths", []))):
+    roots = ("target.source", "target.context") if "context" in target else ("target.source",)
+    for field in dict.fromkeys((*roots, *manifest.get("relative_paths", []))):
         section, key = _artifact_field(recipe, field)
         resolved = (path.parent / section[key]).resolve()
         if runtime is not None:
@@ -1405,6 +1407,8 @@ def list_artifact_templates(root: Path) -> tuple[list[dict[str, Any]], list[str]
             loop = recipe.get("loop") or {}
             operators = _operator_bindings(recipe)
             target_source = Path(recipe["target"]["source"])
+            task_context = Path(recipe["target"].get("context", target_source / "context"))
+            agents = _artifact_task_agents(target_source, task_context)
             editable_files = (
                 _artifact_editable_files(recipe, target_source)
                 if target_source.is_relative_to(runtime)
@@ -1441,9 +1445,7 @@ def list_artifact_templates(root: Path) -> tuple[list[dict[str, Any]], list[str]
                     "orchestrator_config": recipe.get("orchestrator", {}).get("config", {}),
                     "concurrency": loop.get("concurrency", {}),
                     "runtime_image": manifest.get("runtime_image"),
-                    "task_agents": (_read_json(target_source / "context/task.json") or {}).get(
-                        "agents", []
-                    ),
+                    "task_agents": agents,
                     "method_operators": {
                         method: {
                             stage: _describe_operator(binding)
@@ -1454,12 +1456,7 @@ def list_artifact_templates(root: Path) -> tuple[list[dict[str, Any]], list[str]
                     "method_availability": {
                         "artifact_single": {"available": True},
                         "artifact_group": {
-                            "available": len(
-                                (_read_json(target_source / "context/task.json") or {}).get(
-                                    "agents", []
-                                )
-                            )
-                            >= 2,
+                            "available": len(agents) >= 2,
                             "reason": "需要任务提供多个目标文件、编辑范围及群体评价接口",
                         },
                     },
@@ -2319,7 +2316,11 @@ def _summary_copy_program():
     node = next(node for node in ast.parse(source).body
                 if isinstance(node, ast.FunctionDef) and node.name == "summary_runtime_key")
     predicate = ast.get_source_segment(source, node)
-    return "import sys,json,tarfile\nfrom pathlib import Path\n" + predicate + "\n" + r"""
+    return (
+        "import sys,json,tarfile\nfrom pathlib import Path\n"
+        + predicate
+        + "\n"
+        + r"""
 r = Path(sys.argv[1])
 selected = None
 names = {'archive.jsonl', 'run-format.json', 'logs/native-usage.json', 'logs/runtime.log'}
@@ -2330,15 +2331,19 @@ for line in (r/'archive.jsonl').open():
    selected=(row.get('snapshot') or {}).get('snapshot_id')
   if row['kind']=='version_promoted':
    selected=(row.get('snapshot') or {}).get('snapshot_id') or selected
-  if row['kind']=='runtime_recorded' and (key=='run:finished' or key.endswith('-group:finished') or (key.startswith('evolution-round:') and key.endswith(':commit'))):
+  if row['kind']=='runtime_recorded' and (key=='run:finished' or key.endswith('-group:finished')
+      or (key.startswith('evolution-round:') and key.endswith(':commit'))):
    for a in row.get('artifacts',[]):
     p=r/a.get('path','')
     if p.is_file() and p.resolve().is_relative_to(r.resolve()):
-     v=json.loads(p.read_bytes()); selected=v.get('selected_version') or v.get('selected') or v.get('snapshot_id') or selected
+     v=json.loads(p.read_bytes())
+     selected=(v.get('selected_version') or v.get('selected') or v.get('snapshot_id') or selected)
   if (row['kind']=='usage_recorded' or row['kind']=='runtime_recorded' and summary_runtime_key(key)
-      or row['kind']=='checkpoint_imported' and row.get('metadata',{}).get('method')=='tree_exploration'):
+      or row['kind']=='checkpoint_imported'
+      and row.get('metadata',{}).get('method')=='tree_exploration'):
    names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path'))
-  names.update(a['path'] for a in row.get('artifacts',[]) if a.get('path','').endswith('/native-usage.json'))
+  names.update(a['path'] for a in row.get('artifacts',[])
+               if a.get('path','').endswith('/native-usage.json'))
  except (ValueError,KeyError,TypeError): pass
 names.update(str(p.relative_to(r)) for p in (r/'observability').glob('*.jsonl'))
 if selected and all(c in '0123456789abcdef' for c in selected):
@@ -2350,14 +2355,17 @@ if selected and all(c in '0123456789abcdef' for c in selected):
     manifests.append((p,v))
   except (OSError,ValueError): pass
  if manifests:
-  latest=max(manifests,key=lambda pair:(pair[1].get('purpose')=='showcase',pair[0].stat().st_mtime_ns))[0]
+  latest=max(manifests, key=lambda pair:(
+      pair[1].get('purpose')=='showcase', pair[0].stat().st_mtime_ns))[0]
   names.update(str((latest.parent/n).relative_to(r)) for n in ('manifest.json','replay.html'))
 with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as out:
  for name in sorted(names):
   p=r/name
-  if not Path(name).is_absolute() and '..' not in Path(name).parts and p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(r.resolve()):
+  if (not Path(name).is_absolute() and '..' not in Path(name).parts
+      and p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(r.resolve())):
    out.add(p,arcname=name,recursive=False)
 """
+    )
 
 
 _CHECKPOINT_COPY_PROGRAM = r"""
@@ -3329,7 +3337,7 @@ def _quick_run_state(run_dir: Path | None) -> dict[str, Any]:
 def _score_of(metrics: Any, primary_metric: str | None = None) -> float | None:
     if not isinstance(metrics, dict):
         return None
-    for key in (primary_metric,) if primary_metric else ("score", "f1", "correct"):
+    for key in (primary_metric,) if primary_metric else metrics:
         value = metrics.get(key)
         if isinstance(value, (int, float)):
             return float(value)
@@ -3339,12 +3347,24 @@ def _score_of(metrics: Any, primary_metric: str | None = None) -> float | None:
 _OVERVIEW_CONFIG_CACHE = {}
 
 
+def _benchmark_declaration(report):
+    benchmark = report.get("benchmark") if isinstance(report, dict) else None
+    if not isinstance(benchmark, dict) or not isinstance(benchmark.get("metrics"), dict):
+        return {}
+    return {key: benchmark[key] for key in ("primary_metric", "metrics") if key in benchmark}
+
+
+def _published_report(host):
+    return _read_json(host / "experiment/reports/report.json") or _read_json(host / "report.json")
+
+
 def _overview_config(root, row, job, summaries):
     host = Path(str(row.get("host_root") or row["run_root"]))
     config_paths = (
         "prepared.json", "input/artifact.json", "input/recipe.yaml",
         "input/resolved-experiment.yaml", "experiment/input/recipe.yaml",
         "experiment/input/resolved-experiment.yaml", "experiment/reports/experiment.yaml",
+        "experiment/reports/report.json", "report.json",
     )
     paths = [host / p for p in config_paths]
     if row.get("run_dir"):
@@ -3400,12 +3420,7 @@ def _build_overview_config(
     recorded = identity.get("config") or summaries.get(row["name"]) or {}
     benchmark = config.get("benchmark") or {}
     adapter = (recorded.get("evaluation") or {}).get("benchmark") or {}
-    module = adapter.get("module") or ""
-    namespace = "corsi.adapters.benchmarks."
-    scenario = None
-    if module.startswith(namespace):
-        parts = module.removeprefix(namespace).split(".")
-        scenario = parts[-1] if parts[0] == "context_qa" else parts[0]
+    scenario = adapter.get("use") or adapter.get("name")
     scenario_label = None
     primary_metric = None
     if isinstance(template, str) and template.startswith(ARTIFACT_PREFIX):
@@ -3427,6 +3442,8 @@ def _build_overview_config(
             **(artifact.get("overrides", {}).get("operators") or {}),
         }
         recorded = {"operators": {stage: {"use": name} for stage, name in effective.items()}}
+    declaration = _benchmark_declaration(_published_report(host))
+    primary_metric = declaration.get("primary_metric", primary_metric)
     method = _experiment_method(recorded) or _experiment_method(config) or row.get("method")
     # The experiment YAML describes inputs to the compiler. The prepared recipe
     # contains the method-specific bindings resolved for this particular run.
@@ -3462,11 +3479,15 @@ def _build_overview_config(
             stage_operators[stage] = description
     loop = config.get("loop") or recorded.get("loop") or {}
     return {
-        "scenario": benchmark.get("name") or prepared.get("scenario") or scenario,
+        "scenario": benchmark.get("use")
+        or benchmark.get("name")
+        or prepared.get("scenario")
+        or scenario,
         "scenario_label": scenario_label,
         "primary_metric": primary_metric,
-        "scoring": primary_metric or benchmark.get("scoring"),
-        "counts": benchmark.get("counts"),
+        "metric_definitions": declaration.get("metrics", {}),
+        "scoring": benchmark.get("variant") or primary_metric,
+        "counts": (benchmark.get("config") or {}).get("counts"),
         "mutator": stage_operators.get("optimize"),
         "operators": stage_operators,
         "fixed_operator_stages": fixed_stages,
@@ -3479,16 +3500,21 @@ def _build_overview_config(
 
 
 def _overview_trend(
-    evaluations: list[dict[str, Any]], primary_metric: str | None = None
+    evaluations: list[dict[str, Any]], primary_metric: str | None = None, definitions=None
 ) -> dict[str, Any]:
     single: dict[str, Any] = {}
     for split in ("val", "train", "test"):
         scores = [item["metrics"] for item in evaluations if item.get("split") == split]
-        for metric in (primary_metric,) if primary_metric else ("score", "f1", "correct"):
+        keys = (primary_metric,) if primary_metric else dict.fromkeys(
+            key for item in scores for key in item
+        )
+        for metric in keys:
             values = [item[metric] for item in scores if isinstance(item.get(metric), (int, float))]
             if not values:
                 continue
-            candidate = {"split": split, "metric": metric, "values": values[-40:]}
+            candidate = dict(split=split, metric=metric, values=values[-40:])
+            if metric in (definitions or {}):
+                candidate["definition"] = definitions[metric]
             if len(values) > 1:
                 return candidate
             if not single:
@@ -3648,7 +3674,9 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
             None,
         )
         primary_metric = config["primary_metric"]
-        scored = val if state.get("selected_version") else (val or latest) if primary_metric else latest
+        scored = (
+            val if state.get("selected_version") else (val or latest) if primary_metric else latest
+        )
         series = [
             {
                 "attempt": item.get("attempt"),
@@ -3672,7 +3700,10 @@ def _build_overview(root: Path, limit: int = 8) -> dict[str, Any]:
                 "operator": row.get("operator"),
                 "error": row.get("sync_error") or job.get("error"),
                 "config": config,
-                "trend": _overview_trend(state.get("retained_history", score_evaluations), primary_metric),
+                "trend": _overview_trend(
+                    state.get("retained_history", score_evaluations),
+                    primary_metric, config.get("metric_definitions"),
+                ),
                 "selected_version": state.get("selected_version"),
                 "score_pending": bool(state.get("selected_version")) and val is None,
                 "latest": latest.get("metrics") if latest else None,
@@ -3731,17 +3762,21 @@ def compare_runs(root: Path, names: list[str]) -> dict[str, Any]:
             continue
         metrics = detail.get("metrics") or {}
         evaluations = detail.get("evaluations") or []
-        config = _overview_config(root, detail, detail.get("job") or {}, {})
+        config = detail["config"] if "config" in detail else _overview_config(
+            root, detail, detail.get("job") or {}, {},
+        )
         usage = detail.get("usage") or {}
         if detail.get("status_detail") or usage.get("errors") or (detail.get("sync")
             or {}).get("sync_error"):
             cacheable = False
         test = None
+        test_definitions = config.get("metric_definitions", {})
         for item in reversed(evaluations):
             if item.get(
                 "split"
             ) == "test" and item.get("complete") is True and item.get("coverage") in (1, None):
                 test = item["metrics"]
+                test_definitions = (item.get("conditions") or {}).get("metrics", test_definitions)
                 break
         val_series = []
         for item in evaluations:
@@ -3765,6 +3800,8 @@ def compare_runs(root: Path, names: list[str]) -> dict[str, Any]:
                 "scenario": config["scenario"],
                 "scenario_label": config["scenario_label"],
                 "scoring": config["scoring"],
+                "metric_definitions": test_definitions,
+                "primary_metric": config["primary_metric"],
                 "method": config["method"],
                 "token_limit": config["token_limit"],
                 "usage_incomplete": not usage.get("complete", False),
@@ -4085,10 +4122,14 @@ def _phase(
         "attempts_started": attempts,
         "round_progress": progress,
         "max_attempts": limits["max_attempts"],
-        "current_calls": [row["call_id"] for row in archive.get("calls") or [] if not row.get("finished_at")],
+        "current_calls": [
+            row["call_id"] for row in archive.get("calls") or [] if not row.get("finished_at")
+        ],
         "concurrency": _effective_concurrency(archive),
-        "has_preparation": any((run_root / folder / "recipe.yaml").is_file()
-                               for folder in ("input", "experiment/input")),
+        "has_preparation": any(
+            (run_root / folder / "recipe.yaml").is_file()
+            for folder in ("input", "experiment/input")
+        ),
         "has_run_dir": bool(run_dir and (run_dir / "archive.jsonl").is_file()),
     }
 
@@ -4157,7 +4198,9 @@ def call_record(root, name, call_id, part="input", offset=0, max_bytes=65536):
 
 
 
-_GAME_SPEC = importlib.util.spec_from_file_location("rsi_lab_game", Path(__file__).with_name("rsi_lab_game.py"))
+_GAME_SPEC = importlib.util.spec_from_file_location(
+    "rsi_lab_game", Path(__file__).with_name("rsi_lab_game.py")
+)
 game_replays = importlib.util.module_from_spec(_GAME_SPEC)
 _GAME_SPEC.loader.exec_module(game_replays)
 
@@ -4259,9 +4302,19 @@ def describe_run(root: Path, name: str, refresh: bool = False) -> dict[str, Any]
         if container is not None
         else dict(refreshed_at=now_iso(), sync_error=archive.get("error"))
     )
-    report_payload = _read_json(run_root / "experiment" / "reports" / "report.json") or _read_json(
-        run_root / "report.json"
-    )
+    report_payload = _published_report(run_root)
+    if isinstance(report_payload, dict):
+        evaluation_conditions = {
+            item["evaluation_id"]: {
+                key: item["conditions"][key]
+                for key in ("primary_metric", "metrics") if key in item["conditions"]
+            }
+            for item in report_payload.get("evaluations", [])
+            if isinstance(item.get("conditions"), dict)
+        }
+        for item in archive.get("evaluations", []):
+            if item["evaluation_id"] in evaluation_conditions:
+                item["conditions"] = evaluation_conditions[item["evaluation_id"]]
     selected_version = archive.get("selected_version") or (result or {}).get("selected_version")
     score_evaluations = archive.get("evaluations") or []
     if selected_version:
@@ -4493,9 +4546,11 @@ def import_experiment_template(root: Path, payload: dict[str, Any]) -> dict[str,
     try:
         resolved = resolve_experiment(root, draft.relative_to(root).as_posix())["config"]
         benchmark = resolved.get("benchmark")
-        name = benchmark.get("name") if isinstance(benchmark, dict) else None
+        name = (
+            (benchmark.get("use") or benchmark.get("name")) if isinstance(benchmark, dict) else None
+        )
         if not isinstance(name, str) or not name.strip():
-            raise LabError("TEMPLATE_SCHEMA", "模板须具有有效的 benchmark.name")
+            raise LabError("TEMPLATE_SCHEMA", "模板须具有有效的 Benchmark 引用")
         _check_yaml_schema(root, draft)
         os.replace(draft, target)
     finally:
@@ -4869,7 +4924,8 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     full = payload.get("counts_mode") == "full"
     benchmark = inherited.get("benchmark") or {}
     if full and (
-        benchmark.get("name") not in FULL_POOL_BENCHMARKS or benchmark.get("source") == "local"
+        benchmark.get("use") not in FULL_POOL_BENCHMARKS
+        or (benchmark.get("config") or {}).get("source") == "local"
     ):
         raise LabError("FULL_POOL_UNSUPPORTED", "该数据集适配器尚未支持自动使用完整题池")
     count_items = [
@@ -4879,7 +4935,8 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     ]
     if count_items:
         lines.append("benchmark:")
-        lines.append(f"  counts: {{{', '.join(count_items)}}}")
+        lines.append("  config:")
+        lines.append(f"    counts: {{{', '.join(count_items)}}}")
     loop_lines: list[str] = []
     concurrency = {}
     for key in ("max_operator_calls", "max_active_workers"):
@@ -4965,7 +5022,7 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         if (inherited.get("orchestrator") or {}).get("use") != "population" and _has_gepa(
             effective_operators
         ):
-            if (inherited.get("benchmark") or {}).get("name") == "searchqa":
+            if (inherited.get("benchmark") or {}).get("use") == "searchqa":
                 preset = _operator_bindings(
                     load_mapping(root / "library" / "algorithms" / "gepa" / "recipe.yaml")[0]
                 )
@@ -5114,7 +5171,7 @@ def build_pipeline(
     root = root.resolve()
     config_id = None
     if "prepare" in steps:
-        reference = _config_reference(root, experiment_rel)
+        reference = experiment_rel
         path = _config_path(root, reference)
         if reference.startswith("builtin:"):
             config_id = reference
@@ -5130,6 +5187,7 @@ def build_pipeline(
     for name in (
         "src",
         "library",
+        "adapters",
         "config",
         "examples",
         "experiments",
@@ -5168,7 +5226,7 @@ def build_pipeline(
     python = _image_python(image)
     stage_source = (
         "runtime=$(mktemp -d /tmp/rsi-lab.XXXXXX); "
-        'cp -R /opt/corsi/src /opt/corsi/library "$runtime/"; '
+        'cp -R /opt/corsi/src /opt/corsi/library /opt/corsi/adapters "$runtime/"; '
         "for p in config examples experiments pyproject.toml; do "
         'if test -e "/opt/corsi/$p"; then ln -s "/opt/corsi/$p" "$runtime/"; fi; done; '
         "if test -d /opt/corsi/local_runs/.rsi_lab/configs; then "

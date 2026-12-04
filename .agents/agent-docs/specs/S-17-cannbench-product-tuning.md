@@ -7,14 +7,14 @@ id: S-17-cannbench-product-tuning
 modules:
 - cannbench
 files:
-- src/corsi/adapters/benchmarks/cannbench/product.py
+- adapters/benchmarks/cannbench/benchmark.py
+- adapters/benchmarks/cannbench/tools.py
+- adapters/benchmarks/cannbench/feedback.py
 - src/corsi/adapters/targets/cannbench/product.py
 - src/corsi/kernel/state/history.py
 - library/common/operators/optimize/agentic_mutator.py
 - examples/cannbench_operator/knowledge/build_bundle.py
 - examples/cannbench_operator/knowledge/knowledge_query.py
-- src/corsi/adapters/benchmarks/cannbench/feedback.py
-- src/corsi/adapters/benchmarks/cannbench/probe_service.py
 - examples/cannbench_operator/cannbench_product.py
 - containers/cannbench/compose.yaml
 - containers/cannbench/Dockerfile
@@ -24,12 +24,6 @@ files:
 - library/common/operators/optimize/artifact.py
 - library/common/operators/filter/task_function.py
 - library/common/operators/gate/task_function.py
-- src/corsi/adapters/benchmarks/cannbench/probe_mailbox.py
-- src/corsi/adapters/benchmarks/cannbench/probe_client.py
-- src/corsi/adapters/benchmarks/cannbench/operator_probe.py
-- src/corsi/adapters/benchmarks/cannbench/operator_probe_client.py
-- src/corsi/adapters/benchmarks/cannbench/ablation.py
-- src/corsi/adapters/benchmarks/cannbench/branch_source.py
 ---
 
 
@@ -78,11 +72,11 @@ prepare_seed 接受源码目录或 tar.gz，要求 build.sh、setup.py、cann_be
 
 平台完成父本 Validation 和公开 Train 评估。Diagnose 和 Optimize 分别使用通用 WorkSwarm Worker、独立会话、时限和受管记录。诊断在 .diagnosis/REPORT.md 交付 Markdown，由通用 DiagnosisReport 传递到实施提示词，不再要求专用 JSON plan。诊断只读父本；实施消费报告并修改源码，交付 project/DELIVERY.md，标明平台验证待执行。
 
-两角色通过通用 Agent 的 session_service 绑定可信 CANNProbeSession，benchmark_measurement=true 显式提供冻结 Benchmark 配置；平台在受管监督循环中处理探针，不把 SSH 密码交给 Agent。诊断提出具体机制及 1–3 项可证伪验证计划，可提交独立 A/B；实现须在本轮先取得 A/B PASS，再调用普通公开用例探针对最终源码编译及正确性验证，失败可按诊断修复复测。不得直接访问验证机或私有 checker。
+默认串行 Diagnose 授权 `profile`，Optimize 授权 `profile` 和 `compare_sources`。Optimize 交付源码后，Filter 检查成功 A/B 之后的最终源码公开 case 回执。失败诊断由 Benchmark 工具返回，验证机凭据留在平台。
 
 A/B 是两份完整父本工程，仅已有 op_kernel 源码可变，host/build 文件保持固定；两组都编译、正确且取得分数才为 PASS。PASS 不表示变体更快，使用 score_delta 与逐例耗时判断。普通用例可选择公开编号、指标组及命名 kernel 步骤，返回编译/正确性、聚合误差、运行错误、计时和源码摘要。不可用、未知和超时均显式返回；会话内复用通过 measurement_reuse.hit 标记。独立微工程 Benchmark API 仍保留，但未自动合并到当前 A/B 客户端。
 
-实现交付前，通用模板调用服务的 validate_delivery。服务在 Agent 不可写的私有目录保存通过回执，要求本轮 A/B PASS 及与最终 project 源码字节对应的普通用例编译/正确性回执；只有编译成功不足，伪造 DELIVERY 声明不足，后续源码改动须重验。DELIVERY.md 不影响源码摘要。探针目录不进入交付源码，Scope 继续限制主工作区。WorkSwarm 仅额外信任公开 API 和独立实验目录，不信任私有回执目录。
+Filter 核对本轮 A/B PASS 及最终源码摘要对应的公开用例回执。平台保存可信回执，后续源码改动须重验。Scope 仍在导入时核对实际变更。
 
 普通用例是局部验证，不替代后续平台独立全量正式评测和 Gate。知识按路径检索和阅读，观测、假设和缺口须区分。
 
@@ -102,18 +96,20 @@ CLI 要求 POSIX，可在统一 Docker 运行镜像内启动。两 Agent 使用�
 Benchmark 仅支持单个 operators 元素、official 模式、train=1/val=1/test=0；Train/Validation 独立执行同一公开全量 suite，不代表持出集。官方报告身份按 spec_dir 核验。
 
 
+正式配方使用 `use: cannbench` 和 `variant: fixed-operator`。选择一个 `config.operator` 后，Train 与 Validation 使用相同公开用例，各自派发并归档。正式评分和测量客户端随 [S-16](S-16-cannbench-grading.md) 维护。
+
 ## Benchmark 测量能力
 
-正式 Train 默认自动采集代表性 profiling，失败只影响 profiling 可用性，不改变正式评分。profiling-config 控制采集策略。measure_probe、measure_experiment、A/B 和 mailbox/client 辅助代码由 Benchmark 维护；当前案例通过显式受管服务让通用 Agent 提交普通用例与 A/B。
+正式 Train 默认自动采集代表性 profiling，结果只影响 profiling 的可用性。具名工具和隔离微工程的实现由 Benchmark 维护。
 
 数值投影、请求预算、隔离微探针、公开 case 白名单、非 root 设备访问和日志隔离由 Benchmark 强制执行。探针不能替代正式全量正确性、评分或 Gate，接口不可用不伪造测量数据、不回退为 Agent 直接访问验证机。
 
 
 ## 可选并行探索配置
 
-显式 optimization_flow=tree_exploration 使用 task/parallel 的诊断/实现文件及原只读知识包。Select 使用通用 agent_tree_selector；一个 JointArtifactAgentDiagnoser 联合比较全部父本并分别分配方向，Optimize 默认四个并行 Agent。诊断不执行验证。实现使用 CANNPublicValidationSession，官方 run_evaluation.sh --no-perf 验证全部公开用例并核对算子身份、完整覆盖、准确性、退出状态及最终源码摘要；单 case、A/B 或自行编写声明不能产生完整交付凭据。修改源码后必须重验。回执保留公开编译、运行及正确性失败日志。
+显式 optimization_flow=tree_exploration 使用 task/parallel 的诊断/实现文件及原只读知识包。Select 使用通用 agent_tree_selector；一个 JointArtifactAgentDiagnoser 联合比较全部父本并分别分配方向，Optimize 默认四个并行 Agent。诊断不执行验证。实现调用 `benchmark_validate_public`，官方 run_evaluation.sh --no-perf 验证全部公开用例并核对算子身份、完整覆盖、准确性、退出状态及最终源码摘要；单 case、A/B 或自行编写声明不能产生完整交付凭据。修改源码后必须重验。回执保留公开编译、运行及正确性失败日志。
 
-完整交付验证按所配设备策略执行，动态模式不使用占用锁。正式性能评测在所有分支交付与 Filter 结束后统一运行。admit_exploration 保留所有正式完整、正确且分数有限的候选，不要求超过父本；系统按正式分数选择交付版本。旧 CANNProbeSession 和 admit 的 A/B/增益规则保留供旧配方使用。
+完整交付验证按所配设备策略执行，动态模式不使用占用锁。正式性能评测在所有分支交付与 Filter 结束后统一运行。admit_exploration 保留所有正式完整、正确且分数有限的候选，不要求超过父本；系统按正式分数选择交付版本。串行配方继续采用 A/B 与相对增益规则。
 
 
 ## 无锁动态分卡与 batch
@@ -134,4 +130,4 @@ Benchmark 仅支持单个 operators 元素、official 模式、train=1/val=1/tes
 
 ## 无改动交付的完整回执
 
-正式CANNPublicValidationSession启用require_delivery_validation时，任何交付都必须有最终源码digest对应的完整公共用例正确性回执，包括未改源码或仅修改说明的情况。缺少回执必须作为无效交付失败，不能因CLI退出0或字节未变而绕过。主动保留原源码且已完成同digest完整验证时仍允许按no_change结束；正确性回执不代表性能提升。
+并行 Filter 要求最终源码摘要对应的完整公开用例回执，覆盖未改源码或仅修改说明的交付。已验证的无变化交付可按 no_change 结束，说明文件本身不构成源码改进。

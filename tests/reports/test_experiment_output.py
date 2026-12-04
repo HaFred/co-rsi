@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Reading views separate configured scope from complete, authoritative results."""
 
@@ -9,52 +8,18 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
+from corsi.contracts.benchmark import metric, observed_tokens
 from corsi.reports import publication as output
 from corsi.run import experiment_run as workflow
-from tests.run.experiment_profiles import write_experiment_profile
+from tests.reports.pair_conditions import config, prepared, score_conditions
 
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(autouse=True)
-def reading_view_preflight(monkeypatch):
-    """These unit tests use fake archives; real preflight is covered by integration tests."""
-    from corsi import doctor
-    from corsi.kernel import recipe
-    from corsi.run import experiment
-
-    def validate(path, destination, **kwargs):
-        resolved = experiment.load_experiment(path)
-        if kwargs.get("cancelled", lambda: False)():
-            raise InterruptedError("Cancelled before preparation")
-        return dict(resolved=resolved, checked_recipe=recipe.ResolvedRecipe({}, {}))
-
-    monkeypatch.setattr(experiment, "validate_experiment", validate)
-    monkeypatch.setattr(recipe, "load_recipe", lambda *a, **kw: recipe.ResolvedRecipe({}, {}))
-    monkeypatch.setattr(doctor, "environment_checks", lambda *a, **kw: [])
-    # This fixture has no real archive or snapshots. Public-flow integration
-    # tests exercise the authoritative usage interpretation separately.
-    from corsi.reports import usage as experiment_usage
-
-    monkeypatch.setattr(
-        experiment_usage,
-        "interpretation",
-        lambda directory, report: dict(
-            deterministic_grading_records=0,
-            **{
-                key: report["usage"].get(key, 0)
-                for key in ("incomplete_usage", "unknown_call_counts", "incomplete_cost")
-            },
-        ),
-    )
-
-
 @pytest.fixture
 def directory(tmp_path):
-    config = write_experiment_profile(tmp_path / "searchqa.yaml", "searchqa")
-    root = workflow._initialize(tmp_path / "experiment", config)
+    root = prepared(tmp_path / "experiment", config(attempts=1), commit=False)
     (root / "run").mkdir()
     (root / "run/archive.jsonl").write_text("test report boundary")
     return root
@@ -62,12 +27,15 @@ def directory(tmp_path):
 
 @pytest.fixture
 def report():
+    conditions = score_conditions()
+    conditions["metrics"]["tokens"] = dict(observed_tokens(), visibility="detail")
     return dict(
         status="stopped",
         reason="attempt_limit",
         complete_read=True,
         root_id="root",
         selected_version="child",
+        task_counts=dict(train=4, val=4, test=8),
         attempts=[
             dict(
                 attempt_id="attempt-0",
@@ -90,6 +58,7 @@ def report():
                 coverage=1,
                 planned=4,
                 valid=4,
+                conditions=conditions,
                 metrics=dict(correct=0.5, f1=0.75, tokens=100),
             ),
             dict(
@@ -100,6 +69,7 @@ def report():
                 coverage=1,
                 planned=8,
                 valid=8,
+                conditions=conditions,
                 metrics=dict(correct=0.75, f1=0.9, tokens=110),
             ),
         ],
@@ -110,6 +80,7 @@ def report():
             unknown_call_counts=0,
             incomplete_cost=12,
         ),
+        usage_context=dict(deterministic_grading_records=0, incomplete_cost=12),
     )
 
 
@@ -122,8 +93,8 @@ def test_views_show_configured_scope_and_actual_results_without_mutating_run(
     assert result["final_complete"] and result["metrics"]["correct"] == 0.75
     entry = (directory / "README.md").read_text()
     summary = (directory / "reports/summary.md").read_text()
-    assert "配置题量 4/4/8" in entry and "实际记录 1 次，晋升 1 次" in entry
-    assert "Hard=75.00%" in entry and "1320" in entry and "不代表免费" in entry
+    assert "已准备题量 4/4/8" in entry and "实际记录 1 次，晋升 1 次" in entry
+    assert "Hard=75.00%" in entry and "1320" in entry and "费用记录不完整" in entry
     assert "../README.md" in summary and "Hard=" not in summary
     assert "初始验证（Validation）" in entry and "test-audit" not in entry
     rows = list(csv.DictReader(io.StringIO((directory / "reports/evaluations.csv").read_text())))
@@ -207,8 +178,7 @@ def test_unreadable_archive_still_has_reading_entry(directory, monkeypatch):
 
 def test_export_ownership_and_batch_only_recognizes_new_experiments(tmp_path, report, monkeypatch):
     batch = tmp_path / "batch"
-    config = write_experiment_profile(tmp_path / "searchqa.yaml", "searchqa")
-    experiment = workflow._initialize(batch / "experiments/QA test", config)
+    experiment = prepared(batch / "experiments/QA test", config(), commit=False)
     (batch / "experiments/legacy").mkdir()
     output.summarize(experiment)
     with output.owner(experiment, "reports/.write.lock"):
@@ -226,36 +196,27 @@ def test_export_ownership_and_batch_only_recognizes_new_experiments(tmp_path, re
 
 
 @pytest.mark.parametrize(
-    "benchmark,label,has_f1",
+    "label,has_f1",
     [
-        ("searchqa", "Hard", True),
-        ("nq", "EM", True),
-        ("musique", "EM", True),
-        ("aime", "Accuracy", False),
+        ("Hard", True),
+        ("EM", True),
+        ("Accuracy", False),
     ],
 )
-def test_batch_preserves_metric_protocol(tmp_path, report, monkeypatch, benchmark, label, has_f1):
+def test_batch_preserves_metric_protocol(tmp_path, report, monkeypatch, label, has_f1):
     batch = tmp_path / "batch"
-    config = write_experiment_profile(tmp_path / "experiment.yaml", benchmark)
-    if benchmark in {"nq", "musique"}:
-        data = yaml.safe_load(config.read_text())
-        fixture = Path(__file__).parents[1] / f"fixtures/liteagent-isolated-baseline/{benchmark}.yaml"
-        protocol = yaml.safe_load(fixture.read_text())["benchmark"]
-        protocol["options"]["splits"] = {
-            split: str((fixture.parent / path).resolve())
-            for split, path in protocol["options"]["splits"].items()
-        }
-        data["benchmark"] = protocol
-        config.write_text(yaml.safe_dump(data))
-    experiment = workflow._initialize(batch / "experiments/test", config)
+    experiment = prepared(batch / "experiments/test", config(), commit=False)
     (experiment / "run").mkdir()
     (experiment / "run/archive.jsonl").write_text("report boundary")
+    final = report["evaluations"][-1]
+    final["conditions"]["metrics"]["correct"] = metric(label, "From the archive", failure_score=0)
     if not has_f1:
-        report["evaluations"][-1]["metrics"].pop("f1")
+        final["metrics"].pop("f1")
+        final["conditions"]["metrics"].pop("f1")
     monkeypatch.setattr(output, "read_report", lambda _: report)
     output.batch_index(batch)
     text = (batch / "README.md").read_text()
-    assert f"{label}=0.75" in text
+    assert f"{label}=75.00%" in text
     assert ("F1=" in text) == has_f1
     if label != "EM":
         assert "EM=" not in text
@@ -263,8 +224,7 @@ def test_batch_preserves_metric_protocol(tmp_path, report, monkeypatch, benchmar
 
 def test_batch_exposes_failed_command_without_partial_final_score(tmp_path, report, monkeypatch):
     batch = tmp_path / "batch"
-    config = write_experiment_profile(tmp_path / "searchqa.yaml", "searchqa")
-    experiment = workflow._initialize(batch / "experiments/test", config)
+    experiment = prepared(batch / "experiments/test", config(), commit=False)
     (experiment / "run").mkdir()
     (experiment / "run/archive.jsonl").write_text("report boundary")
     report["evaluations"][-1].update(complete=False, coverage=0.5, valid=4)
@@ -287,7 +247,7 @@ def test_failure_scored_final_shows_fixed_denominator(directory, report, monkeyp
         valid=4,
         failure_scored=4,
         denominator=8,
-        conditions=dict(require_all_attempted=True),
+        conditions=dict(report["evaluations"][-1]["conditions"], require_all_attempted=True),
     )
     monkeypatch.setattr(output, "read_report", lambda _: report)
     result = output.summarize(directory)

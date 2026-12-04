@@ -1,8 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Native read views retain public validation and live-prefix semantics."""
 
 import json
+import os
+import subprocess
+import sys
 from collections import Counter
 
 import pytest
@@ -13,6 +15,7 @@ from corsi.reports import reading_view as view
 from corsi.substrate.reporting import read_report as public_report
 from corsi.substrate.storage.archive import Archive, ArchiveError
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
+from tests.reports.pair_conditions import identity, score_conditions
 from tests.support.paths import PROJECT
 
 
@@ -25,7 +28,7 @@ def recorded(tmp_path):
     journal = Journal(ledger)
     journal.put(
         "recipe:identity",
-        dict(config=dict(loop=dict(budget=dict(currency="USD", cost_basis="estimate")))),
+        identity("run", benchmark=dict(module="missing_benchmark", name="Grader")),
     )
     ledger.append(
         dict(
@@ -40,6 +43,89 @@ def recorded(tmp_path):
     prices = PROJECT / "config/model_prices.example.yaml"
     (root / "preparation/prices.yaml").write_bytes(prices.read_bytes())
     return root, ledger, journal
+
+
+def test_cli_reads_committed_declared_metric_and_unknown_usage_without_grader(recorded):
+    from corsi.run.run_format import publish
+    from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
+    from corsi.substrate.metering.llm_meter import CallContext, UsageMeter, UsageRecorder
+
+    root, ledger, journal = recorded
+    publish(root)
+    conditions = score_conditions(elapsed=True)
+    prepared = dict(
+        conditions, grader_id=conditions["grader"], runtime_id=conditions["runtime"],
+        execution={}, grading={"private_fixture": "NEVER_RENDER"},
+    )
+    del prepared["grader"], prepared["runtime"]
+    with view.reading_scope():
+        partial = view.read_report(root)
+        assert partial["benchmark"] == {} and partial["task_counts"] is None
+        journal.put("recipe:benchmark", dict(
+            schema_version=2, conditions=prepared, public_artifacts=[], private_artifacts=[],
+            tasks=[dict(task_id="one", content_id="one", split="val", public_input={})],
+        ))
+        assert view.read_report(root) == partial
+    assert view.read_report(root)["benchmark"]["primary_metric"] == "elapsed"
+    snapshot = ledger.query(kind="snapshot_recorded")[0]["event"]["snapshot"]["snapshot_id"]
+    meter = UsageMeter("run", UsageRecorder(ledger))
+    for purpose, mode, tokens in (
+        ("target_usage", "external", dict(output_tokens=12)),
+        ("grading_usage", "none", None),
+    ):
+        meter.record(
+            purpose,
+            CallContext(
+                run_id="run",
+                purpose=purpose,
+                stage=purpose,
+                evaluation_id="latency",
+                snapshot_id=snapshot,
+            ),
+            tokens,
+            metering=mode,
+            call_count=None,
+            provider="fixture",
+            model="offline",
+        )
+    EvaluationRecorder(ledger)(
+        dict(
+            kind="report",
+            report=dict(
+                run_id="run",
+                evaluation_id="latency",
+                snapshot_id=snapshot,
+                split="val",
+                conditions=dict(conditions, tasks=[["one", "one"]]),
+                conditions_id="latency",
+                attempt_id=None,
+                metrics=dict(elapsed=3),
+                complete=True,
+                coverage=1.0,
+                items=[],
+            ),
+        )
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "corsi", "report", "--output", str(root), "--format", "json"],
+        check=True, capture_output=True, text=True, env=os.environ.copy(),
+    )
+    report = json.loads(result.stdout)
+    assert report["evaluations"][0]["formatted_metrics"] == {
+        "elapsed": {"label": "Elapsed", "value": "3 s"}
+    }
+    assert report["usage"]["known_tokens"] == 12 and report["usage"]["incomplete_usage"] == 2
+    assert report["usage_context"]["deterministic_grading_records"] == 1
+    assert report["usage_context"]["incomplete_usage"] == 1 and "NEVER_RENDER" not in result.stdout
+
+
+def test_public_read_rejects_previous_record_format(recorded):
+    root, _, _ = recorded
+    (root / "run-format.json").write_text(json.dumps(dict(
+        schema_version=1, record_format="recipe-v1-orchestrator", framework_version="fixture",
+    )))
+    with pytest.raises(ValueError, match="record_format"):
+        public_report(root)
 
 
 def test_read_matches_public_reader_reuses_copy_and_cleans_up(recorded, monkeypatch):

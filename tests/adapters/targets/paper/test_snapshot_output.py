@@ -1,10 +1,10 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Flattening and result identity for the Paper snapshot target."""
 
 import pytest
 
-from corsi.adapters.targets.paper import PaperSnapshotTarget, assemble, includes
+from adapters.benchmarks.paper.document import assemble, includes
+from corsi.adapters.targets.paper import PaperSnapshotTarget
 from corsi.contracts.models import FileState
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from tests.adapters.benchmarks.paper.prepared_run import make_paper_run

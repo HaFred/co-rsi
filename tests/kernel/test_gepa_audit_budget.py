@@ -1,16 +1,16 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Search metric allowances never consume the selected version's final audit."""
 
 from pathlib import Path
 
+from corsi.contracts.benchmark import Task
 from corsi.contracts.models import FileState, ScopeSpec, Stage
 from corsi.kernel.runtime import Kernel
-from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from tests.kernel.runtime_scenarios import Benchmark as BaseBenchmark
 from tests.kernel.runtime_scenarios import Operators as BaseOperators
+from tests.support.benchmark import evaluation_prepared
 
 
 class Operators(BaseOperators):
@@ -29,7 +29,7 @@ class Target:
 class Benchmark(BaseBenchmark):
     def grade(self, task, output, *, timeout):
         # Imperfect scores exercise every epoch batch, independent of model luck.
-        return dict(score=output)
+        return dict(scores=dict(score=output["payload"]), artifacts=[])
 
 
 def local_evaluation(self, stage, task, output, snapshot_id, timeout, execution_id, **kwargs):
@@ -63,7 +63,7 @@ def make_kernel(directory, *, use="population"):
     )
     tasks = tuple(
         Task(f"{split}-{i}", f"{split}-{i}", split, dict(input=i))
-        for split, count in (("train", 100), ("gate", 50), ("sealed", 300))
+        for split, count in (("train", 100), ("val", 50), ("test", 300))
         for i in range(count)
     )
     kernel = Kernel(
@@ -71,7 +71,11 @@ def make_kernel(directory, *, use="population"):
         store,
         operators,
         spec("Target"),
-        spec("Benchmark", log=str(directory / "eval.log")),
+        dict(
+            spec("Benchmark", log=str(directory / "eval.log")),
+            prepared=evaluation_prepared(Benchmark, tasks),
+            runtime=dict(directory=str(archive.directory), run_id="run", root_id=root.snapshot_id),
+        ),
         tasks,
         surface=ScopeSpec(("main.py",)),
         implementation_id="gepa-audit-budget-v1",

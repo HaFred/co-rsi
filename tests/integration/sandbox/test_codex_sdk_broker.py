@@ -133,18 +133,16 @@ def test_codex_responses_sdk_tools_and_audit_in_broker_image(tmp_path, docker_co
 
 
 def test_codex_target_consumes_candidate_from_liteagent_worker(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
     from tests.support.liteagent_http import provider as worker_provider
-    from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
-    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
+    from tests.support.synthetic_dataset import install_synthetic_dataset, set_offline_models
 
     target_image = os.environ.get("CORSI_CODEX_TASK_IMAGE")
     worker_image = os.environ.get("CORSI_WORKER_TEST_IMAGE")
     if not target_image or not worker_image:
         pytest.skip("Select both built Codex Task and LiteAgent Worker images")
-    monkeypatch.setitem(BENCHMARKS, "searchqa", SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
-    synthetic_source_plan(monkeypatch)
+    install_synthetic_dataset(monkeypatch, "searchqa")
+    set_offline_models(monkeypatch)
     project = Path(__file__).resolve().parents[3]
     source = project / "tests/fixtures/evolution/codex-searchqa.yaml"
     config = yaml.safe_load(source.read_bytes())
@@ -390,7 +388,7 @@ def test_codex_rejects_incompatible_task_before_dispatch(
     from corsi.adapters.targets.harness.agent import AgentTarget
     from corsi.adapters.workers.client import AgentClient
     from corsi.agents import codex
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.storage.snapshot_store import (
         FileRules,
         FileState,
@@ -460,7 +458,7 @@ def test_source_artifact_mount_controls_official_sdk_binary(
     from corsi.adapters.targets.harness.agent import AgentTarget
     from corsi.agents.codex import release_identity
     from corsi.agents.codex.source import CORE_FILE, build
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.storage.snapshot_store import (
         FileRules,
         FileState,
@@ -585,7 +583,7 @@ def test_native_source_target_evaluates_base_and_recompiled_core(
     from corsi.agents.codex.source import CORE_FILE, materialize_benchmark
     from corsi.agents.codex.source.build import load_environment
     from corsi.agents.components import resource_files
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.storage.snapshot_store import (
         FileRules,
         FileState,

@@ -1,24 +1,23 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""One real Recipe: parallel persistent roles, frozen comparisons, independent retention and recovery."""
+"""One real Recipe: parallel persistent roles, frozen comparisons, independent retention and
+recovery."""
 
 import json
+import re
+import time
+from pathlib import Path
 
 import pytest
 
+from corsi.adapters.workers.continuous_session.manager import read_json, write_json
 from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
+from corsi.substrate.configuration import fields
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.adapters.workers.continuous_session.session_inputs import config as session_config
 from tests.adapters.workers.continuous_session.session_inputs import (
     fixture_import_path as fixture_import_path,
 )
-import re
-import time
-from pathlib import Path
-from corsi.adapters.workers.continuous_session.manager import read_json
-from corsi.adapters.workers.continuous_session.manager import write_json
-from corsi.substrate.configuration import fields
 from tests.fixtures.continuous_session_driver import OfflineSessionDriver
 
 
@@ -125,9 +124,19 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
     calls = [json.loads(line) for line in (directory / "task-calls.jsonl").read_text().splitlines()]
     if showcase:
         witnesses = [row for row in calls if isinstance(row["plan"]["round"], str)]
-        assert [row["plan"]["round"] for row in witnesses] == ["group-root", "attempt-0-group", "attempt-1-group"]
+        assert [row["plan"]["round"] for row in witnesses] == [
+            "group-root",
+            "attempt-0-group",
+            "attempt-1-group",
+        ]
         assert witnesses[-1]["snapshot"] == result["selected_version"]
-    assert len(calls) == 24 + (3 if showcase else 0)  # 3 parent seats + 3 candidates x 3 seats, twice.
+        from corsi.views.reporting import read_report
+
+        report = read_report(directory)
+        assert all(not row["evaluation_id"].endswith(":showcase") for row in report["evaluations"])
+    assert len(calls) == 24 + (
+        3 if showcase else 0
+    )  # 3 parent seats + 3 candidates x 3 seats, twice.
     for index, round in enumerate(result["group_rounds"]):
         current = [row for row in calls if row["plan"]["round"] == index]
         assert len({row["plan"]["seed"] for row in current}) == 1
@@ -144,19 +153,27 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path, boundary
     with resume_run(directory) as run:
         assert run.run() == result
     assert len((tmp_path / "turns.jsonl").read_text().splitlines()) == 6
-    assert len((directory / "task-calls.jsonl").read_text().splitlines()) == 24 + (3 if showcase else 0)
+    assert len((directory / "task-calls.jsonl").read_text().splitlines()) == 24 + (
+        3 if showcase else 0
+    )
 
     if boundary == "promotion:committed":
         from corsi.checkpoint.branch import create
 
         output = tmp_path / "branch"
-        create(directory, output, selection=dict(source_run_id=result["run_id"], checkpoint_id="round:1"))
+        create(
+            directory,
+            output,
+            selection=dict(source_run_id=result["run_id"], checkpoint_id="round:1"),
+        )
         directory.rename(tmp_path / "moved-source")
         with resume_run(output) as run:
             branched = run.run()
             assert branched["selected_version"] == result["selected_version"]
             assert branched["group_rounds"][1]["orders"] == result["group_rounds"][1]["orders"]
-        calls = [json.loads(line) for line in (output / "task-calls.jsonl").read_text().splitlines()]
+        calls = [
+            json.loads(line) for line in (output / "task-calls.jsonl").read_text().splitlines()
+        ]
         assert len(calls) == 12
         assert all(row["plan"]["round"] == 1 for row in calls)
 
@@ -169,7 +186,7 @@ class Driver(OfflineSessionDriver):
     def run_turn(self, turn, workspace, prompt_file, state_dir):
         config = self.normalize_config(turn["driver"])
         prompt = prompt_file.read_text()
-        if not ("TASK CONTEXT" in prompt):
+        if "TASK CONTEXT" not in prompt:
             raise AssertionError
         index, role = re.search(r"attempt-(\d+)-agent-([abc])", turn["attempt_id"]).groups()
         path = Path(turn["directory"]) / "native.json"
@@ -178,7 +195,9 @@ class Driver(OfflineSessionDriver):
             if path.exists()
             else {"history": [], "session": "group-session-" + role}
         )
-        if not (turn["previous_session_id"] == (previous["session"] if previous["history"] else None)):
+        if not (
+            turn["previous_session_id"] == (previous["session"] if previous["history"] else None)
+        ):
             raise AssertionError
         before = {name: (workspace / f"agents/{name}.txt").read_text() for name in "abc"}
         # A real rendezvous proves all three managed calls are in flight together.
@@ -276,14 +295,16 @@ class Benchmark:
     failure_scores = {name + ".rank": 999.0 for name in "abc"}
 
     @classmethod
-    def normalize_config(cls, config, *, base_dir):
+    def resolve_config(cls, config, *, base_dir):
         return fields(config, {})
 
     @classmethod
     def prepare(cls, config, context):
-        return dict(
-            schema_version=1,
-            tasks=[
+        from tests.support.benchmark import prepare_benchmark
+
+        return prepare_benchmark(
+            cls,
+            [
                 dict(
                     task_id="arena-" + split,
                     content_id="arena-v1-" + split,
@@ -292,24 +313,13 @@ class Benchmark:
                 )
                 for split in ("train", "val")
             ],
-            public_artifacts=[],
-            private_artifacts=[],
-            conditions=dict(
-                grader_id=cls.grader_id,
-                runtime_id=cls.runtime_id,
-                metrics=cls.metrics,
-                failure_scores=cls.failure_scores,
-                execution={},
-                grading={},
-            ),
         )
 
     @classmethod
-    def from_runtime(cls, config, runtime):
+    def create(cls, prepared, context):
         return cls()
 
     def grade(self, task, output, *, timeout):
-        return {name + ".rank": float(output["output"][name]) for name in "abc"}
-
-    def aggregate(self, scores):
-        return {name: sum(row[name] for row in scores) / len(scores) for name in self.metrics}
+        assert task.public_input.get("evaluation_purpose") != "showcase"
+        return dict(scores={name + ".rank": float(output["payload"][name]) for name in "abc"},
+                    artifacts=[])

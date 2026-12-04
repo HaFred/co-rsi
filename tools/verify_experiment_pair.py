@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline pairing, frozen-transfer and optional reference-score verification.
 
@@ -53,12 +52,16 @@ def final_report(directory, required):
 
 
 def reference_scores(directory, checkout, config):
-    from corsi.adapters.benchmarks.searchqa.data import PREFIX, SEPARATOR
+    from adapters.benchmarks.searchqa.data import PREFIX, SEPARATOR
+    from corsi.adapters.benchmarks.registration import registration
 
     worker = Path(__file__).resolve().with_name("reference_scores.py")
     benchmark = config["benchmark"]
+    name = benchmark["use"]
+    dataset = registration(name, benchmark.get("variant")).dataset_provider()
+    protocol = getattr(dataset, "scoring", None)
     request = dict(directory=str(Path(directory).resolve()),
-                   benchmark=dict(name=benchmark["name"], scoring=benchmark["scoring"]),
+                   benchmark=dict(name=name, scoring=protocol),
                    prefix=PREFIX, separator=SEPARATOR)
     result = subprocess.run(
         [sys.executable, "-I", str(worker), str(Path(checkout).resolve())],

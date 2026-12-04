@@ -1,12 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Human-facing projections over immutable experiment facts and snapshots."""
 
 import difflib
 import re
 
-from corsi.views.publication import _number, clean, md
 from corsi.run.native_methods import completed as completed_search
+from corsi.views.metrics import formatted_scores
+from corsi.views.publication import _number, clean, md
 
 STATUS = {
     "promoted": "接受，成为当前版本",
@@ -61,60 +61,27 @@ def condition(config):
     return method.upper() + " 演进" if method in ("gepa", "ace", "opro", "ahe") else "组件演进"
 
 
-def score_protocol(config):
-    """Name the frozen answer protocol; never infer evidence scores from a task name."""
-    from corsi.adapters.benchmarks.registry import benchmark
-
-    name = config["benchmark"]["name"]
-    registered = benchmark(name)
-    key = registered.primary_metric
-    scoring = config["benchmark"].get("scoring")
-    if name == "hello_world":
-        return key, "Exact", "去除首尾空白后的严格文本匹配"
-    if scoring is None and (registered.module, registered.graders.get(None)) == (
-        "corsi.adapters.benchmarks.aime.benchmark",
-        "AIME",
-    ):
-        return key, "Accuracy", "AIME 答案正确率"
-    if name == "searchqa" and scoring == "skillopt_hard_f1":
-        return key, "Hard", "SearchQA 严格答案匹配（Hard），辅助指标为答案 F1"
-    if scoring in ("text_em_f1", "hotpot_answer_em_f1", "musique_answer_em_f1"):
-        mode = (
-            "context 答案评分，不含支持事实" if name in ("hotpotqa", "musique") else "文本答案评分"
-        )
-        return key, "EM", mode + "；辅助指标为答案 F1"
-    raise ValueError("Unknown report scoring protocol: " + str(scoring))
+def benchmark_name(config):
+    binding = config.get("benchmark") or {}
+    name = binding.get("use") or binding.get("name") or "Benchmark"
+    variant = binding.get("variant")
+    return f"{name} / {variant}" if variant else name
 
 
-def score(config, final):
-    if final is None:
-        return "暂无完整成绩"
-    key, primary, _ = score_protocol(config)
-    metrics = final.get("metrics") or {}
-    result = f"{primary}={_number(metrics.get(key))}"
-    if "f1" in metrics:
-        result += f" / F1={_number(metrics['f1'])}"
-    return result
+def benchmark_counts(report):
+    counts = (report or {}).get("task_counts")
+    return {
+        role: counts.get(role, 0) if counts is not None else "—"
+        for role in ("train", "val", "test")
+    }
 
 
-def percentage_score(config, final):
-    from decimal import ROUND_HALF_UP, Decimal
-
-    key, label, _ = score_protocol(config)
-    metrics = (final or {}).get("metrics") or {}
-
-    def percent(value):
-        return (
-            "—"
-            if value is None
-            else str((Decimal(str(value)) * 100).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
-            + "%"
-        )
-
-    text = f"{label}={percent(metrics.get(key))}"
-    if "f1" in metrics:
-        text += f" / F1={percent(metrics['f1'])}"
-    return text
+def score(evaluation, *, details=False):
+    values = formatted_scores(evaluation, details=details)
+    return (
+        " / ".join(f"{md(item['label'])}={md(item['value'])}" for item in values.values())
+        or "暂无完整成绩"
+    )
 
 
 def stage_label(evaluation):
@@ -151,7 +118,7 @@ def overview(
 ):
     usage = facts.get("usage", {})
     billing = usage_context if usage_context is not None else usage
-    counts = config["benchmark"]["counts"]
+    counts = benchmark_counts(facts)
     evolving = config["loop"]["max_attempts"] > 0
     if recent and recent.get("outcome") == "failed":
         state = "本次执行失败"
@@ -180,11 +147,11 @@ def overview(
         "<!-- corsi:experiment-summary:v1 -->",
         f"# {md(config['name'])}",
         "",
-        f"**{condition(config)} · {md(config['benchmark']['name'])} · {state}**",
+        f"**{condition(config)} · {md(benchmark_name(config))} · {state}**",
         "",
         "## 最终成绩",
         "",
-        f"**{percentage_score(config, final) if final else '暂无完整最终成绩（不记为零分）'}**",
+        f"**{score(final) if final else '暂无完整最终成绩（不记为零分）'}**",
         "",
     ]
     if composition:
@@ -192,7 +159,7 @@ def overview(
         data = {
             "flashrsi_fixed_v1": "历史固定分割",
             "local": "用户提供的切分",
-        }.get(config["benchmark"].get("source"), "抽样数据")
+        }.get((config["benchmark"].get("config") or {}).get("source"), "数据由 Benchmark 准备")
         lines += [
             f"实验选择：{modes.get(composition.get('mode'), md(composition.get('mode')))}；"
             f"方法 {md(composition.get('method_id'))}；{data}。",
@@ -239,7 +206,7 @@ def overview(
             "",
         ]
     elif evolving:
-        if config.get("training"):
+        if config.get("training") and isinstance(counts["train"], int) and counts["train"] > 0:
             training = config["training"]
             batches = (counts["train"] + training["batch_size"] - 1) // training["batch_size"]
             expected = batches * training["num_epochs"]
@@ -319,27 +286,42 @@ def overview(
     if billing.get("incomplete_usage") or billing.get("unknown_call_counts"):
         lines += ["**用量记录不完整，不能视为完整成本。**"]
     if billing.get("incomplete_cost"):
-        lines += ["缺模型价格，金额未知，不代表免费。"]
-    _, primary, protocol = score_protocol(config)
+        lines += ["费用记录不完整，金额可能未知。"]
+    definitions = (final or {}).get("conditions") or facts.get("benchmark") or {}
+    primary = definitions.get("metrics", {}).get(definitions.get("primary_metric"))
+    protocol = (
+        f"主指标为 {md(primary['label'])}。{md(primary['description'])}"
+        if primary else "暂无已提交的指标声明。"
+    )
+    benchmark = facts.get("benchmark") or {}
+    condition_labels = (
+        ("variant", "评测模式"),
+        ("fixed_operator", "固定算子"),
+        ("suite_policy", "用例策略"),
+    )
+    benchmark_conditions = [
+        f"| {label} | {md(benchmark[key])} |" for key, label in condition_labels if key in benchmark
+    ]
     lines += [
         "",
         "<details>",
         "<summary>配置、阶段记录与分项用量</summary>",
         "",
-        f"配置题量 {counts['train']}/{counts['val']}/{counts['test']}（训练／验证／最终评测）。",
+        f"已准备题量 {counts['train']}/{counts['val']}/{counts['test']}（训练／验证／最终评测）。",
         "",
         "| 项目 | 配置 |",
         "| --- | --- |",
         f"| Train / Validation / Test | {counts['train']} / {counts['val']} / {counts['test']} |",
         *pool,
+        *benchmark_conditions,
         "",
-        f"评分口径：{protocol}；主指标为 {primary}。",
+        protocol,
         "",
-        "| 阶段 | 正常完成／计划 | 执行失败 | 未开始 | 主指标 |",
+        "| 阶段 | 正常完成／计划 | 执行失败 | 未开始 | 指标 |",
         "| --- | --- | --- | --- | --- |",
     ]
     for e in facts.get("evaluations", []):
-        value = percentage_score(config, e) if e.get("complete") else "未完成，暂无成绩"
+        value = score(e, details=True) if e.get("complete") else "未完成，暂无成绩"
         lines += [
             f"| {stage_label(e)} | {e.get('valid', '—')}/{e.get('planned', '—')} | "
             f"{e.get('errors', e.get('failure_scored', 0))} | {e.get('not_started', 0)} | {value} |"
@@ -396,11 +378,14 @@ def console(result):
 
     try:
         config = clean(execution_config(metadata(Path(result["directory"]))))
-        lines = [f"{condition(config)} · {config['benchmark']['name']}"]
+        lines = [f"{condition(config)} · {benchmark_name(config)}"]
         if result.get("report_error"):
             lines += ["原始运行记录无法完整读取，暂无可信成绩。"]
         elif result.get("final_complete"):
-            lines += ["最终成绩：" + percentage_score(config, {"metrics": result["metrics"]})]
+            lines += [
+                "最终成绩："
+                + score({"metrics": result["metrics"], "conditions": result["metric_conditions"]})
+            ]
             try:
                 for line in Path(result["readme"]).read_text(encoding="utf-8").splitlines():
                     if re.fullmatch(r"正常完成 \d+/\d+；失败计分 \d+；评分分母 \d+。", line):

@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Six-stage multi-parent exploration with a durable, atomic round frontier."""
 from dataclasses import asdict, replace
@@ -252,16 +251,17 @@ class Orchestrator:
         changed = []
         for row in rows:
             candidate = row["optimize"]["snapshot_id"]
-            if candidate is None:
+            if candidate is None and "benchmark_tool_artifacts" not in row["optimize"]:
                 runtime.finish_attempt(
                     row["attempt"], "no_change", "No actual diff", parent=row["parent"]
                 )
-            else:
+                continue
+            if candidate is not None:
                 runtime.record_candidate(
                     row["attempt"], row["parent"], row["optimize"], row["rollout"]
                 )
-                row["candidate"] = candidate
-                changed.append(row)
+            row["candidate"] = candidate
+            changed.append(row)
         rows = changed
         rows = phase(
             "filter",
@@ -273,7 +273,12 @@ class Orchestrator:
         valid = []
         for row in rows:
             if row["filter"].accepted:
-                valid.append(row)
+                if row["candidate"] is None:
+                    runtime.finish_attempt(
+                        row["attempt"], "no_change", "No actual diff", parent=row["parent"]
+                    )
+                else:
+                    valid.append(row)
             else:
                 runtime.finish_attempt(row["attempt"], "rejected_filter", row["filter"].reason,
                     parent=row["parent"], candidate=row["candidate"])

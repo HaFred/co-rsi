@@ -86,7 +86,7 @@ ProcessExecutor 管理所属执行及其后台子进程的生命周期，保存�
 
 请求与载荷约束见[沙箱 S-28](S-28-profiles-and-payloads.md)，资源身份及恢复见[沙箱 S-31](S-31-broker-lifecycle.md)。
 
-从源码检出自动准备镜像时，Broker 将 `src/`、`library/`、`config/` 和 `examples/` 下经过筛选的常规文件复制到临时 Docker 构建上下文，并加入 `pyproject.toml`、`uv.lock`、`LICENSE`、`Third_Party_Open_Source_Software_Notice.txt`、`.dockerignore`、`containers/agents/Dockerfile` 和 `tools/verify_experiment_pair.py`。上下文排除文档、插件、测试、研究实验目录、本地凭据和缓存。必需入口缺失或类型不符时报告相对路径。Broker 按相对路径、文件权限和内容计算摘要，并在构建前核对临时副本；根许可文件变化也改变镜像身份。通过 wheel 安装时使用发布镜像的查找方式。已有运行恢复依据归档的镜像身份。
+从源码检出自动准备镜像时，Broker 将 `src/`、`library/`、`adapters/`、`config/` 和 `examples/` 下经过筛选的常规文件复制到临时 Docker 构建上下文，并加入 `pyproject.toml`、`uv.lock`、`LICENSE`、`Third_Party_Open_Source_Software_Notice.txt`、`.dockerignore`、`containers/agents/Dockerfile` 和 `tools/verify_experiment_pair.py`。上下文排除文档、插件、测试、研究实验目录、本地凭据和缓存。必需入口缺失或类型不符时报告相对路径。Broker 按相对路径、文件权限和内容计算摘要，并在构建前核对临时副本；根许可文件变化也改变镜像身份。通过 wheel 安装时使用发布镜像的查找方式。已有运行恢复依据归档的镜像身份。
 
 ### 3.5 公共模型网关（目标契约）
 
@@ -195,7 +195,7 @@ AgenticMutator 的配置、编辑交接和隔离限制如下：
 - **宿主数据：**宿主 SessionService 不跨容器传递；真实模型密钥及宿主 env 白名单不投送任务。
 - **支持范围：**`restricted` 未开放；旧配置缺省使用 `process`，该模式不提供安全隔离。
 
-AgenticMutator.session_service(workspace, state, candidate, ctx) 默认返回 None；子类可返回含 instructions() 的平台 callable。说明注入真实 prompt；callable 只在平台 ProcessExecutor.execute(session_service=...) 的监督循环中执行，不序列化进 Agent 请求，不改变通用 Context。CANNBench 通过它实现有预算的评分侧 profiling 邮箱；通用模板默认不提供测量接口。
+AgenticMutator.session_service(workspace, state, candidate, ctx) 默认返回 None；子类可返回含 instructions() 的平台 callable。说明注入真实 prompt；callable 只在平台 ProcessExecutor.execute(session_service=...) 的监督循环中执行，不序列化进 Agent 请求，不改变通用 Context。CANNBench 的阶段测量使用 `benchmark_tools` 具名接口。通用模板缺省不开放测量。
 
 取消、超时、输出超限和父进程退出触发受管收尾。POSIX Worker 硬终止后，ProcessRun 守护进程根据存活通道关闭终止登记的调用组；监督器无法证明结束时返回 `ExecutionUncertain`。Windows 沿用 Job 管理。结束确认前保留执行范围及证据；确认实际进程或容器结束、收集必要回执后才回收目录。恢复调度资格由 [S-07](S-07-kernel-runtime.md#72-停止与恢复)判断，计量归 [S-06](S-06-call-metering.md)。
 

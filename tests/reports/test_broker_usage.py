@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """C transport extends the Broker; the original ownership checks stay real."""
 
@@ -21,7 +20,7 @@ def test_model_usage_explanation_is_conservative_and_keeps_raw_facts():
     value = explain(
         usage,
         facts,
-        dict(module="corsi.adapters.benchmarks.reference_answer", name="ReferenceAnswerBenchmark"),
+        dict(mode="none", no_model=True),
     )
     assert value == dict(
         deterministic_grading_records=1,
@@ -31,7 +30,7 @@ def test_model_usage_explanation_is_conservative_and_keeps_raw_facts():
     )
     assert (usage, facts) == original
     assert (
-        explain(usage, facts, dict(module="untrusted", name="LLMGrader"))["incomplete_usage"] == 2
+        explain(usage, facts, dict(mode="none", no_model=False))["incomplete_usage"] == 2
     )
 
 
@@ -63,7 +62,7 @@ def test_new_grading_record_cannot_hide_model_usage_missing_in_older_report(tmp_
     value = explain(
         dict(incomplete_usage=1, unknown_call_counts=1, incomplete_cost=1),
         frozen,
-        dict(module="corsi.adapters.benchmarks.reference_answer", name="ReferenceAnswerBenchmark"),
+        dict(mode="none", no_model=True),
     )
     assert value["incomplete_usage"] == value["unknown_call_counts"] == 1
     assert value["deterministic_grading_records"] == 0

@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from examples.werewolf_arena.task.context.game.codex_conversation import CodexConversation
+from adapters.benchmarks.games.werewolf.context.game.codex_conversation import CodexConversation
 from tests.support.codex_provider import events, provider
 
 

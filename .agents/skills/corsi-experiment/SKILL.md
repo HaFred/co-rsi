@@ -18,7 +18,7 @@ description: 在 CO-RSI 中准备、运行或恢复 baseline/evolution/transfer 
 新实验先核对 benchmark/harness 在目标仓库中的 Experiment 注册表。在目标仓库已初始化的 Python 环境执行：
 
 ```sh
-PYTHONPATH="$CORSI_ROOT/src" python -c "from corsi.adapters.benchmarks.registry import BENCHMARKS; from corsi.agents.registry import HARNESSES; print(sorted(BENCHMARKS)); print(sorted(HARNESSES))"
+PYTHONPATH="$CORSI_ROOT/src:$CORSI_ROOT" python -c "from adapters.benchmarks.registry import BENCHMARKS; from corsi.agents.registry import HARNESSES; print(sorted(BENCHMARKS)); print(sorted(HARNESSES))"
 ```
 
 已注册且配置符合 Experiment 支持的选项时走 Experiment YAML。自定义或未注册的实现，在用户接受 Recipe 入口时走 Recipe。如果目标是通过 Experiment 准备和运行，交给 corsi-adapter 完成注册、数据与资源准备、装配及全流程验收。入口变更需说明实际支持范围，并取得用户同意。若 doctor 只返回泛化错误，先核对注册表；具体错误处理由代码修复。

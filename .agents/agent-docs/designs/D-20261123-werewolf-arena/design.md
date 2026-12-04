@@ -48,15 +48,14 @@ sources:
 游戏状态、玩家会话与多角色候选评估。跨模块接口沿所属 Spec 维护。
 
 ```text
-./
-└── examples/werewolf_arena/
-    ├── game.py  # 六席游戏状态
-    ├── players.py  # 玩家会话与动作
-    ├── harness.py  # 后端装配
-    └── optimize.py  # 优化入口
+adapters/benchmarks/games/werewolf/
+├── benchmark.py   # 固定任务和正式、开发评分
+└── context/       # 优化目标与 Worker 设置，正式资源由游戏库维护
+src/corsi/adapters/targets/games/werewolf.py  # 运行快照中的单局
+examples/werewolf_arena/                    # 初始 Harness、配方与独立场景入口
 ```
 
-[game.py](../../../../examples/werewolf_arena/game.py) · [players.py](../../../../examples/werewolf_arena/players.py) · [harness.py](../../../../examples/werewolf_arena/harness.py) · [optimize.py](../../../../examples/werewolf_arena/optimize.py)
+正式配方把案例提供的初始 Harness 与只读游戏材料捕获到同一快照。独立场景负责多局调度和配对报告。受管 Target 执行所选快照中的一局，并用快照里的模板发布回放。
 
 ## 机制与交接
 

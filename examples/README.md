@@ -11,7 +11,3 @@
 | [CANNBench 昇腾算子](cannbench_operator/README.md) | 选择已有算子工程或 brief，查看官方评测与选中版本 |
 
 [研究实验](../experiments/README.md)提供多组比较所需的配置及汇总方式。通过 wheel 使用内置 benchmark 时，配置选择和单文件 YAML 示例见 [SearchQA 案例](searchqa_harness/README.md)。
-
-## 旧内置配置
-
-`builtin:searchqa/baseline.yaml` 和 `builtin:searchqa/evolution.yaml` 继续指向官方案例。其他 Benchmark 使用 [研究实验](../experiments/README.md) 中的配置或自定义 YAML。

@@ -14,6 +14,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY LICENSE Third_Party_Open_Source_Software_Notice.txt ./
 COPY src ./src
 COPY library ./library
+COPY adapters ./adapters
 COPY config ./config
 COPY tools/verify_experiment_pair.py ./tools/verify_experiment_pair.py
 COPY examples/searchqa_harness/*.yaml ./examples/searchqa_harness/

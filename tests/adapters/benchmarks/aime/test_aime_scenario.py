@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Pinned data/role integrity and the upstream numeric answer protocol."""
 
@@ -8,8 +7,8 @@ from urllib import request
 
 import pytest
 
-from corsi.adapters.benchmarks.aime import data as data
-from corsi.adapters.benchmarks.aime.benchmark import AIME
+from adapters.benchmarks.aime import data as data
+from adapters.benchmarks.aime.benchmark import AIME
 
 
 @pytest.fixture
@@ -132,4 +131,4 @@ def test_offline_missing_cache_never_downloads(tmp_path, aime_source, monkeypatc
     ],
 )
 def test_scoring_matches_flashrsi_final_integer_protocol(answer, expected, correct):
-    assert AIME.matches(answer, expected, "aime") is correct
+    assert AIME.score_answer(answer, expected, "aime") == dict(correct=int(correct))

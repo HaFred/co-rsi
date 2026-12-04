@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import json
 
@@ -6,8 +5,7 @@ import pytest
 
 from corsi.kernel.assembly import create_run
 from corsi.kernel.recipe import normalize_recipe
-from tests.integration.pipelines.advanced_pipeline import advanced_config
-from tests.integration.pipelines.advanced_pipeline import Target
+from tests.integration.pipelines.advanced_pipeline import Target, advanced_config
 
 pytestmark = pytest.mark.usefixtures("local_component_checks")
 
@@ -95,7 +93,7 @@ def test_failed_probe_is_attempt_failure_not_a_low_score_rejection(recipe_config
 
 class FailingProbeTarget(Target):
     def execute(self, snapshot_id, task, *, timeout):
-        from corsi.substrate.evaluation.evaluator import AdapterError
+        from corsi.contracts.benchmark import AdapterError
 
         result = super().execute(snapshot_id, task, timeout=timeout)
         if task.split == "train" and result["output"] == 2:

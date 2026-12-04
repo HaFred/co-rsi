@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Managed execution, durable facts and POSIX ownership for evolution."""
 
@@ -57,16 +56,14 @@ def operator_class(spec):
 
 
 def implementation(spec, method):
-    if method == "grade":
-        from corsi.compatibility import require_active_benchmark
-
-        require_active_benchmark(spec)
     cls = operator_class(spec)
-    if "runtime" in spec:
+    if method == "grade":
+        inspect.signature(cls.create).bind(spec["prepared"], None)
+    elif "runtime" in spec:
         inspect.signature(cls.from_runtime).bind(spec.get("config", {}), spec["runtime"])
     else:
         inspect.signature(cls).bind(**spec.get("config", {}))
-    if not callable(getattr(cls, method, None)):
+    if method != "grade" and not callable(getattr(cls, method, None)):
         raise ValueError(f"Missing implementation method: {method}")
     if not isinstance(spec.get("retry_safe", False), bool):
         raise ValueError("retry_safe must be a boolean")
@@ -327,7 +324,9 @@ class Kernel:
                             shutil.rmtree(path)
             return decode(committed["value"])
         emit("stage_started", attempt_id=attempt, stage=stage, call_id=key)
-        environment = self.component_environment(role) if hasattr(self, "component_environment") else None
+        environment = (
+            self.component_environment(role) if hasattr(self, "component_environment") else None
+        )
         # Initial bindings also get stable state storage. Keep this out of the
         # public call input identity so pre-hotfix archives remain replayable.
         if args and dataclasses.is_dataclass(args[-1]) and hasattr(args[-1], "config"):
@@ -597,6 +596,15 @@ class Kernel:
                     snapshot_id=candidate.snapshot.snapshot_id if candidate.snapshot else None,
                     diff=encode(candidate.diff),
                 )
+                if self.operators[role]["config"].get("benchmark_tools") and getattr(
+                    operator_class(self.operators[role]), "benchmark_tools_for_filter", True
+                ):
+                    tool_artifacts = []
+                    for ref in artifacts:
+                        name = Path(ref["path"]).name
+                        if name.startswith("benchmark-tool-") and name.endswith("-result.json"):
+                            tool_artifacts.append(ref)
+                    value["benchmark_tool_artifacts"] = tool_artifacts
             else:
                 value = validate(value)
             self.journal.put(key, dict(value=encode(value)))
@@ -865,8 +873,6 @@ class Kernel:
 
         benchmark = self.benchmark
         if evaluation_dispatch is not None:
-            if "runtime" not in benchmark:
-                raise ValueError("Batch assignment requires a runtime-aware Benchmark")
             benchmark = dict(
                 benchmark,
                 runtime=dict(benchmark["runtime"], evaluation_dispatch=evaluation_dispatch),
@@ -883,6 +889,8 @@ class Kernel:
             calls.target,
             calls.benchmark,
             EvaluationRecorder(self.archive, invocation=invocation),
+            prepared=benchmark["prepared"],
+            primary_metric=self.config["primary_metric"],
             usage_meter=self.meter,
             call_runner=calls,
             parallel_runner=parallel_items,
@@ -1081,7 +1089,7 @@ class Kernel:
         self.executor.reconcile()
         collect_usage(self.executor, self.archive, self.meter)
         stop = self._stop()
-        if stop:
+        if stop and not facts:
             return dict(status="not_started", reason=stop, evaluation_id=evaluation_id)
         return self._evaluate(evaluation_id, snapshot_id, split, invocation="manual")
 
@@ -1112,8 +1120,11 @@ class Kernel:
         # but it does not spend time from the completed optimization.
         self.deadline = None
         try:
+            facts = EvaluationRecorder(self.archive).load(evaluation_id)
+            self.executor.reconcile()
+            collect_usage(self.executor, self.archive, self.meter)
             stop = self._stop()
-            if stop:
+            if stop and not facts:
                 return dict(status="not_started", reason=stop)
             return self._evaluate(evaluation_id, snapshot_id, "test")
         finally:

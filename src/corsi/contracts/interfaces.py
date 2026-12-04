@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Six operator ABCs and stage-scoped capability interfaces.
 
@@ -22,11 +21,11 @@ from corsi.contracts.models import (
     ExperienceSummary,
     FileChange,
     OperatorContext,
-    RolloutPlan,
-    Selection,
     ParentSelection,
+    RolloutPlan,
     ScopeSpec,
     ScopeView,
+    Selection,
     TrainTask,
     VersionSummary,
 )
@@ -230,7 +229,8 @@ class GateOperator(ABC):
 class PairwiseEvaluator(ABC):
     """Optional evaluation port (``evaluation.pairwise``): compare candidate with parent directly.
 
-    Constructed like a Benchmark (``from_runtime(config, runtime)``). Returns a JSON object with a
+    Receives the frozen Benchmark preparation in its own runtime binding. Returns a JSON object
+    with a
     string ``outcome``; an optional ``token_usage`` object ``{usage, provider, model}`` is metered
     as ``grading_usage``. The kernel archives the report and passes it to the Gate.
     """

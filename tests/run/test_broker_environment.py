@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 import pytest
 
@@ -53,7 +52,9 @@ def test_searchqa_broker_budget_is_checked_before_docker(
 ):
     from corsi.run.broker_environment import gateway_policy
 
-    config = plan_experiment("builtin:searchqa/baseline.yaml", tmp_path / "input")["recipe"]
+    config = plan_experiment(
+        "builtin:searchqa/searchqa.yaml", tmp_path / "input", operation="evaluate"
+    )["recipe"]
     selected = list(requirements(config))
     options, _ = selected[0]
     options["max_turns"] = turns
@@ -76,7 +77,9 @@ def test_searchqa_broker_budget_is_checked_before_docker(
 def test_local_broker_receipt_rejects_explicit_override(tmp_path, monkeypatch):
     from corsi.run.broker_environment import connection
 
-    config = plan_experiment("builtin:searchqa/baseline.yaml", tmp_path / "input")["recipe"]
+    config = plan_experiment(
+        "builtin:searchqa/searchqa.yaml", tmp_path / "input", operation="evaluate"
+    )["recipe"]
     endpoint = "http://127.0.0.1:18081"
     receipt = tmp_path / "reports/local-broker.json"
     receipt.parent.mkdir()
@@ -97,12 +100,16 @@ def test_local_broker_receipt_rejects_explicit_override(tmp_path, monkeypatch):
             pytest.fail("Explicit endpoint bypassed the recorded local Broker identity")
 
 
-def test_legacy_broker_serves_baseline_but_rejects_native_worker_before_dispatch(tmp_path, monkeypatch):
+def test_legacy_broker_serves_baseline_but_rejects_native_worker_before_dispatch(
+    tmp_path, monkeypatch
+):
     from corsi.run.broker_environment import check_external_budgets, required_capabilities
     from corsi.substrate.sandbox.payload import TRANSPORT
 
-    baseline = plan_experiment("builtin:searchqa/baseline.yaml", tmp_path)["recipe"]
-    evolution = plan_experiment("builtin:searchqa/evolution.yaml", tmp_path)["recipe"]
+    baseline = plan_experiment("builtin:searchqa/searchqa.yaml", tmp_path, operation="evaluate")[
+        "recipe"
+    ]
+    evolution = plan_experiment("builtin:searchqa/searchqa.yaml", tmp_path)["recipe"]
     baseline_roles = list(requirements(baseline))
     evolution_roles = list(requirements(evolution))
     monkeypatch.setenv("MODEL_NAME", "fixture")
@@ -123,7 +130,11 @@ def test_legacy_broker_serves_baseline_but_rejects_native_worker_before_dispatch
 
 
 def test_continuous_session_broker_uses_frozen_model_and_driver_budget(monkeypatch):
-    from corsi.run.broker_environment import CONTINUOUS_SESSION, gateway_policy, required_capabilities
+    from corsi.run.broker_environment import (
+        CONTINUOUS_SESSION,
+        gateway_policy,
+        required_capabilities,
+    )
 
     module, name = CONTINUOUS_SESSION
     recipe = dict(orchestrator=dict(operators=dict(optimize=dict(
@@ -152,7 +163,9 @@ def test_continuous_session_broker_uses_frozen_model_and_driver_budget(monkeypat
 
 
 def test_continuous_session_model_normalizes_to_existing_gateway_identity(tmp_path):
-    from library.common.operators.optimize.continuous_session_mutator import ContinuousSessionMutator
+    from library.common.operators.optimize.continuous_session_mutator import (
+        ContinuousSessionMutator,
+    )
     from tests.adapters.workers.continuous_session.session_inputs import config
 
     raw = dict(config(tmp_path), sandbox=dict(profile="container", image="session:test"))
@@ -170,6 +183,7 @@ def test_continuous_session_model_normalizes_to_existing_gateway_identity(tmp_pa
 
 def test_doctor_reports_invalid_container_worker_as_structured_check(tmp_path):
     import yaml
+
     from tests.support.paths import PROJECT
 
     path = tmp_path / "invalid-worker.yaml"

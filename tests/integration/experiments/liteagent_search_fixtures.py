@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from corsi.adapters.benchmarks.registry import BENCHMARKS
 from corsi.agents.registry import HARNESSES
+from tests.support.synthetic_dataset import install_synthetic_dataset, set_offline_models
 
 
 @pytest.fixture
@@ -14,15 +14,14 @@ def offline_scene(monkeypatch):
     monkeypatch.setitem(
         HARNESSES,
         "liteagent",
-        replace(HARNESSES["liteagent"], target="tests.agents.liteagent.local_execution:LocalMethodTarget"),
+        replace(
+            HARNESSES["liteagent"],
+            target="tests.agents.liteagent.local_execution:LocalMethodTarget",
+        ),
     )
-    from tests.adapters.benchmarks.synthetic_splits import LocalMethodBenchmark
-
     for name in ("searchqa", "hotpotqa"):
-        monkeypatch.setitem(BENCHMARKS, name, LocalMethodBenchmark(**vars(BENCHMARKS[name])))
-    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
-
-    synthetic_source_plan(monkeypatch)
+        install_synthetic_dataset(monkeypatch, name)
+    set_offline_models(monkeypatch)
 
 
 def materialize_alternate(destination, **options):

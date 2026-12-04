@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """L1 dual-rubric scoring: upstream parity, parsing, aggregation, cache, report validation."""
 
@@ -9,10 +8,10 @@ import os
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.judge import rubric
-from corsi.adapters.benchmarks.paper.judge.cache import JudgeCache
-from corsi.adapters.benchmarks.paper.judge.client import JudgeOutputError
-from corsi.adapters.benchmarks.paper.judge.rubric import (
+from adapters.benchmarks.paper.judge import rubric
+from adapters.benchmarks.paper.judge.cache import JudgeCache
+from adapters.benchmarks.paper.judge.client import JudgeOutputError
+from adapters.benchmarks.paper.judge.rubric import (
     DEFAULT_SETTINGS,
     FakeRubricJudge,
     aggregate_dimension,

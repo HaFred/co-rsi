@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Freeze and run one real six-direction group round in the managed CPU image."""
 
@@ -17,7 +16,7 @@ import yaml
 def freeze(platform, root):
     runtime = root / "runtime"
     runtime.mkdir(parents=True)
-    for name in ("src", "library", "config"):
+    for name in ("src", "library", "adapters", "config"):
         shutil.copytree(
             platform / name, runtime / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
         )
@@ -32,12 +31,20 @@ def freeze(platform, root):
     shutil.copyfile(platform / "pyproject.toml", runtime / "pyproject.toml")
     seed = root / "task"
     task = runtime / "examples/artifact_optimization/tasks/tetris_legacy_six"
-    for name in ("agents", "context"):
-        shutil.copytree(task / name, seed / name)
+    context = runtime / "adapters/benchmarks/games/tetris/context"
+    shutil.copytree(task / "agents", seed / "agents")
+    shutil.copytree(task / "context", seed / "context",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "reference", "league.py"))
     digest = hashlib.sha256()
-    for path in sorted(seed.rglob("*")):
-        if path.is_file():
-            digest.update(path.relative_to(seed).as_posix().encode() + b"\0" + path.read_bytes())
+    for folder, directory in (
+        ("agents", seed / "agents"),
+        ("context", context),
+        ("context", seed / "context"),
+    ):
+        for path in sorted(directory.rglob("*")):
+            if path.is_file():
+                relative = Path(folder) / path.relative_to(directory)
+                digest.update(relative.as_posix().encode() + b"\0" + path.read_bytes())
     fragment = yaml.safe_load((task / "operators.yaml").read_text())
     session = fragment["orchestrator"]["operators"]["optimize"]["config"]["session"]
     session.update(directory=str(root / "sessions"), input_fingerprint=digest.hexdigest())
@@ -45,12 +52,17 @@ def freeze(platform, root):
     fragment["orchestrator"]["operators"]["filter"] = dict(use="resource_guard")
 
     def ref(name):
-        return dict(module="examples.artifact_optimization.tetris_task", name=name)
+        return dict(module="corsi.adapters.targets.games.tetris", name=name)
 
     recipe = dict(
         schema_version=1,
         name="tetris-six-directions-one-round",
-        target=dict(source=str(seed), include=["agents/**", "context/**"], adapter=ref("Target")),
+        target=dict(
+            source=str(seed),
+            context=str(context),
+            include=["agents/**", "context/**"],
+            adapter=ref("Target"),
+        ),
         scope=dict(editable=["agents/**"], readonly=["context/**"]),
         orchestrator=fragment["orchestrator"],
         loop=dict(
@@ -62,7 +74,7 @@ def freeze(platform, root):
             concurrency=fragment["loop"]["concurrency"],
         ),
         evaluation=dict(
-            benchmark=ref("Benchmark"),
+            benchmark=dict(use="tetris"),
             primary_metric="expectimax.rank",
             execution_timeout=180,
             grading_timeout=15,

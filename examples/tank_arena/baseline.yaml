@@ -2,9 +2,19 @@ schema_version: 1
 name: tank-local-baseline
 target:
   source: task
-  include: [agents/**, context/**]
+  context: ../../adapters/benchmarks/games/tank/context
+  include:
+  - agents/**
+  - context/RULES.md
+  - context/GAME_API.md
+  - context/game.json
+  - context/engine.py
+  - context/match.py
+  - context/policy-host.mjs
+  - context/viewer.html
+  - context/probe.py
   adapter:
-    module: examples.tank_arena.task_adapter
+    module: corsi.adapters.targets.games.tank
     name: Target
 scope:
   editable: [agents/**]
@@ -24,8 +34,7 @@ loop:
   total_timeout: 1800
 evaluation:
   benchmark:
-    module: examples.tank_arena.task_adapter
-    name: Benchmark
+    use: tank
   primary_metric: hunter.rank
   execution_timeout: 180
   grading_timeout: 10

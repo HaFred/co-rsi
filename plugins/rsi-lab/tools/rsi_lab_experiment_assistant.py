@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Plan a CO-RSI experiment with WorkSwarm, then start the reviewed plan."""
 
@@ -194,7 +193,7 @@ def _summarize(core, preview, form, row, image, model):
         "backend": row.get("backend"),
         "method": form.get("method") or row.get("method"),
         "max_attempts": loop.get("max_attempts", form["max_attempts"]),
-        "counts": (config.get("benchmark") or {}).get("counts"),
+        "counts": ((config.get("benchmark") or {}).get("config") or {}).get("counts"),
         "token_limit": budget.get("token_limit"),
         "cost_limit": budget.get("cost_limit"),
         "model": model,
@@ -218,7 +217,9 @@ def _run(core, launch_native, root, directory, gateway_port):
         if not plan_path.is_file() or plan_path.is_symlink() or plan_path.stat().st_size > 32768:
             raise ValueError("WorkSwarm 没有生成可用的实验方案。")
         plan = json.loads(plan_path.read_text(encoding="utf-8-sig"))
-        question = plan.get("question") if isinstance(plan, dict) and plan.keys() == {"question"} else None
+        question = (
+            plan.get("question") if isinstance(plan, dict) and plan.keys() == {"question"} else None
+        )
         if isinstance(question, str) and question.strip():
             state.update(status="clarify", message=question.strip()[:500])
         else:
@@ -280,7 +281,8 @@ def plan_experiment(core, launch_native, root, prompt, gateway_port, job_id="", 
             if prior_form.get("counts_mode") == "full":
                 previous["full_dataset"] = True
             request = (
-                "这是同一个 RSI Lab 实验任务的后续意见。保留未要求修改的设置，继续遵循原任务的字段和运行约束。"
+                "这是同一个 RSI Lab "
+                "实验任务的后续意见。保留未要求修改的设置，继续遵循原任务的字段和运行约束。"
                 f"在项目工作目录写入新的 plan-v{next_revision}.json，然后结束会话。"
                 "使用原有方案格式；需要澄清时在该文件里只写 question。"
                 "\n上一版有效方案："

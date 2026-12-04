@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from examples.werewolf_arena.task.context.game.conversation import Conversation
+from adapters.benchmarks.games.werewolf.context.game.conversation import Conversation
 from tests.support.liteagent_http import provider
 
 

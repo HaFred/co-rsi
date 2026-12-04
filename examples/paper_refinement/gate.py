@@ -1,16 +1,14 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Task-owned original paper L1/L2 admission rules."""
 
 import json
 import math
 
-from corsi.adapters.benchmarks.paper.judge.decision import REQUIRED_SCORES, SKIPPED, l1_verdict
-from corsi.adapters.benchmarks.paper.judge.pairwise import OUTCOMES
+from adapters.benchmarks.paper.judge.decision import REQUIRED_SCORES, SKIPPED, l1_verdict
+from adapters.benchmarks.paper.judge.pairwise import OUTCOMES
 from corsi.contracts.models import Decision
 from corsi.contracts.validation import OperatorConfigurationError
 from corsi.substrate.configuration import fields
-
 
 L2_SUFFIX = ";l2_reference=parent"
 

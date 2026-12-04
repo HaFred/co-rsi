@@ -6,8 +6,8 @@ import yaml
 
 from corsi.kernel.assembly import create_run
 from corsi.kernel.recipe import RecipeError, normalize_recipe
-from tests.support.paths import PROJECT
 from tests.integration.pipelines.rrsi_recipe import recipe
+from tests.support.paths import PROJECT
 
 
 def test_rrsi_example_resolves_current_base_without_data_or_model_calls():
@@ -21,7 +21,7 @@ def test_rrsi_example_resolves_current_base_without_data_or_model_calls():
     assert value["orchestrator"]["config"]["candidates_per_round"] == 2
     assert value["orchestrator"]["operators"]["optimize"]["use"] == "rrsi_patch"
     assert value["orchestrator"]["operators"]["filter"]["use"] == "rrsi_critic"
-    assert value["benchmark"]["counts"] == dict(train=40, val=40, test=100)
+    assert value["benchmark"]["config"]["counts"] == dict(train=40, val=40, test=100)
 
 
 def test_rrsi_rejects_continuous_mutator_without_proposal_evidence_before_dispatch(
@@ -30,7 +30,9 @@ def test_rrsi_rejects_continuous_mutator_without_proposal_evidence_before_dispat
     monkeypatch.setenv("CORSI_MODEL_API_KEY", "offline-test-placeholder")
     monkeypatch.setenv("CORSI_MODEL_BASE_URL", "http://127.0.0.1:1")
     value = recipe(tmp_path)
-    fragment = yaml.safe_load((PROJECT / "examples/jiuwenswarm_harness/continuous_session.yaml").read_text())
+    fragment = yaml.safe_load(
+        (PROJECT / "examples/jiuwenswarm_harness/continuous_session.yaml").read_text()
+    )
     optimize = fragment["orchestrator"]["operators"]["optimize"]
     optimize["config"]["session"].update(
         directory=str(tmp_path / "conversation"),

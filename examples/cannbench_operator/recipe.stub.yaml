@@ -51,8 +51,8 @@ loop:
     cost_limit: null
 evaluation:
   benchmark:
-    module: corsi.adapters.benchmarks.cannbench.benchmark
-    name: CannBenchOperators
+    use: cannbench
+    variant: operator-split
     config:
       dataset_root: /opt/cann-bench
       levels:

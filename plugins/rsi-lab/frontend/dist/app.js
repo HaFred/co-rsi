@@ -134,11 +134,11 @@ function fmtNumber(value) {
   return Math.abs(value) >= 100 ? value.toFixed(1) : value.toFixed(2);
 }
 
-function fmtMetrics(metrics) {
+function fmtMetrics(metrics, definitions = {}) {
   if (!metrics || typeof metrics !== "object") return "-";
   const parts = Object.entries(metrics)
     .filter(([, value]) => value !== null && value !== undefined)
-    .map(([key, value]) => `${key} ${fmtNumber(value)}`);
+    .map(([key, value]) => `${definitions[key]?.label || key} ${formatMetric(value, definitions[key])}`);
   return parts.length ? parts.join(" · ") : "-";
 }
 
@@ -338,7 +338,7 @@ function renderDetailScore(evaluations) {
   const usable = evaluations.filter((item) => item.complete !== false && !item.is_showcase);
   const split = selectedScoreSplit || (usable.some((item) => item.split === "val") ? "val" : "train");
   const series = usable.filter((item) => item.split === split);
-  const metric = [state.detail?.config?.primary_metric, "hard", "score", "exact_match", "f1", "correct", "l1_composite", "l1_general"]
+  const metric = [state.detail?.config?.primary_metric, ...series.flatMap((item) => Object.keys(item.metrics || {}))]
     .find((key) => series.some((item) => Number.isFinite(item.metrics?.[key])));
   $("scoreVal").setAttribute("aria-pressed", String(split === "val"));
   $("scoreTrain").setAttribute("aria-pressed", String(split === "train"));
@@ -513,7 +513,9 @@ function renderScoreChart(svg, evaluations, split, metric) {
   const points = (evaluations || [])
     .map((item, index) => ({ index, id: item.evaluation_id, score: item.metrics?.[metric] }))
     .filter((item) => Number.isFinite(item.score));
-  const signature = JSON.stringify([width, height, split, metric, points]);
+  const definition = evaluations.findLast((item) => item.conditions?.metrics?.[metric])
+    ?.conditions.metrics[metric] || state.detail?.config?.metric_definitions?.[metric];
+  const signature = JSON.stringify([width, height, split, metric, points, definition]);
   if (svg.dataset.signature === signature) return;
   svg.dataset.signature = signature;
   setScoreViewBox(svg, width, height);
@@ -525,8 +527,8 @@ function renderScoreChart(svg, evaluations, split, metric) {
   const scores = points.map((item) => item.score);
   const dataMin = Math.min(...scores);
   const dataMax = Math.max(...scores);
-  const fraction = ["hard", "exact_match", "f1", "correct"].includes(metric)
-    && dataMin >= 0 && dataMax <= 1;
+  const percent = definition?.format === "percent";
+  const fraction = percent && dataMin >= 0 && dataMax <= 1;
   let min = fraction ? 0 : dataMin;
   let max = fraction ? 1 : dataMax;
   if (max - min < 1e-9) {
@@ -538,7 +540,7 @@ function renderScoreChart(svg, evaluations, split, metric) {
   const innerH = height - padT - padB;
   const plotBottom = padT + innerH;
   const decimals = Math.min(8, Math.max(2, Math.ceil(-Math.log10(span / 4))));
-  const formatTick = new Intl.NumberFormat("zh-CN", { style: fraction ? "percent" : "decimal", maximumFractionDigits: fraction ? 1 : decimals });
+  const formatTick = new Intl.NumberFormat("zh-CN", { style: percent ? "percent" : "decimal", maximumFractionDigits: percent ? 1 : decimals });
   const xOf = (index) => padL + (points.length === 1 ? innerW / 2 : (index / (points.length - 1)) * innerW);
   const yOf = (score) => padT + innerH - ((score - min) / span) * innerH;
 
@@ -2189,19 +2191,20 @@ function renderDetail() {
 
   const metrics = detail.metrics || {};
   const evaluations = detail.evaluations || [];
+  const definitions = (item) => item?.conditions?.metrics || detail.config?.metric_definitions || {};
   const scoreSnapshot = detail.selected_version;
   const scoreEvaluations = evaluations.filter(item => !item.is_showcase &&
     (!scoreSnapshot || item.snapshot_id === scoreSnapshot));
   const completeScore = item => item.complete === true && (item.coverage == null || item.coverage === 1);
   const latestTrain = [...scoreEvaluations].reverse().find(item => item.split === "train" && !item.is_probe && completeScore(item));
-  updateCard("metricTrain", latestTrain?.metrics);
+  updateCard("metricTrain", latestTrain?.metrics, definitions(latestTrain));
   const selectedVal = [...scoreEvaluations].reverse().find(item => item.split === "val" && completeScore(item));
-  updateCard("metricVal", scoreSnapshot ? selectedVal?.metrics : metrics.val);
+  updateCard("metricVal", scoreSnapshot ? selectedVal?.metrics : metrics.val, definitions(selectedVal));
   const testRows = scoreEvaluations.filter(item => item.split === "test");
-  const testMetrics = testRows.length
-    ? testRows.findLast(completeScore)?.metrics : scoreSnapshot ? null : metrics.test;
+  const latestTest = testRows.findLast(completeScore);
+  const testMetrics = testRows.length ? latestTest?.metrics : scoreSnapshot ? null : metrics.test;
   $("testCard").hidden = false;
-  updateCard("metricTest", testMetrics);
+  updateCard("metricTest", testMetrics, definitions(latestTest));
   if (!testMetrics || !Object.values(testMetrics).some(Number.isFinite)) {
     $("metricTest").innerHTML = '<div class="metric-row"><dt>尚未完成最终测试</dt><dd>—</dd></div>';
     delete $("metricTest").dataset.metrics;
@@ -2230,27 +2233,9 @@ function renderDetail() {
   $("tabBtnPaper").hidden = !isArtifactRun(detail);
 }
 
-const METRIC_LABELS = {
-  hard: "Hard Accuracy",
-  score: "得分",
-  exact_match: "Exact Match",
-  correct: "Accuracy",
-  f1: "F1",
-  lite_exact_match: "Lite EM",
-  lite_f1: "Lite F1",
-  l1_composite: "L1 综合分",
-  l1_general: "L1 通用评分",
-  l1_experiment: "L1 实验评分",
-  tokens: "平均 Tokens",
-  l1_composite: "论文 L1 综合分",
-  l1_general: "L1 通用维度",
-  l1_experiment: "L1 实验维度",
-  l1_valid: "L1 有效",
-  l1_dispersion_flag: "L1 评委分歧",
-};
-const FRACTION_METRICS = new Set(["hard", "exact_match", "correct", "f1", "lite_exact_match", "lite_f1", "team.completion"]);
 const METRIC_PERCENT = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
 const METRIC_NUMBER = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+const METRIC_INTEGER = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 });
 
 function tokenSummary(usage) {
   if (usage.summary) return usage.summary;
@@ -2259,23 +2244,32 @@ function tokenSummary(usage) {
   return {tokens:usage.known_tokens || usage.complete ? usage.known_tokens : null, complete:!!usage.complete};
 }
 
-function updateCard(id, metrics) {
+function formatMetric(value, definition = {}) {
+  if (!Number.isFinite(value)) return "—";
+  if (definition.format === "percent") return METRIC_PERCENT.format(value);
+  const formatter = definition.format === "integer" ? METRIC_INTEGER : METRIC_NUMBER;
+  return formatter.format(value) + (definition.unit ? ` ${definition.unit}` : "");
+}
+
+function updateCard(id, metrics, definitions = {}) {
   const node = $(id);
   const values = metrics && typeof metrics === "object" ? metrics : {};
-  const team = Object.keys(values).filter(key => key.startsWith("team.") && Number.isFinite(values[key]));
-  const ordered = team.length ? team : [...new Set([...Object.keys(METRIC_LABELS), ...Object.keys(values)])];
-  const rows = ordered.filter((key) => Number.isFinite(values[key])).map((key) => {
+  const keys = Object.keys(values).filter((key) => Number.isFinite(values[key]));
+  const team = keys.filter((key) => key.startsWith("team."));
+  const rows = (team.length ? team : keys).map((key) => {
     const value = values[key];
-    const formatter = FRACTION_METRICS.has(key) && value >= 0 && value <= 1 ? METRIC_PERCENT : METRIC_NUMBER;
-    const label = Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key]
-      : key.startsWith("team.") ? ({score:"得分", completion:"完成率", faults:"故障数"}[key.slice(5)] || key.slice(5)) : key;
-    return `<div class="metric-row"><dt>${escapeHtml(label)}</dt><dd>${formatter.format(value)}</dd></div>`;
+    const definition = definitions[key] || {
+      label: {"team.score": "得分", "team.completion": "完成率", "team.faults": "故障数"}[key],
+      format: key === "team.completion" ? "percent" : "number",
+    };
+    return `<div class="metric-row"><dt>${escapeHtml(definition?.label || key)}</dt><dd>${escapeHtml(formatMetric(value, definition))}</dd></div>`;
   });
   const html = rows.length ? rows.join("") : '<div class="metric-row"><dt>暂无完整评测</dt><dd>—</dd></div>';
   if (node.dataset.metrics === html) return;
   node.dataset.metrics = html;
   node.innerHTML = html;
 }
+
 
 function renderPipeline(detail) {
   const calls = detail.calls || [];
@@ -2412,7 +2406,7 @@ function renderEvaluations(evaluations) {
           return `<tr>
             <td title="${escapeHtml(item.evaluation_id || "")}">${escapeHtml((item.evaluation_id || "").slice(0, 16))}</td>
             <td>${escapeHtml(item.is_probe ? "TrainProbe（Train 子集）" : item.split || "-")}</td>
-            <td>${escapeHtml(fmtMetrics(item.metrics))}</td>
+            <td>${escapeHtml(fmtMetrics(item.metrics, item.conditions?.metrics))}</td>
             <td>${item.complete === true ? "✓" : '<span class="chip warn small">不完整或未知</span>' }${quantity ? ` · ${quantity}` : ""}</td>
             <td>${escapeHtml(fmtTime(item.at))}</td>
           </tr>`;
@@ -2781,7 +2775,7 @@ function renderRecentRuns(board) {
     const trend = row.trend || {};
     const values = (trend.values || []).filter(Number.isFinite);
     const caption = values.length
-      ? `${row.selected_version ? "保留版本 · " : ""}${splits[trend.split] || trend.split} · ${METRIC_LABELS[trend.metric] || trend.metric}`
+      ? `${row.selected_version ? "保留版本 · " : ""}${splits[trend.split] || trend.split} · ${trend.definition?.label || trend.metric}`
       : "暂无趋势数据";
     const plot = values.length > 1
       ? sparkline(values, 180, 42, COLORS.accent)
@@ -2801,7 +2795,7 @@ function renderRecentRuns(board) {
       ? `${row.rounds_started != null ? `${row.rounds_started} 轮` : `${row.attempts || 0} 次尝试`} · ${row.evaluations ?? (row.series || []).length} 条评测`
       : "暂无归档";
     const test = row.test && Object.keys(row.test).length
-      ? `<div class="recent-run-meta">测试评估 ${escapeHtml(fmtMetrics(row.test))}</div>`
+      ? `<div class="recent-run-meta">测试评估 ${escapeHtml(fmtMetrics(row.test, config.metric_definitions))}</div>`
       : "";
     return `<a class="recent-run" href="${escapeHtml(runRoute(row.name))}">
       <div class="recent-run-head"><strong>${escapeHtml(row.name)}</strong>${statusChip(row.status)}</div>
@@ -2881,7 +2875,7 @@ function comparisonGroup(row) {
 
 function comparisonMetrics(records) {
   return [...new Set(records.flatMap((metrics) => Object.entries(metrics || {})
-    .filter(([key, value]) => Number.isFinite(value) && !/(^|_)(tokens?|usage|cost|latency|duration)(_|$)/i.test(key))
+    .filter(([, value]) => Number.isFinite(value))
     .map(([key]) => key)))];
 }
 
@@ -2931,15 +2925,20 @@ async function loadComparison(names, request) {
 
 function renderComparisonTable(rows) {
   const metrics = comparisonMetrics(rows.map((row) => row.test));
-  const number = (value) => Number.isFinite(value) ? new Intl.NumberFormat("zh-CN", {maximumFractionDigits: 6}).format(value) : "—";
-  const header = metrics.map((metric) => `<th scope="col">${escapeHtml(metric)}</th>`).join("");
+  const header = metrics.map((metric) => {
+    const label = rows.find((row) => row.metric_definitions?.[metric])?.metric_definitions[metric].label;
+    return `<th scope="col">${escapeHtml(label || metric)}</th>`;
+  }).join("");
   const body = rows.map((row) => {
     const peers = rows.filter((other) => other.group === row.group);
     const scores = metrics.map((metric) => {
       const score = row.test?.[metric];
       const values = peers.map((peer) => peer.test?.[metric]).filter(Number.isFinite);
-      const best = values.length > 1 && score === Math.max(...values);
-      return `<td>${best ? `<strong class="comparison-best">${number(score)}</strong>` : number(score)}</td>`;
+      const definition = row.metric_definitions?.[metric];
+      const preferred = definition?.direction === "minimize" ? Math.min : Math.max;
+      const best = values.length > 1 && score === preferred(...values);
+      const formatted = escapeHtml(formatMetric(score, definition));
+      return `<td>${best ? `<strong class="comparison-best">${formatted}</strong>` : formatted}</td>`;
     }).join("");
     const budget = Number.isFinite(row.token_limit) ? fmtTokens(row.token_limit) : row.scoring ? "不限" : "—";
     const tokens = Number.isFinite(row.tokens) ? fmtTokens(row.tokens) : "—";

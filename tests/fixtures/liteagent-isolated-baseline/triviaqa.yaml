@@ -1,11 +1,10 @@
 benchmark:
-  name: triviaqa
-  options:
+  use: triviaqa
+  config:
     splits:
       test: ../experiment-composition/datasets/local/triviaqa/test.jsonl
       train: ../experiment-composition/datasets/local/triviaqa/train.jsonl
       val: ../experiment-composition/datasets/local/triviaqa/val.jsonl
-  scoring: text_em_f1
-  source: local
+    source: local
 extends: ../harness/qa-isolated.yaml
 name: triviaqa-liteagent-flashrsi-native-initial

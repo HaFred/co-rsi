@@ -1,16 +1,71 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Collect real round facts for manual direction review; never award compliance by keywords."""
 
 import argparse
 import hashlib
 import json
+import math
 import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from examples.artifact_optimization.tetris_task import LANES, learning_evidence
+from adapters.benchmarks.games.tetris.rules import LANES
+
+
+def learning_evidence(root, role):
+    """Require a completed training checkpoint/export and matching actual probe."""
+    if role not in ("distillation", "self-play"):
+        return dict(required=False, passed=True)
+    reports = []
+    for path in Path(root).rglob("report.json"):
+        try:
+            reports.append((path, json.loads(path.read_bytes())))
+        except (ValueError, OSError):
+            continue
+    for path, report in reports:
+        losses = report.get("losses") or report.get("loss_history") or []
+        checkpoint, policy = path.parent / "model.pt", path.parent / "policy.mjs"
+        if (
+            report.get("mode") == "probe"
+            or report.get("complete") is not True
+            or not losses
+            or not isinstance(losses, list)
+            or any(type(v) not in (int, float) or not math.isfinite(v) for v in losses)
+            or not checkpoint.is_file()
+            or not checkpoint.stat().st_size
+            or not policy.is_file()
+        ):
+            continue
+        if role == "distillation" and not report.get("examples"):
+            continue
+        if role == "self-play" and not report.get("episodes"):
+            continue
+        digest = hashlib.sha256(policy.read_bytes()).hexdigest()
+        for probe, value in reports:
+            if (
+                value.get("mode") == "probe"
+                and value.get("complete") is True
+                and value.get("episodes")
+                and value.get("policy_sha256") == digest
+            ):
+                return dict(
+                    required=True,
+                    passed=True,
+                    training=str(path),
+                    probe=str(probe),
+                    checkpoint=str(checkpoint),
+                    export=str(policy),
+                    export_sha256=digest,
+                    losses=losses,
+                    examples=report.get("examples"),
+                    episodes=report.get("episodes"),
+                )
+    return dict(
+        required=True,
+        passed=False,
+        reason="Missing completed training/checkpoint/export and matching probe",
+    )
 
 
 def audit(root, output):

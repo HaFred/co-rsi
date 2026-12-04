@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """CANNBench operator evolution: recipe builder and thin CLI over the kernel assembly.
 
@@ -14,8 +13,8 @@ harness the agent runs under, never the agent body itself.
 
 import argparse
 import json
-import sys
 import os
+import sys
 from pathlib import Path
 
 from corsi.compatibility import renamed_keywords
@@ -139,9 +138,7 @@ def build_recipe(
             budget=dict(token_limit=token_limit),
         ),
         evaluation=dict(
-            benchmark=implementation(
-                "corsi.adapters.benchmarks.cannbench.benchmark",
-                "CannBenchOperators",
+            benchmark=dict(use="cannbench", variant="operator-split", config=dict(
                 dataset_root=str(dataset_root),
                 levels=list(levels),
                 operators=list(operators),
@@ -151,7 +148,7 @@ def build_recipe(
                 seed=seed,
                 mode=grading_mode,
                 eval=evaluation,
-            ),
+            )),
             primary_metric="score",
             execution_timeout=agent_timeout,
             grading_timeout=eval_timeout,

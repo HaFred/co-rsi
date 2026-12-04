@@ -35,10 +35,8 @@ def _harness_identity(resolved):
     return {}
 
 
-def _operation_digest(resolved, operation, local_inputs=None):
-    key = f"{resolved['sha256']}:{operation}"
-    if local_inputs is not None:
-        key += ":" + json.dumps(local_inputs, sort_keys=True)
+def _operation_digest(resolved, operation, dataset_plan):
+    key = json.dumps([resolved["sha256"], operation, dataset_plan], sort_keys=True)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -109,8 +107,7 @@ def _initialize(
     )
     resolved = plan["resolved"]
     operation = "evaluate" if evaluate_only else "run"
-    data_plan = plan.get("data_plan", {})
-    local_inputs = data_plan["inputs"] if data_plan.get("kind") == "qa_splits" else None
+    dataset_plan = plan["profile"]["dataset_plan"]
     root = root_path(directory)
     if root.exists() and any(root.iterdir()):
         raise ValueError(
@@ -136,8 +133,8 @@ def _initialize(
                     created_at=_time(),
                     experiment=resolved,
                     operation=operation,
-                    operation_sha256=_operation_digest(resolved, operation, local_inputs),
-                    **({"local_dataset_inputs": local_inputs} if local_inputs is not None else {}),
+                    operation_sha256=_operation_digest(resolved, operation, dataset_plan),
+                    dataset_plan=dataset_plan,
                     **_harness_identity(resolved),
                 ),
                 ensure_ascii=False,
@@ -171,7 +168,7 @@ def _configuration(root):
     if "operation_sha256" in meta and (
         meta.get("operation") not in ("run", "evaluate")
         or meta["operation_sha256"] != _operation_digest(
-            meta["experiment"], meta["operation"], meta.get("local_dataset_inputs")
+            meta["experiment"], meta["operation"], meta.get("dataset_plan")
         )
     ):
         raise ValueError("Frozen experiment operation changed; use a new output directory")
@@ -193,11 +190,9 @@ def _check_prepared_recipe(root):
     if hashlib.sha256(read_regular(root,
         "input/recipe.yaml")).hexdigest() != recorded["recipe_sha256"]:
         raise ValueError("Prepared Recipe changed; use a new experiment directory")
-    if "dataset_manifest_sha256" in recorded and (
-        hashlib.sha256(read_regular(root, "input/dataset/manifest.json")).hexdigest()
-        != recorded["dataset_manifest_sha256"]
-    ):
-        raise ValueError("Prepared QA dataset manifest changed; use the original input")
+    for path, digest in recorded.get("dataset_files", {}).items():
+        if hashlib.sha256(read_regular(root, "input/" + path)).hexdigest() != digest:
+            raise ValueError(f"Prepared Benchmark dataset file changed: {path}")
 
 
 def _prepare(root, *, dataset_cache, offline, cancelled, plan):
@@ -216,6 +211,11 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
         prepare_validated_experiment(
             plan, temporary, dataset_cache=dataset_cache, offline=offline, cancelled=cancelled
         )
+        dataset_files = {
+            item["path"]: hashlib.sha256(read_regular(temporary, item["path"])).hexdigest()
+            for item in (plan["profile"]["dataset_plan"] or {}).get("generated_resources", ())
+            if item["kind"] == "file"
+        }
         publish(
             root,
             "reports/input.json",
@@ -223,12 +223,7 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
                 dict(
                     recipe_sha256=hashlib.sha256(read_regular(temporary,
                         "recipe.yaml")).hexdigest(),
-                    **(
-                        dict(dataset_manifest_sha256=hashlib.sha256(
-                            read_regular(temporary, "dataset/manifest.json")
-                        ).hexdigest())
-                        if plan.get("data_plan", {}).get("kind") == "qa_splits" else {}
-                    ),
+                    dataset_files=dataset_files,
                 )
             ),
         )
@@ -241,7 +236,7 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
 
 
 def _validate_run_dataset(config, *, prepare_only, evaluate_only):
-    if prepare_only or evaluate_only or config["benchmark"]["counts"]["val"]:
+    if prepare_only or evaluate_only or config["benchmark"]["config"].get("counts", {}).get("val"):
         return
     from corsi.orchestration.assembly import required_training_splits
 
@@ -362,10 +357,8 @@ def execute(
                 frozen=recorded,
                 operation=_action(prepare_only and not evaluate_only, evaluate_only),
             )
-            if plan.get("data_plan", {}).get("kind") == "qa_splits" and (
-                plan["data_plan"]["inputs"] != meta.get("local_dataset_inputs")
-            ):
-                raise ValueError("Local QA input changed since the experiment was initialized")
+            if plan["profile"]["dataset_plan"] != meta.get("dataset_plan"):
+                raise ValueError("Benchmark data plan changed since the experiment was initialized")
             checked = plan["checked_recipe"]
 
     def broker_environment(config):
@@ -381,7 +374,7 @@ def execute(
                     receipt["operation"] = "evaluate"
                     if "operation_sha256" in receipt:
                         receipt["operation_sha256"] = _operation_digest(
-                            receipt["experiment"], "evaluate", receipt.get("local_dataset_inputs")
+                            receipt["experiment"], "evaluate", receipt.get("dataset_plan")
                         )
                     publish(
                         root,

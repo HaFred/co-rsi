@@ -3,12 +3,13 @@
 
 from dataclasses import replace
 from functools import partial
+
 import pytest
+
 from corsi.agents.registry import HARNESSES, harness
 from corsi.run.evolution import compile_policy
 from corsi.run.experiment import load_legacy_experiment as load_experiment
 from tests.run.experiment_configurations import write_config as _write_config
-
 
 write_config = partial(_write_config, legacy=True)
 
@@ -36,7 +37,9 @@ def test_target_instruction_declaration_drives_all_method_bindings(tmp_path, mon
         if method == "opro":
             assert "optimization_object" not in operators[stage]["config"]
         else:
-            assert operators[stage]["config"]["optimization_object"]["paths"] == ["prompts/custom.md"]
+            assert operators[stage]["config"]["optimization_object"]["paths"] == [
+                "prompts/custom.md"
+            ]
 
 
 @pytest.mark.parametrize("instruction", [None, "", "../escape.md", "tools/shell.py", "prompts/**"])
@@ -73,13 +76,13 @@ def test_missing_or_unused_target_instruction_fails_during_offline_preparation(
         dataset="sampled",
         overrides=dict(evolution=dict(modules=dict(instruction=[declared]))),
     )
-    from corsi.adapters.benchmarks.registry import BENCHMARKS
     from corsi.run.experiment_run import execute
-    from tests.adapters.benchmarks.synthetic_splits import SyntheticBenchmark
+    from tests.run.synthetic_benchmark_plan import (
+        install_synthetic_benchmark,
+        synthetic_source_plan,
+    )
 
-    monkeypatch.setitem(BENCHMARKS, "searchqa", SyntheticBenchmark(**vars(BENCHMARKS["searchqa"])))
-    from tests.run.synthetic_benchmark_plan import synthetic_source_plan
-
+    install_synthetic_benchmark(monkeypatch)
     synthetic_source_plan(monkeypatch)
     import yaml
 

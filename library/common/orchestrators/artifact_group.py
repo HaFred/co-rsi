@@ -1,18 +1,17 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Frozen-opponent group evolution using managed calls, task grading and role Gates."""
 
 import hashlib
 import json
 import random
-import secrets
 from dataclasses import replace
 
+from corsi.contracts.benchmark import Task
 from corsi.contracts.models import AttemptStatus, AttemptSummary, DiagnosisReport
 from corsi.contracts.validation import InvalidEvaluationResult
 from corsi.kernel.batching import FAILURES
+from corsi.run.game_showcase import managed_showcase
 from corsi.substrate.configuration import fields, integer
-from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.common.operators._artifact_task import roles
 
@@ -106,33 +105,14 @@ class Orchestrator:
         names = [item["id"] for item in entries]
         parent, history, rounds = ctx.root, {name: [] for name in names}, []
 
-        def showcase(snapshot, key, seed):
-            if not config.get('showcase'):
-                return
-            task = next(t for t in runtime.tasks if t.split == 'train')
-            saved = runtime.load_record(key + ':showcase-seed')
-            if saved is None:
-                excluded = {t.public_input.get('seed') for t in runtime.tasks}
-                seed = secrets.randbelow(2**31 - 1) + 1
-                while seed in excluded:
-                    seed = secrets.randbelow(2**31 - 1) + 1
-                saved = runtime.record(key + ':showcase-seed', dict(seed=seed))
-            seed = saved['seed']
-            group = dict(seed=0, order=names, round=key)
-            content = hashlib.sha256(json.dumps([task.content_id, group, seed], sort_keys=True).encode()).hexdigest()
-            witness = Task(task.task_id + '@showcase', content, 'train',
-                dict(task.public_input, seed=seed, optimization_group=group,
-                     evaluation_purpose='showcase'), seed=seed)
-            report = runtime.evaluate(key + ':showcase', snapshot, 'train', tasks_override=(witness,))
-            if not _complete(report):
-                raise InvalidEvaluationResult('Selected lineup showcase did not finish completely')
         start, state = runtime.import_round("artifact_group")
         if state:
             parent, history, rounds = state["current"], state["role_history"], state["rounds"]
         try:
             if config.get("report_train"):
                 runtime.evaluate("group-root:train", parent, "train")
-            showcase(parent, "group-root", config["seed"] or 17)
+            if config.get("showcase"):
+                managed_showcase(runtime, parent, "group-root", names)
             for index in runtime.rounds("artifact_group", start):
                 key = f"attempt-{index}-group"
                 saved = runtime.load_record(key + ":finished")
@@ -150,7 +130,8 @@ class Orchestrator:
                 rounds.append(saved)
                 if config.get("report_train"):
                     runtime.evaluate(key + ":train", parent, "train")
-                showcase(parent, key, saved["seed"])
+                if config.get("showcase"):
+                    managed_showcase(runtime, parent, key, names)
                 for role, attempt in zip(entries, saved["attempts"], strict=True):
                     event = runtime.terminal(attempt)
                     history[role["id"]].append(
@@ -239,11 +220,12 @@ class Orchestrator:
             try:
                 mutation = runtime.result(attempt + ":optimize")
                 candidate = mutation["snapshot_id"]
-                if candidate is None:
+                if candidate is None and "benchmark_tool_artifacts" not in mutation:
                     runtime.finish_attempt(attempt, "no_change", "No role change", parent=parent)
                     return None
-                runtime.validate_group_candidate(parent, candidate, role)
-                runtime.record_candidate(attempt, parent, mutation, baseline)
+                if candidate is not None:
+                    runtime.validate_group_candidate(parent, candidate, role)
+                    runtime.record_candidate(attempt, parent, mutation, baseline)
                 common = dict(attempt=attempt, parent=parent, ctx=contexts[attempt])
                 check = runtime.call(
                     runtime.operators.filter,
@@ -260,6 +242,9 @@ class Orchestrator:
                     runtime.finish_attempt(
                         attempt, "rejected_filter", check.reason, parent=parent, candidate=candidate
                     )
+                    return None
+                if candidate is None:
+                    runtime.finish_attempt(attempt, "no_change", "No role change", parent=parent)
                     return None
                 return dict(attempt=attempt, candidate=candidate, common=common)
             except FAILURES as exc:

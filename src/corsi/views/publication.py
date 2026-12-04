@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Rebuildable reading views over the public report; never optimize run facts."""
 
@@ -12,9 +11,9 @@ from pathlib import Path
 
 from filelock import lock_descriptor
 
-from corsi.views.reading_view import read_report, scoped_reading
 from corsi.substrate.storage._archive_storage import checked_path, durable_publish, read_regular
 from corsi.substrate.telemetry.log_redaction import redact_text, secrets_from
+from corsi.views.reading_view import read_report, scoped_reading
 
 LAYOUT = "corsi.experiment.v1"
 BATCH_MARKER = "<!-- corsi:batch-index:v1 -->"
@@ -182,7 +181,10 @@ def _final(report, config=None):
         if evaluation["split"] != "test" or evaluation.get("complete") is not True:
             continue
         complete_coverage = evaluation.get("coverage") == 1
-        if not complete_coverage and evaluation.get("conditions", {}).get("require_all_attempted") is not True:
+        if (
+            not complete_coverage
+            and evaluation.get("conditions", {}).get("require_all_attempted") is not True
+        ):
             continue
         if evaluation["snapshot_id"] == report.get("selected_version"):
             return evaluation
@@ -287,10 +289,18 @@ def _render(root, meta, report, error):
         row = {k: e.get(k, "") for k in columns[:5]}
         if e.get("complete"):
             row.update(e.get("metrics") or {})
-        coverage_fields = ("coverage", "failure_scored", "errors", "cancelled", "not_started", "denominator")
+        coverage_fields = (
+            "coverage",
+            "failure_scored",
+            "errors",
+            "cancelled",
+            "not_started",
+            "denominator",
+        )
         row.update({key: e.get(key, "") for key in coverage_fields})
         row["snapshot_id"] = e["snapshot_id"]
         evaluation_rows.append(row)
+    from corsi.views.metrics import declaration
     from corsi.views.reading import changes, overview, transfer_changes
 
     has_changes = bool(config.get("transfer_from") or config["loop"]["max_attempts"] or attempts)
@@ -407,6 +417,7 @@ def _render(root, meta, report, error):
         reason=facts.get("reason"),
         final_complete=final is not None,
         metrics=final["metrics"] if final else None,
+        metric_conditions=declaration(final.get("conditions")) if final else {},
         usage=facts.get("usage", {}),
         usage_context=usage_context,
         report_error=error,

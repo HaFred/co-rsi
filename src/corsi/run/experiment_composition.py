@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Strict C-only YAML selection, compiled into the existing Experiment contract."""
 
@@ -11,8 +10,8 @@ from pathlib import Path
 import yaml
 
 from corsi.run.experiment import ExperimentError, _keys, _merge, _no_secrets
-from corsi.substrate.yaml_config import load_configuration
 from corsi.substrate.configuration import json_copy
+from corsi.substrate.yaml_config import load_configuration
 
 METHOD_STRATEGIES = dict(component="component_rca", gepa="gepa", ace="ace", opro="opro", ahe="ahe")
 MODES = frozenset(("baseline", "evolution", "transfer"))
@@ -89,7 +88,7 @@ def _paths(value, owner, sources):
         budget["price_file"] = str(_reference(budget["price_file"], owner).resolve())
     benchmark = value.get("benchmark", {})
     if isinstance(benchmark, dict):
-        from corsi.adapters.benchmarks.registry import resolve_input_paths
+        from corsi.adapters.benchmarks.binding import resolve_input_paths
 
         resolve_input_paths(benchmark, owner.parent)
     return value
@@ -183,12 +182,14 @@ def _overrides(value):
     if "training" in value and value["training"] is not None:
         _keys(value["training"], ("num_epochs", "batch_size"), "overridden training")
     if "benchmark" in value:
-        _keys(value["benchmark"], ("counts", "seed"), "overridden data selection")
+        _keys(value["benchmark"], ("config",), "overridden Benchmark selection")
+        if "config" in value["benchmark"]:
+            _keys(value["benchmark"]["config"], ("counts", "seed"), "overridden data sampling")
 
 
 def _limits(config):
     evaluation, loop = config["evaluation"], config["loop"]
-    counts = config["benchmark"]["counts"]
+    counts = config["benchmark"]["config"].get("counts", dict(train=0, val=0, test=0))
     from corsi.adapters.benchmarks.pinned_data import full_pool
 
     if full_pool(counts):
@@ -274,7 +275,11 @@ def verify_frozen(resolved, config):
             if not isinstance(ref["path"], str) or not ref["path"]:
                 raise ExperimentError(source_error)
             checksum = ref["sha256"]
-            if not isinstance(checksum, str) or not re.fullmatch("[0-9a-f]{64}", checksum) or ref not in sources:
+            if (
+                not isinstance(checksum, str)
+                or not re.fullmatch("[0-9a-f]{64}", checksum)
+                or ref not in sources
+            ):
                 raise ExperimentError(source_error)
         mode = composition["mode"]
         if mode == "evolution":
@@ -398,7 +403,7 @@ def _compose_experiment(path, *, document=None, _raw=False):
         sources.append(source)
         refs[role] = source
     harness_path, runtime = fragments["harness"]
-    _keys(runtime, ("config", "methods", "benchmarks", "data_protocols"), "Harness fragment")
+    _keys(runtime, ("config", "methods", "benchmarks", "data_variants"), "Harness fragment")
     from corsi.compatibility import experiment as canonical_experiment
 
     base = canonical_experiment(runtime.get("config"))
@@ -422,7 +427,9 @@ def _compose_experiment(path, *, document=None, _raw=False):
         or base.get("training") is not None
     ):
         raise ExperimentError("Harness config must be a complete zero-search baseline skeleton")
-    if isinstance(base.get("evolution"), dict) and set(base["evolution"]) - (RESOURCE_FIELDS | {"strategy"}):
+    if isinstance(base.get("evolution"), dict) and set(base["evolution"]) - (
+        RESOURCE_FIELDS | {"strategy"}
+    ):
         raise ExperimentError("Harness baseline skeleton cannot define algorithm parameters")
     backend = base.get("agent", {}).get("backend")
     registered_harness(backend)
@@ -473,9 +480,12 @@ def _compose_experiment(path, *, document=None, _raw=False):
     _keys(data, ("benchmark",), "dataset fragment")
     if set(data) != {"benchmark"} or not isinstance(data["benchmark"], dict):
         raise ExperimentError("Dataset fragment requires one complete benchmark mapping")
-    name = data["benchmark"].get("name")
-    if name is None:
-        raise ExperimentError("Dataset must declare a benchmark name")
+    from corsi.adapters.benchmarks.binding import experiment_entry, experiment_name
+
+    reference = data["benchmark"]
+    selected_benchmark = experiment_entry(reference)
+    provider = selected_benchmark.dataset_provider() if selected_benchmark is not None else None
+    name = experiment_name(reference)
     config = _paths(base, harness_path, sources)
     static = deepcopy(config)
     config.pop("evolution", None)
@@ -488,16 +498,26 @@ def _compose_experiment(path, *, document=None, _raw=False):
     config = _merge(config, _paths(methods.get(method_id, {}), harness_path, sources))
     config = _merge(config, _paths(benchmarks.get(name, {}), harness_path, sources))
     config["benchmark"] = _paths(data, dataset_path, sources)["benchmark"]
-    protocols = runtime.get("data_protocols", {})
-    if not isinstance(protocols, dict):
-        raise ExperimentError("Harness data_protocols must be a mapping")
-    for by_benchmark in protocols.values():
+    variants = runtime.get("data_variants", {})
+    if not isinstance(variants, dict):
+        raise ExperimentError("Harness data_variants must be a mapping")
+    for by_benchmark in variants.values():
         if not isinstance(by_benchmark, dict):
-            raise ExperimentError("Harness data protocol benchmarks must be mappings")
-        for protocol in by_benchmark.values():
-            _keys(protocol, ("scoring",), "data protocol override")
-    protocol = protocols.get(config["benchmark"].get("source"), {}).get(name, {})
-    config["benchmark"].update(protocol)
+            raise ExperimentError("Harness data variant benchmarks must be mappings")
+        for allowed in by_benchmark.values():
+            if not isinstance(allowed, list) or not allowed or any(
+                not isinstance(item, str) or not item for item in allowed
+            ):
+                raise ExperimentError("Harness supported variants must be a list of names")
+    benchmark_config = config["benchmark"].get("config", {})
+    source = benchmark_config.get(
+        "source", getattr(provider, "source", None),
+    )
+    allowed = variants.get(source, {}).get(name)
+    if allowed is not None and reference.get("variant") not in allowed:
+        raise ExperimentError(
+            f"Harness does not support Benchmark variant {reference.get('variant')!r}"
+        )
     overrides = canonical_experiment(entry.get("overrides", {}))
     _overrides(overrides)
     config = _merge(config, _paths(overrides, entry_path, sources))
@@ -508,21 +528,16 @@ def _compose_experiment(path, *, document=None, _raw=False):
 
         for value in overrides["training"].values():
             integer(value, "overridden training", 1)
-    from corsi.run.experiment import _require_active_data_source
+    from corsi.run.experiment import _benchmark_config
 
-    _require_active_data_source(config["benchmark"])
-    if config["benchmark"].get("source") == "local":
-        from corsi.adapters.benchmarks.registry import benchmark
-
-        benchmark(config["benchmark"]["name"]).local_counts(config["benchmark"])
+    _, benchmark_config = _benchmark_config(config["benchmark"], dataset_path.parent)
+    counts = benchmark_config.get("counts", {})
     selected_scope = deepcopy(config.get("evolution", {}).get("editable_components", []))
     if mode == "evolution":
         config["loop"]["max_attempts"] = overrides.get("loop", {}).get(
             "max_attempts", algorithm.get("loop", {}).get("max_attempts")
         )
-        if not config["benchmark"].get("counts", {}).get("train") or not config["benchmark"][
-            "counts"
-        ].get("val"):
+        if not counts.get("train") or not counts.get("val"):
             raise ExperimentError("Evolution requires Train and Gate members")
     else:
         if overrides.get("orchestrator"):
@@ -553,7 +568,7 @@ def _compose_experiment(path, *, document=None, _raw=False):
     _bind_evolution(config, {})
     from corsi.adapters.benchmarks.pinned_data import full_pool
 
-    if full_pool(config["benchmark"].get("counts")):
+    if full_pool(counts):
         raise ExperimentError(
             "Full-pool sampling requires the explicit V1 method entry and execution budgets"
         )

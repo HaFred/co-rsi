@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Default serial search; runtime owns execution and durable facts."""
 
@@ -89,10 +88,11 @@ class DefaultOrchestrator:
             stage_input=dict(common, diagnosis=diagnosis, history=tuple(history)),
         )
         candidate = mutation["snapshot_id"]
-        if candidate is None:
+        if candidate is None and "benchmark_tool_artifacts" not in mutation:
             runtime.finish_attempt(attempt, "no_change", "No actual diff", parent=parent)
             return
-        runtime.record_candidate(attempt, parent, mutation, report)
+        if candidate is not None:
+            runtime.record_candidate(attempt, parent, mutation, report)
         check = runtime.call(
             ops.filter,
             key=f"{attempt}:filter",
@@ -102,6 +102,9 @@ class DefaultOrchestrator:
             runtime.finish_attempt(
                 attempt, "rejected_filter", check.reason, parent=parent, candidate=candidate
             )
+            return
+        if candidate is None:
+            runtime.finish_attempt(attempt, "no_change", "No actual diff", parent=parent)
             return
         child_report, parent_report = runtime.gate_reports(attempt, parent, candidate)
         decision = runtime.call(

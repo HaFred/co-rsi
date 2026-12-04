@@ -7,7 +7,11 @@ from pathlib import Path
 
 import yaml
 
-from corsi.adapters.benchmarks.registry import benchmark
+from corsi.adapters.benchmarks.binding import (
+    dataset_provider,
+    experiment_name,
+    verify_dataset_inputs,
+)
 from corsi.adapters.shared.worker_options import (
     JIUWEN_WORKER_IMAGE,
     ahe_edit_budgets,
@@ -15,6 +19,8 @@ from corsi.adapters.shared.worker_options import (
 )
 from corsi.agents.components import backend_rules
 from corsi.agents.registry import component, harness, load_managed_environment, resolve
+
+ACE_REFLECTION_GRADER = ("library.algorithms.ace.reflection_grading", "ACEReflectionBenchmark")
 
 
 def _runtime(backend, source_dir, python_executable, environment, cancelled, *,
@@ -283,8 +289,8 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
     if policy.get("strategy") == "ace" and profile["loop"]["max_attempts"]:
         grading = deepcopy(grading)
         grading["benchmark"] = dict(
-            module="corsi.adapters.benchmarks.ace_reflection",
-            name="ACEReflectionBenchmark",
+            module=ACE_REFLECTION_GRADER[0],
+            name=ACE_REFLECTION_GRADER[1],
             config=dict(benchmark=grading["benchmark"]),
         )
     recipe_worker = None
@@ -347,21 +353,26 @@ def prepare_profile(
     dataset_cache,
     offline,
     cancelled,
-    scenario,
     profile,
     container_only=False,
 ):
+    benchmark = profile["benchmark"]
+    plan = profile["dataset_plan"]
+    verify_dataset_inputs(plan)
     selected, native = _runtime(
         backend, source_dir, python_executable, environment, cancelled,
         container_only=container_only
     )
-    data = benchmark(scenario)
-    if data.task_kind not in selected.task_kinds:
-        raise ValueError("Harness does not support this benchmark task kind")
     root = Path(destination).resolve()
     root.mkdir(parents=True, exist_ok=False)
-    cache = dataset_cache or Path.home() / (".cache/corsi/" + scenario)
-    data.prepare(root / "dataset", cache, profile["dataset"], offline=offline, cancelled=cancelled)
+    if plan is not None:
+        materialize = getattr(dataset_provider(benchmark), "materialize_dataset", None)
+        if callable(materialize):
+            name = plan["data"].get("benchmark", experiment_name(benchmark))
+            cache = dataset_cache or Path.home() / ".cache/corsi" / name
+            materialize(deepcopy(plan), dict(
+                root=root, cache=Path(cache), offline=offline, cancelled=cancelled,
+            ))
     resource_profile = profile.get("resources", "text")
     resource_options = (
         {"profile": resource_profile}
@@ -400,7 +411,7 @@ def prepare_profile(
         selected,
         native,
         profile,
-        dict(benchmark=data.adapter(profile["dataset"]), primary_metric=data.primary_metric),
+        profile["grading"],
         cancelled=cancelled,
     )
     path = root / "recipe.yaml"

@@ -32,6 +32,7 @@ include = [
     "/uv.lock",
     "/src/corsi",
     "/library",
+    "/adapters",
     "/config",
     "/examples",
     "/experiments",
@@ -48,7 +49,7 @@ include = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/corsi", "library"]
+packages = ["src/corsi", "library", "adapters"]
 exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/sources.json", "/src/corsi/agents/jiuwenswarm/requirements-linux-py312.lock"]
 
 [tool.hatch.build.targets.wheel.force-include]
@@ -56,8 +57,11 @@ exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/
 "examples/tank_arena" = "examples/tank_arena"
 "examples/kitchen_coop" = "examples/kitchen_coop"
 "examples/tetris_group" = "examples/tetris_group"
-"examples/artifact_optimization/tetris_task.py" = "examples/artifact_optimization/tetris_task.py"
-"examples/artifact_optimization/tasks/tetris_legacy_six" = "examples/artifact_optimization/tasks/tetris_legacy_six"
+"examples/artifact_optimization/tasks/tetris_legacy_six/context/task.json" = "examples/artifact_optimization/tasks/tetris_legacy_six/context/task.json"
+"examples/artifact_optimization/tasks/tetris_legacy_six/context/KNOWLEDGE.md" = "examples/artifact_optimization/tasks/tetris_legacy_six/context/KNOWLEDGE.md"
+"examples/artifact_optimization/tasks/tetris_legacy_six/context/objectives" = "examples/artifact_optimization/tasks/tetris_legacy_six/context/objectives"
+"examples/artifact_optimization/tasks/tetris_legacy_six/context/tools/tetris_arena" = "examples/artifact_optimization/tasks/tetris_legacy_six/context/tools/tetris_arena"
+"examples/artifact_optimization/tasks/tetris_legacy_six/agents" = "examples/artifact_optimization/tasks/tetris_legacy_six/agents"
 "examples/artifact_optimization/artifact_single.yaml" = "examples/artifact_optimization/artifact_single.yaml"
 "examples/artifact_optimization/artifact_group.yaml" = "examples/artifact_optimization/artifact_group.yaml"
 "examples/paper_refinement/recipe.yaml" = "examples/paper_refinement/recipe.yaml"
@@ -109,7 +113,7 @@ addopts = "-ra --junitxml=.cache/validation/pytest.xml"
 
 [tool.ruff]
 target-version = "py311"
-line-length = 100
+line-length = 120
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "B", "UP", "I"]

@@ -2,15 +2,16 @@
 
 import argparse
 import hashlib
-import importlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
+
+from corsi.adapters.benchmarks.binding import resolve_reference, resolve_type
 
 
 def main():
@@ -40,7 +41,7 @@ def main():
     os.environ.update(CORSI_MODEL_API_KEY=key, CORSI_MODEL_BASE_URL=base, PYTHONUTF8="1")
     runtime = args.root / "runtime"
     runtime.mkdir(parents=True, exist_ok=False)
-    for name in ("src", "library", "config", "examples/kitchen_coop"):
+    for name in ("src", "library", "adapters", "config", "examples/kitchen_coop"):
         shutil.copytree(args.platform / name, runtime / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copyfile(args.platform / "examples/__init__.py", runtime / "examples/__init__.py")
@@ -66,16 +67,27 @@ def main():
     recipe_path.write_text(yaml.safe_dump(recipe, sort_keys=False))
     args.export.mkdir(parents=True, exist_ok=True)
     binding = recipe['evaluation']['benchmark']
-    benchmark_type = getattr(importlib.import_module(binding['module']), binding['name'])
-    prepared_tasks = benchmark_type.prepare(binding.get('config', {}), None)['tasks']
+    benchmark_type = resolve_type(binding)
+    config = benchmark_type.resolve_config(
+        resolve_reference(binding)["config"], base_dir=recipe_path.parent
+    )
+    prepared_tasks = benchmark_type.prepare(config, None)["tasks"]
     validation_seeds = [t['public_input']['seed'] for t in prepared_tasks if t['split'] == 'val']
-    train_count = sum(t['split'] == 'train' for t in prepared_tasks)
+    train_count = sum(t["split"] == "train" for t in prepared_tasks)
+    test_count = sum(t["split"] == "test" for t in prepared_tasks)
+    group = recipe["orchestrator"].get("config", {})
+    if args.self_play:
+        formal_matches = len(validation_seeds) + (train_count + 2 * len(validation_seeds)) * args.rounds
+    else:
+        formal_matches = 20 * len(validation_seeds) * args.rounds
+        if group.get("report_train"):
+            formal_matches += train_count * (args.rounds + 1)
     plan = dict(model=model, rounds=args.rounds, agents=1 if args.self_play else 4,
                 seats=4, self_play=args.self_play, worker_calls_max=(1 if args.self_play else 4) * args.rounds,
-                formal_matches_max=(len(validation_seeds) + (train_count + 2*len(validation_seeds))*args.rounds) if args.self_play else 20*len(validation_seeds)*args.rounds,
+                formal_matches_max=formal_matches + test_count, formal_test_matches_max=test_count,
                 formal_validation_seeds=validation_seeds, public_self_validation_seed=17,
                 suggested_training_seeds='17001 + group_round (zero-based)' if not args.self_play else 'agent-selected',
-                showcase_matches_max=(args.rounds + 1) if recipe["orchestrator"].get("config",{}).get("showcase") else 0,
+                showcase_matches_max=(args.rounds + 1) if group.get("showcase") else 1,
                 optimize_seconds=args.optimize_seconds, max_tokens=None,
                 max_turns=None, cpus_training="CPU PyTorch", persistent_sessions=False,
                 isolation="UID+Landlock" if args.self_play else "private-role-view+UID+Landlock",

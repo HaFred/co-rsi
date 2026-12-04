@@ -54,9 +54,10 @@ class PromptTarget:
                       total_tokens=usage["total_tokens"])
         if source["total_tokens"] != source["prompt_tokens"] + source["completion_tokens"]:
             raise ValueError("Provider usage totals differ")
-        return dict(status="completed", elapsed=time.monotonic()-started,
+        answer = reply["choices"][0]["message"]["content"]
+        return dict(status="completed", answer=answer, elapsed=time.monotonic()-started,
                     output=dict(task_id=task.task_id, content_id=task.content_id, repetition=task.repetition,
-                        answer=reply["choices"][0]["message"]["content"], usage=source, external_usage_complete=True),
+                        answer=answer, usage=source),
                     token_usage=dict(provider="openai", model=config["model"], complete=True,
                         usage=dict(input_tokens=source["prompt_tokens"], output_tokens=source["completion_tokens"]),
                         granularity="aggregate", call_count=1))

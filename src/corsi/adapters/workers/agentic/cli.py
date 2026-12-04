@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """CLI protocols for external coding Agents, independent of a benchmark."""
 
@@ -8,7 +7,9 @@ import re
 import subprocess
 from pathlib import Path
 
-COMMANDS = dict(workswarm="jiuwenswarm-process", codex="codex", pi="pi")
+COMMANDS = dict(workswarm="jiuwenswarm-process", codex="codex", pi="pi",
+                jiuwenswarm_isolated="/opt/corsi-env/bin/python")
+NATIVE_TOOL_BACKENDS = frozenset(("workswarm", "codex", "pi", "jiuwenswarm_isolated"))
 BASE_ENV = (
     "PATH",
     "HOME",
@@ -101,7 +102,7 @@ def json_events(output):
             yield event
 
 
-def launch(agent, workspace, state, prompt_file, session_id, *, trusted_dirs=()):
+def launch(agent, workspace, state, prompt_file, session_id, *, trusted_dirs=(), tool_arguments=()):
     values = dict(
         workspace=str(workspace),
         state_dir=str(state),
@@ -120,6 +121,25 @@ def launch(agent, workspace, state, prompt_file, session_id, *, trusted_dirs=())
     argv = [agent["command"] or COMMANDS.get(backend, ""), *args]
     stdin = None
     if backend == "workswarm":
+        if tool_arguments:
+            if not agent["command"] or Path(agent["command"]).name == "jiuwenswarm-process":
+                import shutil
+                import sys
+
+                shim = str(Path(__file__).with_name("workswarm_tools.py"))
+                executable = shutil.which(agent["command"] or COMMANDS[backend])
+                interpreter = sys.executable
+                if executable:
+                    entry = Path(executable)
+                    for directory in (entry.resolve().parent, entry.parent):
+                        installed = directory / "python"
+                        if installed.is_file():
+                            interpreter = str(installed)
+                            break
+                argv = [interpreter, shim, *tool_arguments[1:], *args]
+            else:
+                # Container and custom isolation launchers implement this dispatch flag.
+                argv[1:1] = tool_arguments
         project_dir = state / "project"
         project_dir.mkdir(exist_ok=True)
         argv += [
@@ -154,6 +174,7 @@ def launch(agent, workspace, state, prompt_file, session_id, *, trusted_dirs=())
             "--output-last-message",
             str(state / "last-message.txt"),
         ]
+        argv += tool_arguments
         if agent["model"]:
             argv += ["--model", agent["model"]]
         argv += ["-"]
@@ -161,7 +182,13 @@ def launch(agent, workspace, state, prompt_file, session_id, *, trusted_dirs=())
     elif backend == "pi":
         argv += pi_json_arguments(agent["model"], agent["provider"],
                                   session_dir=state / "sessions", session_id=session_id)
+        argv += tool_arguments
         argv += ["--", "Read " + str(prompt_file) + " and complete the source delivery task in it."]
+    elif backend == "jiuwenswarm_isolated":
+        argv = [agent["command"] or COMMANDS[backend], "-m", "corsi.adapters.workers.isolated.cli",
+                "--workspace", str(workspace), "--state-dir", str(state),
+                "--prompt-file", str(prompt_file), "--model", agent["model"],
+                *args, *tool_arguments]
     elif agent["stdin"]:
         stdin = values["prompt"]
     return dict(argv=argv, stdin=stdin, cwd=str(state if backend == "workswarm" else workspace))

@@ -95,7 +95,7 @@ def configure(config, *, sources=None):
         del optimize["config"]["agent"], optimize["config"]["timeout"]
     if not isinstance(config.get("loop"), dict):
         raise ValueError("Native methods require a loop mapping")
-    counts, loop = config["benchmark"]["counts"], config["loop"]
+    counts, loop = config["benchmark"]["config"]["counts"], config["loop"]
     if full_pool(counts):
         if loop.get("max_attempts") is None:
             raise ValueError("Full-pool methods require explicit loop.max_attempts")

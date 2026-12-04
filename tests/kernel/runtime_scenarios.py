@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Importable operators for real subprocess lifecycle acceptance."""
 
@@ -8,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from corsi.contracts.benchmark import Task
 from corsi.contracts.models import (
     Decision,
     DiagnosisReport,
@@ -19,9 +19,9 @@ from corsi.contracts.models import (
 )
 from corsi.kernel.execution.supervisor import RecoverableExecutionError
 from corsi.kernel.runtime import Kernel
-from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
+from tests.support.benchmark import evaluation_prepared
 
 
 class Operators:
@@ -70,7 +70,7 @@ class Operators:
     def decide(self, candidate, parent, ctx):
         self.record("gate")
         for report in (candidate, parent):
-            if not ("items" in report):
+            if "items" not in report:
                 raise AssertionError
             if not (
                 all(
@@ -127,14 +127,14 @@ class Benchmark:
     def __init__(self, log):
         self.log = Path(log)
 
+    @classmethod
+    def create(cls, prepared, context):
+        return cls(**context.config)
+
     def grade(self, task, output, *, timeout):
         with self.log.open("a") as stream:
             stream.write(f"grade:{task.task_id}\n")
-        return {"score": 1}
-
-    def aggregate(self, scores):
-        return {"score": sum(s["score"] for s in scores) / len(scores)}
-
+        return dict(scores={"score": 1}, artifacts=[])
 
 def spec(name, log, **config):
     return dict(
@@ -174,13 +174,18 @@ def make_kernel(
         if token_limit is None
         else UsageMeter("run", UsageRecorder(archive), token_limit=token_limit)
     )
+    tasks = tuple(Task(split, split, split, {"input": split}) for split in ("train", "val", "test"))
     kernel = Kernel(
         archive,
         store,
         {stage.value: spec("Operators", directory / "ops.log", mode=mode) for stage in Stage},
         spec("Target", directory / "eval.log"),
-        spec("Benchmark", directory / "eval.log"),
-        tuple(Task(s, s, s, {"input": s}) for s in ("train", "val", "test")),
+        dict(
+            spec("Benchmark", directory / "eval.log"),
+            prepared=evaluation_prepared(Benchmark, tasks),
+            runtime=dict(directory=str(archive.directory), run_id="run", root_id=root.snapshot_id),
+        ),
+        tasks,
         meter=meter,
         scope=ScopeSpec(("main.py",)),
         implementation_id="test-v1",

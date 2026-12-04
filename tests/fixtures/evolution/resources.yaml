@@ -6,7 +6,8 @@ agent:
   target:
     trusted_model_gateway: true
 benchmark:
-  counts: {train: 2, val: 2, test: 4}
+  config:
+    counts: {train: 2, val: 2, test: 4}
 loop:
   budget: {token_limit: null, cost_limit: null}
 evolution:

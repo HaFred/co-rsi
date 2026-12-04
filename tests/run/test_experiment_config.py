@@ -63,8 +63,8 @@ def test_prompt_transfer_reuses_validated_export_without_reopening_archive(
         ((), "name", "duplicate", "YAML mapping keys must be unique strings"),
         (("agent",), "api_key", "fixture", "Use credential environment references"),
         (("loop", "budget"), "tokens", 4, r"budget\.tokens=4"),
-        (("benchmark",), "scoring", "unknown", "Benchmark source or scoring"
-        " protocol differs from registration"),
+        (("benchmark",), "variant", "unknown", "requires a variant from"),
+        (("benchmark",), "scoring", "text_em_f1", "requires either use/variant or module/name"),
         (("agent", "target"), "max_tokens", True, "max_tokens: Invalid integer or range"),
         ((), "typo_field", 4, r"experiment\.typo_field=4"),
         (("orchestrator", "operators", "gate"), "use", 7, r"orchestrator\.operators\.gate\.use"

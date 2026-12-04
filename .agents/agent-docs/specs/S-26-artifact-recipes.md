@@ -26,7 +26,7 @@ updated: '2026-12-01'
 
 RSI Lab 从官方案例清单发现 `examples/<id>/rsi-lab-artifact.yaml` 产物模板。通用模板引用其目录内的完整 CO-RSI YAML Recipe。插件先查找 `platform_root`，再查找安装配置中的可选 `artifact_runtime_root`。同名模板以首个运行时为准。模板和生成配置使用 `artifact:` 标识，与 Harness 的相对 Experiment 路径共存。
 
-模板声明可提供显示信息、除 `target.source` 外需重定位的字段、作业内的写入路径、非密钥 Recipe 环境映射、所需变量及回退、运行镜像和可选子容器镜像。模板格式与示例见插件 README。目标资源从所属 checkout 以只读方式挂载，作业目录提供输出和缓存位置。需要执行生成代码的 Recipe 由自身的 Target 或评估适配器提供隔离。
+模板声明可提供显示信息、除 `target.source` 和 `target.context` 外需重定位的字段、作业内的写入路径、非密钥 Recipe 环境映射、所需变量及回退、运行镜像和可选子容器镜像。模板格式与示例见插件 README。目标资源从所属 checkout 以只读方式挂载，作业目录提供输出和缓存位置。需要执行生成代码的 Recipe 由自身的 Target 或评估适配器提供隔离。
 
 `POST /api/experiment` 接收 `optimization_object: artifact`、`base`、`name`，以及可选的尝试次数、Token 预算、`operators` 和 `editable_paths`。场景目录的 `operator_choices` 按阶段列出该运行时注册的算子。继承阶段保留 Recipe 中原有的绑定和参数。`editable_files` 列出目标已管理、未排除且允许编辑的现有文件；提交 `editable_paths` 可收窄范围，其余可选文件转为只读参考。原有只读和保护规则继续生效。`preview-yaml` 返回只读的生效草稿，预览、保存和启动使用相同覆盖。框架初始化时校验组合，凭据通过环境变量传入。Harness 的高级 YAML 编辑适用于其 Experiment 配置。
 

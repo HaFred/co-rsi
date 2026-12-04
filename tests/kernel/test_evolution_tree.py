@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Archive projections preserve legacy chains and atomic frontier publication."""
 import json
@@ -61,17 +60,29 @@ def test_pending_round_is_hidden_and_commit_publishes_tree_and_pool(tmp_path):
 def test_real_archive_reports_and_acceptance_share_the_commit_marker(tmp_path):
     from corsi.contracts.models import FileState
     from corsi.kernel.state.journal import Journal
+    from corsi.run.run_format import publish
     from corsi.substrate.reporting import read_report
     from corsi.substrate.storage.archive import Archive
-    from corsi.substrate.storage.snapshot_store import SnapshotStore, FileRules, build_snapshot
+    from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
     from tests.support.paths import PROJECT
+    from tests.support.rollout_report import report
+
+    publish(tmp_path)
     store = SnapshotStore(tmp_path, FileRules(lambda _: True, "all"))
     root = store.save(build_snapshot({"main.py": FileState(b"old")}))
     child = store.save(build_snapshot({"main.py": FileState(b"new")}, parent=root))
     archive = Archive(tmp_path, "run", snapshots={"run": store})
     journal = Journal(archive)
-    journal.put("recipe:identity", {"config": {"loop": {"budget": {"currency": "USD", "cost_basis": "estimate"}},
-                                             "evaluation": {"primary_metric": "score"}}})
+    journal.put("recipe:identity", dict(
+        run_id="run",
+        implementations={},
+        config=dict(
+            schema_version=1,
+            orchestrator=dict(use="rrsi", operators={}),
+            loop=dict(budget=dict(currency="USD", cost_basis="estimate")),
+            evaluation=dict(primary_metric="score"),
+        ),
+    ))
     preparation = tmp_path / "preparation"
     preparation.mkdir()
     (preparation / "prices.yaml").write_bytes((PROJECT / "config/model_prices.example.yaml").read_bytes())
@@ -84,13 +95,22 @@ def test_real_archive_reports_and_acceptance_share_the_commit_marker(tmp_path):
     journal.event("candidate", "snapshot_recorded", attempt_id="branch", snapshot=ref(child))
     evaluations = []
     for index, snapshot in enumerate((root, child)):
-        artifact = archive.write_json_artifact(f"evidence/{index}.json", {"complete": True})
         evaluation_id = f"v{index}"
-        journal.event(evaluation_id, "evaluation_recorded", evaluation_id=evaluation_id,
+        evaluation = report(snapshot.snapshot_id, scores=(index + 1,) * 2, split="val")
+        evaluation["evaluation_id"] = evaluation_id
+        report_path = f"evidence/{index}.json"
+        artifact = archive.write_json_artifact(
+            report_path, dict(kind="report", report=evaluation)
+        )
+        journal.event(
+            evaluation_id, "evaluation_recorded", evaluation_id=evaluation_id,
             purpose="val", snapshot=ref(snapshot),
-            conditions=dict(split="val", task_ids=["t"], task_set_id="suite", grader_id="g", runtime_id="runtime"),
-            artifacts = [artifact], metrics = {"score": index + 1}, metadata = {"complete": True},
-            **({"attempt_id": "branch"} if index else {}))
+            conditions=dict(split="val", task_ids=["t0", "t1"], task_set_id="suite",
+                            grader_id="g", runtime_id="r"),
+            artifacts=[artifact], metrics=evaluation["metrics"],
+            metadata=dict(complete=True, report_path=report_path),
+            **({"attempt_id": "branch"} if index else {}),
+        )
         evaluations.append(dict(run_id="run", evaluation_id=evaluation_id))
     journal.event("branch:terminal", "attempt_finished", attempt_id="branch", parent=ref(root), candidate=ref(child),
                   status="admitted", reason="correct", metadata={"evolution_round": "r"}, evaluation_refs=evaluations)
@@ -102,3 +122,6 @@ def test_real_archive_reports_and_acceptance_share_the_commit_marker(tmp_path):
     assert archive.accepted_versions() == [ref(child)]
     assert public["evolution_tree"]["nodes"][1]["parent_snapshot_id"] == root.snapshot_id
     assert public["evolution_tree"]["nodes"][1]["eligible"]
+    assert [(item["evaluation_id"], item["valid"]) for item in public["evaluations"]] == [
+        ("v0", 2), ("v1", 2),
+    ]

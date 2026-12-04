@@ -1,13 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Prepare public Paper task inputs for the managed Artifact Diagnose and Patch."""
 
 import re
 from dataclasses import asdict
 
-from corsi.adapters.benchmarks.paper.evidence import EvidenceIndex, check_citations, check_numbers
-from corsi.adapters.benchmarks.paper.judge.rubric import EXPERIMENT_DIMENSIONS, GENERAL_DIMENSIONS
-from corsi.adapters.targets.paper import includes
+from adapters.benchmarks.paper.document import includes
+from adapters.benchmarks.paper.evidence import EvidenceIndex, check_citations, check_numbers
+from adapters.benchmarks.paper.judge.rubric import EXPERIMENT_DIMENSIONS, GENERAL_DIMENSIONS
 from corsi.contracts.validation import InvalidOperatorOutput
 from corsi.substrate.configuration import fields, integer, text
 from library.common.operators.diagnose.artifact import ArtifactDiagnosisInput

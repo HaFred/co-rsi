@@ -1,12 +1,11 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Offline pair audit through prepared public experiment directories."""
 
 import pytest
 
-from corsi.run.experiment_run import execute
-from tests.run.experiment_configurations import write_config
+from corsi.views.publication import metadata
 from tests.reports.pair_archive import pair as pair_fixture
+from tests.reports.pair_conditions import commit_preparation, prepared
 from tools.verify_experiment_pair import verify
 
 __all__ = ["pair_fixture"]
@@ -49,30 +48,22 @@ def test_pair_completion_accepts_public_frozen_evaluation_only(
 def test_prepared_pair_uses_public_inputs_without_models(pair):
     proof = verify(*pair)
     assert proof["passed"] and proof["model_calls"] == 0
-    assert proof["experiments"] == [dict(status="prepared")] * 2
+    assert [item["status"] for item in proof["experiments"]] == ["prepared", "prepared"]
     assert not proof["changed_input_files"]
 
 
 @pytest.mark.parametrize("method", ["gepa", "ace", "opro", "ahe"])
 def test_common_baseline_pairs_with_every_method(pair, tmp_path, method):
     baseline, _ = pair
-    config = tmp_path / f"{method}.yaml"
-    import json
-
-    frozen = json.loads((baseline / "reports/experiment.json").read_bytes())["experiment"]["config"]
-    target = frozen["agent"]["target"]
-    # This tests cross-method reuse at equal Task conditions. The public GEPA
-    # defaults intentionally use their separate 32k baseline.
-    write_config(
-        config,
-        method=method,
-        dataset="sampled",
-        overrides=dict(agent=dict(target=target), evaluation=frozen["evaluation"]),
+    frozen = metadata(baseline)["experiment"]["config"]
+    frozen["loop"]["max_attempts"] = 1
+    frozen["evolution"] = {"strategy": method}
+    candidate = prepared(
+        tmp_path / method, frozen, resources={"skills/main/SKILL.md": b"Fixed skill"},
+        change="ace" if method == "ace" else None,
     )
-    candidate = tmp_path / method
-    result, code = execute(candidate, config=config, prepare_only=True, offline=True)
-    assert code == 0 and result["model_calls"] == 0
-    assert verify(baseline, candidate)["passed"]
+    proof = verify(baseline, candidate)
+    assert proof["passed"] and proof["model_calls"] == 0
 
 
 @pytest.mark.parametrize("change", ["worker", "search_budget", "operators", "training"])
@@ -86,9 +77,9 @@ def test_common_baseline_ignores_inactive_optimization_settings(pair, change):
     if change == "worker":
         config["agent"]["worker"]["model_env"] = "ANOTHER_WORKER_MODEL"
     elif change == "search_budget":
-        config["loop"]["budget"]["token_limit"] = 123456
+        config["loop"]["budget"] = {"token_limit": 123456}
     elif change == "operators":
-        config["orchestrator"]["operators"]["diagnose"] = dict(use="raw_passthrough")
+        config["orchestrator"] = {"operators": {"diagnose": {"use": "raw_passthrough"}}}
     else:
         config["training"] = None
     path.write_text(json.dumps(value))
@@ -118,7 +109,9 @@ def test_pair_rejects_incompatible_or_unfinished_inputs(pair, mutation):
     if mutation == "resource":
         (b / "input/source/skills/main/SKILL.md").write_text("Different initial skill")
     elif mutation == "members":
-        (b / "input/dataset/test.jsonl").write_text("Different membership")
+        (b / "run").rename(b / "prior-run")
+        counts = metadata(b)["experiment"]["config"]["benchmark"]["config"]["counts"]
+        commit_preparation(b, counts, change="members")
     elif mutation in ("model", "transfer"):
         import json
 

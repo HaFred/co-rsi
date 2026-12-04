@@ -202,7 +202,6 @@ benchmarks:
     evaluation:
       execution_timeout: 720
   musique: *high_budget
-data_protocols:
+data_variants:
   skillopt2000:
-    searchqa:
-      scoring: skillopt_hard_f1
+    searchqa: [skillopt-hard-f1]

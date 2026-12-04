@@ -89,7 +89,7 @@ run --config 接收 Experiment，run --recipe 接收直接 Recipe；独立基线
 ## 从方法和数据组合到冻结 Recipe
 
 1. 新 Experiment 使用单文件 `schema_version: 3`，明确声明数据、Harness 和方法绑定。旧的继承配置、组合配置和方法模板可通过明确的迁移或模板生成入口展开为单文件。基线、演进、迁移分别校验允许的动作。
-2. 装配解析后端、算子与预算，结合资源声明、方法需求和用户选择计算 Scope。Benchmark 准备固定任务计划与评分材料；Harness 提供初始资源、Target/Worker 选项和资源身份。 [Harness](../D-20261125-harness-integration/design.md)
+2. 装配解析后端、算子与预算，结合资源声明、方法需求和用户选择计算 Scope。Benchmark 从注册名称及 variant 或自定义实现绑定，准备固定任务计划与评分材料；Harness 提供初始资源、Target/Worker 选项和资源身份。 [Harness](../D-20261125-harness-integration/design.md)
 3. Experiment 保存 reports/experiment.yaml 与 reports/experiment.json，其中是平铺配置和来源。临时准备生成 input/recipe.yaml 与资源，记录 Recipe 摘要后发布 input/。Kernel 用 Recipe 固定实现、运行和档案身份。 [组合解析](../../../../src/corsi/run/experiment_composition.py) · [准备与执行](../../../../src/corsi/run/experiment_run.py) · [Recipe 解析](../../../../src/corsi/kernel/recipe.py) · [S-11](../../specs/S-11-recipe-assembly.md)
 
 ### 方法阶段绑定

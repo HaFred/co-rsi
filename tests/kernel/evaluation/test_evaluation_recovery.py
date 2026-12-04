@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Confirmed supervisor termination is distinct from an uncertain owner."""
 
@@ -6,9 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from corsi.contracts.benchmark import AdapterError
 from corsi.kernel.evaluation.managed import ManagedEvaluation
-from corsi.substrate.evaluation.evaluator import AdapterError
-from tests.support.evaluation import Target
+from tests.support.benchmark import evaluation_prepared
+from tests.support.evaluation import Benchmark, Target
 
 
 @pytest.mark.parametrize(
@@ -27,8 +27,8 @@ def test_confirmed_timeout_policy(policy, reason, retryable):
 
 @pytest.mark.parametrize("retryable,fatal", [(True, False), (False, True), (False, False)])
 def test_managed_error_transport_preserves_recovery_facts(tmp_path, retryable, fatal):
+    from corsi.contracts.benchmark import Task
     from corsi.kernel.execution.supervisor import ProcessExecutor
-    from corsi.substrate.evaluation.evaluator import Task
 
     runner = ManagedEvaluation(
         ProcessExecutor(tmp_path / "executions"),
@@ -37,7 +37,9 @@ def test_managed_error_transport_preserves_recovery_facts(tmp_path, retryable, f
             name="FailingTarget",
             config=dict(retryable=retryable, fatal=fatal),
         ),
-        dict(module="tests.support.evaluation", name="Benchmark"),
+        dict(module="tests.support.evaluation", name="Benchmark",
+             prepared=evaluation_prepared(Benchmark, ()),
+             runtime=dict(directory=str(tmp_path), run_id="run", root_id="snapshot")),
     )
     with pytest.raises(AdapterError, match="controlled failure") as raised:
         runner.run("execute", Task("task", "content", "test", {}), None, "snapshot", 10, "failure")

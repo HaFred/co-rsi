@@ -6,15 +6,6 @@ window. Read `context/API.md` and your `objective_file` before editing. The
 six seats use two Jiuwen, two Mini and two Codex players, each with its own private
 per-game memory. Do not replace native players with deterministic policies.
 
-## Rules and evidence
-
-Two wolves, one seer, one guard, two villagers. Wolves know their teammate.
-Night actions resolve together; a seer dying that night receives no check.
-The guard protects one living player each night, may protect itself, and cannot protect the same target on consecutive nights. Guard protection cancels the wolf kill. Death does not reveal identity. Speeches are sequential;
-votes are simultaneous and published together. A tie gets one runoff, another
-tie means no exile. All wolves dead means village wins; wolves at parity win.
-Ten days or the game deadline means draw. Players receive only legal views.
-
 ## Delivery and local feedback
 
 Write a complete executable improvement early to your own
@@ -46,3 +37,13 @@ optimization; preserve observation information and improve reusable reasoning.
 
 ## Role/session separation
 Gameplay uses one private continuous session per match/seat. Jiuwen, Mini and Codex retain only that player’s own history. Optimization sessions are independent and receive no gameplay session IDs, directories, caches or credentials. Public training records may be provided explicitly. Never resume a gameplay conversation from an optimizer. Codex uses its native Responses runtime; a Chat Completions endpoint alone does not establish compatibility.
+
+Worker设置由context/worker.json提供：probe_command声明可选本地试跑入口，max_tokens:null取消本任务优化器的客户端输出硬上限。通用Worker未声明该设置时仍使用32000，不改变其他任务默认值。
+
+本地试跑与子方法开发评测是轻量自测：最多1个昼夜、16次玩家决策，
+同时提交的秘密选票不拆成不完整批次。通常只抽2个座位条件，父子使用相同条件。
+反馈development_score是[0,1]的早期阵营存活代理分数：未决胜时为
+0.5+0.5×(敌方出局比例−己方出局比例)，若已自然决胜则胜1负0。
+它用于调试和初筛，不是完整对局胜率。正式Valid/Test使用完整规则和六座位轮换，
+正式Benchmark拒绝短局结果，只有正式固定Valid改善才可晋升。
+试跑记录不提供其他玩家的隐藏身份或原生会话状态。

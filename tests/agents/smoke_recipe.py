@@ -20,6 +20,7 @@ def prepare(
     source_dir=None,
     python_executable=None,
     environment=None,
+    external_benchmark=False,
     cancelled=lambda: False,
 ):
     """Internal synthetic fixture; public experiments are prepared from YAML."""
@@ -63,17 +64,29 @@ def prepare(
         operators=dict(
             select=dict(use="greedy_best"),
             rollout=dict(use="full_or_random_sampler"),
-            diagnose=dict(module="library.common.operators.diagnose.native_agent", name="NativeDiagnose"),
-            optimize=dict(module="library.common.operators.optimize.native_agent", name="NativeOptimize"),
+            diagnose=dict(
+                module="library.common.operators.diagnose.native_agent", name="NativeDiagnose"
+            ),
+            optimize=dict(
+                module="library.common.operators.optimize.native_agent", name="NativeOptimize"
+            ),
             filter=dict(
                 use="resource_guard", config=dict(required_entries={"prompts/system.md": True})
             ),
             gate=dict(
-                module="library.common.operators.gate.agent_gate", name="AgentGate", config=legacy["gate"]
+                module="library.common.operators.gate.agent_gate",
+                name="AgentGate",
+                config=legacy["gate"],
             ),
         ),
     )
     profile["orchestrator"] = dict(use="default", config={}, operators=profile.pop("operators"))
+    from tests.support.benchmarks import reference_answer
+
+    module = reference_answer.__name__
+    if external_benchmark:
+        module = "smoke_benchmark"
+        shutil.copyfile(reference_answer.__file__, root / f"{module}.py")
     recipe = _recipe(
         backend,
         selected,
@@ -82,8 +95,7 @@ def prepare(
         dict(
             primary_metric="correct",
             benchmark=dict(
-                module="corsi.adapters.benchmarks.reference_answer",
-                name="ReferenceAnswerBenchmark",
+                module=module, name="ReferenceAnswerBenchmark",
                 config=dict(train="tasks/train.jsonl", val="tasks/val.jsonl"),
             ),
         ),

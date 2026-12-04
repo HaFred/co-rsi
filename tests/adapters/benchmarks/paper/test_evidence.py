@@ -1,12 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Evidence whitelists: number extraction ignores non-prose spans; citations split undefined vs not whitelisted."""
+"""Evidence whitelists: number extraction ignores non-prose spans; citations split undefined vs
+not whitelisted."""
 
 import json
 
 import pytest
 
-from corsi.adapters.benchmarks.paper.evidence import (
+from adapters.benchmarks.paper.evidence import (
     EvidenceIndex,
     bib_keys,
     check_citations,
@@ -56,7 +56,10 @@ def test_numbers_outside_whitelist_report_line_and_path():
 
 
 def test_citations_undefined_vs_not_whitelisted():
-    bib = "@article{smith2020, title={A}}\n% @article{commented, title={C}}\n@inproceedings{ other2019 ,title={B}}"
+    bib = (
+        "@article{smith2020, title={A}}\n% @article{commented, "
+        "title={C}}\n@inproceedings{ other2019 ,title={B}}"
+    )
     assert bib_keys(bib) == {"smith2020", "other2019"}
     tex = "x \\cite{smith2020}\n\\citep[p.~2]{other2019, ghost}\n% \\cite{hidden}\n"
     out = check_citations(tex, bib, index())

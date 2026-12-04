@@ -153,7 +153,7 @@ edit(self, checkout_dir, instruction, scope)
 aedit(self, checkout_dir, instruction, scope)
 ```
 
-## [src/corsi/adapters/benchmarks/searchqa/benchmark.py](../../../../src/corsi/adapters/benchmarks/searchqa/benchmark.py)
+## [adapters/benchmarks/searchqa/scoring.py](../../../../adapters/benchmarks/searchqa/scoring.py)
 
 ### normalize
 
@@ -167,13 +167,16 @@ normalize(value, *, lite=False)
 metrics(prediction, answers, *, lite=False)
 ```
 
+## [adapters/benchmarks/searchqa/benchmark.py](../../../../adapters/benchmarks/searchqa/benchmark.py)
+
 ### SearchQA
 
 ```python
-normalize_config(cls, config, *, base_dir)
+resolve_config(config, *, base_dir)
 input_resources(cls, config)
 prepare(cls, config, context)
-score_answer(cls, answer, expected, grading)
+create(cls, prepared, context)
+grade(self, task, result, *, timeout)
 ```
 
 ### SearchQAText

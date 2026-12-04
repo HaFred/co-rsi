@@ -1,19 +1,15 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Pairing keys follow Task conditions and audited initial transfer resources."""
 
 import json
-from copy import deepcopy
 
 import pytest
 import yaml
 
 from corsi.contracts.models import FileState
-from corsi.kernel.state.journal import Journal
 from corsi.reports import catalog as catalog
 from corsi.reports import comparison as comparison
 from corsi.reports import publication
-from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from tests.reports.pair_conditions import (
     config,
@@ -30,10 +26,6 @@ def read_catalog(root, reports, monkeypatch):
     by_run = {}
     for experiment, report in reports.items():
         run = experiment / "run"
-        run.mkdir()
-        Journal(Archive(run, report["run_id"])).put(
-            "recipe:identity", dict(config=dict(evaluation=dict(benchmark={})))
-        )
         store = SnapshotStore(run, FileRules(lambda _: True, "catalog fixture"))
         source = (experiment / "input/source/prompts/system.md").read_bytes()
         initial = store.save(build_snapshot({"prompts/system.md": FileState(source)}))
@@ -75,24 +67,23 @@ def test_two_output_budgets_find_their_own_baseline(tmp_path, monkeypatch):
     assert "基线不唯一" not in text
 
 
-@pytest.mark.parametrize("change", ["resources", "members", "scoring", "model", "prepared_target"])
+@pytest.mark.parametrize(
+    "change",
+    ["resources", "members", "public_input", "private", "scoring", "model", "prepared_target"],
+)
 def test_conditions_do_not_merge_distinct_execution_inputs(tmp_path, monkeypatch, change):
     identities(monkeypatch)
     left, right = config(), config(attempts=1)
     baseline, candidate = (
         prepared(tmp_path / "baseline", left),
-        prepared(tmp_path / "candidate", right),
+        prepared(tmp_path / "candidate", right, change=change),
     )
     a, b = finished(frozen=True), finished(0.75)
     if change == "resources":
         (candidate / "input/source/prompts/system.md").write_bytes(b"other initial")
-    elif change == "members":
-        (candidate / "input/dataset/test.jsonl").write_bytes(b"different members")
-    elif change == "scoring":
-        right["benchmark"]["scoring"] = "skillopt_hard_f1"
     elif change == "model":
         b["model"] = "different"
-    else:
+    elif change == "prepared_target":
         recipe = yaml.safe_load((candidate / "input/recipe.yaml").read_text())
         recipe["target"]["adapter"]["config"]["max_tokens"] = 7
         (candidate / "input/recipe.yaml").write_text(yaml.safe_dump(recipe))
@@ -105,7 +96,7 @@ def test_conditions_do_not_merge_distinct_execution_inputs(tmp_path, monkeypatch
     assert catalog.pair_condition(baseline, left, a) != catalog.pair_condition(candidate, right, b)
 
 
-def test_sealed_only_comparison_skips_only_both_missing_zero_splits(tmp_path):
+def test_test_only_comparison_uses_members_from_archive(tmp_path):
     left, right = config(sealed_only=True), config(sealed_only=True)
     baseline, candidate = (
         prepared(tmp_path / "baseline", left),
@@ -115,9 +106,9 @@ def test_sealed_only_comparison_skips_only_both_missing_zero_splits(tmp_path):
         comparison.check_inputs(baseline, candidate)[1]
         == comparison.check_inputs(baseline, candidate)[2]
     )
-    (candidate / "input/dataset/train.jsonl").write_bytes(b"invented")
-    with pytest.raises(ValueError, match="invented"):
-        comparison.check_inputs(baseline, candidate)
+    (candidate / "input/dataset").mkdir()
+    (candidate / "input/dataset/train.jsonl").write_bytes(b"uncommitted")
+    comparison.check_inputs(baseline, candidate)
 
 
 def test_frozen_transfer_groups_with_audited_source_initial_resources(tmp_path, monkeypatch):
@@ -126,7 +117,13 @@ def test_frozen_transfer_groups_with_audited_source_initial_resources(tmp_path, 
     baseline, candidate, left, right, source_report, provenance = transfer_fixture(
         tmp_path, monkeypatch
     )
-    monkeypatch.setattr(verify_experiment_pair, "read_report", lambda _: source_report)
+    from corsi.substrate import reporting
+
+    def read_transfer(path):
+        report = reporting.read_report(path)
+        return dict(report, selected_version=report["root_id"])
+
+    monkeypatch.setattr(verify_experiment_pair, "read_report", read_transfer)
     result = verify_experiment_pair.verify(baseline, candidate, source_run=right["transfer_from"])
     assert result["passed"] and result["mode"] == "frozen_transfer"
     assert result["model_calls"] == 0
@@ -167,61 +164,50 @@ def test_frozen_transfer_without_fresh_complete_evidence_has_no_gain(tmp_path, m
     assert not result["passed"] and "delta_percentage_points" not in result
 
 
-@pytest.mark.parametrize("manifest_key", ["sha256", "files_sha256"])
-@pytest.mark.parametrize("test_only", [False, True])
-def test_legacy_member_names_pair_with_canonical_names_without_rewriting_bytes(
-    tmp_path, monkeypatch, manifest_key, test_only
-):
+def test_pair_checks_members_and_private_hashes_without_materialized_dataset(tmp_path, monkeypatch):
     identities(monkeypatch)
-    canonical = config(sealed_only=test_only)
-    legacy = deepcopy(canonical)
-    counts = legacy["benchmark"]["counts"]
-    legacy["benchmark"]["counts"] = dict(
-        train=counts["train"], gate=counts["val"], sealed=counts["test"]
-    )
-    baseline = prepared(tmp_path / "legacy", legacy, legacy_files=True, manifest_key=manifest_key)
-    candidate = prepared(tmp_path / "canonical", canonical, manifest_key=manifest_key)
-    before = {
-        p.relative_to(baseline).as_posix(): p.read_bytes()
-        for p in baseline.rglob("*")
-        if p.is_file()
+    baseline = prepared(tmp_path / "baseline", config())
+    for changed, diagnostic in (
+        ("members", "task members"), ("public_input", "task members"),
+        ("private", "private scoring"), ("scoring", "scoring or execution"),
+    ):
+        candidate = prepared(tmp_path / changed, config(attempts=1), change=changed)
+        with pytest.raises(ValueError, match=diagnostic):
+            comparison.check_inputs(baseline, candidate)
+
+
+def test_catalog_compares_non_percentage_primary_and_retains_direction(tmp_path, monkeypatch):
+    identities(monkeypatch)
+    baseline = prepared(tmp_path / "baseline", config(), elapsed=True)
+    candidate = prepared(tmp_path / "candidate", config(attempts=1), elapsed=True)
+    reports = {
+        baseline: finished(5, frozen=True, elapsed=True),
+        candidate: finished(3, elapsed=True),
     }
-    comparison.check_inputs(baseline, candidate)
-    assert catalog.pair_condition(
-        baseline, legacy, finished(frozen=True)
-    ) == catalog.pair_condition(candidate, canonical, finished(frozen=True))
-    assert before == {
-        p.relative_to(baseline).as_posix(): p.read_bytes()
-        for p in baseline.rglob("*")
-        if p.is_file()
+    text, proofs = read_catalog(tmp_path, reports, monkeypatch)
+    assert "Elapsed=5 s" in text and "Elapsed=3 s" in text
+    proof, = proofs
+    assert proof["passed"] and proof["delta"] == -2 and proof["unit"] == "s"
+    assert proof["direction"] == "minimize" and proof["primary_metric"] == "elapsed"
+    assert "差值 -2 s" in proof["message"] and "delta_percentage_points" not in proof
+
+
+def test_ace_train_artifact_does_not_prevent_pairing_under_same_scoring(tmp_path, monkeypatch):
+    identities(monkeypatch)
+    baseline = prepared(tmp_path / "baseline", config())
+    candidate = prepared(tmp_path / "ace", config(attempts=1), change="ace")
+    unrelated = prepared(tmp_path / "unrelated", config(), change="runtime")
+    reports = {
+        baseline: finished(frozen=True),
+        candidate: finished(runtime=comparison.benchmark_condition(candidate)["runtime"]),
+        unrelated: finished(frozen=True, runtime="different-run"),
     }
-    assert (baseline / "input/dataset/sealed.jsonl").exists()
-    assert not (baseline / "input/dataset/test.jsonl").exists()
-
-
-@pytest.mark.parametrize("manifest_key", ["sha256", "files_sha256"])
-def test_paired_manifest_rejects_duplicate_legacy_and_canonical_member_declarations(
-    tmp_path, manifest_key
-):
-    value = config()
-    baseline = prepared(tmp_path / "baseline", value, manifest_key=manifest_key)
-    candidate = prepared(tmp_path / "candidate", value, manifest_key=manifest_key)
-    path = candidate / "input/dataset/manifest.json"
-    manifest = json.loads(path.read_bytes())
-    manifest[manifest_key]["sealed.jsonl"] = manifest[manifest_key]["test.jsonl"]
-    path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(ValueError, match="Conflicting old and new names"):
-        comparison.check_inputs(baseline, candidate)
-
-
-@pytest.mark.parametrize("filename", ["val.jsonl", "gate.jsonl"])
-def test_test_only_pair_rejects_invented_validation_files_under_either_name(tmp_path, filename):
-    value = config(sealed_only=True)
-    baseline = prepared(tmp_path / "baseline", value, manifest_key="files_sha256")
-    candidate = prepared(tmp_path / "candidate", value, manifest_key="files_sha256")
-    (candidate / "input/dataset" / filename).write_bytes(b"invented-validation")
-    with pytest.raises(ValueError, match="invented members: val"):
-        comparison.check_inputs(baseline, candidate)
+    _, proofs = read_catalog(tmp_path, reports, monkeypatch)
+    proof, = proofs
+    assert proof["passed"] and proof["baseline"] == baseline.name
+    reports[candidate]["evaluations"][0]["conditions"]["runtime"] = "unrelated"
+    result = catalog.compare(baseline, candidate, reports)
+    assert not result["passed"] and "runtime differs" in result["message"]
 
 
 @pytest.mark.parametrize("name,allowed", [("AgentTarget", True), ("OtherTarget", False)])

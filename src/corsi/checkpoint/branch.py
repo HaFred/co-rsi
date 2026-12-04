@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Plan and atomically publish a self-contained Recipe run."""
 
@@ -17,8 +16,8 @@ from filelock import lock_descriptor
 
 from corsi.checkpoint.catalog import committed, open_source, select
 from corsi.checkpoint.state import accepts, report_conditions
-from corsi.kernel.assembly import _validate_prepared, _rules
-from corsi.kernel.evaluation.managed import changed_preparation, construct, recipe_bindings
+from corsi.kernel.assembly import _rules, _validate_prepared
+from corsi.kernel.evaluation.managed import construct, recipe_bindings
 from corsi.kernel.recipe import normalize_recipe
 from corsi.kernel.state.journal import Journal
 from corsi.orchestration.assembly import operator_slots
@@ -27,7 +26,10 @@ from corsi.run.run_format import publish
 from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from corsi.substrate.evaluation.evaluator import Evaluator
 from corsi.substrate.storage._archive_storage import (
-    artifact_digest, encode_json, read_regular, sync_directory,
+    artifact_digest,
+    encode_json,
+    read_regular,
+    sync_directory,
 )
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import SnapshotStore, build_snapshot
@@ -92,13 +94,11 @@ def _probe_conditions(source, root, config, prepared, reports, *, same_target):
         try:
             benchmark = construct(grader)
         except ValueError:
-            # A new grader may reject the old prepared contract in from_runtime.
-            return None, set()
-        if changed_preparation(benchmark, prepared) is not None:
             return None, set()
         if not same_target or not reports:
             return prepared, set()
-        evaluator = Evaluator(tasks, construct(target), benchmark, None)
+        evaluator = Evaluator(tasks, construct(target), benchmark, None, prepared=prepared,
+                              primary_metric=config["evaluation"].get("primary_metric"))
         compatible = {
             report["evaluation_id"] for report in reports
             if report_conditions(evaluator, report, config["evaluation"])
@@ -151,9 +151,10 @@ def _plan(directory, selection, overrides, output, base_dir):
             f"{state['schema_version']}. "
             "Select a candidate to start a different search."
         )
-    if "source" in override.get("target", {}):
-        raise ValueError("target.source is supplied by the selected snapshot")
+    if {"source", "context"} & override.get("target", {}).keys():
+        raise ValueError("Target inputs are supplied by the selected snapshot")
     config["target"]["source"] = str(output / "snapshots")
+    config["target"].pop("context", None)
     recreated = _isolate_operator_state(config, output)
     normalized = normalize_recipe(config, base_dir=base_dir or Path.cwd(), frozen=True)
     config = normalized.config
@@ -226,7 +227,8 @@ def _plan(directory, selection, overrides, output, base_dir):
             continue
         for item in report["items"]:
             for call in item["calls"]:
-                for ref in (call.get("result") or {}).get("artifacts", []):
+                receipt = call.get("result") or call.get("failure_facts", {})
+                for ref in receipt.get("artifacts", []):
                     refs[ref["path"]] = ref
         reports.append((event, fact))
     scoring_context_changed = (

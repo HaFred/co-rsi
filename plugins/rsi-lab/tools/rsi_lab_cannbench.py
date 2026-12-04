@@ -1,14 +1,13 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """RSI Lab binding for the managed CANNBench source optimization runtime."""
 
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from pathlib import Path
 
 RUNNER = "cannbench-product"
 IMAGE = "corsi-cannbench-runtime:local"
@@ -104,14 +103,29 @@ def catalog(core, runtime, key, manifest, check_image=True):
         missing.append(IMAGE)
     label = manifest["title"]
     operator_choices = {stage: list(choices) for stage, choices in operator_options(runtime).items()}
-    return dict(path=key, name=label, benchmark=key.removeprefix("artifact:"), scenario_label=label,
-                optimization_objects=["artifact"], description=manifest["description"] +
-                " 可手动选择阶段算子；通用诊断提出方向与验证计划，实现提交受管探针，通过编译及公开用例正确性验证后交付，平台独立复核。", runner=RUNNER,
-                operator=OPERATOR, runtime_image=IMAGE, editable_scope=[dict(path="project/**", component="artifact")],
-                editable_files=[], max_attempts=1, token_limit=None, scoring="score",
-                method_availability={"artifact_single": {"available": True}, "tree_exploration": {"available": True}},
-                method_operators={"tree_exploration": PARALLEL_OPERATORS},
-                operators=OPERATORS, operator_choices=operator_choices, missing=missing)
+    return dict(
+        path=key,
+        name=label,
+        benchmark=key.removeprefix("artifact:"),
+        scenario_label=label,
+        optimization_objects=["artifact"],
+        description=manifest["description"]
+        + (" 可手动选择阶段算子；通用诊断提出方向与验证计划，"
+           "实现提交受管探针，通过编译及公开用例正确性验证后交付，平台独立复核。"),
+        runner=RUNNER,
+        operator=OPERATOR,
+        runtime_image=IMAGE,
+        editable_scope=[dict(path="project/**", component="artifact")],
+        editable_files=[],
+        max_attempts=1,
+        token_limit=None,
+        scoring="score",
+        method_availability={"artifact_single": {"available": True}, "tree_exploration": {"available": True}},
+        method_operators={"tree_exploration": PARALLEL_OPERATORS},
+        operators=OPERATORS,
+        operator_choices=operator_choices,
+        missing=missing,
+    )
 
 
 def operator_options(runtime):
@@ -200,6 +214,7 @@ def _base(core, runtime, run_root, *, readonly=False):
             "--security-opt", "no-new-privileges", "--entrypoint", "/opt/rsi-agents/bin/python",
             "--mount", core.docker_mount(runtime / "src", "/opt/corsi/src", readonly=True),
             "--mount", core.docker_mount(runtime / "library", "/opt/corsi/library", readonly=True),
+            "--mount", core.docker_mount(runtime / "adapters", "/opt/corsi/adapters", readonly=True),
             "--mount", core.docker_mount(runtime / "config", "/opt/corsi/config", readonly=True),
             "--mount", core.docker_mount(runtime / "containers/cannbench/launch.py",
                                   "/usr/local/libexec/corsi-launch.py", readonly=True),
@@ -254,7 +269,9 @@ def start(core, root, runtime, run_root, name, experiment, descriptor, manifest,
     description = (f"CANNBench {settings.get('operator', OPERATOR)} · {flow_label} · {settings['max_attempts']} 轮\n"
                    "评分：官方精度与性能，使用同一公开算子套件。")
     if settings.get("operators"):
-        description += "\n阶段算子：" + "、".join(f"{stage}={choice}" for stage, choice in settings["operators"].items())
+        description += "\n阶段算子：" + "、".join(
+            f"{stage}={choice}" for stage, choice in settings["operators"].items()
+        )
         if settings["operators"].get("optimize") == "artifact_agent":
             description += "\n通用 Agent 读取任务文件并提交受管探针；实现须通过编译及最终源码公开用例正确性验证后交付。"
     if missing:

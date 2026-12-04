@@ -2,14 +2,15 @@ schema_version: 3
 name: liteagent-searchqa-baseline-full
 mode: baseline
 benchmark:
-  name: searchqa
-  source: skillopt2000
-  scoring: skillopt_hard_f1
-  seed: 42
-  counts:
-    train: all
-    val: all
-    test: all
+  use: searchqa
+  variant: skillopt-hard-f1
+  config:
+    source: skillopt2000
+    seed: 42
+    counts:
+      train: all
+      val: all
+      test: all
 agent:
   backend: liteagent
   resources: benchmark-evolution

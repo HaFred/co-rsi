@@ -4,9 +4,9 @@
 
 ## 固定数据和配置
 
-`evaluate` 与 `run --audit-final` 共用 [SearchQA 配方](searchqa.yaml)。配方使用固定版本的 SkillOpt 2000，按 seed 42 选择 32 道 Train、16 道 Validation 和 32 道 Test，并使用 SearchQA Hard/F1 评分。 [数据源描述](../../src/corsi/adapters/benchmarks/searchqa/assets/source.json) · [评分许可](../../Third_Party_Open_Source_Software_Notice.txt)
+`evaluate` 与 `run --audit-final` 共用 [SearchQA 配方](searchqa.yaml)。配方使用固定版本的 SkillOpt 2000，按 seed 42 选择 32 道 Train、16 道 Validation 和 32 道 Test，并选择 `variant: skillopt-hard-f1`。 [数据源描述](../../adapters/benchmarks/searchqa/assets/source.json) · [评分许可](../../Third_Party_Open_Source_Software_Notice.txt)
 
-wheel 的正式名称为 `builtin:searchqa/searchqa.yaml`。兼容名称 `builtin:searchqa/searchqa.yaml` 展开为原来的零次尝试配置，`builtin:searchqa/searchqa.yaml` 继续展开为演进配置。依赖旧 `extends` 的配置用 `corsi migrate-experiment OLD NEW` 转成单文件。
+wheel 使用 `builtin:searchqa/searchqa.yaml`。基线执行 `corsi evaluate --config builtin:searchqa/searchqa.yaml --output <目录>`，演进使用同一配置执行 `corsi run`。依赖旧 SearchQA 路径的自定义配方应迁移到该配置。需要独立基线 YAML 时，明确设置 `loop.max_attempts: 0`、`training: null` 和 `orchestrator: {use: evaluation, config: {}, operators: {}}`。
 
 官方演进按一个 Train epoch 训练，批量上限为 8，尾批保留。若要按固定次数做小规模对照，复制演进配方并调整题量，将 `training` 设为 `null`、`loop.max_attempts` 设为 `1`，再将 `orchestrator.operators.rollout` 整段替换为 `{use: full_or_random_sampler}`。两条命令共用此文件。
 

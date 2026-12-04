@@ -12,6 +12,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.kernel.state.journal import Journal
 from corsi.run.experiment import load_experiment, plan_experiment, prepare_experiment
 from corsi.run.resource_transfer import selected_resources
+from corsi.run.run_format import publish
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from corsi.views.comparison import transfer_inputs
@@ -26,7 +27,7 @@ def test_prepare_inputs_from_committed_selection(tmp_path, monkeypatch, local_co
     monkeypatch.setenv("OPENAI_API_KEY", "offline-fixture")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/v1")
     monkeypatch.setenv("MODEL_NAME", "offline")
-    options = dict(benchmark=dict(counts=dict(train=2, val=1, test=1)))
+    options = dict(benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))))
     baseline_config = write_config(
         tmp_path / "baseline.yaml", method="gepa", mode="baseline", overrides=options
     )
@@ -41,7 +42,9 @@ def test_prepare_inputs_from_committed_selection(tmp_path, monkeypatch, local_co
     changes = {
         PROMPT: FileState(b"Follow the selected instruction.\n", executable=True),
         "skills/main/SKILL.md": FileState(b"Use the selected skill.\n"),
-        "agent.yaml": FileState(files["agent.yaml"].content.replace(b"prompts/system.md", PROMPT.encode())),
+        "agent.yaml": FileState(
+            files["agent.yaml"].content.replace(b"prompts/system.md", PROMPT.encode())
+        ),
     }
     resources = ["prompt", "skill", "config"]
     assert all(files.get(name) != state for name, state in changes.items())
@@ -53,15 +56,20 @@ def test_prepare_inputs_from_committed_selection(tmp_path, monkeypatch, local_co
     store.save(build_snapshot(dict(files, **{PROMPT: FileState(b"Unselected\n")}), parent=selected))
     archive = Archive(run, "source-run", snapshots={"source-run": store})
     journal = Journal(archive)
-    original = normalize_recipe(yaml.safe_load(baseline.read_bytes()), base_dir=baseline.parent).config
-    journal.put("recipe:identity", dict(config=dict(
-        target=original["target"],
-        loop=dict(max_attempts=1, budget=dict(currency="USD", cost_basis="estimate")),
-        orchestrator=dict(use="population", operators=dict(optimize=dict(
-            module="library.algorithms.gepa.operators.optimize.gepa_instruction_mutator",
-            name="GEPAInstructionMutator",
-        ))),
-    )))
+    original = normalize_recipe(
+        yaml.safe_load(baseline.read_bytes()), base_dir=baseline.parent
+    ).config
+    publish(run)
+    journal.put("recipe:identity", dict(
+        run_id="source-run", implementations={}, config=dict(
+            original,
+            loop=dict(original["loop"], max_attempts=1),
+            orchestrator=dict(use="population", operators=dict(optimize=dict(
+                module="library.algorithms.gepa.operators.optimize.gepa_instruction_mutator",
+                name="GEPAInstructionMutator",
+            ))),
+        ),
+    ))
     journal.put("recipe:root", dict(root_id=root.snapshot_id))
     journal.put("run:finished", dict(reason="attempt_limit", selected_version=selected.snapshot_id))
 
@@ -76,7 +84,9 @@ def test_prepare_inputs_from_committed_selection(tmp_path, monkeypatch, local_co
         source_method="gepa",
         resources=resources,
         files={
-            name: dict(sha256=hashlib.sha256(state.content).hexdigest(), executable=state.executable)
+            name: dict(
+                sha256=hashlib.sha256(state.content).hexdigest(), executable=state.executable
+            )
             for name, state in exported.items()
         },
         removed=[],

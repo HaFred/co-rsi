@@ -1,24 +1,267 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """S_05 persisted plans, item continuation and recovery ordinals."""
 
+from hashlib import sha256
+from pathlib import Path
+
 import pytest
 
+from corsi.contracts.benchmark import AdapterError, Task
+from corsi.kernel.assembly import create_run, resume_run
+from corsi.kernel.evaluation.managed import ManagedEvaluation
+from corsi.kernel.execution.supervisor import ProcessExecutor
+from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from corsi.substrate.evaluation.evaluator import (
-    AdapterError,
     Evaluator,
     Recovery,
-    Task,
     operator_feedback,
 )
+from corsi.substrate.metering.llm_meter import CallContext, UsageMeter, UsageRecorder
 from corsi.substrate.storage.archive import EventValidationError
-from tests.support.evaluation import Benchmark, Target
+from corsi.views.reporting import read_report
+from tests.kernel.runtime_scenarios import Target as MeteredTarget
 from tests.kernel.runtime_scenarios import make_kernel
+from tests.support.benchmark import evaluation_prepared
+from tests.support.evaluation import Benchmark, Target
+from tests.support.recipe_components import Benchmark as RecipeBenchmark
+from tests.support.recipe_components import Target as RecipeTarget
 
 
 class Crash(BaseException):
     pass
+
+
+class PublicMeteredTarget(RecipeTarget):
+    metering = "external"
+
+    def execute(self, snapshot_id, task, *, timeout):
+        directory = Path(self.runtime["directory"])
+        with (directory / "dispatch.log").open("a") as stream:
+            stream.write(f"execute:{task.task_id}\n")
+        return dict(
+            super().execute(snapshot_id, task, timeout=timeout),
+            token_usage=dict(provider="fixture", model="target", complete=True, call_count=1,
+                             usage=dict(input_tokens=4, output_tokens=2)),
+        )
+
+
+class BadEvidenceTarget(PublicMeteredTarget):
+    def execute(self, snapshot_id, task, *, timeout):
+        result = super().execute(snapshot_id, task, timeout=timeout)
+        name = "target-evidence.json"
+        (Path(self.runtime["directory"]) / name).write_text('{"evidence": true}')
+        return dict(result, artifacts=[dict(path=name, sha256="0" * 64)])
+
+
+class BinaryEvidenceTarget(PublicMeteredTarget):
+    def execute(self, snapshot_id, task, *, timeout):
+        result = super().execute(snapshot_id, task, timeout=timeout)
+        blob = b"\x00\xff"
+        path = "evaluations/target-evidence.bin"
+        destination = Path(self.runtime["directory"]) / path
+        destination.write_bytes(blob)
+        return dict(result, artifacts=[dict(path=path, sha256=sha256(blob).hexdigest())])
+
+
+class PublicMeteredBenchmark(RecipeBenchmark):
+    metering = "external"
+    call_count = 1
+    input_tokens, output_tokens = 5, 2
+
+    @classmethod
+    def create(cls, prepared, context):
+        instance = super().create(prepared, context)
+        instance.directory = context.directory
+        return instance
+
+    def grade(self, task, output, *, timeout):
+        with (self.directory / "dispatch.log").open("a") as stream:
+            stream.write(f"grade:{task.task_id}\n")
+        report = super().grade(task, output, timeout=timeout)
+        return dict(report, token_usage=dict(
+            provider="fixture", model="judge", complete=True, call_count=self.call_count,
+            usage=dict(input_tokens=self.input_tokens, output_tokens=self.output_tokens),
+        ))
+
+
+class BadUsageBenchmark(PublicMeteredBenchmark):
+    call_count = -1
+
+
+class NegativeInputBenchmark(PublicMeteredBenchmark):
+    input_tokens, output_tokens = -1, 7
+
+
+def public_recipe(config, base_dir, *, target="PublicMeteredTarget",
+                  benchmark="PublicMeteredBenchmark", limit=None):
+    config["target"]["adapter"].update(module=__name__, name=target)
+    config["evaluation"]["benchmark"].update(module=__name__, name=benchmark)
+    config["loop"]["budget"]["token_limit"] = limit
+    return normalize_recipe(config, base_dir=base_dir)
+
+
+@pytest.mark.usefixtures("local_component_checks")
+@pytest.mark.parametrize("boundary", ["execute_billed", "grade_receipt"])
+def test_public_evaluation_recovers_same_id_after_budget_is_spent(
+    recipe_config, tmp_path, monkeypatch, boundary
+):
+    limit = 6 if boundary == "execute_billed" else 7
+    recipe = public_recipe(recipe_config, tmp_path, limit=limit)
+    directory = tmp_path / "run"
+    evaluation_id = "manual-budget-recovery"
+    save_usage, save_evaluation = UsageRecorder.__call__, EvaluationRecorder.__call__
+    observed = {}
+
+    with create_run(recipe, run_dir=directory) as run:
+        root = run.root_id
+
+        def stop_after_billing(recorder, fact):
+            save_usage(recorder, fact)
+            if fact["context"]["purpose"] == "target_usage":
+                raise Crash()
+
+        def stop_after_grade(recorder, fact):
+            if fact["kind"] == "call" and fact["call"]["stage"] == "grade":
+                receipt = fact["call"]["execution"]
+                assert receipt["method"] == "grade" and receipt["returncode"] == 0
+                observed["grade_receipt_id"] = receipt["execution_id"]
+                run_id = recorder.archive.run_id
+                run._kernel.meter.record(
+                    "parallel-worker", CallContext(run_id, "worker_usage", "optimize"),
+                    dict(input_tokens=1, output_tokens=0), provider="fixture", model="worker",
+                )
+                raise Crash()
+            return save_evaluation(recorder, fact)
+
+        with monkeypatch.context() as patcher:
+            if boundary == "execute_billed":
+                patcher.setattr(UsageRecorder, "__call__", stop_after_billing)
+            else:
+                patcher.setattr(EvaluationRecorder, "__call__", stop_after_grade)
+            with pytest.raises(Crash):
+                run.evaluate(root, "val", evaluation_id=evaluation_id)
+        archive = run._kernel.archive
+        original_bills = UsageRecorder(archive).facts()
+        assert sum(row["usage"]["known_tokens"] for row in original_bills) == limit
+        stored = EvaluationRecorder(archive).load(evaluation_id)
+        assert [row["call"]["stage"] for row in stored if row["kind"] == "call"] == ["execute"]
+        assert not any(row["kind"] in ("item", "report") for row in stored)
+        assert archive.evaluation(evaluation_id) is None
+
+    log = directory / "dispatch.log"
+    expected_launches = ["execute:val"]
+    if boundary == "grade_receipt":
+        expected_launches.append("grade:val")
+    assert log.read_text().splitlines() == expected_launches
+
+    with resume_run(directory) as run:
+        report = run.evaluate(root, "val", evaluation_id=evaluation_id)
+        ledger = UsageRecorder(run._kernel.archive)
+        bills = ledger.facts()
+        assert bills[:len(original_bills)] == original_bills
+        (item,) = report["items"]
+        if boundary == "execute_billed":
+            assert item["status"] == "cancelled" and item["score_source"] == "failure"
+            assert report["metrics"] == {"score": 0} and report["failure_scored"] == 1
+            assert [call["stage"] for call in item["calls"]] == ["execute"]
+            assert bills == original_bills
+        else:
+            assert item["status"] == "graded" and item["score_source"] == "graded"
+            assert report["metrics"] == {"score": 1} and report["failure_scored"] == 0
+            assert item["calls"][-1]["execution"]["execution_id"] == observed["grade_receipt_id"]
+            (grade_bill,) = bills[len(original_bills):]
+            assert grade_bill["context"]["purpose"] == "grading_usage"
+            assert grade_bill["usage"]["known_tokens"] == 7 and grade_bill["usage"]["complete"]
+        assert run._kernel.archive.evaluation(evaluation_id) is not None
+        assert run.evaluate(root, "val", evaluation_id=evaluation_id) == report
+        assert ledger.facts() == bills and log.read_text().splitlines() == expected_launches
+
+
+@pytest.mark.usefixtures("local_component_checks")
+@pytest.mark.parametrize("benchmark,expected_calls", [
+    ("BadUsageBenchmark", None), ("NegativeInputBenchmark", 1),
+])
+def test_invalid_grading_usage_preserves_known_tokens_and_failure_through_resume(
+    recipe_config, tmp_path, benchmark, expected_calls,
+):
+    recipe = public_recipe(recipe_config, tmp_path, benchmark=benchmark)
+    directory = tmp_path / "run"
+    evaluation_id = "invalid-judge-usage"
+    with create_run(recipe, run_dir=directory) as run:
+        root = run.root_id
+        report = run.evaluate(root, "val", evaluation_id=evaluation_id)
+        (item,) = report["items"]
+        assert item["status"] == "error" and item["score_source"] == "failure"
+        assert report["metrics"] == {"score": 0} and report["failure_scored"] == 1
+        assert "invalid grade usage receipt" in item["calls"][-1]["error"].lower()
+        bills = UsageRecorder(run._kernel.archive).facts()
+        (judge,) = [bill for bill in bills if bill["context"]["purpose"] == "grading_usage"]
+        assert judge["usage"]["known_tokens"] == 7 and judge["usage"]["complete"] is False
+        assert judge["call_count"] == expected_calls
+        if benchmark == "NegativeInputBenchmark":
+            assert judge["usage"]["input_tokens"] is None and judge["usage"]["output_tokens"] == 7
+    with resume_run(directory) as run:
+        assert run.evaluate(root, "val", evaluation_id=evaluation_id) == report
+        assert UsageRecorder(run._kernel.archive).facts() == bills
+    assert (directory / "dispatch.log").read_text().splitlines() == ["execute:val", "grade:val"]
+
+
+@pytest.mark.usefixtures("local_component_checks")
+def test_invalid_target_evidence_cannot_launch_grader(recipe_config, tmp_path):
+    recipe = public_recipe(recipe_config, tmp_path, target="BadEvidenceTarget")
+    directory = tmp_path / "run"
+    with create_run(recipe, run_dir=directory) as run:
+        report = run.evaluate(run.root_id, "val", evaluation_id="bad-target-evidence")
+        (item,) = report["items"]
+        assert item["status"] == "error" and item["score_source"] == "failure"
+        (call,) = item["calls"]
+        assert call["stage"] == "execute" and "digest" in call["error"].lower()
+        assert call["failure_facts"]["output"] == 1
+        assert report["metrics"] == {"score": 0}
+    assert (directory / "dispatch.log").read_text().splitlines() == ["execute:val"]
+    public = read_report(directory)
+    (recorded,) = public["evaluations"]
+    assert public["complete_read"] and recorded["evaluation_id"] == "bad-target-evidence"
+    assert recorded["metrics"] == {"score": 0} and recorded["failure_scored"] == 1
+
+
+@pytest.mark.usefixtures("local_component_checks")
+def test_evaluation_report_is_distinct_from_binary_target_evidence(recipe_config, tmp_path):
+    recipe = public_recipe(recipe_config, tmp_path, target="BinaryEvidenceTarget")
+    directory = tmp_path / "run"
+    with create_run(recipe, run_dir=directory) as run:
+        report = run.evaluate(run.root_id, "val", evaluation_id="binary-evidence")
+        event = run._kernel.archive.evaluation("binary-evidence")["event"]
+        assert event["artifacts"][-1] == dict(
+            path="evaluations/target-evidence.bin", sha256=sha256(b"\x00\xff").hexdigest(),
+        )
+        assert event["metadata"]["report_path"] != event["artifacts"][-1]["path"]
+        assert report["metrics"] == {"score": 1}
+    (recorded,) = read_report(directory)["evaluations"]
+    assert recorded["evaluation_id"] == "binary-evidence" and recorded["valid"] == 1
+    assert recorded["conditions"]["primary_metric"] == "score"
+
+
+@pytest.mark.usefixtures("local_component_checks")
+def test_completed_audit_rejects_another_snapshot_for_the_same_id(recipe_config, tmp_path):
+    recipe = public_recipe(recipe_config, tmp_path)
+    directory = tmp_path / "run"
+    evaluation_id = "same-audit-id"
+    with create_run(recipe, run_dir=directory) as run:
+        root, candidate = run.run()["versions"]
+        assert root != candidate
+        audit = run.audit(candidate, evaluation_id=evaluation_id)
+        assert audit["complete"] and audit["snapshot_id"] == candidate and audit["split"] == "test"
+    log = directory / "dispatch.log"
+    launches = log.read_bytes()
+    with resume_run(directory) as run:
+        ledger = UsageRecorder(run._kernel.archive)
+        bills = ledger.facts()
+        assert run.audit(candidate, evaluation_id=evaluation_id) == audit
+        with pytest.raises(ValueError, match="identity conflicts"):
+            run.audit(root, evaluation_id=evaluation_id)
+        assert ledger.facts() == bills and log.read_bytes() == launches
 
 
 class InterruptRecorder(EvaluationRecorder):
@@ -32,12 +275,100 @@ class InterruptRecorder(EvaluationRecorder):
             raise Crash()
 
 
+class MeteredGrader(Benchmark):
+    def __init__(self, log):
+        super().__init__()
+        self.log = Path(log)
+
+    def grade(self, task, output, *, timeout):
+        assert output["snapshot_id"] and output["task_id"] == task.task_id
+        with self.log.open("a") as stream:
+            stream.write(f"grade:{task.task_id}\n")
+        return dict(
+            scores={"score": 1}, artifacts=[],
+            token_usage=dict(provider="fixture", model="judge", complete=True, call_count=1,
+                             usage=dict(input_tokens=5, output_tokens=2)),
+        )
+
+
+@pytest.mark.parametrize("boundary", ["grade_receipt", "grade_committed"])
+def test_recovers_ended_grade_and_settles_original_bills_once(tmp_path, boundary):
+    kernel, root = make_kernel(tmp_path)
+    archive = kernel.archive
+    tasks = (Task("one", "content", "train", {}),)
+    prepared = evaluation_prepared(MeteredGrader, tasks, mode="external")
+    runtime = dict(directory=str(archive.directory), run_id="run", root_id=root.snapshot_id)
+    log = tmp_path / "dispatch.log"
+
+    class StopAtGrade(EvaluationRecorder):
+        def __call__(self, fact):
+            if boundary == "grade_receipt" and (
+                fact["kind"] == "call" and fact["call"]["stage"] == "grade"
+            ):
+                raise Crash()
+            if boundary == "grade_committed" and fact["kind"] == "item":
+                raise Crash()
+            return super().__call__(fact)
+
+    def run(recorder):
+        runner = ManagedEvaluation(
+            ProcessExecutor(archive.directory / "executions"),
+            dict(module=MeteredTarget.__module__, name="Target", config=dict(log=str(log))),
+            dict(module=__name__, name="MeteredGrader", config=dict(log=str(log)),
+                 prepared=prepared, runtime=runtime),
+        )
+        ledger = UsageRecorder(archive)
+        meter = UsageMeter("run", ledger, token_limit=12)
+        meter.restore(ledger.facts())
+        evaluator = Evaluator(
+            tasks, runner.target, runner.benchmark, recorder, prepared=prepared,
+            call_runner=runner, usage_meter=meter,
+        )
+        return evaluate(evaluator, root)
+
+    with pytest.raises(Crash):
+        run(StopAtGrade(archive))
+    ledger, recorder = UsageRecorder(archive), EvaluationRecorder(archive)
+    assert log.read_text().splitlines() == ["execute:one", "grade:one"]
+    existing = ledger.facts()
+    assert [row["context"]["purpose"] for row in existing] == (
+        ["target_usage"] if boundary == "grade_receipt" else ["target_usage", "grading_usage"]
+    )
+    grade_start, = [
+        row for row in recorder.load("eval")
+        if row["kind"] == "call_started" and row["stage"] == "grade"
+    ]
+    archive.reload()
+    report = run(recorder)
+    assert report["valid"] == 1 and report["failure_scored"] == 0
+    assert report["metrics"] == {"score": 1}
+    assert report["items"][0]["status"] == "graded"
+    assert log.read_text().splitlines() == ["execute:one", "grade:one"]
+    bills = ledger.facts()
+    assert bills[:len(existing)] == existing
+    assert [(row["context"]["purpose"], row["usage"]["known_tokens"]) for row in bills] == [
+        ("target_usage", 5), ("grading_usage", 7),
+    ]
+    assert all(row["usage"]["complete"] for row in bills)
+    assert bills[1]["provider"] == "fixture" and bills[1]["model"] == "judge"
+    assert bills[1]["call_count"] == 1
+    assert len({row["call_id"] for row in bills}) == 2
+    assert [
+        row for row in recorder.load("eval")
+        if row["kind"] == "call_started" and row["stage"] == "grade"
+    ] == [grade_start]
+    assert run(recorder) == report and ledger.facts() == bills
+    assert log.read_text().splitlines() == ["execute:one", "grade:one"]
+
+
 def make_evaluator(archive, target, benchmark, recorder=None, **kwargs):
+    tasks = (Task("a", "v1", "train", {}), Task("b", "v1", "train", {}))
     return Evaluator(
-        (Task("a", "v1", "train", {}), Task("b", "v1", "train", {})),
+        tasks,
         target,
         benchmark,
         recorder or EvaluationRecorder(archive),
+        prepared=evaluation_prepared(benchmark, tasks),
         **kwargs,
     )
 
@@ -144,7 +475,7 @@ class EvidenceBenchmark(Benchmark):
         self.artifact = artifact
 
     def grade(self, task, output, *, timeout):
-        return dict(scores=super().grade(task, output, timeout=timeout), artifacts=[self.artifact])
+        return dict(super().grade(task, output, timeout=timeout), artifacts=[self.artifact])
 
 
 @pytest.mark.parametrize("boundary", ["grade", "report"])
@@ -177,7 +508,7 @@ def test_grading_evidence_survives_resume_and_stays_out_of_feedback(tmp_path, bo
     assert kernel.archive.history() == before
 
 
-@pytest.mark.parametrize("damage", ["changed", "missing", "bad_ref"])
+@pytest.mark.parametrize("damage", ["changed", "missing", "wrong_digest"])
 def test_grading_artifact_integrity_blocks_formal_report(tmp_path, damage):
     kernel, root = make_kernel(tmp_path)
     artifact = kernel.archive.write_json_artifact("reference.json", dict(answer="private"))
@@ -189,14 +520,28 @@ def test_grading_artifact_integrity_blocks_formal_report(tmp_path, damage):
     elif damage == "missing":
         path.unlink()
     else:
-        artifact["sha256"] = "invalid"
+        artifact["sha256"] = "0" * 64
     recorder = EvaluationRecorder(kernel.archive)
     with pytest.raises(EventValidationError, match="Artifact|artifact"):
         evaluate(make_evaluator(kernel.archive, target, benchmark, recorder), root)
     assert kernel.archive.evaluation("eval") is None
     assert target.calls == ["a", "b"] and benchmark.calls == 2
-    if damage != "bad_ref":
+    if damage != "wrong_digest":
         path.write_bytes(original)
         recorder.retry_pending()
         assert kernel.archive.evaluation("eval") is not None
         assert target.calls == ["a", "b"] and benchmark.calls == 2
+
+
+def test_malformed_grading_reference_is_failure_scored_before_report(tmp_path):
+    kernel, root = make_kernel(tmp_path)
+    artifact = kernel.archive.write_json_artifact("reference.json", dict(answer="private"))
+    target, benchmark = Target(), EvidenceBenchmark(dict(artifact, sha256="invalid"))
+    report = evaluate(make_evaluator(kernel.archive, target, benchmark), root)
+    assert report["valid"] == 0 and report["failure_scored"] == 2
+    assert all(
+        item["status"] == "error" and "artifact" in item["calls"][-1]["error"].lower()
+        for item in report["items"]
+    )
+    assert artifact not in kernel.archive.evaluation("eval")["event"]["artifacts"]
+    assert target.calls == ["a", "b"] and benchmark.calls == 2

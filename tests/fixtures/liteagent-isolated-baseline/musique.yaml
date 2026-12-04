@@ -1,11 +1,10 @@
 benchmark:
-  name: musique
-  options:
+  use: musique
+  config:
     splits:
       test: ../experiment-composition/datasets/local/musique/test.jsonl
       train: ../experiment-composition/datasets/local/musique/train.jsonl
       val: ../experiment-composition/datasets/local/musique/val.jsonl
-  scoring: musique_answer_em_f1
-  source: local
+    source: local
 extends: ../harness/qa-isolated.yaml
 name: musique-liteagent-flashrsi-native-initial

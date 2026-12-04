@@ -72,7 +72,7 @@ def test_candidate_rails_and_delegation_share_budget_and_isolate_history(tmp_pat
     from types import SimpleNamespace
 
     from corsi.adapters.targets.harness.agent import AgentTarget
-    from corsi.substrate.evaluation.evaluator import AdapterError
+    from corsi.contracts.benchmark import AdapterError
     from corsi.substrate.storage.snapshot_store import (
         FileRules,
         FileState,

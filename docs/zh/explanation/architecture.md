@@ -54,7 +54,9 @@ CO-RSI 把可替换的演进策略建立在共同的执行底座上。一次运�
 | --- | --- |
 | [`library/`](../../../library) | `operators/` 维护阶段策略，`orchestrators/` 维护算法的流程组合。 |
 | [`src/corsi/`](../../../src/corsi) | `contracts/` 定义接口和数据契约，`run/` 准备和装配，`orchestration/` 绑定受管调用，`kernel/` 调度、监督并提交状态。 |
-| [`agents/`](../../../src/corsi/agents) · [`adapters/`](../../../src/corsi/adapters) | Harness 的资源和后端环境，以及 Target、Benchmark、Worker 与其他外部接入。 |
+| [`agents/`](../../../src/corsi/agents) · [`adapters/`](../../../src/corsi/adapters) | Harness 的资源和后端环境，以及 Target、Worker 与 Benchmark 共享接入工具。 |
+| [`adapters/benchmarks/`](../../../adapters/benchmarks) | 正式任务、数据解释和评分实现。 |
+| [`adapters/benchmarks/registry.py`](../../../adapters/benchmarks/registry.py) | 正式 Benchmark 名称、variant 和实现绑定。 |
 | [`substrate/`](../../../src/corsi/substrate) · [`views/`](../../../src/corsi/views) | 快照、存储、评测、计量、观测和隔离，以及对正式结果的读取、汇总与比较。 |
 
 Harness Target 负责将题目和候选快照提交给 Broker。底座的 Broker 服务管理任务容器，Responses 网关在独立容器内持有上游凭据并回收调用用量。[Broker Task 客户端](../../../src/corsi/adapters/shared/broker_task.py) · [Broker 服务](../../../src/corsi/substrate/sandbox/experiment_broker.py) · [Responses 网关](../../../src/corsi/substrate/sandbox/gateways/responses.py)

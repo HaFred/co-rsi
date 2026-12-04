@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Production reading scope, public evidence and resource identity boundaries."""
 
@@ -7,11 +6,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from corsi.adapters.benchmarks.cannbench.feedback import public_feedback
+from adapters.benchmarks.cannbench.feedback import public_feedback
+from corsi.substrate.evaluation.evaluator import _execution_result
+from corsi.substrate.preparation import ScoringContext
 
 
 def test_compile_log_is_bounded_redacted_and_rejects_symlinks(tmp_path, monkeypatch):
-    from corsi.adapters.benchmarks.cannbench.feedback import compile_log_tail, COMPILE_LOG_BYTES
+    from adapters.benchmarks.cannbench.feedback import COMPILE_LOG_BYTES, compile_log_tail
 
     monkeypatch.setenv("CORSI_CANNBENCH_PASSWORD", "secret123")
     path = tmp_path / "_compile.log"
@@ -57,7 +58,10 @@ def test_public_feedback_does_not_leak_outputs_raw_errors_or_unknown_cases(monke
         dict(
             code=1,
             timed_out=False,
-            stderr="/private/ws/kernel.cpp:12:3: error: unknown type secret123\nexpected tensor=[123456]",
+            stderr=(
+                "/private/ws/kernel.cpp:12:3: error: unknown "
+                "type secret123\nexpected tensor=[123456]"
+            ),
             stdout="private",
         ),
         {"level1/exp_1": dict(dtype=["float32"], input_shape=[[32]])},
@@ -83,16 +87,32 @@ def test_public_feedback_does_not_leak_outputs_raw_errors_or_unknown_cases(monke
 def test_public_failure_logs_keep_stack_and_metrics_without_private_payload(monkeypatch, stage):
     monkeypatch.setenv("CORSI_CANNBENCH_PASSWORD", "secret123")
     task = SimpleNamespace(public_input=dict(spec_dir="level1/exp", official_name="Exp"))
-    message = ('Traceback (most recent call last):\n  File "/remote/project/wrapper.py", line 17, in forward\n'
-               'RuntimeError: ACL error code is 507035 secret123\nexpected=[987654]\n'
-               'output=tensor([987654])\nprivate checker payload')
-    case = dict(case_id="level1/exp_1", status="timeout" if stage == "timeout" else "failed", error_msg=message)
+    message = (
+        'Traceback (most recent call last):\n  File '
+        '"/remote/project/wrapper.py", line 17, in forward\n'
+        "RuntimeError: ACL error code is 507035 secret123\nexpected=[987654]\n"
+        "output=tensor([987654])\nprivate checker payload"
+    )
+    case = dict(
+        case_id="level1/exp_1",
+        status="timeout" if stage == "timeout" else "failed",
+        error_msg=message,
+    )
     if stage == "correctness":
         case.update(error_msg="精度不达标: MERE(0.5) >= threshold(0.001)\nexpected=[987654]",
                     accuracy=dict(passed=False, metadata=dict(max_diff=0.5, mismatch_count=12)))
     report = dict(operators=[dict(rel_path="level1/exp", operator="Exp", cases=[case])])
-    value = public_feedback(report, task, dict(stdout="[staged_eval] stage 2/3: correctness",
-        stderr=message, code=124 if stage == "timeout" else 1, timed_out=stage == "timeout"), {"level1/exp_1": {}})
+    value = public_feedback(
+        report,
+        task,
+        dict(
+            stdout="[staged_eval] stage 2/3: correctness",
+            stderr=message,
+            code=124 if stage == "timeout" else 1,
+            timed_out=stage == "timeout",
+        ),
+        {"level1/exp_1": {}},
+    )
     log = value["cases"][0]["failure_log"]
     assert log["available"] and log["filtered"]
     assert log["stage"] == ("correctness" if stage == "correctness" else "runtime")
@@ -107,18 +127,19 @@ def test_public_failure_logs_keep_stack_and_metrics_without_private_payload(monk
 
 @pytest.mark.parametrize("mode", ["success", "compile_failure"])
 def test_official_product_grade_projects_cases_and_compile_failure(tmp_path, monkeypatch, mode):
-    from corsi.adapters.benchmarks.cannbench import benchmark as cannbench
-    from corsi.adapters.benchmarks.cannbench.product import CannBenchProductBenchmark
+    monkeypatch.setenv("CORSI_EXECUTION_ID", "product-official")
+    from adapters.benchmarks.cannbench import benchmark as cannbench
+    from adapters.benchmarks.cannbench.benchmark import CannBench
     from corsi.adapters.shared.project_bundle import digest, pack
-    from corsi.substrate.evaluation.evaluator import AdapterError, Task
+    from corsi.contracts.benchmark import AdapterError, Task
     from tests.adapters.benchmarks.cannbench.product_inputs import inputs
 
     dataset, source, _ = inputs(tmp_path)
     (dataset / "tasks/level1/exp/cases.yaml").write_text(
         "cases:\n- case_id: 1\n  input_shape: [[32]]\n  dtype: [float32]\n"
     )
-    config = CannBenchProductBenchmark.normalize_config(
-        dict(
+    config = CannBench.resolve_config(
+        dict(variant="fixed-operator",
             dataset_root=str(dataset),
             operators=["level1/exp"],
             train=1,
@@ -128,24 +149,28 @@ def test_official_product_grade_projects_cases_and_compile_failure(tmp_path, mon
         ),
         base_dir=None,
     )
-    prepared = CannBenchProductBenchmark.prepare(config, None)
+    prepared = CannBench.prepare(config, None)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    benchmark = CannBenchProductBenchmark.from_runtime(
-        config, dict(directory=str(run_dir), run_id="run", conditions=prepared["conditions"])
+    benchmark = CannBench.create(
+        prepared, ScoringContext(prepared, config, directory=run_dir, run_id="run", root_id="root")
     )
     task = Task(**prepared["tasks"][0])
     data = pack(source)
     (run_dir / "project.tar.gz").write_bytes(data)
-    output = dict(
+    project = dict(path="project.tar.gz", sha256=digest(data))
+    receipt = dict(
         status="completed",
+        elapsed=0.0,
+        artifacts=[project],
         output=dict(
             task_id=task.task_id,
             content_id=task.content_id,
             repetition=0,
-            project=dict(path="project.tar.gz", sha256=digest(data)),
+            project=project,
         ),
     )
+    output = _execution_result(receipt, task, "root", None)
 
     def execute(*args, **kwargs):
         if mode == "compile_failure":
@@ -154,14 +179,33 @@ def test_official_product_grade_projects_cases_and_compile_failure(tmp_path, mon
                 "building source\nkernel.cpp:7: error: unknown type Foo\n")
         if mode == "success":
             directory = next((run_dir / "grading-workspaces").iterdir()) / "reports"
-            report = dict(overall_score=75, total_cases=1, passed_cases=1, failed_cases=0,
-                result_stage="final", contains_performance=True, operators=[dict(operator="Exp", rel_path="level1/exp",
-                cases=[dict(case_id="level1/exp_1", elapsed_us=1.5, speedup=2.0, accuracy=dict(passed=True))])])
+            report = dict(
+                overall_score=75,
+                total_cases=1,
+                passed_cases=1,
+                failed_cases=0,
+                result_stage="final",
+                contains_performance=True,
+                operators=[
+                    dict(
+                        operator="Exp",
+                        rel_path="level1/exp",
+                        cases=[
+                            dict(
+                                case_id="level1/exp_1",
+                                elapsed_us=1.5,
+                                speedup=2.0,
+                                accuracy=dict(passed=True),
+                            )
+                        ],
+                    )
+                ],
+            )
             (directory / "cann_final_eval_test.json").write_text(json.dumps(report))
         return dict(code=0 if mode == "success" else 1, timed_out=False,
                     stdout="[staged_eval] compile rejected:" if mode == "compile_failure" else "",
                     stderr="kernel.cpp:7: error: unknown type Foo\nprivate output")
-    monkeypatch.setattr(cannbench, "run", execute)
+    monkeypatch.setattr(cannbench.client, "run", execute)
     if mode == "success":
         result = benchmark.grade(task, output, timeout=30)
         assert result["scores"]["score"] == 75

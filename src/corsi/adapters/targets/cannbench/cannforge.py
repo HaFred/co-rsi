@@ -23,7 +23,7 @@ import time
 import uuid
 from pathlib import Path
 
-from corsi.adapters.benchmarks.cannbench.benchmark import dataset_revision, scan_operators
+from adapters.benchmarks.cannbench.benchmark import dataset_revision, scan_operators
 from corsi.adapters.shared.project_bundle import digest, pack
 from corsi.substrate.configuration import ConfigurationError, fields, integer, number, text
 from corsi.substrate.process.command import run

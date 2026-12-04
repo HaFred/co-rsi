@@ -14,9 +14,5 @@
     "werewolf_arena": "examples/werewolf_arena/rsi-lab-artifact.yaml",
     "tank_arena": "examples/tank_arena/rsi-lab-artifact.yaml",
     "kitchen_coop": "examples/kitchen_coop/rsi-lab-artifact.yaml"
-  },
-  "configuration_aliases": {
-    "searchqa/baseline.yaml": "searchqa/searchqa.yaml",
-    "searchqa/evolution.yaml": "searchqa/searchqa.yaml"
   }
 }

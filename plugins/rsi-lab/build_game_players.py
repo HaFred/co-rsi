@@ -1,15 +1,15 @@
 """Bundle trusted game viewers as independently loaded, interactive HTML components."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 
 def build():
     plugin = Path(__file__).resolve().parent
     root = plugin.parents[1]
-    templates = {'werewolf': root / 'examples/werewolf_arena/viewer.html',
-                 'tank': root / 'examples/tank_arena/viewer.html',
-                 'kitchen': root / 'examples/kitchen_coop/viewer.html',
+    templates = {'werewolf': root / 'adapters/benchmarks/games/werewolf/context/viewer.html',
+                 'tank': root / 'adapters/benchmarks/games/tank/context/viewer.html',
+                 'kitchen': root / 'adapters/benchmarks/games/kitchen/context/viewer.html',
                  'tetris': root / 'src/corsi/adapters/targets/games/viewer.html'}
     output = plugin / 'frontend/dist/games'
     output.mkdir(parents=True, exist_ok=True)
@@ -25,7 +25,9 @@ def build():
         stylesheets = (f'<link rel="stylesheet" href="{game}.css">'
                        '<link rel="stylesheet" href="component.css">')
         html = re.sub(r'<style>.*?</style>', stylesheets, html, flags=re.S)
-        html = re.sub(r'<script>.*?</script>', '<script src="player.js" defer></script>', html, flags=re.S)
+        html = re.sub(
+            r"<script>.*?</script>", '<script src="player.js" defer></script>', html, flags=re.S
+        )
         html = html.replace('__REPLAY_DATA__', '{}')
         (output / f'{game}.html').write_text(html, encoding='utf-8')
 

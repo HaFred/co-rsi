@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Exercise the CANNBench binding through the normal lab entry points."""
 
@@ -95,7 +94,15 @@ def test_launch_is_idempotent_and_detail_uses_public_projection(lab, monkeypatch
         "CANNBENCH_ROOT=bench\nCANN_RESOURCES_ROOT=res\nMODEL_CONFIG_DIR=model\n"
         "SSH_KNOWN_HOSTS=hosts\nINITIAL_PROJECT=initial.tar.gz\n", encoding="utf-8")
     (profile / "credentials.env").write_text("CORSI_CANNBENCH_PASSWORD=never-public\n", encoding="utf-8")
-    for folder in ("bench/tasks/level1/exp", "res", "model", "examples/cannbench_operator/knowledge", "src", "library"):
+    for folder in (
+        "bench/tasks/level1/exp",
+        "res",
+        "model",
+        "examples/cannbench_operator/knowledge",
+        "src",
+        "library",
+        "adapters",
+    ):
         (root / folder).mkdir(parents=True)
     scene_files = ("cannbench_product.py", "checks.py", "gate.py", "task/operators.yaml",
                    "task/task.json", "task/KNOWLEDGE.md", "task/DIAGNOSIS.md", "task/IMPLEMENT.md")

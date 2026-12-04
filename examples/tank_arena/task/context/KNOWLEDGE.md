@@ -8,7 +8,7 @@ Read `context/GAME_API.md` and `context/game.json` for the shared policy and tes
 四人自由混战，无队友。看不到的对手不能从 board 推断位置；board 只公开分数、命和存活。
 Train/Validation/Test 种子不同；每轮父子使用同一地图种子和四种座位。
 默认 Gate 先最小化本人 faults，再最小化 rank，再最大化 score。
-可直接执行只读工具 context/probe.py 在自己的工作目录进行本地练习，结果不作为正式准入。
+模型用 benchmark_practice 练习，训练器用共享 Python 客户端。人工导出后仍可运行 context/probe.py。练习结果用于调试。
 
 每轮优化由新Agent进程完成，不复用连续对话。只能看到自己的策略与训练文件；其他角色源码和历史不可见。对手由平台私有自测服务持有，probe返回自己的观察、动作和成绩，不返回全知回放或他人的对战日志。可以使用自己观察中合法可见的对手信息，不能绕过隔离寻找对手文件。
 提示词提供只读的个人history目录，包含以往成功/失败尝试、自己的自测与训练证据，以及上一轮正式反馈。候选未晋升也保留记录，但本轮WORKSPACE始终是框架选中的父本。临时数据请使用TMPDIR或提示词中的私有scratch目录，不能假定共享/tmp可用。所有子任务须在交付前结束，平台会回收本轮进程及临时目录。

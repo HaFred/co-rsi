@@ -2,8 +2,10 @@ schema_version: 1
 name: kitchen-selfplay-baseline
 target:
   source: selfplay_task
+  context: ../../adapters/benchmarks/games/kitchen/context
+  exclude: ["**/__pycache__/**", "**/*.pyc"]
   include: [agents/**, context/**]
-  adapter: {module: examples.kitchen_coop.self_play, name: Target}
+  adapter: {module: corsi.adapters.targets.games.kitchen, name: SelfPlayTarget}
 scope:
   editable: [agents/team/**]
   readonly: [context/**]
@@ -14,19 +16,21 @@ orchestrator:
     rollout: {use: full_or_random_sampler}
     diagnose: {use: raw_passthrough}
     optimize:
-      use: artifact_agent
+      module: examples.kitchen_coop.practice_service
+      name: SelfPlayArtifactAgent
       config:
         timeout: 1900
+        benchmark_tools: [practice]
         session_service:
-          module: examples.kitchen_coop.self_play
-          name: PracticeService
-          config: {max_calls: 32, history_directory: selfplay-history}
+          module: examples.kitchen_coop.practice_service
+          name: SelfPlayPracticeService
+          config: {max_calls: 32, history_directory: selfplay-history, worker_uid: &worker_uid "21000"}
         agent:
-          backend: command
+          backend: jiuwenswarm_isolated
           command: /opt/corsi-env/bin/python
           model: DeepSeek-V4.1-Flash-1017
           env: [PYTHONPATH, CORSI_MODEL_API_KEY, CORSI_MODEL_BASE_URL]
-          args: [-m, corsi.adapters.workers.isolated.cli, --workspace, '{workspace}', --state-dir, '{state_dir}', --prompt-file, '{prompt_file}', --model, '{model}', --uid, '21000', --timeout, '1800']
+          args: [--uid, *worker_uid, --timeout, '1800']
     filter:
       use: resource_guard
       config:
@@ -35,7 +39,7 @@ orchestrator:
       use: simple_hillclimb_gate
       config: {strict: true}
 evaluation:
-  benchmark: {module: examples.kitchen_coop.self_play, name: Benchmark}
+  benchmark: {use: kitchen, variant: self-play}
   primary_metric: team.score
   execution_timeout: 600
   grading_timeout: 10

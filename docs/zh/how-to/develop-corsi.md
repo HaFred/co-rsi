@@ -168,54 +168,73 @@ recipe = load_recipe("recipe.yaml", registry=registry)
 
 Operator 的输入输出应符合阶段接口，配置在装配时完成校验。Orchestrator 通过受管 runtime 调用阶段，为逻辑步骤使用稳定的调用键，并明确各分支的终态和停止条件。开发者根据自己的策略保证实现与这些约定一致。
 
-## 2 新增 Benchmark：以 SearchQA 为例
+## 2 新增 Benchmark
+
+接入一个 Benchmark，需要定义一道题给 Target 看什么、怎样评价它交回的结果，以及多个任务的成绩怎样汇总。框架负责装配、执行和归档。下面是常见的目录布局，可选文件按实际用途添加。
 
 ```text
-src/corsi/adapters/benchmarks/
-├── registry.py                         # 名称、数据入口与评分协议
-├── reference_answer.py                 # 参考答案型任务的公共评分执行
-└── searchqa/
-    ├── data.py                         # 来源校验、任务转换与清单
-    ├── benchmark.py                    # SearchQA / SearchQAText
-    └── assets/source.json              # 来源、许可和文件身份
-src/corsi/views/reading.py               # 报告指标展示
-examples/searchqa_harness/searchqa.yaml  # 使用该任务的运行配置
-tests/adapters/benchmarks/searchqa/
-└── test_searchqa_scenario.py            # 数据准备、协议和评分
+adapters/benchmarks/
+└── <name>/
+    ├── benchmark.py   # 配置、任务准备和单题评分入口
+    ├── data.py        # 可选：数据读取和转换
+    ├── tools.py       # 可选：提供给阶段 Agent 的工具
+    └── assets/        # 可选：随实现发布的资源和来源说明
 ```
 
 ### 2.1 把数据转换为可核对的任务
 
-Benchmark 负责从输入数据准备任务，并根据 Target 的执行结果评分。SearchQA 将原始问题及上下文转换为公开 `prompt`，把参考答案保存为 `expected`，再由 `ReferenceAnswerBenchmark` 将答案写入私有工件。Target 获得作答输入，评分端读取参考答案。
+为每道题分配稳定的任务身份，明确哪些内容用于作答、哪些材料仅供评分。对需要采样的数据，记录数据来源、切分、种子和成员顺序，以便恢复时使用相同的任务。
 
-[SearchQA data.py](../../../src/corsi/adapters/benchmarks/searchqa/data.py) 提供来源读取、数据生成及清单验证。新增数据集时实现相应数据入口，并明确任务 ID、原始字段到任务的转换、采样种子和成员顺序。生成的清单记录来源、成员、评分协议与文件摘要，使准备和恢复可以核对同一组输入。实验配置决定所选切分与规模，数据模块执行转换和校验。
+例如 SearchQA 将问题和上下文放进公开输入，把参考答案保存为私有工件。Target 只能看到题目；评分时 Benchmark 通过框架上下文读取和核对答案。
 
 ### 2.2 实现评分协议
 
-[SearchQA](../../../src/corsi/adapters/benchmarks/searchqa/benchmark.py) 复用 `ReferenceAnswerBenchmark` 的任务准备、答案隔离与评分执行，提供自己的 `score_answer`、指标定义、失败分数和 `grader_id`。其 `prepare` 会检查冻结数据的评分协议与所选评分器一致。
+在 `benchmark.py` 实现 [Benchmark 契约](../../../src/corsi/contracts/benchmark.py)的四个方法：
 
-例如参考答案为 `New York`、预测为 `York` 时，`skillopt_hard_f1` 的 Hard 为 0，词级 F1 为 2/3。评分器将具体任务的判断转成声明过的指标，框架再按指标定义汇总结果。
+- `resolve_config(config, *, base_dir)` 校验专用配置，解析相对路径。
+- `prepare(config, context) -> PreparedBenchmark` 生成任务，保存所需工件，并声明主指标、单位、汇总方式和执行失败时的替代分数。
+- `create(prepared, context)` 用准备好的任务、评测条件和运行上下文构造实例。
+- `grade(task, result, *, timeout) -> TaskScore` 解释执行结果，返回单题分数及相关证据。框架按指标声明取平均值、最小值或最大值。
 
-新任务适用参考答案型协议时，优先复用这个基类；需要执行性能测量或其他领域评分时，实现对应 Benchmark 接口。两种方式都应声明指标方向、聚合方式和失败分数，并区分有效的零分与执行失败。
+评分规则应当能用具体输入核对。例如参考答案为 `New York`、预测为 `York` 时，SearchQA 的 `skillopt-hard-f1` 给出 Hard 分 0、词级 F1 分 2/3。这里的 0 是完成评分后的实际成绩。
 
-### 2.3 注册数据与评分器
+### 2.3 注册名称和评测模式
 
-[Benchmark 注册表](../../../src/corsi/adapters/benchmarks/registry.py) 将名称绑定到数据模块、评分模块及协议类。沿 SearchQA 的结构新增 `my_qa` 时，登记形式如下；模块和类需要先实现：
+在 Benchmark 包的[注册表](../../../adapters/benchmarks/registry.py)中将正式名称绑定到实现，用户即可通过 `use` 选择。一个 Benchmark 有多种评测方式时，用 `variant` 区分，并说明每种方式下成绩代表什么。模式可以改变评分规则，也可以改变任务切分。例如下面的配方选择 SearchQA 的文本评分规则，所用数据清单须与该规则一致。
 
-```python
-"my_qa": Benchmark(
-    "corsi.adapters.benchmarks.my_qa.data",
-    "corsi.adapters.benchmarks.my_qa.benchmark",
-    {"my_protocol": "MyQA"},
-    source="my_source_v1",
-),
+```yaml
+evaluation:
+  benchmark:
+    use: searchqa
+    variant: text-em-f1
+    config:
+      source: local
+      manifest: dataset/manifest.json
 ```
 
-配置中的 `benchmark.name`、`source`、`scoring` 应与注册内容一致。当前报告层还通过 [score_protocol](../../../src/corsi/views/reading.py) 解释主指标，新增协议时同步其展示规则。来源声明、运行资源及许可随模块维护；正式支持项同步[支持清单](../reference/supported-components.md)与 [wheel 资源配置](../../../pyproject.toml)。
+自定义实现也可以在 `evaluation.benchmark` 下直接填写 `module`、`name` 和 `config`，使用同一套配置和产物校验。
 
-### 2.4 接口与行为要求
+### 2.4 可选：向阶段 Agent 提供工具
 
-数据准备应保持任务身份、成员和评分协议一致；评分结果应符合声明的指标、聚合方式与失败分数。开发者根据任务特点保证数据转换与评分正确，并将所需资源纳入发布包。
+如果 Agent 需要在执行任务途中主动请求某项操作，在 `tools.py` 声明工具名称、参数、输出格式和处理函数，再由 Benchmark 类的 `stage_tools(config)` 返回当前模式支持的工具。工具通过 `invoke(arguments, *, context)` 接收调用并返回 `ToolResult`。Agent 提供业务参数，框架在调用时提供获准的工作区、截止时间和阶段共享状态。字段定义见[工具契约](../../../src/corsi/contracts/benchmark_tools.py)。
+
+配方通过算子配置中的 `benchmark_tools` 指定本阶段可以使用的工具，Harness 将它们注册到对应会话。例如，CANNBench 固定算子模式下的 Optimize 阶段可这样配置：
+
+```yaml
+optimize:
+  config:
+    benchmark_tools: [validate_public]
+```
+
+`validate_public` 检查当前源码。若 Agent 在注册后修改了源码，验证回执应对应调用时的版本；交付前再次修改源码，原回执就不能用于证明新版本通过验证。
+
+### 2.5 验收与发布
+
+通过用户实际使用的入口验证三件事：
+
+- **准备与恢复**：按名称或自定义模块加载实现，核对任务成员、公开输入和私有工件；中断后能从归档恢复相同的任务与评分条件。
+- **评分与汇总**：用已知结果核对单题分数、汇总值和执行失败时的处理，区分有效零分与失败替代分。
+- **仓外安装**：将数据、提示词等运行资源及许可随模块发布，从安装包加载正式名称并运行代表性任务。正式支持项同步到[支持清单](../reference/supported-components.md)。
 
 ## 3 新增 Harness：以 JiuwenSwarm 为例
 

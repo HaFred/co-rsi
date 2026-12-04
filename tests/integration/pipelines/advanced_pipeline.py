@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Deterministic measured target, benchmark and model for advanced operator tests."""
 
@@ -12,7 +11,6 @@ from tests.support.recipe_components import Benchmark as BaseBenchmark
 from tests.support.recipe_components import OfflineModel as BaseModel
 from tests.support.recipe_components import Target as BaseTarget
 from tests.support.recipe_components import Usage
-
 from tests.support.rollout_report import METRICS
 
 
@@ -37,10 +35,8 @@ class Benchmark(BaseBenchmark):
     metrics = METRICS
 
     def grade(self, task, output, *, timeout):
-        return dict(score=output["output"], target_cost=3 - output["output"])
-
-    def aggregate(self, scores):
-        return {name: sum(item[name] for item in scores) / len(scores) for name in self.metrics}
+        value = output["payload"]
+        return dict(scores=dict(score=value, target_cost=3 - value), artifacts=[])
 
 
 class OfflineModel(BaseModel):

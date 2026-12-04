@@ -1,13 +1,13 @@
 extends: ../harness/qa-isolated.yaml
 name: aime-liteagent-flashrsi-native-initial
 benchmark:
-  name: aime
-  counts:
-    train: 2
-    val: 2
-    test: 8
-  seed: 42
-  options:
+  use: aime
+  config:
+    counts:
+      train: 2
+      val: 2
+      test: 8
+    seed: 42
     prompt_protocol: flashrsi-v1
 agent:
   target:

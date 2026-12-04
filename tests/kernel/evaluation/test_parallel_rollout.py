@@ -1,22 +1,22 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Use the existing Coordinator for generic rollout concurrency and recovery."""
 import json
-from pathlib import Path
+import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from corsi.contracts.benchmark import AdapterError, Task
+from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.kernel.execution.supervisor import ProcessExecutor
 from corsi.kernel.scheduling import Coordinator
-from corsi.kernel.evaluation.managed import ManagedEvaluation
-from corsi.substrate.evaluation.evaluator import Evaluator, Task, Recovery
-import os
-from corsi.substrate.evaluation.evaluator import AdapterError
+from corsi.substrate.evaluation.evaluator import Evaluator, Recovery
 from corsi.substrate.process.slots import resource_slot
+from tests.support.benchmark import evaluation_prepared
 
 
 class Facts(list):
@@ -34,11 +34,13 @@ def setup(tmp_path, tasks):
     coordinator = Coordinator(kernel, max_operator_calls=8, max_active_workers=4)
     executor.coordinator = coordinator
     target = dict(module=__name__, name='Target', config=dict(trace_path=trace))
-    benchmark = dict(module=__name__, name='Benchmark', config={})
+    prepared = evaluation_prepared(Benchmark, tasks)
+    benchmark = dict(module=__name__, name='Benchmark', config={}, prepared=prepared,
+        runtime=dict(directory=str(tmp_path), run_id='run', root_id='snapshot'))
     runner = ManagedEvaluation(executor, target, benchmark)
     facts = Facts()
     evaluator = Evaluator(tuple(tasks), runner.target, runner.benchmark, facts,
-        call_runner=runner, parallel_runner=coordinator.run_calls)
+        prepared=prepared, call_runner=runner, parallel_runner=coordinator.run_calls)
     return evaluator, facts, trace, coordinator
 
 
@@ -70,7 +72,10 @@ def test_task_independent_parallelism_order_and_completed_reuse(tmp_path, kind, 
 
 
 def test_fatal_rollout_cancels_and_reaps_inflight_peers(tmp_path):
-    tasks = [Task(str(i), str(i), 'val', dict(data=i, delay=.3 if i == 0 else 15, fatal=i == 0)) for i in range(4)]
+    tasks = [
+        Task(str(i), str(i), "val", dict(data=i, delay=0.3 if i == 0 else 15, fatal=i == 0))
+        for i in range(4)
+    ]
     evaluator, _, _, coordinator = setup(tmp_path, tasks)
     started = time.monotonic()
     report = evaluator.evaluate(run_id='run', evaluation_id='fatal', snapshot_id='s', split='val',
@@ -92,8 +97,18 @@ def test_shared_resource_slots_bound_unrelated_processes(tmp_path):
     script = (f'from {__name__} import slot_job; import sys; slot_job(sys.argv[1],'
         '4,sys.argv[2],sys.argv[3])')
     for i in range(8):
-        processes.append(subprocess.Popen([sys.executable, '-c', script, str(tmp_path / 'pool'), str(trace),
-                                          ('formal-' if i % 2 else 'local-') + str(i)]))
+        processes.append(
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    script,
+                    str(tmp_path / "pool"),
+                    str(trace),
+                    ("formal-" if i % 2 else "local-") + str(i),
+                ]
+            )
+        )
     try:
         for process in processes:
             assert process.wait(timeout=30) == 0
@@ -107,7 +122,7 @@ def test_shared_resource_slots_bound_unrelated_processes(tmp_path):
 
 
 def test_rollout_and_optimize_limits_are_independent(tmp_path):
-    from examples.werewolf_arena.managed import recipe, TASK
+    from examples.werewolf_arena.managed import TASK, recipe
     config = recipe(TASK, optimizer_workers=8, rollout_workers=4)
     assert config['orchestrator']['config']['optimization_workers'] == 8
     assert config['orchestrator']['config']['rollout_workers'] == 4
@@ -119,7 +134,10 @@ def test_rollout_and_optimize_limits_are_independent(tmp_path):
 def trace(path, kind, task):
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        os.write(descriptor, (json.dumps(dict(kind=kind, task=task, at=time.monotonic())) + '\n').encode())
+        os.write(
+            descriptor,
+            (json.dumps(dict(kind=kind, task=task, at=time.monotonic())) + "\n").encode(),
+        )
     finally:
         os.close(descriptor)
 
@@ -147,14 +165,17 @@ class Target:
 class Benchmark:
     grading_timeout = 20
     grader_id, runtime_id = 'generic-parallel-grader', 'generic-task-runtime'
-    metrics = dict(score=dict(unit='number', direction='maximize', aggregation='mean', zero_is_failure=True))
+    metrics = dict(
+        score=dict(unit="number", direction="maximize", aggregation="mean", zero_is_failure=True)
+    )
     failure_scores = dict(score=0.)
 
-    def grade(self, task, output, *, timeout):
-        return dict(score=float(output['output']))
+    @classmethod
+    def create(cls, prepared, context):
+        return cls()
 
-    def aggregate(self, scores):
-        return dict(score=sum(s['score'] for s in scores) / len(scores))
+    def grade(self, task, output, *, timeout):
+        return dict(scores=dict(score=float(output['payload'])), artifacts=[])
 
 
 def slot_job(directory, capacity, path, label):

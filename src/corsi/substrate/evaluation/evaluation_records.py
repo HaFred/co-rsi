@@ -1,4 +1,3 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Durable evaluation facts and final S_04 references.
 
@@ -41,9 +40,7 @@ class EvaluationRecorder:
                 if path.stem != str(index):
                     raise ValueError("Gap in evaluation fact sequence")
                 relative = path.relative_to(self.archive.directory).as_posix()
-                from corsi.compatibility import record as canonical
-
-                fact = canonical(json.loads(read_regular(self.archive.directory, relative)))
+                fact = json.loads(read_regular(self.archive.directory, relative))
                 plan = fact["report"] if fact["kind"] == "report" else fact
                 if (plan["run_id"], plan["evaluation_id"]) != identity:
                     raise ValueError("Wrong evaluation artifact association")
@@ -117,18 +114,14 @@ class EvaluationRecorder:
         path, fact, event = self.pending
         artifact = self.archive.write_json_artifact(path, fact)
         if event is not None:
+            event["metadata"]["report_path"] = artifact["path"]
             event["artifacts"] = [*self.artifacts, artifact]
             for item in fact["report"]["items"]:
                 for call in item["calls"]:
-                    result = call.get("result")
-                    if (
-                        call["stage"] == "grade"
-                        and isinstance(result, dict)
-                        and isinstance(result.get("scores"), dict)
-                    ):
-                        for reference in result.get("artifacts", []):
-                            if reference not in event["artifacts"]:
-                                event["artifacts"].append(reference)
+                    receipt = call.get("result") or call.get("failure_facts", {})
+                    for reference in receipt.get("artifacts", []):
+                        if reference not in event["artifacts"]:
+                            event["artifacts"].append(reference)
             from corsi.substrate.storage.run_events import for_archive
 
             for_archive(self.archive).append_fact(event)

@@ -1,12 +1,12 @@
-# coding: utf-8
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Shared Paper case files and prepared runs."""
 
-from corsi.adapters.benchmarks.paper.benchmark import PaperJudgeBenchmark
+from adapters.benchmarks.paper.benchmark import PaperJudgeBenchmark
+from corsi.contracts.benchmark import Task
 from corsi.contracts.models import FileState
-from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore, build_snapshot
 from tests.examples.paper_refinement.seed_files import CASE, case_files
+
 RUN_ID = "run-paper-test"
 EXTRA = (
     b"\n\\paragraph{Ablation.} We additionally report the latency at 8192 tokens in the appendix.\n"
@@ -22,7 +22,7 @@ def make_paper_run(tmp_path):
         **{"sections/conclusion.tex": FileState(files["sections/conclusion.tex"].content + EXTRA)},
     )
     child = store.save(build_snapshot(longer, parent=root))
-    config = PaperJudgeBenchmark.normalize_config(
+    config = PaperJudgeBenchmark.resolve_config(
         dict(paper=str(CASE), fake_judge={}, l1_samples=2, judge_backoff_s=0), base_dir=tmp_path
     )
     prepared = PaperJudgeBenchmark.prepare(config, None)
@@ -30,9 +30,7 @@ def make_paper_run(tmp_path):
         directory=str(tmp_path),
         run_id=RUN_ID,
         root_id=root.snapshot_id,
-        public_artifacts=[],
-        private_artifacts=[],
-        conditions=prepared["conditions"],
+        prepared=prepared,
     )
     tasks = {t["task_id"]: Task(**t) for t in prepared["tasks"]}
     return dict(

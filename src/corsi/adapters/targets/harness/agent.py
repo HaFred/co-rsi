@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 
 from corsi.adapters.shared.backends import create_target
 from corsi.adapters.shared.native_options import native_llm, native_options, normalize_native
+from corsi.contracts.benchmark import AdapterError
 from corsi.substrate.configuration import number, text
-from corsi.substrate.evaluation.evaluator import AdapterError
 from corsi.substrate.metering.external_usage import collect_usage, usage_is_complete
 from corsi.substrate.storage.archive import Archive
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
@@ -252,6 +252,16 @@ class AgentTarget:
                 retryable=retryable,
                 facts=facts,
             )
+        invalid_answer = "Agent answer or token counters are invalid"
+        if not isinstance(answer, str):
+            raise AdapterError(invalid_answer, fatal=True, facts=facts)
+        token_counts = (usage.prompt_tokens, usage.completion_tokens, usage.total_tokens)
+        if (
+            any(type(value) is not int or value < 0 for value in token_counts)
+            or usage.total_tokens != usage.prompt_tokens + usage.completion_tokens
+        ):
+            raise AdapterError(invalid_answer, fatal=True, facts=facts)
+        facts["answer"] = evidence["answer"]
         return facts
 
 
