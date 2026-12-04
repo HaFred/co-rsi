@@ -12,6 +12,7 @@
 - [六步并行优化与通用演化树](zh/how-to/tree-exploration.md)
 - [安装 CO-RSI](zh/how-to/install.md)
 - [查看、恢复和比较已有运行](zh/how-to/manage-runs.md)
+- [使用 Meta Agent 监视实验](zh/how-to/meta-agent.md)
 - [在 WorkSwarm 中完成 SearchQA 实验](zh/how-to/run-in-workswarm.md)
 
 ## 参考

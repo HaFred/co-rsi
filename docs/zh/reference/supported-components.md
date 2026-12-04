@@ -30,6 +30,8 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 
 ## 算法与通用编排
 
+`meta_prompt_repair` 是可选的 Optimize 策略：消费外层 Meta Agent 经热修复提交的局部 prompt 提案，按文件摘要和唯一匹配保护生成候选，再由既有 Filter/Gate 判断。未收到提案时保持不变。[配置与限制](../how-to/meta-agent.md#局部-prompt-修复)
+
 算法配方给出策略组合，运行配置选择对应的 Target、Scope、Benchmark 和 Worker。通用编排可组合所需阶段策略。
 
 | 算法 | 用途 | 配方 |

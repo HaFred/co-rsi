@@ -59,6 +59,7 @@ def test_builtin_discovery_without_imports(monkeypatch):
         ("gate", "group_lexicographic"),
         ("optimize", "direct_llm_patch"),
         ("optimize", "gepa_instruction"),
+        ("optimize", "meta_prompt_repair"),
         ("optimize", "opro_text"),
         ("optimize", "rrsi_patch"),
         ("optimize", "targeted_component_mutator"),

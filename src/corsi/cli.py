@@ -40,6 +40,12 @@ def _parser():
         epilog="Use corsi COMMAND --help for options and examples.",
     )
     commands = parser.add_subparsers(dest="command", required=True, title="commands")
+    meta = commands.add_parser("meta-agent", help="Monitor and narrowly repair a running experiment.")
+    meta.add_argument("action", choices=("monitor", "tick", "status"))
+    meta.add_argument("--output", required=True, type=Path)
+    meta.add_argument("--workspace", required=True, type=Path)
+    meta.add_argument("--config", required=True, type=Path)
+    meta.add_argument("--format", choices=("text", "json"), default="json")
     hotfix = commands.add_parser("hotfix", help="Queue a component patch for the next evolution round.")
     hotfix.add_argument("--output", required=True, type=Path)
     hotfix.add_argument("--patch", type=Path, help="Recipe-shaped component/resource YAML patch; omit to inspect.")
@@ -433,6 +439,26 @@ def doctor_exit_code(result, *, strict=False):
 
 
 def _execute(args, cancelled):
+    if args.command == "meta-agent":
+        from corsi.run.meta_agent.controller import Monitor
+        from corsi.substrate.yaml_config import load_configuration
+        import time
+        import yaml
+        try:
+            config = load_configuration(args.config.read_bytes())
+            monitor = Monitor(args.output, args.workspace, config)
+            if args.action == "status":
+                return monitor.status(), 0
+            while not cancelled():
+                result = monitor.tick()
+                if args.action == "tick" or result["status"] == "terminal":
+                    return result, 0
+                deadline = time.monotonic() + monitor.config["interval"]
+                while not cancelled() and time.monotonic() < deadline:
+                    time.sleep(min(.5, max(0, deadline - time.monotonic())))
+            return dict(status="monitor_stopped"), 130
+        except (ValueError, OSError, yaml.YAMLError) as exc:
+            raise CliConfigurationError(str(exc)) from exc
     if args.command == "hotfix":
         import yaml
         from corsi.run.hotfix import inspect, submit
