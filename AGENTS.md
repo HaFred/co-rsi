@@ -6,4 +6,4 @@
 
 检视保持只读。修改后沿真实消费者选择[验证用例](tests/README.md)，交付时说明行为变化、验证结果及对旧配置和已有运行的影响。
 
-文档引用与技能元数据由 `uv run --no-sync python scripts/agent_lint/check.py` 校验；反复出现的缺陷应补充 Lint 或测试，不再向规则文档堆砌文字。
+文档引用与技能元数据由 `uv run --no-sync python scripts/agent_lint/check.py` 校验；编写或修改 Python 代码须遵守[Python CodeCheck 规则](.agents/rules/python-codecheck.md)；反复出现的缺陷应补充 Lint 或测试，不再向规则文档堆砌文字。

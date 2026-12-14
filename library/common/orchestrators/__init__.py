@@ -15,10 +15,12 @@ BUILTINS = {
     "opro": "library.algorithms.opro.orchestrator",
     "rrsi": "library.algorithms.rrsi.orchestrator",
     "skillopt": "library.algorithms.skillopt.orchestrator",
+    "evo_harness": "library.algorithms.evo_harness.orchestrator",
     "dgm": "library.algorithms.dgm.orchestrator",
     "hyperagents": "library.algorithms.hyperagents.orchestrator",
     "meta_harness": "library.algorithms.meta_harness.orchestrator",
     "hgm": "library.algorithms.hgm.orchestrator",
+    "arbor": "library.algorithms.arbor.orchestrator",
 }
 
 

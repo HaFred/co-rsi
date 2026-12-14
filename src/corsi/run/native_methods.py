@@ -10,10 +10,12 @@ NORMAL_ENDINGS = {
     "ace": ("stream_finished",),
     "ahe": ("max_steps", "target_score"),
     "skillopt": ("stream_finished",),
+    "evo_harness": ("stream_finished",),
     "dgm": ("max_generation",),
     "hyperagents": ("max_generation",),
     "meta_harness": ("max_iterations",),
     "hgm": ("hgm_evaluation_budget", "hgm_frontier_exhausted"),
+    "arbor": ("max_cycles", "coordinator_stop", "convergence_stop", "frontier_exhausted"),
 }
 
 
@@ -23,9 +25,11 @@ METHOD_FLOWS = {
     "ahe": "ahe",
     "opro": "opro",
     "skillopt": "skillopt",
+    "evo_harness": "evo_harness",
     "dgm": "dgm",
     "hyperagents": "hyperagents",
     "meta_harness": "meta_harness",
+    "arbor": "arbor",
 }
 METHODS = frozenset(METHOD_FLOWS)
 
@@ -114,7 +118,7 @@ def configure(config, *, sources=None):
             batches = (counts["train"] + flow_config["batch_size"] - 1) // flow_config["batch_size"]
             steps = flow_config["num_epochs"] * batches
             loop["max_attempts"] = 2 * min(steps, flow_config["max_steps"] or steps)
-        elif method == "skillopt":
+        elif method in ("skillopt", "evo_harness"):
             batches = (counts["train"] + flow_config["batch_size"] - 1) // flow_config["batch_size"]
             steps = flow_config["num_epochs"] * batches
             loop["max_attempts"] = min(steps, flow_config["max_steps"] or steps)
@@ -124,6 +128,8 @@ def configure(config, *, sources=None):
             loop["max_attempts"] = flow_config["max_generation"]
         elif method == "meta_harness":
             loop["max_attempts"] = flow_config["max_iterations"] * flow_config["candidates_per_iteration"]
+        elif method == "arbor":
+            loop["max_attempts"] = flow_config["max_cycles"]
         else:
             loop["max_attempts"] = flow_config.get("max_steps", template["loop"].get("max_attempts", 1))
     if loop.get("stage_timeout") is None:
@@ -135,9 +141,9 @@ def configure(config, *, sources=None):
 def harness_adaptations(policy, *, instruction_file):
     """Provide resource settings for the standard bindings in the method Recipe."""
     method = policy["strategy"]
-    if method == "skillopt":
+    if method in ("skillopt", "evo_harness"):
         return dict(diagnose=dict(config={}), optimize=dict(config={}))
-    if method in ("dgm", "hyperagents", "meta_harness"):
+    if method in ("dgm", "hyperagents", "meta_harness", "arbor"):
         return dict(
             diagnose=dict(config=dict(max_evidence_chars=policy["max_evidence_chars"])),
             optimize=dict(config=dict(objective=policy["objective"])),
@@ -224,10 +230,12 @@ def completed(report, config=None, *, recipe=None):
             "ace": "ace",
             "ahe": "ahe",
             "skillopt": "skillopt",
+            "evo_harness": "evo_harness",
             "dgm": "dgm",
             "hyperagents": "hyperagents",
             "meta_harness": "meta_harness",
             "hgm": "hgm",
+            "arbor": "arbor",
             "batch": "opro",
             "flashrsi_gepa": "gepa",
             "flashrsi_opro": "opro",

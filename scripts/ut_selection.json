@@ -712,6 +712,15 @@
         "tests/unit_tests/library/algorithms/skillopt/test_skillopt.py"
       ]
     },
+    "evo-harness-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/evo_harness/recipe.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/evo_harness/test_evo_harness.py"
+      ]
+    },
     "dgm-recipe-and-experiment": {
       "sources": [
         "library/algorithms/dgm/recipe.yaml",
@@ -791,6 +800,15 @@
         "tests/unit_tests/adapters/workers/workspace/test_benchmark_tools.py",
         "tests/unit_tests/library/common/operators/optimize/test_agentic_mutator.py",
         "tests/unit_tests/adapters/workers/test_native_session_identity.py"
+      ]
+    },
+    "arbor-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/arbor/recipe.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/arbor/test_arbor.py"
       ]
     }
   }

@@ -247,7 +247,19 @@ def _plan(directory, selection, overrides, output, base_dir):
         state
         and scoring_context_changed
         and state["method"]
-        in ("ace", "ahe", "dgm", "hyperagents", "meta_harness", "opro", "rrsi", "skillopt", "tree_exploration")
+        in (
+            "ace",
+            "ahe",
+            "arbor",
+            "dgm",
+            "evo_harness",
+            "hyperagents",
+            "meta_harness",
+            "opro",
+            "rrsi",
+            "skillopt",
+            "tree_exploration",
+        )
     ):
         raise ValueError(
             f"{state['method']} checkpoint includes scoring-dependent state. "

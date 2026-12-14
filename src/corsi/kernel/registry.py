@@ -153,6 +153,30 @@ def builtin_registry() -> OperatorRegistry:
             "SkillOptOptimize",
         ),
         (
+            "diagnose",
+            "evo_harness_reflection",
+            "library.algorithms.evo_harness.operators.diagnose.evo_harness_reflection",
+            "EvoHarnessReflector",
+        ),
+        (
+            "optimize",
+            "evo_harness_curator",
+            "library.algorithms.evo_harness.operators.optimize.evo_harness_curator",
+            "EvoHarnessCurator",
+        ),
+        (
+            "diagnose",
+            "arbor_coordinator",
+            "library.algorithms.arbor.operators.diagnose.arbor_coordinator",
+            "ArborCoordinator",
+        ),
+        (
+            "optimize",
+            "arbor_executor",
+            "library.algorithms.arbor.operators.optimize.arbor_executor",
+            "ArborAgenticExecutor",
+        ),
+        (
             "select",
             "batch_function_selector",
             "library.common.operators.select.batch_function",

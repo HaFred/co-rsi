@@ -6,9 +6,12 @@
 |---|---|---|
 | diagnose | `skillopt_reflection` | [SkillOptDiagnose](../../../library/algorithms/skillopt/operators/diagnose/skillopt_reflection.py) |
 | optimize | `skillopt_update` | [SkillOptOptimize](../../../library/algorithms/skillopt/operators/optimize/skillopt_update.py) |
+| diagnose | `evo_harness_reflection` | [EvoHarnessReflector](../../../library/algorithms/evo_harness/operators/diagnose/evo_harness_reflection.py) |
+| optimize | `evo_harness_curator` | [EvoHarnessCurator](../../../library/algorithms/evo_harness/operators/optimize/evo_harness_curator.py) |
 | diagnose | `ace_playbook_reflector` | [ACEPlaybookReflector](../../../library/algorithms/ace/operators/diagnose/ace_playbook_reflector.py) |
 | diagnose | `ace_reflection` | [ACEReflectionDiagnoser](../../../library/algorithms/ace/operators/diagnose/ace_reflection_diagnoser.py) |
 | diagnose | `ahe_debugger` | [AHEDebugger](../../../library/algorithms/ahe/operators/diagnose/ahe_debugger.py) |
+| diagnose | `arbor_coordinator` | [ArborCoordinator](../../../library/algorithms/arbor/operators/diagnose/arbor_coordinator.py) |
 | diagnose | `artifact_agent_diagnoser` | [ArtifactAgentDiagnoser](../../../library/common/operators/diagnose/artifact.py) |
 | diagnose | `artifact_diagnoser` | [ArtifactDiagnoser](../../../library/common/operators/diagnose/artifact.py) |
 | diagnose | `dgm_reflection` | [DGMDiagnose](../../../library/algorithms/dgm/operators/diagnose/dgm_reflection.py) |
@@ -40,6 +43,7 @@
 | optimize | `agentic_mutator` | [AgenticMutator](../../../library/common/operators/optimize/agentic_mutator.py) |
 | optimize | `ahe_agentic_mutator` | [AHEAgenticMutator](../../../library/algorithms/ahe/operators/optimize/ahe_agentic_mutator.py) |
 | optimize | `ahe_liteagent_mutator` | [AHELiteAgentMutator](../../../library/algorithms/ahe/operators/optimize/ahe_liteagent_mutator.py) |
+| optimize | `arbor_executor` | [ArborAgenticExecutor](../../../library/algorithms/arbor/operators/optimize/arbor_executor.py) |
 | optimize | `artifact_agent` | [ArtifactAgent](../../../library/common/operators/optimize/artifact.py) |
 | optimize | `artifact_patch` | [ArtifactPatch](../../../library/common/operators/optimize/artifact.py) |
 | optimize | `artifact_single_agent` | [ArtifactSingleAgent](../../../library/common/operators/optimize/artifact_single.py) |

@@ -1,0 +1,38 @@
+orchestrator:
+  use: evo_harness
+  config:
+    mode: offline
+    num_epochs: 1
+    batch_size: 16
+    max_steps: null
+    eval_steps: 1
+    shuffle: true
+    seed: 42
+    success_threshold: 0.0
+    max_skills_per_topic: 5
+    max_general_skills: 5
+    min_general_failures: 2
+    feedback_level: standard
+    do_propose: true
+    evolve_all: false
+    enable_topic_skills: true
+    enable_general_skills: true
+    skill_layout: flat
+    write_skill_tree: false
+    max_failed_summaries: 30
+    max_evidence_chars: null
+  operators:
+    diagnose:
+      use: evo_harness_reflection
+      config: {}
+    optimize:
+      use: evo_harness_curator
+      config: {}
+    filter:
+      use: resource_guard
+      config:
+        required_entries: {}
+loop:
+  max_attempts: 8
+  stage_timeout: 3600
+  max_retries: 0

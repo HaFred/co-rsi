@@ -66,7 +66,8 @@ class ContentAddressableStore:
         return actual_sha, actual_size
 
     def _publish_staged(self, temp: Path, dest: Path, digest: str, size: int) -> None:
-        os.chmod(temp, 0o444)
+        if os.name == "posix":
+            os.chmod(temp, 0o444)
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.link(temp, dest)

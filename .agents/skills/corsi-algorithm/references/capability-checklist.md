@@ -32,6 +32,8 @@
 
 实现完成后、进入测试前逐项核对；凡不属于 3 类合法豁免的偏差须先补齐代码再继续：
 
+- [ ] **参考来源与版本锁定**：若参考了官方或外部代码仓库，已在算法入口模块（`__init__.py` 或 `orchestrator.py`）顶部 docstring 与 `README.md` 双处记录仓库地址、具体版本（`commit SHA` / `tag` / `release`）及核心参考文件路径，并以此作为本次对齐审计与未对齐清单的基线。
+- [ ] **洁净室实现与版权合规（SCA）**：Python 实现代码按 CO-RSI 风格独立编写（仅对齐算法语义与协议，不逐段照搬上游源码结构与文案，避免触发 openLiBing SCA `copyright` 冲突）；如确需原样复用上游受许可文本/资产，已保留原作者版权并随目录附带上游 `LICENSE`。
 - [ ] **超参与开关**：原仓库每个算法超参均有对应配置，且在编排器/算子中被实际消费（无“只校验未使用”的假参数）。
 - [ ] **提示词模板**：原仓库核心 Prompt 文件已逐一核对并保真移植（含输出格式、约束与元目标分支），未私自大幅压缩改写。
 - [ ] **上下文与状态**：提供给模型的历史、轨迹、祖先补丁链及轮次状态与原实现一致。
@@ -40,7 +42,8 @@
 - [ ] **评估口径、聚合与同分裁决**：指标聚合、同分归属、重复评测与失败计分，以及 Train/Val 各自角色与原实现一致。
 - [ ] **演进对象与阶段工具面**：演进对象类别、阶段工具依赖与单轮改动上限在 `Scope`、`Filter`、`Optimize` 中准确体现。
 - [ ] **其他算法特有机制（通用兜底）**：已逐段复核原论文方法章节与官方入口代码，确认无遗漏上述 7 项之外的特有启发式、去重/缓存规则或边界处理。
-- [ ] **豁免项规范登记**：仅保留 3 类合法豁免项，已在 `README.md` 写明未对齐内容、原因及带类型前缀的对齐动作（如 `**底座能力补齐**`、`**Benchmark 补齐**`、`**刻意不对齐（隔离契约）**`）。
+- [ ] **豁免项规范登记**：仅保留 3 类合法豁免项，已在 `README.md` 用六列表格写明「未对齐内容、原论文/官方仓库行为、CO-RSI 现状、原因、对算法效果的影响、如果要对齐需要做的事情」（带类型前缀如 `**底座能力补齐**`、`**Benchmark 补齐**`、`**刻意不对齐（隔离契约）**`）；凡涉及 `**底座能力补齐**` 的项目，已同步登记到 `.agents/agent-docs/notes/N-20261212-algorithm-substrate-gaps.md`。
+- [ ] **算法简介、前置约束与成本公式**：`README.md` 已写清算法原理、核心演进流程与适用场景，重点阐明 RSI 演进对象及其 `Scope` / `Target` / `Worker` 映射，明确数据切分、Worker 能力与 Scope 三类前置约束，给出 Target/Worker 调用量估算公式，并标明参考代码仓库的版本与核心文件（如有）。
 
 ---
 
@@ -48,16 +51,16 @@
 
 ### 第 1 层：离线确定性契约测试（必须先通过）
 
-- [ ] **配置校验**：非法超参、缺失必需字段、不兼容切分在装配期明确报错；实现并发校验时覆盖 `validate_loop(config, loop)` 对 `loop.concurrency`（`max_operator_calls` / `max_active_workers`）配额不足与充足的用例。
+- [ ] **配置校验**：非法超参、缺失必需字段、不兼容切分在装配期明确报错；实现并发校验时覆盖 `validate_loop(config, loop)` 对 `loop.scheduling`（`quotas.search.frontier` / `quotas.compute.slots`）配额不足与充足的用例。
 - [ ] **协议还原**：父本选择、采样顺序、反思输入、编辑约束、过滤与准入分支与算法定义一致。
 - [ ] **隔离与权限**：不读取 Test 反馈；越权写路径被 `CandidateWorkspace` / Scope 拦截。
 - [ ] **中断恢复**：轮中/阶段间中断后使用 `--resume` 继续，复用已提交调用与计量，不重复扣费。
 - [ ] **注册、布局与目录回归**：正式内置时同步更新预期内置名单并通过 `tests/unit_tests/kernel/test_registry.py`、`tests/unit_tests/library/common/test_operator_layout.py` 与 `tests/unit_tests/test_managed_documents.py`；新增官方案例 YAML 时同步更新并通过 `tests/unit_tests/plugins/rsi_lab/test_rsi_lab.py`；修改底座文件时同步通过对应底座 UT。
-- [ ] **代码静态检查**：所有变更 `.py` 文件通过 `ruff check`。
+- [ ] **代码静态检查与 CodeCheck**：所有变更 `.py` 文件通过 `ruff check`，并逐项自检符合 `.agents/rules/python-codecheck.md` 高频规则（`G.FMT.02` / `G.FMT.04` / `G.EXP.04` / `G.TYP.07` / `G.ERR.13` / `G.OPR.04`）。
 
 ### 第 2 层：真实 Benchmark 对照验证
 
 - [ ] **Benchmark 适配**：已确认仓库存在匹配 Benchmark；若缺失，已先按 `corsi-adapter` 完成 Benchmark 接入与验收。
 - [ ] **前置环境与深度连通性探测**：已只读核对 `.venv`、模型凭据、Docker 镜像与 Broker 私有目录，并在用户授权后通过 `corsi doctor --experiment <yaml> --components --deep --image corsi-corsi:latest --probe-model --model-ref target.adapter.config`。
-- [ ] **小规模端到端冒烟**：小规模切分（如 Train 4 / Val 2 / 1 轮）跑通 `prepare` → `run` → `report`，无设施故障，产出完整 `README.md` 与 `changes.md`。
-- [ ] **公平对照与效果核查**：`Baseline` 与新算法使用相同任务、切分、模型与预算，分别列账 Target 推理与 Worker 开发消耗；Test 分数提升且 `changes.md` 改动合理（若无提升，已按“协议还原度 → 候选生效核对 → 实验设定与饱和度”完成排查并记录结论）。
+- [ ] **小规模端到端冒烟**：小规模切分（如 Train 4 / Val 2 / 1 轮）跑通 `prepare` → `run` → `report`，无设施故障，产出完整 `README.md` 与 `changes.md`，并已核对 Target 执行记录确认新演化候选资源被实际加载/调用。
+- [ ] **公平对照与效果核查**：仅需 `Baseline` 与新算法做公平对照（无需额外跑其他已接入算法的横向对照），使用相同任务、切分、模型与预算，分别列账 Target 推理与 Worker 开发消耗；Test 分数提升且 `changes.md` 改动合理（若无提升，已按“协议还原度 → 候选生效核对 → 实验设定与饱和度”完成排查并记录结论）。

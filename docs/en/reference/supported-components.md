@@ -52,12 +52,14 @@ Algorithm recipes define strategy combinations, while experiment configurations 
 | GEPA | Evolve instructions with training reflection and Validation Pareto selection | [GEPA](../../../library/algorithms/gepa/recipe.yaml) |
 | ACE | Update a reusable Playbook from task feedback | [ACE](../../../library/algorithms/ace/recipe.yaml) |
 | SkillOpt | Upstream patch path, cosine edit budgets, and cross-epoch slow guidance; strict admission for fast updates, slow guidance injected into the current version by default, delivering the Validation-best snapshot | [SkillOpt configuration and protocol](../../../library/algorithms/skillopt/README.md) |
+| Evo-Harness | Batch execution reflection and two-level (topic + general) skill curation; supports `offline` Validation selection and `online` streaming updates | [Evo-Harness configuration and protocol](../../../library/algorithms/evo_harness/README.md) |
 | AHE | Modify the Harness from failure diagnosis with attribution-based admission | [AHE](../../../library/algorithms/ahe/recipe.yaml) |
 | OPRO | Generate new candidates from candidate text and training score history | [OPRO](../../../library/algorithms/opro/recipe.yaml) |
 | RRSI | Coordinate candidate proposal, critic filtering, and scoring feedback | [RRSI](../../../library/algorithms/rrsi/recipe.yaml) |
 | DGM | Open-ended archive evolution, score-and-children-weighted sampling, and staged Train evaluation | [DGM](../../../library/algorithms/dgm/recipe.yaml) |
 | HyperAgents | Metacognitive self-modification (Task + Meta co-evolution), dynamic top-k midpoint parent sampling, and two-stage Train evaluation | [HyperAgents](../../../library/algorithms/hyperagents/recipe.yaml) |
 | Meta-Harness | Full-history experience filesystem (source code, scores, execution traces), multi-candidate Pareto frontier search, and optional smoke screening | [Meta-Harness](../../../library/algorithms/meta_harness/recipe.yaml) |
+| Arbor | Persistent hypothesis tree (IdeaTree), first-principles ideation, bottom-up insight backpropagation, convergence detection, and held-out Validation merge gate | [Arbor configuration and protocol](../../../library/algorithms/arbor/README.md) |
 | HGM (simplified) | Sample expansion parents using clade evidence and schedule asynchronous single-task binary Train evaluations | [HGM Recipe and limits](../../../library/algorithms/hgm/README.md) |
 
 | Common orchestrator | Purpose |

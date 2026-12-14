@@ -52,12 +52,14 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | GEPA | 结合训练反思和验证集 Pareto 选择演进指令 | [GEPA](../../../library/algorithms/gepa/recipe.yaml) |
 | ACE | 从任务反馈更新可复用的 Playbook | [ACE](../../../library/algorithms/ace/recipe.yaml) |
 | SkillOpt | 原版 patch 路径、cosine 编辑预算与跨 epoch 慢指导；快速更新严格准入，慢指导默认注入当前版本，交付验证最佳版本 | [SkillOpt 配置与协议](../../../library/algorithms/skillopt/README.md) |
+| Evo-Harness | 按 batch 执行轨迹反思与两级技能（Topic + General）策展编译；支持 `offline` 验证选版与 `online` 流式更新 | [Evo-Harness 配置与协议](../../../library/algorithms/evo_harness/README.md) |
 | AHE | 根据失败诊断修改 Harness，并作归因准入 | [AHE](../../../library/algorithms/ahe/recipe.yaml) |
 | OPRO | 利用候选文本及训练成绩历史生成新候选 | [OPRO](../../../library/algorithms/opro/recipe.yaml) |
 | RRSI | 组织候选提议、批评筛选和评分反馈 | [RRSI](../../../library/algorithms/rrsi/recipe.yaml) |
 | DGM | 开放式 Archive 演化、分数×后代数加权采样与分层 Train 评估 | [DGM](../../../library/algorithms/dgm/recipe.yaml) |
 | HyperAgents | 元认知自修改（Task + Meta 共演化）、动态 Top-k 中点父本采样与两级分层 Train 评估 | [HyperAgents](../../../library/algorithms/hyperagents/recipe.yaml) |
 | Meta-Harness | 全历史经验文件系统（源码、分数、执行轨迹）、多候选 Pareto 前沿搜索与可选冒烟预筛 | [Meta-Harness](../../../library/algorithms/meta_harness/recipe.yaml) |
+| Arbor | 持久假设树（IdeaTree）、第一性原理提案、自底向上洞见回传、停滞检测与 Held-out 验证合并门禁 | [Arbor 配置与协议](../../../library/algorithms/arbor/README.md) |
 | HGM（简化版） | 用分支证据采样扩展父本，异步分配单题二元 Train 评测 | [HGM 配方与约束](../../../library/algorithms/hgm/README.md) |
 
 | 通用编排 | 用途 |

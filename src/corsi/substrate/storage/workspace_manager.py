@@ -220,7 +220,13 @@ def force_rmtree(tree: Path) -> None:
                 dpath = root_path / dname
                 if not dpath.is_symlink():
                     os.chmod(dpath, stat.S_IRWXU)
-    shutil.rmtree(tree)
+        shutil.rmtree(tree)
+    else:
+        def _clear_readonly(func, path, _exc):
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            func(path)
+
+        shutil.rmtree(tree, onexc=_clear_readonly)
 
 
 def _link_or_copy_readonly_nonexec(cas_obj: Path, dest: Path, expected_sha: str) -> None:
