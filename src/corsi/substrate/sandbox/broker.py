@@ -47,6 +47,7 @@ from .payload import (
     audit_from_logs,
     decode_files,
     pack_files,
+    pack_relative_tar,
     relative_path,
     unpack_files,
     validate_call_budget,
@@ -427,13 +428,17 @@ class Broker:
                     quota_cores = max(1, int(math.ceil(resources_config["cpus"])))
                     task_env.extend(f"{k}={v}" for k, v in cpu_quota_env(quota_cores).items())
                 task_resources = docker_resources(resources_config)
+                use_task_volume = sandbox_hook or runtime == "runsc"
+                task_mounts = list(mounts)
+                if use_task_volume and not any(m.get("Target") == "/tmp/task" for m in task_mounts):
+                    task_mounts.append({"Type": "volume", "Target": "/tmp/task"})
                 task_host_config = build_hardened_host_config(
                     network_mode="none" if sandbox_hook else resources["network"],
                     runtime=runtime,
                     memory_bytes=task_resources["Memory"],
                     pids_limit=task_resources["PidsLimit"],
                     nano_cpus=task_resources.get("NanoCpus"),
-                    mounts=mounts or None,
+                    mounts=task_mounts or None,
                     init=True,
                     readonly_rootfs=sandbox_hook,
                     tmpfs={"/tmp": "rw,noexec,nosuid,nodev,size=16m"} if sandbox_hook else None,
@@ -455,12 +460,20 @@ class Broker:
                         Labels=dict(labels, **{"corsi.role": "task"}),
                     ),
                 )
-                upload_container_archive(
-                    self.engine,
-                    resources["task"],
-                    pack_files(request["files"]),
-                    dest_dir="/tmp",
-                )
+                if use_task_volume:
+                    upload_container_archive(
+                        self.engine,
+                        resources["task"],
+                        pack_relative_tar(decode_files(request["files"])),
+                        dest_dir="/tmp/task",
+                    )
+                else:
+                    upload_container_archive(
+                        self.engine,
+                        resources["task"],
+                        pack_files(request["files"]),
+                        dest_dir="/tmp",
+                    )
                 record["status"] = "ready"
                 self._save(key, record)
             except Exception:

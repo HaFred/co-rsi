@@ -183,6 +183,7 @@ def test_create_container_security_config_runc_vs_runsc() -> None:
     host2 = engine.containers["cid-2"]["Config"]["HostConfig"]
     assert host2["Runtime"] == "runsc"
     assert host2["NetworkMode"] != "none"
+    assert host2["Mounts"] == [{"Type": "volume", "Target": "/tmp/workspace"}]
     assert h1 != h2
 
     # trusted_mounts (SB-P4) and copy_in validation
@@ -193,6 +194,15 @@ def test_create_container_security_config_runc_vs_runsc() -> None:
     h3 = asyncio.run(mounted_backend.create(_make_spec("runc")))
     assert engine.containers["cid-3"]["Config"]["HostConfig"]["Mounts"] == [
         {"Type": "bind", "Source": "/opt/readonly", "Target": "/opt/readonly", "ReadOnly": True}
+    ]
+
+    ws_mounted_backend = DockerSandboxBackend(
+        engine=engine,
+        trusted_mounts=[{"Type": "bind", "Source": "/host/ws", "Target": "/tmp/workspace", "ReadOnly": False}],
+    )
+    asyncio.run(ws_mounted_backend.create(_make_spec("runsc")))
+    assert engine.containers["cid-4"]["Config"]["HostConfig"]["Mounts"] == [
+        {"Type": "bind", "Source": "/host/ws", "Target": "/tmp/workspace", "ReadOnly": False}
     ]
     asyncio.run(mounted_backend.copy_in(h3, b"tar-bytes", "/tmp/workspace"))
     assert engine.copied_in[-1][0] == "/containers/cid-3/archive?path=/tmp/workspace"

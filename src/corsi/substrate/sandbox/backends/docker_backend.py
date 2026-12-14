@@ -423,13 +423,16 @@ class DockerSandboxBackend:
         env_list = [f"{key}={val}" for key, val in merged_env.items()]
 
         network_mode = "none" if spec.network_mode == "no-network" else self._egress_network
+        mounts = list(self._trusted_mounts)
+        if spec.isolation_level == "runsc" and not any(m.get("Target") == "/tmp/workspace" for m in mounts):
+            mounts.append({"Type": "volume", "Target": "/tmp/workspace"})
         host_config = build_hardened_host_config(
             network_mode=network_mode,
             runtime=spec.isolation_level,  # type: ignore[arg-type]
             memory_bytes=spec.memory_limit_bytes,
             pids_limit=spec.pids_limit,
             nano_cpus=spec.cpu_quota_cores * 1_000_000_000,
-            mounts=self._trusted_mounts,
+            mounts=mounts,
             init=True,
         )
 

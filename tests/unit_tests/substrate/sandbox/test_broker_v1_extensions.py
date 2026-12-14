@@ -115,11 +115,34 @@ def test_broker_sandbox_hook_preserves_runtime_and_hardened_host_config(tmp_path
     assert host_cfg["NetworkMode"] == "none"
     assert host_cfg["ReadonlyRootfs"] is True
     assert host_cfg["Tmpfs"] == {"/tmp": "rw,noexec,nosuid,nodev,size=16m"}
+    assert host_cfg["Mounts"] == [{"Type": "volume", "Target": "/tmp/task"}]
     assert host_cfg["CapDrop"] == ["ALL"]
     assert host_cfg["SecurityOpt"] == ["no-new-privileges"]
+    task_id = view["resources"]["task"]
+    assert any(
+        m == "PUT" and f"/containers/{task_id}/archive?path=/tmp/task" in p for m, p, _ in engine.calls
+    )
     env = dict(item.split("=", 1) for item in task_cfg["Env"])
     assert "OPENAI_API_KEY" not in env
     assert env["GOMAXPROCS"] == "2"
+
+    # Non-hook runsc also mounts /tmp/task volume while non-hook runc keeps Mounts omitted.
+    std_runsc = broker.create(
+        _request(execution_id="exec-std-runsc", runtime="runsc", container_resources={"cpus": 2})
+    )
+    std_runsc_cfg = engine.resources[std_runsc["resources"]["task"]]["Config"]["HostConfig"]
+    assert std_runsc_cfg["Mounts"] == [{"Type": "volume", "Target": "/tmp/task"}]
+    assert any(
+        m == "PUT" and f"/containers/{std_runsc['resources']['task']}/archive?path=/tmp/task" in p
+        for m, p, _ in engine.calls
+    )
+
+    std_runc = broker.create(_request(execution_id="exec-std-runc", runtime="runc"))
+    std_runc_cfg = engine.resources[std_runc["resources"]["task"]]["Config"]["HostConfig"]
+    assert "Mounts" not in std_runc_cfg
+    assert any(
+        m == "PUT" and f"/containers/{std_runc['resources']['task']}/archive?path=/tmp" in p for m, p, _ in engine.calls
+    )
 
 
 @pytest.mark.unit
