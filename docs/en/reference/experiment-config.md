@@ -25,7 +25,7 @@ For local QA inputs, use `config.source: local` and `config.splits`. A custom Be
 
 ## SWE-bench
 
-Use `benchmark.use: swebench` for official patch scoring. For SWE-bench Lite, put the instance IDs for each split in `benchmark.config.instances` and make the counts match the selected lists. To supply a manifest, use `source: local_manifest` and set `manifest`, `sha256`, `counts` and `seed` under `benchmark.config`. Relative manifest paths resolve from the experiment configuration directory. [Recipes and runtime setup](../../../experiments/swebench/README.md)
+Use `benchmark.use: swebench` for official patch scoring. For SWE-bench Lite, put the instance IDs for each split in `benchmark.config.instances` and make the counts match the selected lists. For `source: swebench_verified_v1`, supply the same instance lists or omit them to derive disjoint local Train/Val/Test splits from the pinned dataset, `counts`, and `seed`. Verified publishes a single official Test split. Scores from these local partitions must be reported separately from official leaderboard scores. To supply a manifest, use `source: local_manifest` and set `manifest`, `sha256`, `counts` and `seed` under `benchmark.config`. Relative manifest paths resolve from the experiment configuration directory. [Recipes and runtime setup](../../../experiments/swebench/README.md) · [Verified setup](../../../experiments/swebench/VERIFIED.md)
 
 ## Local Broker
 

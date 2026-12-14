@@ -22,7 +22,7 @@ benchmark:
 
 ## SWE-bench
 
-使用 `benchmark.use: swebench` 和固定的官方补丁评分。选择 SWE-bench Lite 时，在 `benchmark.config.instances` 声明各切分的实例 ID，`counts` 须与名单相符。使用自备清单时，选择 `source: local_manifest`，将 `manifest` 与其 `sha256` 放在 `benchmark.config`，并声明 `counts` 和 `seed`。清单相对路径从实验配置所在目录解析。 [配方与环境](../../../experiments/swebench/README.md)
+使用 `benchmark.use: swebench` 和固定的官方补丁评分。选择 SWE-bench Lite 时，在 `benchmark.config.instances` 声明各切分的实例 ID，`counts` 须与名单相符。选择 `source: swebench_verified_v1` 时，可提供同样的实例名单，也可省略名单，按固定数据版本、`counts` 和 `seed` 生成互不重叠的本地 Train/Val/Test 划分。Verified 官方数据只有 Test split；从中划出的开发集不能用于计算标准榜单成绩。使用自备清单时，选择 `source: local_manifest`，将 `manifest` 与其 `sha256` 放在 `benchmark.config`，并声明 `counts` 和 `seed`。清单相对路径从实验配置所在目录解析。[配方与环境](../../../experiments/swebench/README.md) · [Verified 说明](../../../experiments/swebench/VERIFIED.md)
 
 ## 本机 Broker
 

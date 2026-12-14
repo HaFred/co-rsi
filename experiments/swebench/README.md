@@ -1,5 +1,7 @@
 # SWE-bench 双轨迹演进
 
+SWE-bench Verified 固定版本及单 Skill TSI 的接入方式见 [Verified 说明](VERIFIED.md)。
+
 本组配方用 SWE-bench 官方评分器评估 JiuwenSwarm 提交的补丁。自主组根据自己的 Train 轨迹演进。双轨迹组还会对同一批 Train 题生成并冻结 DSH 参考轨迹。Validation 用于准入，Test 用于最终审计。
 
 ## 快速开始

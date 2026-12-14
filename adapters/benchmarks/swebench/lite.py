@@ -14,22 +14,22 @@ def definition():
     return load_json_strict((Path(__file__).parent / "assets/source.json").read_bytes())
 
 
-def validate_selection(instances, counts):
+def validate_selection(instances, counts, *, label="SWE-bench Lite"):
     """Require an explicit, disjoint set of instance IDs for every local split."""
     if not isinstance(instances, dict) or set(instances) != {"train", "val", "test"}:
-        raise ValueError("SWE-bench Lite requires explicit train, val and test instance lists")
+        raise ValueError(f"{label} requires explicit train, val and test instance lists")
     if any(
         not isinstance(ids, list) or not all(isinstance(task, str) and task for task in ids)
         for ids in instances.values()
     ):
-        raise ValueError("SWE-bench Lite instances must be nonempty identifiers in lists")
+        raise ValueError(f"{label} instances must be nonempty identifiers in lists")
     selected = [task for ids in instances.values() for task in ids]
     if not selected or len(set(selected)) != len(selected):
-        raise ValueError("SWE-bench Lite roles must contain distinct tasks")
+        raise ValueError(f"{label} roles must contain distinct tasks")
     if not isinstance(counts, dict) or any(type(count) is not int for count in counts.values()):
-        raise ValueError("SWE-bench Lite requires integer split counts")
+        raise ValueError(f"{label} requires integer split counts")
     if {split: len(ids) for split, ids in instances.items()} != counts:
-        raise ValueError("SWE-bench Lite instance selection differs from the configured counts")
+        raise ValueError(f"{label} instance selection differs from the configured counts")
 
 
 def build_manifest(raw, instances, *, workspace, cancelled):

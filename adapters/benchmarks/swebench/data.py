@@ -10,10 +10,11 @@ from corsi.substrate.configuration import text
 from corsi.substrate.json_io import load_json_strict
 from corsi.substrate.storage._archive_storage import read_regular
 
-from . import lite
+from . import lite, verified
 
 LOCAL_MANIFEST = "local_manifest"
 LITE_SOURCE = "swebench_lite_v1"
+VERIFIED_SOURCE = "swebench_verified_v1"
 SPLITS = ("train", "val", "test")
 GENERATED_MANIFEST = "dataset/manifest.json"
 
@@ -58,11 +59,11 @@ class SWEBenchData:
         if set(config) == {"manifest"}:
             return False
         source = config.get("source", LITE_SOURCE)
-        if source not in (LOCAL_MANIFEST, LITE_SOURCE):
+        if source not in (LOCAL_MANIFEST, LITE_SOURCE, VERIFIED_SOURCE):
             raise ValueError("Unknown SWE-bench source")
         if config.get("scoring", "official") != "official":
             raise ValueError("SWE-bench requires the official scoring protocol")
-        fields = {"instances"} if source == LITE_SOURCE else {"manifest", "sha256"}
+        fields = {"manifest", "sha256"} if source == LOCAL_MANIFEST else {"instances"}
         if set(config) - {"source", "counts", "seed", "scoring", *fields}:
             raise ValueError("Unknown SWE-bench config keys")
         counts = config.get("counts")
@@ -75,6 +76,8 @@ class SWEBenchData:
             raise ValueError("SWE-bench seed must be an integer")
         if source == LITE_SOURCE:
             lite.validate_selection(config.get("instances"), counts)
+        elif source == VERIFIED_SOURCE:
+            verified.validate_selection(config.get("instances"), counts)
         else:
             manifest, sha256 = config.get("manifest"), config.get("sha256")
             absolute_manifest = isinstance(manifest, str) and Path(manifest).is_absolute()
@@ -97,8 +100,11 @@ class SWEBenchData:
                 dict(field="manifest", path=GENERATED_MANIFEST, kind="file"),
             ],
         )
-        if config.get("source", LITE_SOURCE) == LITE_SOURCE:
+        source = config.get("source", LITE_SOURCE)
+        if source == LITE_SOURCE:
             return dict(result, data=lite.definition())
+        if source == VERIFIED_SOURCE:
+            return dict(result, data=verified.definition())
         _manifest(config, cancelled=context["cancelled"])
         source = dict(path=config["manifest"], sha256=config["sha256"])
         return dict(
@@ -111,11 +117,22 @@ class SWEBenchData:
     def materialize_dataset(plan, context):
         options = plan["options"]
         destination = Path(context["root"]) / "dataset"
-        if options.get("source", LITE_SOURCE) == LITE_SOURCE:
+        source = options.get("source", LITE_SOURCE)
+        if source == LITE_SOURCE:
             lite.prepare(
                 destination,
                 context["cache"],
                 options["instances"],
+                offline=context["offline"],
+                cancelled=context["cancelled"],
+            )
+        elif source == VERIFIED_SOURCE:
+            verified.prepare(
+                destination,
+                context["cache"],
+                options.get("instances"),
+                options["counts"],
+                options["seed"],
                 offline=context["offline"],
                 cancelled=context["cancelled"],
             )

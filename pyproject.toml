@@ -94,6 +94,7 @@ exclude = ["/src/corsi/agents/jiuwenswarm/seed", "/src/corsi/agents/jiuwenswarm/
 "src/corsi/agents/jiuwenswarm/requirements-linux-py312.lock" = "corsi/agents/jiuwenswarm/requirements-linux-py312.lock"
 "src/corsi/agents/jiuwenswarm/resources.yaml" = "corsi/agents/jiuwenswarm/resources.yaml"
 "adapters/benchmarks/swebench/assets/source.json" = "adapters/benchmarks/swebench/assets/source.json"
+"adapters/benchmarks/swebench/assets/verified_source.json" = "adapters/benchmarks/swebench/assets/verified_source.json"
 "src/corsi/agents/jiuwenswarm/source/layouts.yaml" = "corsi/agents/jiuwenswarm/source/layouts.yaml"
 "src/corsi/agents/jiuwenswarm/source/exclusions.yaml" = "corsi/agents/jiuwenswarm/source/exclusions.yaml"
 "src/corsi/agents/liteagent/resources.yaml" = "corsi/agents/liteagent/resources.yaml"
