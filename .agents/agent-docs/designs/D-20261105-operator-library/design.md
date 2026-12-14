@@ -164,3 +164,10 @@ RRSI 将筛选拒绝保存为公开回执，使下一轮能避开已拒思路；
 | `B_20261116_1530_rrsi-experience-projection` | yumotu | 924602224@qq.com |
 | `B_20261112_1526_rrsi-rejection-and-positive-cost` | yumotu | 924602224@qq.com |
 | `B_20261116_1007_rrsi-initialization-and-input-boundaries` | yumotu | 924602224@qq.com |
+
+
+## 平台交付与过程经验
+
+AgenticMutator 的 delivery_policy=platform 将会话结束与源码有效性分开。任务无关的 AttemptJournal 在探针、显式检查点及阶段边界记录内容寻址源码和关联事实；同源多探针去重源码，已保存的完整验证版本可在确认结束的超时后作为本轮唯一候选。无完整验证检查点时提交最后源码待正式评估。取消、结束不明和 Scope 违规仍拒绝；生成报告或共享笔记不是源码准入条件。strict 保留原协议，改变实现后新运行，不改写旧冻结身份。
+
+平台摘要只引用原始事实、源码身份与适用条件，保留证据缺口；共享索引限制条数与字节，Agent 按需查看相关详情。检查点不自动成为演进节点或父本。其他 Benchmark 的具名工具可复用同一组件，经验不会跨隔离实验自动混合。

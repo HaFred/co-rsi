@@ -1057,6 +1057,10 @@ class Coordinator:
         return None
 
     def _close_call(self, call):
+        # Parent teardown can already have closed this child before its own
+        # callback from the shutdown snapshot runs. Release each call once.
+        if call.completion.done():
+            return None
         error = self._close_calls(call.children or ())
         execution_error = self._close_execution(call.execution)
         error = error or execution_error

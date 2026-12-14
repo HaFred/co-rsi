@@ -5,12 +5,14 @@ rollout:
 diagnose:
   use: artifact_agent_diagnoser
   config:
-    objective: Read context/DIAGNOSIS.md and deliver the requested report using the task files and public feedback.
+    objective: Read context/DIAGNOSIS.md and propose a concise direction using source and public feedback.
+    delivery_policy: platform
     benchmark_tools: [profile]
 optimize:
   use: artifact_agent
   config:
-    objective: Read context/IMPLEMENT.md and implement the delivered diagnosis under the task's source and correctness constraints.
+    objective: Read context/IMPLEMENT.md and implement the proposed hypothesis; the platform records and validates delivery.
+    delivery_policy: platform
     benchmark_tools: [profile, compare_sources]
 filter:
   use: task_function_filter
@@ -18,8 +20,7 @@ filter:
     function:
       module: examples.cannbench.src.checks
       name: check_artifact
-    parameters:
-      validation: ablation
+    parameters: {}
 gate:
   use: task_function_gate
   config:

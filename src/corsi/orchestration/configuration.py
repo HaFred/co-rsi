@@ -14,7 +14,7 @@ class PreparedOrchestration:
     per_task_scores: bool
 
 
-def prepare(*, flow, operators, tasks, model, evaluation_options, implementation):
+def prepare(*, flow, operators, tasks, model, evaluation_options, implementation, execution=None):
     use, config = flow["use"], deepcopy(flow["config"])
     config, identity, scores = load(use).prepare(
         config,
@@ -24,4 +24,14 @@ def prepare(*, flow, operators, tasks, model, evaluation_options, implementation
         evaluation_options=evaluation_options,
         implementation=implementation,
     )
-    return PreparedOrchestration(assemble(use, config), identity, scores)
+    binding = assemble(use, config)
+    if execution is not None:
+        from .assembly import OrchestratorBinding
+        from .execution import IndependentExecution, execution_options, normalize_execution
+
+        if use != "default":
+            raise ValueError("Independent scheduling requires the default six-stage workflow")
+        execution = normalize_execution(execution, frozen=True)
+        binding = OrchestratorBinding(IndependentExecution(), execution_options(execution))
+        identity["execution"] = execution
+    return PreparedOrchestration(binding, identity, scores)

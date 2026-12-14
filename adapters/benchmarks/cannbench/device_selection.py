@@ -316,5 +316,9 @@ for entry in base.iterdir():
 _VENV_SETUP = """import site,sys,pathlib
 root=pathlib.Path(sys.argv[1])
 dest=root/'lib'/('python%d.%d'%sys.version_info[:2])/'site-packages'/'corsi-base-runtime.pth'
-dest.write_text('\\n'.join(site.getsitepackages())+'\\n')
+# A prepared runtime may itself use .pth to load SDK/torch/build dependencies.
+# Writing only its direct site roots loses those transitive paths in the child.
+expanded=[p for p in sys.path if p and pathlib.Path(p).name in ('site-packages','dist-packages')]
+paths=dict.fromkeys(str(pathlib.Path(p).resolve()) for p in [*site.getsitepackages(),*expanded])
+dest.write_text('\\n'.join(paths)+'\\n',encoding='utf-8')
 """

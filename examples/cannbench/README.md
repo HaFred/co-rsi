@@ -18,7 +18,7 @@ RSIagent 的 `cannforge` 提供算子 agent，平台只负责固定输入、切�
 | 可编辑面 | `brief.md` | 追加给算子 agent 的环境与依赖说明，是唯一的演化面 |
 | 命令入口 | `python -m examples.cannbench.optimize_brief` | `init` / `run` 的薄封装，可配合 `corsi prepare/run` |
 
-固定算子源码调优使用 `use: cannbench`、`variant: fixed-operator`，在 `config.operator` 中填写算子路径，例如 `level1/exp`。Train 和 Validation 使用同一公开用例集，分别派发。报告从已归档的条件读取模式、固定算子及用例策略。固定模式的成绩衡量同一算子上的源码调优效果。
+固定算子源码调优使用 `use: cannbench`、`variant: fixed-operator`，在 `config.operator` 中填写算子路径，例如 `level1/exp`。Train 和 Validation 使用同一公开用例集；固定源码调优可在同运行、同源码和同条件下复用完整 Validation 作为 Train 反馈。报告从已归档的条件读取模式、固定算子及用例策略。固定模式的成绩衡量同一算子上的源码调优效果。
 
 数据集按算子切分：一个 Task 就是一个算子，`content_id` 是 `desc.md`、`proto.yaml`、
 `cases.yaml`、`cases.csv`、`golden.py` 五个文件的合并摘要；任一文件变化都会改变
@@ -107,7 +107,7 @@ docker run --rm --init --mount $workMount --mount $benchMount --mount $rsiMount 
 ## 在指定验证机评分已有算子
 
 复制 [grading.ssh.example.yaml](grading.ssh.example.yaml) 为本地 `grading.ssh.local.yaml`，填写验证机和设备。占位配置指向
-`verifier.example.invalid:/srv/cannbench/venv`，先加载 CANN 环境，再调用官方评测。
+`verifier.example.invalid:/home/verifier/cannbench_ws/venv`，先加载 CANN 环境，再调用官方评测。
 本地需安装 `cannbench` 可选依赖（`uv sync --extra cannbench`），并已在系统
 `known_hosts` 中核对记录验证机公钥。密码通过 `CORSI_CANNBENCH_PASSWORD`
 环境变量提供，不写入配置。默认设备 6，按实际空闲设备调整。

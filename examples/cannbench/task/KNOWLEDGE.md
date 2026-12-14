@@ -18,7 +18,7 @@ feedback is evidence; the task's official evaluator measures correctness and spe
 The generic Agent uses the explicitly configured PLATFORM PROFILING API for
 public case and independent A/B probes. Knowledge documents do not grant direct
 server access. Diagnosis supplies a concrete verification plan; implementation
-must obtain A/B and final-source compilation/correctness receipts before delivery.
+may use optional probes while implementing. The platform freezes and independently validates the final delivery; A/B and manually collected receipts are not delivery requirements.
 Full-suite validation and performance acceptance remain independent platform steps.
 
 For ArgMax tasks, explicitly check axis/keepdim, output shape and index dtype,

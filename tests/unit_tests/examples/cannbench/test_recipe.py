@@ -38,10 +38,12 @@ def test_formal_task_uses_only_generic_operators(tmp_path):
     }
     assert stages["gate"]["config"]["parameters"] == {"min_relative_gain": 0.015}
     assert config["evaluation"]["benchmark"]["config"]["profiling"]["enabled"] is True
-    assert stages["diagnose"]["config"]["benchmark_tools"] == ["profile"]
-    assert stages["optimize"]["config"]["benchmark_tools"] == ["profile", "compare_sources"]
-    assert stages["filter"]["config"]["parameters"] == {"validation": "ablation"}
-    assert all(stages[stage]["config"].get("session_service") is None for stage in ("diagnose", "optimize"))
+    assert stages["filter"]["config"]["parameters"] == {}
+    for stage in ("diagnose", "optimize"):
+        assert stages[stage]["config"]["benchmark_tools"] == []
+        assert stages[stage]["config"]["delivery_policy"] == "platform"
+        assert stages[stage]["config"]["session_service"]["config"]["require_delivery_validation"] is False
+    assert stages["optimize"]["config"]["session_service"]["name"] == "CANNPublicValidationSession"
     assert all(".cannbench" not in ref["module"] for ref in stages.values())
 
 

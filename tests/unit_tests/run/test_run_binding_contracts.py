@@ -99,3 +99,11 @@ def test_public_target_config_chain_selects_only_qa_empty_tool_policy(selected):
     )
     assert adapter.prompt_profile == ("qa_text_v1" if selected == "qa_text_v1" else None)
     assert adapter.allowed_tools == (frozenset() if selected == "qa_text_v1" else frozenset({"read_file"}))
+
+
+def test_delivery_quota_is_normal_only_with_a_readable_selected_version():
+    report = dict(reason="delivery_limit", selected_version="verified", complete_read=True)
+    assert completed(report)
+    assert audit_eligible(report)
+    assert not completed(dict(report, selected_version=None))
+    assert not completed(dict(report, complete_read=False))

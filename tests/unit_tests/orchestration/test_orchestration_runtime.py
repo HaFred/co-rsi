@@ -10,6 +10,20 @@ from corsi.orchestration.runtime import OrchestrationRuntime
 from tests.unit_tests.kernel.runtime_scenarios import Operators, make_kernel
 
 
+@pytest.mark.parametrize("explicit_stage", [None, "diagnose"])
+def test_failure_stage_can_be_pinned_without_changing_another_active_call(tmp_path, explicit_stage):
+    kernel, _ = make_kernel(tmp_path)
+    runtime = OrchestrationRuntime(kernel)
+    runtime.start("attempt-0")
+    kernel.active_stage = "select"
+    runtime.fail("attempt-0", "Controlled failure", stage=explicit_stage)
+    expected = explicit_stage or "select"
+    event = kernel.archive.get("attempt-0:terminal")["event"]
+    assert event["stage"] == expected
+    assert kernel.archive.get(f"attempt-0:{expected}:stage-failure")["event"]["stage"] == expected
+    assert kernel.active_stage == "select"
+
+
 def test_mutation_batch_isolates_workspaces_and_reuses_partial_results(tmp_path):
     from tests.unit_tests.kernel.runtime_scenarios import spec
 

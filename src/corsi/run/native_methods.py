@@ -214,7 +214,7 @@ def completed(report, config=None, *, recipe=None):
     if not report or report.get("complete_read") is False or not report.get("selected_version"):
         return False
     reason = report.get("reason")
-    if reason in ("attempt_limit", "evaluation_only"):
+    if reason in ("attempt_limit", "evaluation_only", "delivery_limit"):
         return True
     method = (config or {}).get("method") or ((config or {}).get("evolution") or {}).get("strategy")
     if recipe:

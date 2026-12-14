@@ -235,6 +235,14 @@ class AgentCommand:
             with admission(directory):
                 register(directory, os.getpgrp(), source="nested-agent")
         env = {name: os.environ[name] for name in (*BASE_ENV, *request["env"]) if name in os.environ}
+        temporary = request.get("temporary_directory")
+        if temporary is not None:
+            # Platform-created, per-call state; the UID launcher also consumes
+            # CORSI_AGENT_TMP before clearing ambient environment.
+            directory = Path(temporary)
+            if not directory.is_absolute() or not directory.is_dir():
+                raise ValueError("Agent temporary directory must exist and be absolute")
+            env.update({name: str(directory) for name in ("TMPDIR", "TMP", "TEMP", "CORSI_AGENT_TMP")})
         with Path(request["log"]).open("wb") as stream:
             process = subprocess.Popen(
                 request["argv"],

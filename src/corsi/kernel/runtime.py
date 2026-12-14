@@ -132,6 +132,7 @@ class Kernel:
         max_attempts=1,
         candidate_train=False,
         orchestrator=None,
+        execution=None,
         multi_candidate=None,
         population=None,
         ace=None,
@@ -274,6 +275,7 @@ class Kernel:
 
         orchestration = prepare(
             flow=flow,
+            execution=execution,
             operators=operators,
             tasks=tasks,
             model=model,
@@ -312,6 +314,11 @@ class Kernel:
             build_run_quota_scope,
             resolve_scheduling_config,
         )
+
+        if execution is not None:
+            from corsi.orchestration.execution import validate_execution
+
+            validate_execution(self.config["execution"], dict(max_attempts=max_attempts, scheduling=scheduling_cfg))
 
         saved_run = self.journal.get("run")
         self.runtime_schema_version = 1 if saved_run is None else saved_run["config"].get("runtime_schema_version", 0)
@@ -2073,15 +2080,16 @@ class Kernel:
         if candidate is not None:
             fields["candidate"] = self._ref(candidate)
         if status == "failed":
-            fields.update(stage=self.active_stage, failure_kind="operator")
+            failed_stage = fields.get("stage", self.active_stage)
+            fields.update(stage=failed_stage, failure_kind="operator")
             artifacts = []
             for ordinal in range(self.config["max_retries"] + 1):
                 for fact in ("start", "execution"):
-                    record = self.archive.get(f"runtime:{attempt}:{self.active_stage}:{fact}:{ordinal}")
+                    record = self.archive.get(f"runtime:{attempt}:{failed_stage}:{fact}:{ordinal}")
                     if record is not None:
                         artifacts.extend(record["event"]["artifacts"])
             self.journal.event(
-                f"{attempt}:{self.active_stage}:stage-failure",
+                f"{attempt}:{failed_stage}:stage-failure",
                 "stage_result",
                 attempt_id=attempt,
                 status="failed",

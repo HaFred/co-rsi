@@ -49,3 +49,17 @@ def test_sampler_is_local_deterministic_and_bounded():
     for value in (0, -1, True, 1.5):
         with pytest.raises(ValueError):
             FullOrRandomSampler(value)
+
+
+def test_sampler_reuses_only_the_same_parent_and_exact_requested_members():
+    tasks = tuple(TrainTask(str(n), "") for n in range(3))
+    ctx = OperatorContext(call_id="a", config=dict(seed=42))
+    parent = VersionSummary("parent")
+    cache = (
+        CachedRollout("full", "parent", ("0", "1", "2")),
+        CachedRollout("partial", "parent", ("0",)),
+        CachedRollout("other", "other-parent", ("0", "1", "2")),
+    )
+    result = FullOrRandomSampler().plan_rollout(parent, tasks, cache, ctx)
+    assert result.reuse_result_id == "full"
+    assert FullOrRandomSampler().plan_rollout(parent, tasks, cache[1:], ctx).reuse_result_id is None

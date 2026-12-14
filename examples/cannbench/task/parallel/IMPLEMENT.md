@@ -1,9 +1,18 @@
-# Implement one exploration branch
+# Assigned-slot implementation
 
-Start from the assigned parent and implement the proposed direction. Use context/KNOWLEDGE.md, knowledge/ROUTING.md and relevant Ascend C materials. Preserve operator semantics, public interfaces and build infrastructure. Source edits must stay within platform Scope.
+Work on the assigned parent and its direction from the explicit joint diagnosis.
+Preserve semantics, interfaces and the actual source backend. The diagnosis is a
+mechanism hypothesis; choose tiling, scheduling and code details from evidence.
+Use only source paths authorized by platform Scope. Do not modify other slots.
 
-The diagnosis is a concrete starting hypothesis. Adjust or reject implementation details when compiler or public correctness evidence contradicts them; explain the change in project/DELIVERY.md. Work independently of the other branches.
+Optional probes use the platform service; direct SSH, private/local evaluators and
+dependency installation remain prohibited. Purpose annotations and A/B are optional.
+The platform archives attempts, source snapshots and probe results automatically.
+Read the concise shared index and follow only relevant details. Reports, manual
+source-digest bookkeeping and coordination JSON are not admission requirements.
 
-Before delivering, call `benchmark_validate_public` with no arguments on the final source. It compiles and checks ALL public cases using the official CANNBench entry with --no-perf. Inspect compilation, runtime and accuracy feedback; fix failures and repeat. A single-case receipt or a written claim is insufficient. Any subsequent source edit requires another complete validation. A/B comparison is optional. Do not run formal performance evaluation yourself: the system evaluates all delivered candidates after the round barrier.
-
-Deliver the implementation, a concise change/validation note and delivery.json as required by the task. Exit only after the final-source complete-public-suite receipt passes.
+Leave one intended implementation in the workspace and exit. The platform freezes
+one official submission, verifies full correctness and performance, and applies
+Gate/parent policy. It can retain a validated checkpoint after a confirmed timeout;
+an unavailable probe is not a PASS. Do not discard a correct candidate merely
+because a single timing probe falls below an estimated gain.

@@ -41,6 +41,8 @@ files:
 
 # Recipe、Experiment 配置与公共装配规约
 
+Recipe 顶层可选 execution，由平台调度模块规范化并进入运行身份，不放入算子 config。当前只允许普通 default 六阶段编排；专用算法或旧 pipeline 同时声明 execution 时拒绝。parallelism 超过 loop.concurrency 或交付目标超过总尝试数时在创建运行前拒绝。workspace.references 在规范化时冻结字节，恢复不重读原目录。省略 execution 的旧配置不增加该字段。详细字段见 [平台独立并行调度](S-21-orchestration.md#平台独立并行调度)。
+
 实施决策、验证及遗留见 [stage-timeouts-retries（当前设计）](../designs/D-20261105-managed-execution/design.md)、[usage-budgets（当前设计）](../designs/D-20261105-metering/design.md)；本规约不以测试记录代替契约，也不重复维护开发进度。
 
 本规约定义声明式运行配置、公共装配、新建及恢复运行的行为。Recipe 决定采用哪些组件与参数，公共装配连接组件和底座，编排层通过 Kernel 能力推进演进。统一入口接收 YAML 或 Python 配置，初始化后交给现有 Kernel；原 Python 场景入口保留兼容。

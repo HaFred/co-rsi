@@ -29,12 +29,13 @@ from corsi.substrate.telemetry.log_redaction import redact_text, secrets_from
 
 DEFAULTS = dict(
     enabled=True,
-    automatic=True,
+    automatic=False,
     representative_cases=2,
-    max_calls=4,
+    max_calls=None,
     timeout=120,
     total_timeout=240,
     experiment_image="corsi-cannbench-probe:local",
+    metric_groups=["PipeUtilization"],
 )
 
 
@@ -42,6 +43,12 @@ def normalize(config):
     from corsi.substrate.configuration import fields, integer, number
 
     value = fields(config or {}, DEFAULTS)
+    groups = value["metric_groups"]
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("profiling.metric_groups must contain distinct supported groups")
+    if len(groups) > len(GROUPS) or any(g not in GROUPS for g in groups) or len(set(groups)) != len(groups):
+        raise ValueError("profiling.metric_groups must contain distinct supported groups")
+    value["metric_groups"] = list(groups)
     if not isinstance(value["experiment_image"], str) or not re.fullmatch(
         r"[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,255}", value["experiment_image"]
     ):
@@ -49,7 +56,9 @@ def normalize(config):
     for key in ("enabled", "automatic"):
         if not isinstance(value[key], bool):
             raise ValueError(f"profiling.{key} must be boolean")
-    for key, maximum in (("representative_cases", 3), ("max_calls", 8)):
+    # Legacy max_calls is accepted but no longer limits interactive evidence.
+    value["max_calls"] = None
+    for key, maximum in (("representative_cases", 3),):
         integer(value[key], key, 1)
         if value[key] > maximum:
             raise ValueError(f"profiling.{key} exceeds {maximum}")
@@ -80,24 +89,28 @@ def validate_request(request, cases):
         ):
             raise ValueError("Expected a simple experiment ID, not a path or command")
         return dict(request)
-    if not isinstance(request, dict) or set(request) - {"case_id", "metric_group", "steps"}:
+    from adapters.benchmarks.cannbench.measurements.native_profile import METRICS, OPTIONS, validate
+
+    if not isinstance(request, dict) or set(request) - ({"case_id", "metric_group", "steps"} | OPTIONS):
         raise ValueError("Only case_id, metric_group and steps are accepted")
     case = request.get("case_id")
     if not isinstance(case, str) or case not in cases:
         raise ValueError("Unknown public case ID")
     group = request.get("metric_group", "timing")
-    if group not in GROUPS:
+    validate(request)
+    if group not in (GROUPS if request.get("tool", "torch") == "torch" else METRICS[request["tool"]]):
         raise ValueError("Unknown metric group")
     steps = request.get("steps", {})
     if not isinstance(steps, dict) or len(steps) > 16:
         raise ValueError("Expected at most 16 named kernel steps")
     for label, names in steps.items():
-        valid_label = isinstance(label, str) and 1 <= len(label) <= 64
-        if not valid_label or not isinstance(names, list) or not 1 <= len(names) <= 16:
+        if not isinstance(label, str) or not 1 <= len(label) <= 64:
+            raise ValueError("Invalid step mapping")
+        if not isinstance(names, list) or not 1 <= len(names) <= 16:
             raise ValueError("Invalid step mapping")
         if any(not isinstance(n, str) or not 1 <= len(n) <= 200 for n in names) or len(set(names)) != len(names):
             raise ValueError("Expected distinct exact kernel names")
-    return dict(case_id=case, metric_group=group, steps=steps)
+    return dict(case_id=case, metric_group=group, steps=steps, **{k: request[k] for k in OPTIONS if k in request})
 
 
 def build_feedback(execution, log=""):
@@ -145,8 +158,28 @@ def _run_measure_probe(benchmark, data, request, config, assignment, workspace, 
     source = Path(__file__).parent
     (tools / "run_profiled_evaluation.py").write_bytes((source / "scripts" / "run_profiled_evaluation.py").read_bytes())
     (tools / "summary.py").write_bytes((source / "profile_summary.py").read_bytes())
+    (tools / "profiler_diagnostics.py").write_bytes((source / "profiler_diagnostics.py").read_bytes())
+    native = request.get("tool", "torch") != "torch"
+    if native:
+        from adapters.benchmarks.cannbench.measurements.native_profile import REPORT_SKILL
+
+        (tools / "native_export.py").write_bytes((source / "native_export.py").read_bytes())
+        for relative in [
+            "scripts/collect_profile.py",
+            Path("tools") / ("tool-" + request["tool"]) / "scripts" / (request["tool"] + "_tools.py"),
+        ]:
+            dest = tools / "report" / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((REPORT_SKILL / relative).read_bytes())
     (tools / "request.json").write_text(
-        json.dumps(dict(request, operator=operator, case_id=public_case_ids(benchmark.config)[request["case_id"]]))
+        json.dumps(
+            dict(
+                request,
+                metric_group="timing" if native else request["metric_group"],
+                operator=operator,
+                case_id=public_case_ids(benchmark.config)[request["case_id"]],
+            )
+        )
     )
     values = dict(
         cann_bench=config["cwd"],
@@ -187,7 +220,8 @@ def _run_measure_probe(benchmark, data, request, config, assignment, workspace, 
         command = isolated_command(command, values)
     if "scripts/run_evaluation.sh" not in command:
         raise ValueError("Quick probes require the CANNBench run_evaluation.sh scoring entry")
-    if request["metric_group"] != "timing":
+    native_command = command
+    if not native and request["metric_group"] != "timing":
         entry = "bash scripts/run_evaluation.sh"
         if command.count(entry) != 1:
             raise ValueError("Metric probes require one bash scripts/run_evaluation.sh entry")
@@ -271,7 +305,11 @@ def _run_measure_probe(benchmark, data, request, config, assignment, workspace, 
         value = json.loads(fetched["stdout"])
     else:
         value = json.loads(Path(summary_path).read_text())
-    value = public_measurement(value, request, public_case_ids(benchmark.config)[request["case_id"]])
+    value = public_measurement(
+        value,
+        dict(request, metric_group="timing") if native else request,
+        public_case_ids(benchmark.config)[request["case_id"]],
+    )
     if failure and not value["available"]:
         value.setdefault("runtime_diagnostics", failure)
         value["correctness_status"] = "unknown"
@@ -301,4 +339,53 @@ def _run_measure_probe(benchmark, data, request, config, assignment, workspace, 
         warmup=1,
         repeat=3,
     )
+    from adapters.benchmarks.cannbench.measurements.profiler_diagnostics import attach_storage_failure
+
+    attach_storage_failure(benchmark, values, tool_path, value, remaining)
+    if native and value.get("available") and value.get("correctness_status") == "passed":
+        from adapters.benchmarks.cannbench.measurements.native_profile import collect
+
+        names = [k["name"] for k in value.get("kernels", [])]
+        try:
+            value["native_profile"] = collect(
+                config,
+                values,
+                tool_path,
+                native_command,
+                request,
+                names,
+                remaining,
+                reports,
+                dispatch=(
+                    lambda script: dispatch_remote(
+                        benchmark,
+                        workspace.with_name(workspace.name + "-native"),
+                        config,
+                        values,
+                        script,
+                        timeout=remaining(),
+                    )
+                )
+                if config["kind"] == "ssh"
+                else None,
+            )
+        except (AdapterError, ValueError, OSError) as exc:
+            if isinstance(exc, AdapterError) and (exc.facts or {}).get("remote_execution"):
+                raise
+            # Retain the already verified source/case evidence even if native
+            # collection, parsing or artifact retrieval runs out of budget.
+            value["native_profile"] = dict(
+                available=False,
+                tool=request["tool"],
+                diagnostic_only=True,
+                reason="native_collection_or_export_unavailable",
+                error_type=type(exc).__name__,
+            )
+        raw = value["native_profile"].get("raw_archive")
+        if raw:
+            raw["path"] = (reports / raw["path"]).relative_to(benchmark.directory).as_posix()
+        value["available"] = value["native_profile"]["available"]
+        if not value["available"]:
+            value["reason"] = value["native_profile"].get("reason", "native_collection_unavailable")
+        value["elapsed_seconds"] = round(time.monotonic() - started, 3)
     return value

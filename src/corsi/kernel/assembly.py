@@ -759,6 +759,7 @@ def _assemble(
         model=config["worker"],
         experience=experience,
         orchestrator=dict(use=flow["use"], config=flow["config"]),
+        execution=config.get("execution"),
         **({"pairwise": pairwise} if pairwise is not None else {}),
         **({"trainer": trainer} if trainer is not None else {}),
         cancelled=cancelled,

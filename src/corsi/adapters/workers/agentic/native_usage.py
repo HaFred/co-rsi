@@ -1,6 +1,39 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Read observed WorkSwarm session usage without estimating tokens from prompts."""
 
+SESSION_ID = r"(?:[0-9a-fA-F]{32}|[0-9a-fA-F-]{36}|process_cli_[0-9a-f]{8,16}_[0-9a-f]{12})"
+
+
+def observed_session(log, requested):
+    """Resolve a freshly allocated native session from its correlated JSONL run."""
+    import json
+    import re
+
+    if not log.is_file():
+        return requested
+    with log.open(encoding="utf8", errors="replace") as stream:
+        remaining = 1048576
+        while remaining > 0:
+            line = stream.readline(min(65537, remaining))
+            if not line:
+                break
+            remaining -= len(line)
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            session = event.get("session_id")
+            if (
+                event.get("schema_version") == "0.1"
+                and event.get("type") in ("event", "result")
+                and event.get("request_id") == requested
+            ):
+                if isinstance(session, str) and re.fullmatch(SESSION_ID, session):
+                    return session
+    return requested
+
 
 def session_usage(session_id, home, call_id):
     """Read this session's deduplicated ledger; missing provider usage stays unknown.
@@ -13,7 +46,7 @@ def session_usage(session_id, home, call_id):
     from contextlib import closing
     from pathlib import Path
 
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", session_id):
+    if not re.fullmatch(SESSION_ID, session_id):
         raise ValueError("Invalid native session ID")
     path = Path(home) / ".jiuwenswarm/agent/sessions" / session_id / "session_token_usage.sqlite3"
     result = dict(

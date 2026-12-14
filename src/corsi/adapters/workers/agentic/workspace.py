@@ -175,6 +175,16 @@ def execute(
     workspace, state = execution.workspace, execution.state
     session_id = str(uuid.uuid4())
     trusted = service.trusted_directories() if service is not None and hasattr(service, "trusted_directories") else ()
+    tree = ctx.inputs.get("evolution_tree")
+    if isinstance(tree, dict) and isinstance(tree.get("path"), str):
+        # The orchestrator publishes this public-only directory before dispatch.
+        # Native file tools need explicit read access in addition to the prompt.
+        trusted = (*trusted, str(Path(tree["path"]).parent))
+    shared = ctx.inputs.get("workspace")
+    if isinstance(shared, dict) and isinstance(shared.get("path"), str):
+        if config["sandbox"]["profile"] == "container":
+            raise InvalidOperatorOutput("Shared workspace requires native execution or an explicit mount bridge")
+        trusted = (*trusted, shared["path"])
     tool_arguments = ()
     if tool_endpoint is not None:
         from corsi.adapters.workers.agentic.benchmark_tools import native_arguments
@@ -191,6 +201,8 @@ def execute(
     )
     # Backends may create runtime directories; transfer ownership only
     # after all of them exist, before launching the isolated UID.
+    temporary = state / "tmp"
+    temporary.mkdir(mode=0o700, exist_ok=True)
     prepare_session(workspace, state, execution.prompt_file, ctx)
     ctx.record(
         "agentic-input",
@@ -219,6 +231,7 @@ def execute(
         workspace=command["cwd"],
         log=str(log),
         env=config["agent"]["env"],
+        temporary_directory=str(temporary),
         outer_scopes=os.environ.get("CORSI_EXECUTION_SCOPES"),
     )
     if config["sandbox"]["profile"] == "container":
@@ -234,20 +247,24 @@ def execute(
             timeout=config["timeout"],
             session_service=service,
         )
+    native_session_id = session_id
     if config["agent"]["backend"] == "workswarm":
-        from corsi.adapters.workers.agentic.native_usage import session_usage
+        from corsi.adapters.workers.agentic.native_usage import observed_session, session_usage
+
+        native_session_id = observed_session(log, session_id)
+        ctx.record("native-session-identity", dict(requested=session_id, actual=native_session_id))
 
         home = Path.home()
         if os.name == "posix":
             import pwd
 
             home = pwd.getpwuid(state.stat().st_uid).pw_dir
-        ctx.record("native-usage", session_usage(session_id, home, ctx.call_id))
+        ctx.record("native-usage", session_usage(native_session_id, home, ctx.call_id))
     secret_values = secrets_from()
     records = []
     locations = [(state, "state/")]
-    if config["agent"]["backend"] == "workswarm":
-        locations.append((Path.home() / ".jiuwenswarm/agent/sessions" / session_id, "workswarm-session/"))
+    # Native histories remain in the backend's session directory for explicit
+    # host-side inspection. Never load whole histories into each active worker.
     for location, prefix in locations:
         for path in sorted(location.rglob("*")):
             if path.is_symlink() or any(p.is_symlink() for p in path.parents if p != location.parent):
@@ -270,14 +287,28 @@ def execute(
     return result, log
 
 
-def delivery(config, workspace, log, result):
+def delivery(config, workspace, log, result, *, allow_incomplete=False):
     from corsi.kernel.execution.supervisor import decode
 
-    if result["status"] != "completed":
+    execution = result.get("execution", {})
+    stopped = (
+        execution.get("ended_at") is not None
+        and execution.get("returncode") is not None
+        and execution.get("termination_reason") in ("completed", "timeout", "failed")
+    )
+    recoverable = (
+        allow_incomplete
+        and stopped
+        and not result.get("fatal")
+        and not result.get("cancelled")
+        and result.get("reason") != "cancelled"
+    )
+    if result["status"] != "completed" and not recoverable:
         raise InvalidOperatorOutput("Agent delivery did not finish successfully")
-    code = decode(result["value"])["code"]
-    with log.open(encoding="utf-8", errors="replace") as stream:
-        delivered = agentic_cli.completion(config["agent"]["backend"], code, stream)
-    if not delivered:
-        raise InvalidOperatorOutput("Agent reported failed delivery")
+    if result["status"] == "completed":
+        code = decode(result["value"])["code"]
+        with log.open(encoding="utf-8", errors="replace") as stream:
+            delivered = agentic_cli.completion(config["agent"]["backend"], code, stream)
+        if not delivered and not recoverable:
+            raise InvalidOperatorOutput("Agent reported failed delivery")
     return scan(workspace, config["max_product_bytes"], _SHARED.get(str(workspace)))

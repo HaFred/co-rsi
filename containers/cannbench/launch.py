@@ -7,8 +7,40 @@ from pathlib import Path
 
 import yaml
 
+WORKER_MODEL_CONFIG = Path("/home/corsi-agent/.jiuwenswarm/config/config.yaml")
+
+
+def configure_worker_output(path: Path) -> None:
+    """Set CANN worker model parameters in its private runtime copy."""
+    if not path.is_file():
+        return
+    from dotenv import dotenv_values
+
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    values = dotenv_values(path.with_name(".env"))
+    for model in config["models"]["defaults"]:
+        client = model["model_client_config"]
+        # Worker launchers clear ambient environment. Resolve references from
+        # this private model profile, never from the platform's verifier env.
+        for field in ("api_key", "api_base", "model_name", "client_provider"):
+            value = client.get(field)
+            if isinstance(value, str) and value.startswith("${") and value.endswith("}"):
+                variable = value[2:-1]
+                if values.get(variable) is not None:
+                    client[field] = values[variable]
+        # WS reads generation options beside model_client_config, not inside it.
+        client.pop("model_config_obj", None)
+        model.setdefault("model_config_obj", {})["max_tokens"] = 65536
+        if client.get("model_name", "").casefold() == "glm-5.4":
+            client["stream_idle_timeout"] = 300
+            client["timeout"] = max(client.get("timeout", 360), 360)
+    # The entrypoint already assigned the worker ownership and mode 0600.
+    # Write in place to preserve both, and leave the mounted host config alone.
+    path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
 
 def main():
+    configure_worker_output(WORKER_MODEL_CONFIG)
     args = [sys.executable, "-m", "examples.cannbench.optimize_operator", *sys.argv[1:]]
     if os.environ.get("CORSI_EXPERIENCE_ENABLED", "0") == "1" and "--experience-config" not in args:
         config = yaml.safe_load(Path("/run/corsi-private/model-config/config.yaml").read_text())

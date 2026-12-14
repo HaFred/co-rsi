@@ -76,6 +76,17 @@ def _measure_with_leased_device(
         )
     from adapters.benchmarks.cannbench.feedback import build_status, compile_log_tail
 
+    pushed_reports = result.pop("remote_report_bundle", None)
+    if pushed_reports is not None:
+        import hashlib
+
+        raw = base64.b64decode(pushed_reports["data"], validate=True)
+        if pushed_reports.get("encoding") != "tar+gzip+base64" or hashlib.sha256(raw).hexdigest() != pushed_reports.get(
+            "sha256"
+        ):
+            raise AdapterError("Remote report bundle identity mismatch", fatal=True)
+        unpack(raw, reports)
+
     result["device_assignment"] = assignment
 
     compilation_failed = build_status(result.get("stdout", "") + "\n" + result.get("stderr", "")) == "failed"
@@ -91,7 +102,7 @@ def _measure_with_leased_device(
         )
     if result["timed_out"]:
         raise AdapterError("Official evaluation timed out", retryable=False, facts=failure_facts(None, task, result))
-    if is_ssh:
+    if is_ssh and pushed_reports is None:
         try:
             download(config, reports, values, _remaining())
         except AdapterError as exc:
@@ -601,6 +612,11 @@ def dispatch_detached(
 
 def dispatch_remote(benchmark, workspace, config, values, script, *, timeout):
     """Delegate remote CANNBench grading to self-contained detached SSH execution."""
+    if config.get("remote_execution") == "detached":
+        from adapters.targets.cannbench.detached import dispatch
+
+        return dispatch(benchmark, workspace, config, values, script, timeout=timeout)
+
     dispatch_ref = benchmark.write_evidence(
         f"cannbench/{workspace.name}-remote-dispatch.json",
         json.dumps(dict(attempt_id=values["nonce"], remote_reports=values.get("remote_reports"))).encode("utf-8"),
@@ -675,7 +691,11 @@ def download(config, reports, values, budget):
     remote = shlex.quote(values["remote_reports"])
     # Raw profiler trees contain host-specific, deeply nested paths that exceed
     # Windows MAX_PATH. Keep them on the verifier; fetch reports and logs only.
-    result = _ssh_binary(config, "tar --exclude=prof_data -czf - -C " + remote + " .", timeout=min(budget, 300))
+    result = _ssh_binary(
+        config,
+        "tar --exclude=prof_data --exclude='.corsi-task-*' -czf - -C " + remote + " .",
+        timeout=min(budget, 300),
+    )
     if result["timed_out"] or result["code"] != 0:
         raise AdapterError(f"Remote report download failed (exit {result['code']})", retryable=True)
     try:

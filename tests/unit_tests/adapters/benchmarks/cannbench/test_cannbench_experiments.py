@@ -100,7 +100,7 @@ def run(device):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Platform uses POSIX")
-def test_microprobe_preserves_parent_and_budget(tmp_path, monkeypatch):
+def test_microprobe_preserves_parent_and_reuses_without_call_quota(tmp_path, monkeypatch):
     from adapters.benchmarks.cannbench.benchmark import CannBench
     from adapters.benchmarks.cannbench.tools import measure_kernel_experiment
     from corsi.contracts.benchmark_tools import ToolContext
@@ -179,8 +179,9 @@ def test_microprobe_preserves_parent_and_budget(tmp_path, monkeypatch):
     second = measure_kernel_experiment("inline_probe", files, context=context)
     assert first["metrics"][0]["median"] == 4 and second == first and len(measured) == 1
     assert not measure_kernel_experiment("../../private", files, context=context)["available"]
-    denied = measure_kernel_experiment("copy_probe", files, context=context)
-    assert denied["reason"] == "probe_call_budget_exhausted"
+    repeated = measure_kernel_experiment("copy_probe", files, context=context)
+    assert repeated == first and len(measured) == 1
+    assert config["profiling"]["max_calls"] is None
     assert (workspace / "project/source.cpp").read_bytes() == original["project/source.cpp"]
     assert len([r for k, r in records if k.startswith("profiling-experiment-source-")]) == 1
     assert len([r for k, r in records if k.startswith("profiling-probe-")]) == 4

@@ -13,6 +13,25 @@ from tests.support.cannbench_probe import check_delivery, probe_session_fixture
 __all__ = ["probe_session_fixture"]
 
 
+def test_platform_finalization_keeps_notes_out_of_source_version_identity():
+    from adapters.benchmarks.cannbench.operator_probe import OperatorProbeService
+
+    service = object.__new__(OperatorProbeService)
+    service.original = {"project/main.py": b"correct", "delivery.json": b"original metadata"}
+    records = {}
+    service.ctx = SimpleNamespace(record=lambda k, v: records.update({k: v}))
+    files = dict(
+        service.original,
+        **{
+            "delivery.json": b"Agent success claim",
+            "project/DELIVERY.md": b"Notes without implementation",
+            "project/__pycache__/main.pyc": b"cache",
+        },
+    )
+    assert service.finalize_delivery(files) == service.original
+    assert "Notes without implementation" in records["optional-delivery-notes"]["files"]["project/DELIVERY.md"]
+
+
 def ablate(service, monkeypatch):
     monkeypatch.setattr(
         "adapters.benchmarks.cannbench.measurements.paired_comparison.measure_pair",

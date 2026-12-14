@@ -9,7 +9,16 @@ def measurement_sources():
 
     measurements = Path(__file__).parent
     root = measurements.parent
-    platform = ("benchmark", "client", "device_selection", "feedback", "tools")
+    platform = (
+        "benchmark",
+        "client",
+        "device_selection",
+        "feedback",
+        "tools",
+        "operator_probe",
+        "operator_probe_client",
+        "analysis_probe",
+    )
     sources = [root / f"{name}.py" for name in platform]
     sources.extend(sorted(measurements.glob("*.py")))
     sources.extend(
@@ -20,5 +29,10 @@ def measurement_sources():
     )
     sources.extend((Path(project_bundle.__file__), Path(workspace.__file__)))
     execution = root.parent.parent / "targets" / "cannbench"
-    sources.extend(execution / f"{name}.py" for name in ("execution", "client", "product", "cannforge"))
+    sources.extend(execution / f"{name}.py" for name in ("execution", "client", "remote_job", "product", "cannforge"))
+    sources.append(execution / "detached.py")
+    sources.append(root.parent.parent / "shared" / "remote_task.py")
+    from corsi.adapters.shared import receipt_inbox
+
+    sources.append(Path(receipt_inbox.__file__))
     return tuple(sources)

@@ -29,7 +29,10 @@ class FullOrRandomSampler(RolloutOperator):
         ids = tuple(task.task_id for task in train_tasks)
         if not ids:
             raise OperatorConfigurationError("Train set is empty")
-        if self.sample_size is None or self.sample_size >= len(ids):
-            return RolloutPlan(ids)
-        chosen = set(random.Random(ctx.config["seed"]).sample(range(len(ids)), self.sample_size))
-        return RolloutPlan(tuple(task for index, task in enumerate(ids) if index in chosen))
+        if self.sample_size is not None and self.sample_size < len(ids):
+            chosen = set(random.Random(ctx.config["seed"]).sample(range(len(ids)), self.sample_size))
+            ids = tuple(task for index, task in enumerate(ids) if index in chosen)
+        for cached in reversed(cached_results):
+            if cached.snapshot_id == parent.snapshot_id and set(cached.task_ids) == set(ids):
+                return RolloutPlan(ids, cached.result_id)
+        return RolloutPlan(ids)

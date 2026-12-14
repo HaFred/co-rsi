@@ -59,7 +59,7 @@ class CannBenchExecution:
     def grade_official_project(self, task, data, project, *, timeout):
         """Grade a frozen project with the official suite and this Benchmark's policy."""
         if self.config["variant"] == "fixed-operator":
-            return self._with_training_profile(task, data, project, timeout=timeout)
+            return self._shared_public_measurement(task, data, project, timeout=timeout)
         return self._official(task, data, project, timeout=timeout)
 
     def validate_official_project(self, task, data, project, *, timeout):
@@ -128,13 +128,47 @@ class CannBenchExecution:
 
         return measure(self, project_bundle, request, timeout=timeout)
 
-    def _with_training_profile(self, task, data, project, *, timeout):
+    def _shared_public_measurement(self, task, data, project, *, timeout):
+        from filelock import FileLock
+
+        from adapters.benchmarks.cannbench.measurements.feedback_cache import cache_path, reuse, store
+
+        cached = cache_path(self, task, data)
+        if task.split != "train":
+            result = self._with_training_profile(task, data, project, timeout=timeout)
+            store(cached, result)
+            return result
+        started = time.monotonic()
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(str(cached) + ".train.lock", timeout=timeout):
+            remaining = timeout - (time.monotonic() - started)
+            if remaining <= 0:
+                raise TimeoutError("Train feedback deadline exhausted waiting for shared source")
+            result = reuse(self, cached, project)
+            if result is None:
+                result = self._with_training_profile(task, data, project, timeout=remaining)
+                store(cached, result)
+            elif (
+                self.config["profiling"]["enabled"]
+                and self.config["profiling"]["automatic"]
+                and "measurements" not in result.get("public_feedback", {}).get("profiler", {})
+            ):
+                # A missing diagnostic does not invalidate a complete score.
+                result = self._with_training_profile(task, data, project, timeout=remaining, measured=result)
+                store(cached, result)
+            from adapters.benchmarks.cannbench.measurements.collection import export_collection
+
+            result = copy.deepcopy(result)
+            export_collection(self, cached, result, data, None)
+            return result
+
+    def _with_training_profile(self, task, data, project, *, timeout, measured=None):
         from adapters.benchmarks.cannbench.measurements.profile_summary import (
             select_representatives,
         )
 
         started = time.monotonic()
-        result = self._official(task, data, project, timeout=timeout)
+        result = measured if measured is not None else self._official(task, data, project, timeout=timeout)
         limits = self.config["profiling"]
         feedback = result.get("public_feedback", {})
         profiling = self

@@ -16,6 +16,13 @@ if [ "${1:-}" = "--corsi-collect-project" ]; then
 fi
 if [ "${1:-}" = "--corsi-stage-tools" ]; then
     shift
-    exec /opt/rsi-agents/bin/python /opt/corsi/src/corsi/adapters/workers/agentic/workswarm_tools.py "$@"
+    agent_python=/opt/rsi-agents/bin/python
+    if [ -x /opt/corsi-backends/jiuwenswarm/venv/bin/python ]; then
+        agent_python=/opt/corsi-backends/jiuwenswarm/venv/bin/python
+    fi
+    exec "$agent_python" /opt/corsi/src/corsi/adapters/workers/agentic/workswarm_tools.py "$@" --trusted-dir /opt/cannbot
 fi
-exec /opt/rsi-agents/bin/jiuwenswarm-process "$@"
+if [ -x /usr/local/bin/jiuwenswarm-process ]; then
+    exec /usr/local/bin/jiuwenswarm-process "$@" --trusted-dir /opt/cannbot
+fi
+exec /opt/rsi-agents/bin/jiuwenswarm-process "$@" --trusted-dir /opt/cannbot

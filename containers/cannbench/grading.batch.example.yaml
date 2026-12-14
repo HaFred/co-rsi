@@ -1,0 +1,31 @@
+# Prepare eval.cwd with prepare_evaluation_profile.py on the verifier first.
+# Batch size is a maximum per child, not card concurrency: 20 / 5 = 4 groups.
+# Keep processes-per-card=1 to execute groups serially on the assigned card.
+dataset_root: /path/to/cann-bench
+operators: [level3/transpose]
+val: 1
+mode: official
+eval:
+  kind: ssh
+  ssh_host: verifier.example.invalid
+  ssh_user: verifier-user
+  password_env: CORSI_CANNBENCH_PASSWORD
+  cwd: /home/verifier/cannbench_ws/evaluator-profile
+  remote_workdir: /home/verifier/cannbench_ws/corsi-grading/{run_id}/{nonce}
+  command: >-
+    source /usr/local/Ascend/ascend-toolkit/set_env.sh
+    && source /home/verifier/cannbench_ws/pypto-venv/bin/activate
+    && mkdir -p /home/verifier/cannbench_ws/tmp
+    && export TMPDIR=/home/verifier/cannbench_ws/tmp
+    && export PYTHONPATH={project}:{cann_bench}/src:${PYTHONPATH:-}
+    && export TILE_FWK_DEVICE_ID={device}
+    && bash scripts/run_evaluation.sh --source-dir {project}
+    --task-dir {task_dir} --operator {operator} --device-id {device}
+    --reports-dir {reports} --max-cases-per-task-unit 5
+    --processes-per-card 1 --warmup 3 --repeat 3
+  device: "0"
+  timeout: 3600
+  device_selection:
+    policy: least_busy
+    devices: auto
+    query_timeout: 15

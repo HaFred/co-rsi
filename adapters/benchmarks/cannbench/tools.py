@@ -8,20 +8,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from adapters.benchmarks.cannbench.measurements.branch_source import delivery_source_digest
 from adapters.benchmarks.cannbench.measurements.profiling import public_case_ids, validate_request
 from corsi.adapters.shared.project_bundle import pack
 from corsi.adapters.workers.agentic.workspace import scan_live
 from corsi.contracts.benchmark import AdapterError
 from corsi.contracts.benchmark_tools import ToolResult, ToolSpec
-
-
-def delivery_source_digest(files):
-    project = {
-        path: hashlib.sha256(data).hexdigest()
-        for path, data in files.items()
-        if path.startswith("project/") and path != "project/DELIVERY.md"
-    }
-    return hashlib.sha256(json.dumps(project, sort_keys=True).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -158,7 +150,7 @@ def _measure(kind, request, *, context):
         return seconds
 
     try:
-        if state.charged >= limits["max_calls"]:
+        if limits["max_calls"] is not None and state.charged >= limits["max_calls"]:
             raise _Budget("probe_call_budget_exhausted")
         remaining()
         admitted = True
@@ -246,7 +238,7 @@ def _measure_project(state, files, kind, request, remaining):
         project = Path(temporary)
         for path, data in files.items():
             if path.startswith("project/"):
-                target = project / path[len("project/"):]
+                target = project / path.removeprefix("project/")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
         bundle = pack(project)

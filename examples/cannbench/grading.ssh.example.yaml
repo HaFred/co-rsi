@@ -6,17 +6,21 @@ val: 1
 mode: official
 eval:
   kind: ssh
+  remote_execution: detached
+  receipt_poll_interval: 5
   ssh_host: verifier.example.invalid
   ssh_user: verifier-user
   password_env: CORSI_CANNBENCH_PASSWORD
-  cwd: /srv/cannbench/cann-bench
-  remote_workdir: /srv/cannbench/corsi-grading/{run_id}/{nonce}
+  cwd: /home/verifier/cannbench_ws/cann-bench
+  remote_workdir: /home/verifier/cannbench_ws/corsi-grading/{run_id}/{nonce}
   command: >-
     source /usr/local/Ascend/ascend-toolkit/set_env.sh
-    && source /srv/cannbench/venv/bin/activate
+    && source /home/verifier/cannbench_ws/venv/bin/activate
+    && mkdir -p /home/verifier/cannbench_ws/tmp
+    && export TMPDIR=/home/verifier/cannbench_ws/tmp
     && export PYTHONPATH={project}:{cann_bench}/src:${PYTHONPATH:-}
     && timeout --kill-after=30s 1700s
-    flock -w 30 /srv/cannbench/corsi-grading/evaluation.lock
+    flock -w 30 /home/verifier/cannbench_ws/corsi-grading/evaluation.lock
     bash scripts/run_evaluation.sh --source-dir {project}
     --task-dir {task_dir} --operator {operator}
     --device-id {device} --reports-dir {reports}

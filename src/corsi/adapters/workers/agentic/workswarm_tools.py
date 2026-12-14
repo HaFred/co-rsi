@@ -27,14 +27,17 @@ def main():
     parser.add_argument("--timeout", type=float)
     args = parser.parse_args()
     tools = discover(args.endpoint)
-    request_id = uuid.uuid4().hex
+    request_id = args.session or uuid.uuid4().hex
     envelope = dict(schema_version="0.1", request_id=request_id)
     frame = dict(
         envelope,
         type="run",
         input=Path(args.prompt_file).read_text(encoding="utf-8"),
         host_tools=tools,
-        session_id=args.session,
+        # Native machine mode interprets a supplied session_id as RESUME ONLY.
+        # A new platform call creates a fresh native session and records its ID
+        # from the correlated result stream instead of inventing an existing ID.
+        session_id=None,
         mode="agent.code.normal" if args.mode == "code" else args.mode,
         model=args.model,
         timeout_seconds=min(args.timeout or args.stage_timeout, args.stage_timeout),

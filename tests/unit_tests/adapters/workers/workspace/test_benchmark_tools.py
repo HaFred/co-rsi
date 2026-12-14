@@ -170,3 +170,87 @@ def test_workswarm_resolves_native_cli_from_its_installed_environment(tmp_path, 
     assert request["argv"][0] == str(interpreter)
     assert request["argv"][1].endswith("/workswarm_tools.py")
     assert request["argv"][2:4] == [str(tmp_path / "socket"), "1200"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Container shell dispatch uses Linux paths")
+def test_container_dispatch_discovers_and_calls_platform_checkpoint_in_native_environment(tmp_path):
+    from corsi.adapters.workers.agentic.attempts import AttemptJournal
+    from tests.support.paths import PROJECT
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "source.py").write_bytes(b"new source")
+    records = {}
+    candidate = SimpleNamespace(access=lambda p: "editable")
+    journal = AttemptJournal(
+        candidate, {"source.py": b"old source"}, tmp_path / "checkpoints", records.__setitem__, "smoke"
+    )
+    context = ToolContext(
+        "smoke",
+        workspace,
+        time.monotonic() + 20,
+        records.__setitem__,
+        candidate,
+        {},
+        tmp_path,
+        10000,
+        dict(attempt_journal=journal),
+    )
+    bound = ToolSession({}, [], context)
+    sdk = tmp_path / "sdk"
+    package = sdk / "jiuwenswarm/channels/process_cli"
+    package.mkdir(parents=True)
+    for path in [sdk / "jiuwenswarm", sdk / "jiuwenswarm/channels", package]:
+        (path / "__init__.py").touch()
+    (package / "main.py").write_text("""import sys,json
+frame=json.loads(sys.stdin.readline())
+assert frame.get('session_id') is None, 'A fresh native run must not resume a fabricated session'
+assert any(t['name']=='platform_checkpoint' for t in frame['host_tools'])
+event=dict(session_id=frame['session_id'],event_type='host_tool.requested',
+ payload=dict(name='platform_checkpoint',arguments=dict(purpose='native shim smoke'),call_id='check'))
+print(json.dumps(event),flush=True)
+response=json.loads(sys.stdin.readline())
+assert response['result']['source_id'] and not response['result']['submitted']
+print(json.dumps(dict(event_type='run.completed',python=sys.executable)),flush=True)
+""")
+    prompt = tmp_path / "TASK.md"
+    prompt.write_text("fixture")
+    script = (
+        (PROJECT / "containers/cannbench/agent_dispatch.sh")
+        .read_text()
+        .replace(
+            "/opt/corsi/src/corsi/adapters/workers/agentic/workswarm_tools.py",
+            str(PROJECT / "src/corsi/adapters/workers/agentic/workswarm_tools.py"),
+        )
+    )
+    # Exercise the image's interpreter selection with a local SDK interpreter.
+    native_python = sdk / "bin/python"
+    native_python.parent.mkdir()
+    native_python.symlink_to(sys.executable)
+    script = script.replace("/opt/corsi-backends/jiuwenswarm/venv/bin/python", '"' + str(native_python) + '"')
+    dispatch = tmp_path / "dispatch.sh"
+    dispatch.write_text(script)
+    with serve(bound, require_listing=True) as endpoint:
+        result = subprocess.run(
+            [
+                "/bin/sh",
+                str(dispatch),
+                "--corsi-stage-tools",
+                str(endpoint),
+                "10",
+                "--_prompt-file",
+                str(prompt),
+                "--session",
+                "fixture",
+                "--cwd",
+                str(tmp_path),
+                "--project-dir",
+                str(workspace),
+            ],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, PYTHONPATH=str(sdk)),
+            timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+    assert journal.entries[0]["purpose"] == "native shim smoke"

@@ -1,3 +1,18 @@
+# Public task resources are fetched once at build time, pinned independently of
+# platform code; Agent sessions never install or update the shared repositories.
+FROM rsi-cannbench:clean@sha256:84c9a40c6083acbccaccbe0a0775a8a5b6ff71a1679bb143eabba77971217d00 AS cannbot-resources
+COPY containers/cannbench/cannbot.lock.json /tmp/cannbot.lock.json
+COPY containers/cannbench/prepare_cannbot.py /tmp/prepare_cannbot.py
+RUN /opt/rsi-agents/bin/python /tmp/prepare_cannbot.py \
+    --lock /tmp/cannbot.lock.json --destination /opt/cannbot
+COPY containers/cannbench/stage_cannbot_skills.py /tmp/stage_cannbot_skills.py
+RUN chmod u+w /opt/cannbot \
+    && /opt/rsi-agents/bin/python /tmp/stage_cannbot_skills.py \
+    && chmod 555 /opt/cannbot
+COPY containers/cannbench/pack_cannbot_index.py /tmp/pack_cannbot_index.py
+RUN /opt/rsi-agents/bin/python /tmp/pack_cannbot_index.py
+
+
 # Build context: the repository root. Credentials and host code are never baked into this image.
 FROM rsi-cannbench:clean@sha256:84c9a40c6083acbccaccbe0a0775a8a5b6ff71a1679bb143eabba77971217d00
 RUN /opt/rsi-agents/bin/pip install 'paramiko==4.0.0' 'invoke==3.0.3' 'pynacl==1.6.2' \
@@ -7,6 +22,7 @@ RUN groupadd -g 10001 corsi-agent && \
     mkdir -p /opt/private-bench /opt/corsi /work /root/.ssh /run/corsi-private && \
     install -d -o 10001 -g 10001 -m 700 /home/corsi-agent/.jiuwenswarm /home/corsi-agent/.jiuwenswarm/config && \
     chmod 700 /opt/private-bench /root/.ssh /run/corsi-private
+COPY --from=cannbot-resources /opt/cannbot /opt/cannbot
 COPY LICENSE Third_Party_Open_Source_Software_Notice.txt /opt/corsi/
 COPY src /opt/corsi/src
 COPY library /opt/corsi/library

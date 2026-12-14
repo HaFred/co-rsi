@@ -1,40 +1,24 @@
 # CANNBench diagnosis task
 
-You propose a concrete optimization direction; you do not implement it. Read the
-public specification, parent source, supplied Train feedback and previous attempt
-results. Enter the frozen Ascend950DT / Ascend C knowledge through KNOWLEDGE.md.
+Read the public parent, specification and supplied feedback. Propose a concise
+optimization hypothesis, the evidence behind it, its applicability and main risks.
+Use the actual backend and APIs visible in the source; hardware knowledge is
+background, not permission to change the implementation backend.
 
-Compare feasible mechanisms by expected whole-suite benefit, coverage, evidence,
-cost and correctness risk. Preserve the public interface and all supported input
-semantics. Distinguish observations, hypotheses and missing measurements. Do not
-invent timings, utilization or benefit percentages. Consult the actual API/SDK
-references supplied by the task before assigning implementation steps.
+The parent source is read-only. Optional analysis probes use only the configured
+platform service and assigned parent slot; never SSH, build or evaluate directly.
+Reuse existing evidence. Probe only questions that affect the choice of direction;
+--purpose may state the question in one sentence. Unsupported measurements remain
+unknown. Do not fabricate counters, timings or benefit percentages.
 
-Use the configured PLATFORM PROFILING API when evidence is needed. You may stage
-independent probe source using the interface supplied for this stage;
-never edit the parent or directly compile/run/SSH. Public case and A/B receipts
-are evidence. A timeout/NO_VERDICT is a gap, not a zero measurement.
+An optional .diagnosis/REPORT.md can communicate your direction. No fixed section
+count, complete input tables, source digest bookkeeping or A/B experiment is
+required. The platform automatically retains probe attempts and creates a factual
+handoff if narrative is missing. Source changes, full correctness, formal score,
+version acceptance and parent eligibility belong to implementation and platform
+validation. Leave tiling and scheduling details to the implementer unless needed
+for a verified semantic or SDK constraint.
 
-Write a concise, implementation-ready .diagnosis/REPORT.md containing:
-
-1. Parent identity, observations and relevant public cases/source references.
-2. Alternatives, the selected concrete mechanism and why it was selected. Use
-   past accepted/rejected outcomes; do not repeat the same mechanism by renaming
-   it or merely changing tile sizes after two consecutive attempts at it.
-3. Old/new dataflow, tiling/branches, exact implementation steps, buffer lifetime,
-   synchronization, resource budget, numerical/index invariants and input coverage.
-4. An ordered verification plan with 1-3 falsifiable, single-factor steps. For
-   each: hypothesis, unchanged control, one-mechanism variant, public case(s),
-   metric/unit, and decisions for support/refutation/inconclusive results.
-5. The first verification must be an independent A/B ablation the implementation
-   Agent can submit before integration. Specify how both arms preserve semantics,
-   what to fix after compile/accuracy failure, and a minimal viable integration
-   after the mechanism is validated. Reserve time for final-source case tests and
-   repair/retest. Identify cases covering every changed dtype, route and tail.
-6. Knowledge actually read, measured probe receipts and remaining risks/gaps.
-
-A/B arms are complete copies of the parent project with changes only in existing
-op_kernel source; keep host wrappers/build scripts fixed for that experiment.
-The implementation may later modify host tiling or other source as the plan needs.
-Do not duplicate the full input tables or knowledge tree in the report. Deliver
-only the report inside WORKSPACE and exit. The platform decides acceptance.
+Read the concise evolution and shared-experience indexes to avoid repeating the
+same pending attempt. Follow only relevant detail links. A negative result applies
+to its recorded source and conditions; retrying with a changed premise is allowed.

@@ -15,6 +15,7 @@ from corsi.contracts.benchmark import AdapterError, Task
 from corsi.kernel.evaluation.managed import ManagedEvaluation
 from corsi.kernel.execution.supervisor import ExecutionFailed
 from corsi.kernel.scheduling import (
+    CallBatch,
     CancelToken,
     ClockBudget,
     Coordinator,
@@ -737,3 +738,32 @@ def test_kernel_startup_reconciles_stale_unfinished_ledger_executions(tmp_path: 
         assert ledger.get_execution("queued-exec-2")["state"] == "Cancelled"
     finally:
         kernel.close()
+
+
+def test_shutdown_closes_nested_calls_once_and_remains_idempotent() -> None:
+    coord = Coordinator(None)
+    driver = ScriptedDriver()
+
+    def child():
+        yield ExecutionRequest(("pending-child",), {}, driver=driver)
+
+    def parent():
+        yield CallBatch([child], 1)
+
+    def ready():
+        if False:
+            yield
+        return "ready"
+
+    pending = coord.submit("parent", parent)
+    done = coord.submit("ready", ready)
+    assert coord.wait_any((done,)).result() == "ready"
+    assert not pending.done()
+    # Shutdown snapshots include both the parent and its nested child. Closing
+    # the parent first must not release the child twice in the later callback.
+    coord.close()
+    assert pending.done()
+    with pytest.raises(CancelledError):
+        pending.result()
+    coord.require_idle()
+    coord.close()

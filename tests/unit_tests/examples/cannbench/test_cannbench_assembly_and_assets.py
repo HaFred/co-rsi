@@ -47,22 +47,21 @@ def test_cann_profile_assembly_and_legacy_compatibility(tmp_path, monkeypatch, f
         assert stages["select"]["config"]["count"] == 4
         assert stages["diagnose"]["name"] == "JointArtifactAgentDiagnoser"
         assert stages["diagnose"]["config"]["benchmark_tools"] == []
-        assert stages["optimize"]["config"]["benchmark_tools"] == [
-            "profile",
-            "compare_sources",
-            "validate_public",
-        ]
-        assert stages["filter"]["config"]["parameters"] == {"validation": "public"}
+        assert stages["optimize"]["config"]["benchmark_tools"] == []
+        assert stages["filter"]["config"]["parameters"] == {}
+        assert stages["diagnose"]["config"]["delivery_policy"] == "strict"
         assert stages["gate"]["config"]["function"]["name"] == "admit_exploration"
         assert config["loop"]["scheduling"]["quotas"]["compute"]["slots"] == 4
         assert config["loop"]["scheduling"]["quotas"]["search"]["frontier"] == 4
         assert config["evaluation"]["benchmark"]["config"]["eval"]["device_selection"]["policy"] == "least_busy"
-        assert "ALL public cases" in (seed / "context/IMPLEMENT.md").read_text()
+        assert "platform" in (seed / "context/IMPLEMENT.md").read_text()
     else:
         assert stages["select"]["name"] == "GreedyBest"
-        assert stages["optimize"]["config"]["benchmark_tools"] == ["profile", "compare_sources"]
-        assert stages["filter"]["config"]["parameters"] == {"validation": "ablation"}
+        assert stages["optimize"]["config"]["benchmark_tools"] == []
+        assert stages["filter"]["config"]["parameters"] == {}
         assert stages["gate"]["config"]["function"]["name"] == "admit"
+    assert stages["optimize"]["config"]["delivery_policy"] == "platform"
+    assert not stages["optimize"]["config"]["session_service"]["config"]["require_delivery_validation"]
 
 
 def test_cann_parallel_agent_selector_remains_explicitly_available(tmp_path, monkeypatch):

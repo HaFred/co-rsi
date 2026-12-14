@@ -185,6 +185,35 @@ def test_opp_installations_use_independent_vendor_directories(tmp_path):
     assert (sdk / "vendors/original").read_text() == "unchanged"
 
 
+def test_isolated_venv_inherits_dependencies_expanded_by_parent_pth(tmp_path):
+    from adapters.benchmarks.cannbench.device_selection import _VENV_SETUP
+
+    parent = tmp_path / "parent/site-packages"
+    shared = tmp_path / "shared/site-packages"
+    parent.mkdir(parents=True)
+    shared.mkdir(parents=True)
+    (shared / "corsi_inherited_dependency.py").write_text("VALUE = 'parent-pth-dependency'\n")
+    (parent / "dependency.pth").write_text(str(shared) + "\n")
+    child = tmp_path / "child"
+    child_site = child / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+    child_site.mkdir(parents=True)
+    bootstrap = (
+        f"import site,sys; site.addsitedir(sys.argv[1]); sys.argv=[sys.argv[0],sys.argv[2]]; exec({_VENV_SETUP!r})"
+    )
+    subprocess.run([sys.executable, "-c", bootstrap, str(parent), str(child)], check=True, capture_output=True)
+    check = (
+        "import site,sys; site.addsitedir(sys.argv[1]); "
+        "import corsi_inherited_dependency; print(corsi_inherited_dependency.VALUE)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-S", "-c", check, str(child_site)],
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "parent-pth-dependency"
+
+
 def test_default_lease_manager_shares_host_db_path_across_runs(tmp_path, monkeypatch):
     monkeypatch.delenv("CORSI_LEASE_DB_PATH", raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))

@@ -755,6 +755,43 @@
         "tests/unit_tests/scripts/test_verify_cassettes.py",
         "tests/unit_tests/test_replay_engine.py"
       ]
+    },
+    "platform-attempt-records": {
+      "sources": [
+        "src/corsi/adapters/workers/agentic/attempts.py",
+        "src/corsi/orchestration/workspaces.py",
+        "examples/cannbench/config/operators.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/adapters/workers/test_attempt_journal.py",
+        "tests/unit_tests/library/common/operators/optimize/test_agentic_mutator.py",
+        "tests/unit_tests/examples/cannbench/test_recipe.py"
+      ]
+    },
+    "remote-task-receipts": {
+      "sources": [
+        "src/corsi/adapters/shared/receipt_inbox.py",
+        "adapters/shared/remote_task.py",
+        "adapters/targets/cannbench/detached.py"
+      ],
+      "tests": [
+        "tests/unit_tests/adapters/workers/test_receipt_inbox.py",
+        "tests/unit_tests/adapters/benchmarks/cannbench/test_remote_job.py",
+        "tests/unit_tests/adapters/benchmarks/cannbench/test_cannbot_runtime.py",
+        "tests/unit_tests/adapters/benchmarks/cannbench/test_operator_probe.py"
+      ]
+    },
+    "native-stage-tool-dispatch": {
+      "sources": [
+        "containers/cannbench/agent_dispatch.sh",
+        "src/corsi/adapters/workers/agentic/workswarm_tools.py",
+        "src/corsi/adapters/workers/agentic/native_usage.py"
+      ],
+      "tests": [
+        "tests/unit_tests/adapters/workers/workspace/test_benchmark_tools.py",
+        "tests/unit_tests/library/common/operators/optimize/test_agentic_mutator.py",
+        "tests/unit_tests/adapters/workers/test_native_session_identity.py"
+      ]
     }
   }
 }

@@ -5,6 +5,7 @@ BUILTINS = {
     "composite": "library.common.orchestrators.composite",
     "evaluation": "library.common.orchestrators.evaluation",
     "default": "library.common.orchestrators.default",
+    "pipeline": "library.common.orchestrators.pipeline",
     "tree_exploration": "library.common.orchestrators.tree_exploration",
     "artifact_group": "library.common.orchestrators.artifact_group",
     "multi_candidate": "library.common.orchestrators.multi_candidate",

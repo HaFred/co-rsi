@@ -21,6 +21,27 @@ _OUTPUT_DIRS = {"build", "dist", "__pycache__", ".git", ".rsi", "prof_data", "re
 _OUTPUT_SUFFIXES = {".so", ".o", ".a", ".whl", ".run", ".pyc", ".log"}
 
 
+def cannbot_stage_objective(stage, objective, *, stages_root=Path('/opt/cannbot/stages')):
+    """Load the official role, rather than relying on a later voluntary file read.
+
+    Original resources remain read-only; the frozen Recipe stores the exact
+    instruction text used by this run. Offline assembly without CANNBot assets
+    retains the explicit resource-reading instruction for compatibility.
+    """
+    name = {'diagnose': 'ops-perf-analysis', 'optimize': 'ops-perf-implementation'}[stage]
+    skill = stages_root / name / 'SKILL.md'
+    first = 'First read context/CANNBOT.md and apply its platform mappings. '
+    if not stages_root.exists():
+        return first + f'Load {skill} in full. ' + objective
+    if not skill.is_file():
+        raise ValueError(f'CANNBot stage resource is missing: {skill}')
+    mapping = (_EXAMPLE_ROOT / 'task' / 'CANNBOT.md').read_text(encoding='utf-8')
+    return (f'OFFICIAL CANNBOT STAGE (full text; references resolve from {skill.parent}):\n'
+            + skill.read_text(encoding='utf-8') + '\nPLATFORM MAPPINGS:\n' + mapping
+            + '\nSTAGE TASK:\n' + objective)
+
+
+
 def prepare_seed(
     project, destination, *, dataset_root, operator, knowledge_dir=None, optimization_flow="default"
 ):
@@ -65,12 +86,15 @@ def prepare_seed(
         json.dumps(dict(status="initial-source", operator=operator)), encoding="utf-8"
     )
     task_root = _EXAMPLE_ROOT / "task"
-    for name in ("KNOWLEDGE.md", "task.json", "DIAGNOSIS.md", "IMPLEMENT.md"):
+    for name in ("KNOWLEDGE.md", "CANNBOT.md", "task.json", "DIAGNOSIS.md", "IMPLEMENT.md"):
         shutil.copy2(task_root / name, context / name)
+    manifest = Path("/opt/cannbot/manifest.json")
+    if manifest.is_file():
+        shutil.copy2(manifest, context / "cannbot-manifest.json")
     if optimization_flow == "tree_exploration":
         for name in ("DIAGNOSIS.md", "IMPLEMENT.md"):
             shutil.copy2(task_root / "parallel" / name, context / name)
-    elif optimization_flow != "default":
+    elif optimization_flow not in ("default", "pipeline"):
         raise ValueError("Unknown optimization flow")
     if knowledge_dir is not None:
         from examples.cannbench.knowledge.build_bundle import normalize_bundle
@@ -108,6 +132,12 @@ def build_recipe(
     optimization_flow="default",
     exploration_workers=4,
     evaluation_workers=4,
+    max_pending_candidates=2,
+    generation_workers=1,
+    max_deliveries=None,
+    execution=None,
+    advancement="independent",
+    replenish_after="delivery",
 ):
     """Bind generic artifact operators to task-owned instructions and verification functions."""
     from corsi.kernel.recipe import normalize_recipe
@@ -120,6 +150,12 @@ def build_recipe(
             "CANNBench uses the supervised agentic runtime; use execution=local in the "
             "runtime container"
         )
+    scheduled = (execution is not None or optimization_flow == "pipeline" or generation_workers != 1
+                 or max_deliveries is not None or max_pending_candidates is None)
+    if scheduled and optimization_flow not in ("default", "pipeline"):
+        raise ValueError("Independent execution requires the default workflow")
+    if max_deliveries is not None and max_attempts < max_deliveries:
+        raise ValueError("max_attempts must be at least max_deliveries; allow extra attempts for failures")
     knowledge = Path(seed_dir) / "context" / "knowledge"
     required = ("ROUTING.md", "skills/ascendc-perf-optimize/SKILL.md")
     if any(not (knowledge / name).is_file() for name in required):
@@ -131,7 +167,7 @@ def build_recipe(
     operators = yaml.safe_load(
         (_EXAMPLE_ROOT / "config" / "operators.yaml").read_text(encoding="utf-8")
     )
-    if optimization_flow not in ("default", "tree_exploration"):
+    if optimization_flow not in ("default", "tree_exploration", "pipeline"):
         raise ValueError("Unknown optimization flow")
     parallel = optimization_flow == "tree_exploration"
     if parallel:
@@ -147,15 +183,16 @@ def build_recipe(
             ),
         )
         operators["diagnose"]["config"]["benchmark_tools"] = []
+        operators["diagnose"]["config"]["session_service"] = dict(module="adapters.benchmarks.cannbench.analysis_probe", name="CANNAnalysisProbeSession", config={})
+        operators["diagnose"]["config"]["benchmark_measurement"] = True
         operators["diagnose"]["use"] = "artifact_joint_agent_diagnoser"
         operators["diagnose"]["config"]["objective"] = (
             "Read context/DIAGNOSIS.md; compare ALL selected parents and public feedback jointly, "
             "then deliver one structured direction and verification plan for every branch slot."
         )
-        operators["optimize"]["config"]["benchmark_tools"] = [
-            "profile", "compare_sources", "validate_public",
-        ]
-        operators["filter"]["config"]["parameters"] = {"validation": "public"}
+        operators["optimize"]["config"]["benchmark_tools"] = []
+        operators["optimize"]["config"]["session_service"] = dict(module="adapters.benchmarks.cannbench.operator_probe", name="CANNPublicValidationSession", config=dict(require_delivery_validation=True))
+        operators["filter"]["config"]["parameters"] = {}
         operators["gate"]["config"] = dict(
             function=dict(module="examples.cannbench.src.gate", name="admit_exploration")
         )
@@ -241,10 +278,24 @@ def build_recipe(
         ):
             binding["config"] = dict(operators[stage]["config"], **binding.get("config", {}))
         operators[stage] = binding
+    for stage, service in (("diagnose", "CANNAnalysisProbeSession"), ("optimize", "CANNPublicValidationSession")):
+        options = operators[stage].get("config", {})
+        if options.get("agent") is None:
+            continue
+        options["benchmark_tools"] = []
+        options["benchmark_measurement"] = True
+        options["delivery_policy"] = "strict" if parallel and stage == "diagnose" else "platform"
+        options["session_service"] = dict(
+            module="adapters.benchmarks.cannbench.analysis_probe" if stage == "diagnose" else "adapters.benchmarks.cannbench.operator_probe",
+            name=service, config=dict(require_delivery_validation=False, probe_timeout=600,
+                                      probe_total_timeout=diagnosis_timeout if stage == "diagnose" else agent_timeout))
+        options["objective"] = cannbot_stage_objective(stage, options["objective"])
+    operators["filter"]["config"]["parameters"] = {}
     evaluation = dict(evaluation)
     if parallel:
         evaluation.setdefault("device_selection", dict(policy="least_busy", devices="auto"))
-    profile = profiling or {}
+    profile = dict(profiling or {})
+    profile.setdefault("automatic", False)
     benchmark = dict(dataset_root=str(Path(dataset_root).resolve()), operator=operator,
                      mode="official", eval=evaluation, profiling=profile)
     config = dict(
@@ -272,7 +323,7 @@ def build_recipe(
             ],
         ),
         orchestrator=dict(
-            use=optimization_flow,
+            use="default" if optimization_flow == "pipeline" else optimization_flow,
             config=dict(
                 parents_per_round=exploration_workers,
                 optimization_workers=exploration_workers,
@@ -303,7 +354,20 @@ def build_recipe(
         config["loop"]["scheduling"] = dict(
             quotas=dict(search=dict(frontier=workers), compute=dict(slots=workers))
         )
-    return normalize_recipe(config, base_dir=Path(seed_dir))
+    elif scheduled:
+        config["execution"] = execution if execution is not None else dict(
+            parallelism=generation_workers, advancement=advancement, replenish_after=replenish_after,
+            limits=dict(evaluation_workers=evaluation_workers, pending_candidates=max_pending_candidates),
+            max_deliveries=max_deliveries,
+        )
+        capacity = config["execution"].get("parallelism", 1)
+        capacity += config["execution"].get("limits", {}).get("evaluation_workers", 1)
+        capacity += int(capacity > 2)
+        config["loop"]["scheduling"] = dict(
+            quotas=dict(search=dict(frontier=capacity), model=dict(worker_limit=capacity),
+                        compute=dict(slots=capacity))
+        )
+    return normalize_recipe(config, base_dir=Path(seed_dir), validation_timeout=120)
 
 
 def export_product(run_dir, snapshot_id, destination):
@@ -328,10 +392,18 @@ def main(argv=None):
     parser.add_argument("--grading-config", type=Path)
     parser.add_argument("--max-attempts", type=int, default=1)
     parser.add_argument(
-        "--optimization-flow", choices=("default", "tree_exploration"), default="default"
+        "--optimization-flow", choices=("default", "tree_exploration", "pipeline"), default="default"
     )
     parser.add_argument("--exploration-workers", type=int, default=4)
     parser.add_argument("--evaluation-workers", type=int, default=4)
+    parser.add_argument("--max-pending-candidates", type=int, default=2)
+    parser.add_argument("--parallelism", "--generation-workers", dest="generation_workers", type=int, default=1)
+    parser.add_argument("--advancement", choices=("barrier", "independent"), default="independent")
+    parser.add_argument("--replenish-after", choices=("delivery", "terminal"), default="delivery")
+    parser.add_argument("--execution-config", type=Path, help="Platform execution policy YAML, including workspace sharing")
+    parser.add_argument("--max-deliveries", type=int)
+    parser.add_argument("--unbounded-pending-candidates", action="store_true",
+                        help="Keep generation workers active while evaluations queue")
     parser.add_argument("--agent-timeout", type=float, default=2400)
     parser.add_argument("--model", default="")
     parser.add_argument("--image", default="rsi-cannbench:clean")
@@ -417,6 +489,12 @@ def main(argv=None):
             optimization_flow=args.optimization_flow,
             exploration_workers=args.exploration_workers,
             evaluation_workers=args.evaluation_workers,
+            max_pending_candidates=None if args.unbounded_pending_candidates else args.max_pending_candidates,
+            generation_workers=args.generation_workers,
+            max_deliveries=args.max_deliveries,
+            advancement=args.advancement,
+            replenish_after=args.replenish_after,
+            execution=yaml.safe_load(args.execution_config.read_text()) if args.execution_config else None,
             profiling=yaml.safe_load(args.profiling_config.read_text())
             if args.profiling_config
             else None,
@@ -438,6 +516,6 @@ def main(argv=None):
         (args.run_dir / "product-result.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-    return 0 if result.get("reason") == "attempt_limit" else 1
+    return 0 if result.get("reason") in ("attempt_limit", "delivery_limit") else 1
 if __name__ == "__main__":
     raise SystemExit(main())

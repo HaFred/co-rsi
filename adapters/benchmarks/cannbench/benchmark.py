@@ -491,6 +491,8 @@ def _eval_config(value):
             password_env="",
             device="",
             device_selection=None,
+            remote_execution="attached",
+            receipt_poll_interval=5,
             timeout=1800,
         ),
     )
@@ -516,6 +518,11 @@ def _eval_config(value):
         if not result["remote_workdir"].strip():
             result["remote_workdir"] = "/tmp/corsi-grading/{run_id}/{nonce}"
     number(result["timeout"], "eval.timeout")
+    if result["remote_execution"] not in ("attached", "detached"):
+        raise ConfigurationError("eval.remote_execution", "Expected attached or detached")
+    if result["remote_execution"] == "detached" and result["kind"] != "ssh":
+        raise ConfigurationError("eval.remote_execution", "Detached execution requires SSH transport")
+    number(result["receipt_poll_interval"], "eval.receipt_poll_interval", 0.1)
     from adapters.benchmarks.cannbench.device_selection import normalize
 
     selection = normalize(result.pop("device_selection"))
@@ -541,6 +548,8 @@ def _grading_identity(config):
     )
     if evaluation.get("device_selection"):
         identity["device_selection"] = evaluation["device_selection"]
+    if evaluation.get("remote_execution") == "detached":
+        identity["remote_execution"] = "detached-v1"
     return identity
 
 

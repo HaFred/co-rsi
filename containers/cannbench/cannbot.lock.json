@@ -1,0 +1,5 @@
+{
+  "cannbot": {"url": "https://gitcode.com/cann/cannbot.git", "commit": "c64f1fff6239108040eed70081be22425a91ad25"},
+  "skills": {"url": "https://gitcode.com/cann/cannbot-skills.git", "commit": "c8a146956b747a5e5a67745541aded7974bdd1df"},
+  "knowledge": {"url": "https://gitcode.com/cann/cannbot-knowledge.git", "commit": "dc14df752aafbe2e3462b8e14f7db262e2af9dc7"}
+}

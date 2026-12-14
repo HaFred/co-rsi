@@ -1,51 +1,36 @@
-# CANNBench implementation and public verification task
+# CANNBench implementation task
 
-Implement the diagnosis's selected direction, verification plan, dataflow,
-resource/synchronization budget and correctness invariants. Do not restart the
-diagnosis or substitute an unrelated mechanism. Read only references needed to
-resolve actual implementation/API questions. Preserve input/output semantics,
-dtypes/layouts, tail handling, indexing/ties/NaN and numerical tolerances.
+Focus on improving the assigned parent implementation using public feedback and the
+concise diagnosis. Preserve semantics, interfaces and the actual backend of the
+parent (for example PyPTO-Pro); consult relevant CANNBot/API references when needed.
+A diagnosis proposes a hypothesis, not a mandatory literal code recipe.
 
-Use the named platform tools `benchmark_compare_sources` and `benchmark_profile`.
-The platform executes submitted measurements with its verifier credentials and returns public results. Do
-not directly SSH, install dependencies, run private checkers or fabricate a PASS.
+Edit only the allowed source paths. Do not modify evaluation data, access the
+verification host, install dependencies or launch local/private evaluators. Optional
+build, correctness and timing probes use the configured platform service only.
+Use a short optional --purpose to state the question being tested. You may save a
+non-probe attempt with --checkpoint when this service offers it. Neither a purpose,
+a report, a coordination JSON note nor an A/B experiment is required for delivery.
 
-1. First submit the plan's independent A/B ablation. With
-   `benchmark_compare_sources`, supply A and B as mappings from project-relative
-   paths to replacement source text, and provide both mechanism descriptions.
-   Change only existing op_kernel source and keep
-   build scripts and host wrappers fixed.
-   Both arms must compile, pass correctness and have official public-suite scores
-   before verdict=PASS. Repair failed arms using the diagnostics and resubmit;
-   compile/accuracy failure does not consume a successful-call allowance, but time
-   still counts. Use the actual difference to choose the plan's concrete variant.
-2. Integrate the verified mechanism into project/**. Host tiling, workspace,
-   fusion or synchronization changes are allowed when required by the plan.
-   Keep build.sh, setup.py and cann_bench/__init__.py. Resolve C++ dispatch and
-   scratch/buffer sizes against actual active branches; do not invent SDK APIs.
-3. Measure a public case of the final current project using
-   `benchmark_profile`. Cover the changed dtypes, fast/slow routes and tails specified in the
-   plan. Require build_status=passed AND correctness_status=passed, and record
-   the returned delivery_source_sha256. An A/B receipt is not final validation;
-   build success alone is insufficient. Fix compilation, runtime or accuracy
-   failures and retest the affected cases while budget remains.
-   Inspect failure_log on runtime/accuracy failures: it includes the stage,
-   filtered exception/traceback or accuracy log, process status when supplied,
-   and truncation/availability flags. compile_log carries the build log tail.
-   Match logs to case_id and source digest; unavailable logs are not a PASS.
-4. After a passing receipt, changing any project file except DELIVERY.md requires
-   fresh validation. Keep a verified backup; if later edits fail, recover the
-   verified changed version rather than pretending the new source passed.
+The platform records source snapshots, probe parameters and machine results.
+Use relevant entries from the shared experience index; follow detail links only
+when useful. A previous timeout or failure is evidence about its exact source and
+regime, not a universal ban on a direction.
 
-Source delivery is enforced against private platform receipts for this session
-and the final source digest. You cannot deliver unverified source by writing a
-success claim in DELIVERY.md. If blocked by infrastructure or exhausted budget,
-record the obstruction; do not claim successful delivery. Keep binaries, build
-outputs and independent probe projects outside the delivered source tree.
+Keep one intended final implementation in the workspace. The platform freezes only
+one official submission per flow, performs full correctness and performance checks,
+and decides version retention and parent eligibility. Public-suite probes are
+optional debugging checks, not an admission requirement. Do not manually maintain
+source digests or repeat a suite just because documentation or bytecode changed.
+Do not discard a correctness-passing variant solely on a small timing estimate.
+If you revert a failed experiment, you may briefly explain why; the platform already
+keeps its source and observed results. Reports such as DELIVERY.md are optional.
+The platform archives optional delivery notes separately; notes alone do not make
+a new source version. An unchanged source uses its parent's validated score and
+is explicitly marked no_change, with no invented optimization gain.
 
-Write project/DELIVERY.md early and update it when source is complete: selected
-mechanism, changed files, knowledge used, A/B controls/results/choice, final case
-IDs and verified source digest, repair/retest history, risks and gaps. Distinguish
-passing public probes from pending independent full-suite validation/performance
-and Gate acceptance. Only deliver after compilation and final-source public-case
-correctness pass, then exit. The platform still independently evaluates and gates.
+When implementation is ready, exit. On a handled timeout or unsuccessful Agent
+exit, the platform confirms execution has stopped, prefers a retained fully
+validated checkpoint when available, otherwise considers the final source as
+unverified. It independently evaluates that selected source; it never treats an
+Agent success claim or a probe timeout as a correctness PASS.

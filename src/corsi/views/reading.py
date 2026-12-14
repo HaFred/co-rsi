@@ -35,6 +35,7 @@ STOP_REASONS = {
     "cancelled": "已取消",
     "deadline": "运行期限已到",
     "attempt_limit": "候选次数已用完",
+    "delivery_limit": "目标交付数已完成，评测已收尾",
     "evaluation_only": "独立评测结束",
     "epoch_limit": "配置的训练遍历已结束",
     "metric_budget": "算法评测预算已用完",

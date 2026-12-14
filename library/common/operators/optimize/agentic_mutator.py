@@ -51,6 +51,10 @@ Use absolute paths under WORKSPACE. The process cwd may be a separate runtime di
 WORKSPACE: {workspace}
 SCOPE: {scope}
 PATH ACCESS: {path_access}
+LOCAL TEMPORARY DIRECTORY: {temporary}
+Write scratch scripts and probe receipts only under this per-call directory. Do not use
+fixed names in global /tmp or read another branch's temporary files. Use the explicit
+shared workspace for cross-branch publications.
 
 ## Objective
 
@@ -95,9 +99,14 @@ def normalize(config):
             session_service=None,
             benchmark_measurement=False,
             benchmark_tools=[],
+            delivery_policy="strict",
+            checkpoint_bytes=67108864,
         ),
     )
     text(result["objective"], "objective")
+    if result["delivery_policy"] not in ("strict", "platform"):
+        raise ValueError("delivery_policy must be strict or platform")
+    integer(result["checkpoint_bytes"], "checkpoint_bytes", 1)
     if not isinstance(result["benchmark_measurement"], bool):
         raise ValueError("benchmark_measurement requires boolean")
     number(result["timeout"], "timeout")
@@ -172,6 +181,7 @@ def implementation_digest(service=None):
         Path(__file__),
         Path(agentic_cli.__file__),
         Path(agentic_workspace.__file__),
+        Path(agentic_workspace.__file__).with_name("attempts.py"),
         Path(agentic_native_usage.__file__),
         Path(agentic_cli.__file__).with_name("benchmark_tools.py"),
         Path(agentic_cli.__file__).with_name("tool_relay.py"),
@@ -327,26 +337,30 @@ class AgenticMutator(OptimizeOperator):
             uid=getattr(self, "workspace_uid", None),
         )
 
-    def tool_endpoint(self, workspace, state, candidate, ctx, service=None):
+    def tool_endpoint(self, workspace, state, candidate, ctx, service=None, journal=None):
         import time
 
         names = self.config["benchmark_tools"]
-        if not names:
+        if not names and (journal is None or self.config["agent"]["backend"] not in agentic_cli.NATIVE_TOOL_BACKENDS):
             return nullcontext()
         from corsi.adapters.benchmarks.binding import resolve_type
         from corsi.adapters.workers.agentic.benchmark_tools import ToolSession, serve
         from corsi.contracts.benchmark_tools import ToolContext
 
-        binding = json.loads(ctx.config["benchmark"])
-        benchmark = resolve_type({key: binding[key] for key in ("module", "name")})
-        factory = getattr(benchmark, "stage_tools", None)
-        if factory is None:
-            raise ValueError("Selected Benchmark does not provide stage tools")
+        binding = json.loads(ctx.config["benchmark"]) if names else dict(config={})
+        factory = None
+        if names:
+            benchmark = resolve_type({key: binding[key] for key in ("module", "name")})
+            factory = getattr(benchmark, "stage_tools", None)
+            if factory is None:
+                raise ValueError("Selected Benchmark does not provide stage tools")
         uid = getattr(self, "workspace_uid", None)
-        if self.config["agent"]["backend"] == "pi" and uid is None:
+        if names and self.config["agent"]["backend"] == "pi" and uid is None:
             raise ValueError("Pi Benchmark tool stages require the isolated Agent UID")
         timeout = self.config["timeout"]
-        deadline = time.monotonic() + timeout if service is None else service.deadline
+        # ToolContext uses monotonic time. Sidecars enforce their own deadlines;
+        # their clock (for example CANN's wall-clock mailbox deadline) is not this contract.
+        deadline = time.monotonic() + timeout
         context = ToolContext(
             ctx.call_id,
             workspace,
@@ -356,9 +370,9 @@ class AgenticMutator(OptimizeOperator):
             binding["config"],
             state.parent,
             self.config["max_product_bytes"],
-            {"session_service": service},
+            {"session_service": service, "attempt_journal": journal},
         )
-        available = factory(binding["config"])
+        available = factory(binding["config"]) if factory is not None else {}
         owner = state.parent / "execution" / hashlib.sha256(b"agent").hexdigest() / "owner.json"
 
         def process_group():
@@ -368,13 +382,22 @@ class AgenticMutator(OptimizeOperator):
             ToolSession(available, names, context),
             uid=uid,
             process_group=process_group,
-            require_listing=self.config["agent"]["backend"] in ("workswarm", "jiuwenswarm_isolated"),
+            # Optional checkpoints must not turn an early Agent exit into a
+            # delivery rejection. Explicit Benchmark tool admission stays strict.
+            require_listing=bool(names) and self.config["agent"]["backend"] in ("workswarm", "jiuwenswarm_isolated"),
         )
 
     def diagnosis_prompt(self, diagnosis, ctx):
         return "DIAGNOSIS:\n" + json.dumps(dataclasses.asdict(diagnosis), ensure_ascii=False) + "\n"
 
     def history_prompt(self, ctx, state):
+        if self.config["delivery_policy"] == "platform":
+            return (
+                "ATTEMPT HISTORY (recent public facts; older records remain in the platform archive):\n"
+                + json.dumps([dataclasses.asdict(h) for h in ctx.history[-12:]], ensure_ascii=False)
+                + "\n"
+                + render_history(ctx.experiences[-12:])
+            )
         return (
             "ATTEMPT HISTORY:\n"
             + json.dumps([dataclasses.asdict(h) for h in ctx.history], ensure_ascii=False)
@@ -407,8 +430,29 @@ class AgenticMutator(OptimizeOperator):
             workspace,
             state,
         ):
+            if getattr(self, "workspace_uid", None) is not None and os.getuid() == 0:
+                # External UID Workers consume the supervisor's immutable policy
+                # before dropping privilege; Agent-owned prompt files are not authority.
+                policy = root / "workspace-access.json"
+                policy.write_text(json.dumps({p: candidate.access(p) for p in before}), encoding="utf-8")
+                policy.chmod(0o444)
             scope = ctx.config.get("scope", "Scope permissions are enforced on import")
             service = self.session_service(workspace, state, candidate, ctx)
+            journal = None
+            if self.config["delivery_policy"] == "platform":
+                from corsi.adapters.workers.agentic.attempts import AttemptJournal
+
+                journal = AttemptJournal(
+                    candidate,
+                    before,
+                    root / "attempt-checkpoints",
+                    ctx.record,
+                    ctx.call_id,
+                    max_bytes=self.config["checkpoint_bytes"],
+                )
+                journal.finish(journal.begin(before, "initial"), {})
+                if service is not None:
+                    service.attempt_journal = journal
             delivery_rules = self.delivery_instructions(ctx).strip()
             service_rules = service.instructions().strip() if service is not None else ""
             if self.config["benchmark_tools"] and service is not None:
@@ -426,6 +470,7 @@ class AgenticMutator(OptimizeOperator):
             prompt = TASK_TEMPLATE.format(
                 platform_rules=self.platform_instructions().strip(),
                 workspace=workspace,
+                temporary=state / "tmp",
                 scope=evidence_reference(state, "scope", scope if isinstance(scope, str) else json.dumps(scope)),
                 path_access=evidence_reference(
                     state, "path-access", json.dumps({p: candidate.access(p) for p in before})
@@ -444,7 +489,57 @@ class AgenticMutator(OptimizeOperator):
                 prompt += "\nSTAGE INPUTS (public planning evidence):\n" + evidence_reference(
                     state, "stage-inputs", json.dumps(encode(dict(ctx.inputs)), ensure_ascii=False)
                 )
+                shared_workspace = ctx.inputs.get("workspace")
+                if isinstance(shared_workspace, dict) and shared_workspace.get("path"):
+                    prompt += (
+                        "\nSHARED WORKSPACE (read-only frozen references and branch publications): "
+                        + shared_workspace["path"]
+                        + "\n"
+                        + shared_workspace["instruction"]
+                        + "\n"
+                    )
+                    if shared_workspace.get("contributions"):
+                        (state / "SHARED_OUTBOX").mkdir()
+                        prompt += (
+                            "Publish reusable files or notes by writing them under "
+                            + str(state / "SHARED_OUTBOX")
+                            + ". Only a successful stage publishes them. "
+                            "Do not include private feedback or credentials. "
+                            "These files are outside the candidate.\n"
+                        )
+                tree = ctx.inputs.get("evolution_tree")
+                if isinstance(tree, dict) and isinstance(tree.get("path"), str) and journal is None:
+                    prompt += (
+                        "\nLIVE EVOLUTION INDEX (public coordination data): "
+                        + tree["path"]
+                        + "\nRead this file before choosing a direction, before implementation, and before final "
+                        "delivery; reload it because other Agents and evaluations continue concurrently. "
+                        "Avoid completed or pending duplicate mechanisms. Start your diagnosis report with "
+                        "'Direction: <one short sentence>' so later Agents can identify your mechanism. "
+                        "The index grants no access to other snapshots and no parent-selection authority.\n"
+                        "For implementation delivery, also write a short JSON note to "
+                        + str(state / "COORDINATION.json")
+                        + ' with one field: {"implementation": "what was actually changed or reverted"}. '
+                        "This sidecar is outside the source candidate. Do not include code or private feedback.\n"
+                    )
+                elif isinstance(tree, dict) and isinstance(tree.get("path"), str):
+                    prompt += (
+                        "\nLIVE EVOLUTION INDEX (public coordination data): "
+                        + tree["path"]
+                        + "\nConsult relevant pending/completed directions before implementing. "
+                        "No fixed report header or coordination JSON is required. The platform "
+                        "records source changes and measured outcomes. This index does not grant parent eligibility.\n"
+                    )
             prompt_file = state / "TASK.md"
+            if journal is not None:
+                prompt += (
+                    "\nPLATFORM DELIVERY: focus on implementation. Reports and coordination notes are optional. "
+                    "The platform archives source checkpoints and probe outcomes, freezes one final submission, "
+                    "and independently verifies correctness and performance. Optional probe purpose is a short "
+                    "hypothesis, not a required report. Use platform_checkpoint when available to retain a "
+                    "non-probe attempt. A timeout does not erase already captured checkpoints. "
+                    "Do not reject a candidate solely because a small probe misses a predicted gain.\n"
+                )
             prompt_file.write_text(prompt, encoding="utf-8")
             prompt_file.chmod(0o444)
 
@@ -453,7 +548,7 @@ class AgenticMutator(OptimizeOperator):
                 if turn is not None:
                     turn.prepare(state)
 
-            with self.tool_endpoint(workspace, state, candidate, ctx, service) as endpoint:
+            with self.tool_endpoint(workspace, state, candidate, ctx, service, journal=journal) as endpoint:
                 result, log = execute(
                     self.config,
                     WorkspaceExecution(
@@ -474,13 +569,81 @@ class AgenticMutator(OptimizeOperator):
                     ),
                 )
                 self.record_delivery(candidate, before, workspace, state, log, result, ctx)
-            after = delivery(self.config, workspace, log, result)
+            after = delivery(self.config, workspace, log, result, allow_incomplete=journal is not None)
+            if journal is not None:
+                if service is not None and hasattr(service, "finalize_delivery"):
+                    after = service.finalize_delivery(after)
+                elif service is not None and hasattr(service, "prepare_delivery"):
+                    after = service.prepare_delivery(after)
+                journal.finish(journal.begin(after, "final"), {})
+                from corsi.kernel.execution.supervisor import decode
+
+                successful = result["status"] == "completed" and decode(result["value"])["code"] == 0
+                recovered = journal.recover() if not successful else None
+                if recovered is not None:
+                    after = recovered
+                if service is not None and getattr(service, "remote_uncertain", False):
+                    journal.publish("remote-cleanup-unconfirmed")
+                    raise InvalidOperatorOutput("Source checkpoints retained; remote execution cleanup is unconfirmed")
+                termination = result.get("execution", {}).get("termination_reason", result["status"])
+                summary = journal.publish(termination)
+                ctx.record(
+                    "platform-delivery",
+                    dict(
+                        submission_id=ctx.call_id,
+                        source_id=journal.capture(after),
+                        source="verified-checkpoint" if recovered is not None else "final-workspace",
+                        execution_status=result["status"],
+                        termination=termination,
+                        validation="pending-independent-evaluation",
+                    ),
+                )
             if turn is not None:
                 turn.validate_delivery(state)
             after = self.prepare_delivery(candidate, before, after, state, log, ctx)
-            if service is not None and hasattr(service, "validate_delivery"):
+            if journal is None and service is not None and hasattr(service, "validate_delivery"):
                 # Check trusted receipts against the final bytes before importing any edit.
                 service.validate_delivery(after)
+            sharing = ctx.inputs.get("workspace")
+            if isinstance(sharing, dict) and sharing.get("contributions"):
+                from corsi.orchestration.workspaces import collect_files
+
+                try:
+                    files = collect_files(
+                        state / "SHARED_OUTBOX", max_bytes=sharing["max_bytes"], max_files=sharing["max_files"]
+                    )
+                except (OSError, ValueError) as exc:
+                    if journal is None:
+                        raise InvalidOperatorOutput("Invalid shared outbox: " + str(exc)) from None
+                    files = {}
+                    ctx.record("shared-outbox-warning", dict(reason=type(exc).__name__))
+                if journal is not None:
+                    import base64
+
+                    automatic = json.dumps(summary, ensure_ascii=False).encode()
+                    if len(automatic) <= sharing["max_bytes"]:
+                        while files and (
+                            len(files) >= sharing["max_files"]
+                            or sum(len(base64.b64decode(v)) for v in files.values()) + len(automatic)
+                            > sharing["max_bytes"]
+                        ):
+                            files.pop(next(reversed(files)))
+                        files["platform-experience.json"] = base64.b64encode(automatic).decode()
+                if files:
+                    ctx.record("workspace-contribution", dict(files=files))
+            if ctx.inputs.get("evolution_tree"):
+                from corsi.substrate.storage._archive_storage import open_regular
+
+                try:
+                    with open_regular(state, "COORDINATION.json") as stream:
+                        if os.fstat(stream.fileno()).st_nlink != 1:
+                            raise ValueError("Coordination note must not be a hard link")
+                        raw = stream.read(4097)
+                    note = json.loads(raw) if len(raw) <= 4096 else {}
+                    if isinstance(note, dict) and isinstance(note.get("implementation"), str):
+                        ctx.record("agentic-coordination", dict(implementation=note["implementation"][:800]))
+                except (OSError, ValueError):
+                    pass  # Optional prose; actual changed paths remain authoritative.
             changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
             ctx.record(
                 "agentic-diff",

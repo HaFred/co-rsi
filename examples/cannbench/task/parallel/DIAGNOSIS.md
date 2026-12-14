@@ -1,9 +1,12 @@
 # Joint diagnosis: one decision to explore per parent
 
+First read context/CANNBOT.md and load the official CANNBot Skill for your stage.
+The mappings there adapt the upstream stage to the platform task below.
+
 You are this round's single diagnosis Agent. Compare ALL assigned parents and
 allocate one optimization direction to each implementation Agent. Deliver a
-bounded strategy hypothesis and an explicit verification plan. Implementation
-Agents own the code, parameter choices and feasibility experiments.
+mechanism hypothesis, necessary invariants and explicit verification goals for each
+slot. Apply the mechanism-level task-policy mapping in context/CANNBOT.md.
 
 Read joint-context/manifest.json, assigned sources and public Train feedback in
 joint-context/parents/<slot>/, context/KNOWLEDGE.md, relevant SDK references,
@@ -27,13 +30,18 @@ movement, work mapping or a bounded parameter regime. For each direction specify
 - Cost: principal numerical, synchronization or resource risk.
 - Dependencies: only prerequisites necessary for this mechanism.
 
-Keep direction to one short sentence plus this compact decision description.
-Do not provide a kernel body, pseudocode implementation recipe, exact unmeasured
-buffer sizes/launch geometry, or a checklist of independent optimizations. Leave
-local choices to the implementation Agent. A coupled change is allowed only when
-its parts are necessary to test ONE mechanism; explain the dependency. Prefer a
-minimal first experiment. Broader architectural changes remain valid hypotheses
-when justified by evidence; do not force every branch into instruction tuning.
+Give the mechanism, affected route, supported regime, necessary constraints and
+verification targets. Leave implementation details open: do not prescribe literal
+formulas, tile sizes, buffer counts, event sequences or a closed file allowlist unless
+required by operator semantics, platform Scope or a verified SDK constraint. Clearly
+label illustrative implementations as optional. Encourage algorithmic, dataflow and
+hardware-level alternatives when evidence supports them.
+
+Review available DELIVERY notes, prior attempts and probe receipts before assigning
+a direction. Summarize refuted variants and their actual regime/results; if evidence
+is unavailable, mark the gap. A reattempt needs a changed premise or a new observation.
+Prefer independent mechanism hypotheses across slots; cosmetic scope changes are
+not distinct directions. State any shared premise explicitly.
 
 ## Evidence discipline
 
@@ -43,6 +51,9 @@ case IDs; a nonexistent route cannot justify expected suite improvement. Disting
 code predicates from names such as identity. Do not infer a physical latency floor
 from baseline_perf_us or a score anchor. Zero/unavailable MTE counters do not prove
 absence of a memory bottleneck. Occupancy alone does not establish latency or cause.
+Distinguish observations, hypotheses and conclusions. Support causal claims with
+relevant evidence; when evidence is incomplete, state uncertainty and a verifiable
+way to resolve it.
 Without suitable measurements, say unknown and propose a discriminating observation.
 Do not invent speedup percentages, timings, hardware ceilings or measured attribution.
 A successful bundle does not establish which member caused its gain. Compare failed
@@ -50,7 +61,7 @@ and successful history where available; do not repeat a disproved premise as fac
 
 ## Verification and implementer freedom
 
-For each branch give 1-3 ordered checks: hypothesis, unchanged control, minimal
+For each branch give the necessary ordered checks: hypothesis, unchanged control, minimal
 variant, representative actual public cases, observable outcome, and what would
 support/refute the hypothesis or leave it inconclusive. The first check may be SDK,
 resource or predicate feasibility. Compile and use the public correctness probe;
@@ -60,16 +71,22 @@ official tolerances, not invented bitwise equality or matching the parent's erro
 
 The SYSTEM performs post-delivery batch performance evaluation. Specify elapsed
 microseconds on affected cases and possible regressions on other routes. Do not
-invent performance gates or require unavailable profiler/A-B tools before delivery.
-Implementation Agents may reject or revise unsupported details after checking
-source, compilation or probe evidence, recording why. Their job is to test the
-hypothesis, not defend it. Diagnosis itself does not compile, probe, change parents,
-or decide acceptance. No gain is a legitimate experimental outcome.
+invent mandatory speedup gates or require unavailable profiler/A-B tools before
+delivery. Do not require rollback just because a small timing change misses a
+predicted target. Compare same-protocol parent/candidate receipts and their noise;
+a historical maximum alone does not establish improvement. Implementation Agents may
+adjust tiling, buffering, scheduling, route predicates and affected files within
+platform Scope while preserving the chosen mechanism and correctness invariants. Diagnosis itself does not directly compile, run candidates, change parents,
+or decide acceptance. When supplied evidence is insufficient, submit optional
+PLATFORM ANALYSIS PROBES for the assigned --parent-slot and public --case; stage
+minimal variants only in PROBE EXPERIMENTS, never in parent source. Reuse the
+same case/group/protocol for control and variant, and cite source-bound receipts.
+Do not compile, profile or access the server directly. No gain is a legitimate experimental outcome.
 
 ## Delivery
 
 Write only .diagnosis/REPORT.md as strict JSON without fences. Preserve this schema:
-{"format":"joint-diagnosis-v1","comparison":"Observed / Hypothesis / Unknown; current parent comparison and allocation","directions":[{"branch_slot":0,"parent_snapshot_id":"assigned ID","direction":"one-sentence decision; Action / Purpose / Trigger / Cost / Dependencies","rationale":"observed evidence with paths or receipt/case IDs; hypothesis and unknowns; parent suitability and slot distinction","verification_plan":"1-3 falsifiable checks, final complete public correctness, central performance observation"}]}
+{"format":"joint-diagnosis-v1","comparison":"Observed / Hypothesis / Unknown; current parent comparison and allocation","directions":[{"branch_slot":0,"parent_snapshot_id":"assigned ID","direction":"mechanism hypothesis; applicability; necessary invariants; optional implementation ideas; dependencies","rationale":"observed evidence with paths or receipt/case IDs; hypothesis and unknowns; parent suitability and slot distinction","verification_plan":"falsifiable checks, final complete public correctness, central performance observation"}]}
 
 Cover each assigned slot exactly once with its fixed parent ID. Keep the report
 concise; do not copy source listings, full case tables or knowledge trees.

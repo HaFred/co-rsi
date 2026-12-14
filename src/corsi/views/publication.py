@@ -137,6 +137,8 @@ def _state(report, error, config=None):
         return "归档尾部不完整；仅展示已提交前缀"
     if report["reason"] == "attempt_limit":
         return "候选尝试已结束"
+    if report["reason"] == "delivery_limit":
+        return "目标交付数已完成，评测已收尾"
     if report["reason"] == "evaluation_only":
         return "冻结版本独立评测已结束"
     from corsi.run.native_methods import completed

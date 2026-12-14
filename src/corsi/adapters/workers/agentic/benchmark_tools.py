@@ -184,30 +184,84 @@ class ToolSession:
 
         if request["method"] == "tools/list":
             self.listed = True
-            return dict(
+            result = dict(
                 tools=[
                     dict(
                         name=name,
                         description=tool.spec.description,
-                        inputSchema=tool.spec.input_schema,
+                        inputSchema=(
+                            dict(
+                                tool.spec.input_schema,
+                                properties=dict(
+                                    tool.spec.input_schema.get("properties", {}),
+                                    purpose=dict(
+                                        type="string", description="Optional hypothesis; not a delivery requirement"
+                                    ),
+                                ),
+                            )
+                            if self.context.state.get("attempt_journal") is not None
+                            and "purpose" not in tool.spec.input_schema.get("properties", {})
+                            else tool.spec.input_schema
+                        ),
                     )
                     for name, tool in self.tools.items()
                 ]
             )
+            if self.context.state.get("attempt_journal") is not None:
+                result["tools"].append(
+                    dict(
+                        name="platform_checkpoint",
+                        description="Save a source attempt without running a probe or submitting a version",
+                        inputSchema=dict(
+                            type="object", properties=dict(purpose=dict(type="string")), additionalProperties=False
+                        ),
+                    )
+                )
+            return result
         if request["method"] != "tools/call":
             raise ValueError("Unsupported tool method")
         params = request["params"]
         name = params["name"]
         arguments = params.get("arguments", {})
+        if not isinstance(arguments, dict) or time.monotonic() >= self.context.deadline:
+            raise ValueError("Invalid arguments or expired tool session")
+        journal = self.context.state.get("attempt_journal")
+        if name == "platform_checkpoint" and journal is not None:
+            from corsi.adapters.workers.agentic.workspace import scan_live
+
+            entry = journal.begin(
+                scan_live(self.context.workspace, self.context.max_bytes), "checkpoint", arguments.get("purpose", "")
+            )
+            journal.finish(entry, {})
+            return dict(
+                isError=False,
+                content=[dict(type="text", text=json.dumps(dict(source_id=entry["source_id"], submitted=False)))],
+            )
         if name not in self.tools:
             raise ValueError("Tool is not authorized for this stage")
         if not isinstance(arguments, dict) or time.monotonic() >= self.context.deadline:
             raise ValueError("Invalid arguments or expired tool session")
         self.sequence += 1
         tool = self.tools[name]
+        entry = None
+        if journal is not None:
+            from corsi.adapters.workers.agentic.workspace import scan_live
+
+            arguments = dict(arguments)
+            purpose = arguments.get("purpose", "")
+            if "purpose" not in tool.spec.input_schema.get("properties", {}):
+                arguments.pop("purpose", None)
+            entry = journal.begin(scan_live(self.context.workspace, self.context.max_bytes), name, purpose)
         identity = dict(name=name, version=tool.spec.version, arguments=arguments, sequence=self.sequence)
         self.context.record(f"benchmark-tool-{self.sequence}-started", identity)
-        result = tool.invoke(arguments, context=self.context)
+        try:
+            result = tool.invoke(arguments, context=self.context)
+        except BaseException:
+            if entry is not None:
+                journal.finish(entry, dict(reason="tool_interrupted"))
+            raise
+        if entry is not None:
+            journal.finish(entry, result.public)
         self.context.record(
             f"benchmark-tool-{self.sequence}-result", dict(identity, status=result.status, public=result.public)
         )

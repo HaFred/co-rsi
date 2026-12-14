@@ -26,10 +26,17 @@ def normalize_recipe(
         value = canonical_recipe(json_copy(dict(mapping) if isinstance(mapping, Mapping) else mapping))
         value = fields(
             value,
-            dict(worker=None, trainer=None, loop={}, experience=None, observability={}),
+            dict(worker=None, trainer=None, loop={}, experience=None, observability={}, execution=None),
             ("schema_version", "name", "target", "scope", "orchestrator", "evaluation"),
         )
         flow = fields(value.pop("orchestrator"), dict(use="default", config={}), ("operators",))
+        execution = value.pop("execution")
+        if execution is not None:
+            from .execution import normalize_execution
+
+            execution = normalize_execution(execution, base_dir=base_dir, frozen=frozen)
+            if flow["use"] != "default":
+                raise ConfigurationError("execution", "Independent scheduling requires the default six-stage workflow")
         entry = load(flow["use"])
         operators = flow["operators"]
         if isinstance(operators, dict):
@@ -92,6 +99,14 @@ def normalize_recipe(
     except RecipeError as exc:
         raise RecipeError([dict(row, path=location(row["path"])) for row in exc.errors]) from None
     config = resolved.config
+    if execution is not None:
+        from .execution import validate_execution
+
+        try:
+            validate_execution(execution, config["loop"])
+        except ConfigurationError as exc:
+            raise RecipeError([dict(path="execution." + exc.path, reason=exc.reason)]) from None
+        config["execution"] = execution
     for stage in config["loop"].get("stage_overrides", {}):
         if stage not in operators:
             raise RecipeError(

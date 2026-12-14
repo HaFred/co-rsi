@@ -12,11 +12,15 @@ from pathlib import Path, PurePosixPath
 from .client import client_from_environment
 from .payload import MAX_BYTES, decode_files, relative_path
 
-_RUNNER = """import json, pathlib, subprocess, sys
+_RUNNER = """import json, os, pathlib, subprocess, sys
 request=json.loads(pathlib.Path('/tmp/task/command.json').read_text())
+temporary=pathlib.Path('/tmp/task/state/tmp')
+temporary.mkdir(parents=True,exist_ok=True)
+env=dict(os.environ)
+env.update({name:str(temporary) for name in ('TMPDIR','TMP','TEMP','CORSI_AGENT_TMP')})
 with pathlib.Path('/tmp/task/state/agent.log').open('wb') as log:
  child=subprocess.Popen(request['argv'],cwd=request['cwd'],stdin=subprocess.PIPE if r\
-equest['stdin'] is not None else subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+equest['stdin'] is not None else subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env=env)
  child.communicate(None if request['stdin'] is None else request['stdin'].encode())
 sys.exit(child.returncode)
 """

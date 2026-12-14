@@ -810,6 +810,9 @@ class OrchestrationRuntime:
             if fields.get("parent") not in (None, registered):
                 raise ValueError("Attempt result differs from the recorded parent")
             fields["parent"] = registered
+        if status == "no_change" and fields.get("parent"):
+            report = self.validation_report(fields["parent"])
+            fields["evaluation_refs"] = self.evaluation_refs([report])
         return self._kernel.record_terminal(attempt, status, reason, **fields)
 
     def file_access(self, path):
@@ -1057,7 +1060,10 @@ class OrchestrationRuntime:
         self.checkpoint("evolution:round-committed")
         return result
 
-    def fail(self, attempt, reason):
+    def fail(self, attempt, reason, *, stage=None):
+        from corsi.contracts.models import Stage
+
+        fields = {} if stage is None else dict(stage=Stage(stage).value)
         optimized = self._kernel.journal.get(f"{attempt}:optimize")
         self._kernel.record_terminal(
             attempt,
@@ -1065,6 +1071,7 @@ class OrchestrationRuntime:
             reason,
             parent=self.parent(attempt),
             candidate=decode(optimized["value"])["snapshot_id"] if optimized else None,
+            **fields,
         )
 
     @renamed_keywords(parent_gate_evaluation="parent_val_evaluation")
@@ -1132,6 +1139,127 @@ class OrchestrationRuntime:
 
     def load_record(self, key):
         return self._kernel.journal.get(key)
+
+    def prepare_shared_workspace(self, policy, attempt, stage, contributions=None):
+        from .workspaces import materialize
+
+        sources = contributions or {}
+        descriptor = materialize(self.run_id, attempt, stage, policy, sources)
+        self.record(
+            "workspace:view:" + descriptor["view_id"],
+            dict(attempt=attempt, stage=stage, policy=policy, contributions=sources, contribution_order=list(sources)),
+        )
+        return descriptor
+
+    def ensure_shared_workspace(self, descriptor):
+        from .workspaces import frozen_contributions, materialize
+
+        saved = self.load_record("workspace:view:" + descriptor["view_id"])
+        if saved is None:
+            raise InvalidOperatorOutput("Missing frozen shared workspace manifest")
+        sources = frozen_contributions(self.run_id, descriptor["view_id"], saved)
+        actual = materialize(self.run_id, saved["attempt"], saved["stage"], saved["policy"], sources)
+        if actual != descriptor:
+            raise InvalidOperatorOutput("Shared workspace view differs from its frozen input")
+
+    def publish_workspace_contribution(self, policy, attempt, stage):
+        if not policy["contributions"]:
+            return {}
+        from .workspaces import validate_files
+
+        value = self.artifact(
+            f"{attempt}:{stage}", "workspace-contribution", max_bytes=policy["max_bytes"] * 2 + 131072
+        )
+        if value is None:
+            return {}
+        if not isinstance(value, dict) or set(value) != {"files"}:
+            raise InvalidOperatorOutput("Invalid shared workspace publication")
+        try:
+            return validate_files(value["files"], max_bytes=policy["max_bytes"], max_files=policy["max_files"])
+        except (ValueError, TypeError) as exc:
+            raise InvalidOperatorOutput(str(exc)) from None
+
+    def publish_evolution_summary(self, summary):
+        """Publish a live, public coordination index outside the private run tree."""
+        import hashlib
+        import os
+        import re
+        import stat
+        import tempfile
+        import uuid
+        from pathlib import Path
+
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", self.run_id):
+            raise ValueError("Invalid public evolution index identity")
+        public = Path(tempfile.gettempdir()) / ("corsi-tree-" + hashlib.sha256(self.run_id.encode()).hexdigest()[:16])
+        public.mkdir(mode=0o755, exist_ok=True)
+        info = public.lstat()
+        writable = os.name == "posix" and info.st_mode & 0o022
+        wrong_owner = hasattr(os, "getuid") and info.st_uid != os.getuid()
+        if not stat.S_ISDIR(info.st_mode) or writable or wrong_owner:
+            raise ValueError("Unsafe public evolution index directory")
+        public.chmod(0o755)
+        payload = dict(summary, run_id=self.run_id)
+        data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+        local = self._kernel.archive.directory / "evolution-summary.json"
+        target = public / "evolution-summary.json"
+        for path in (local, target):
+            temporary = path.with_name(f".{uuid.uuid4().hex[:16]}")
+            try:
+                with temporary.open("xb") as stream:
+                    stream.write(data)
+                if os.name == "posix":
+                    temporary.chmod(0o444)
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return str(target)
+
+    def publish_attempt_receipt(self, attempt, *, directory=None):
+        """Project an immutable terminal receipt; the ready file is its notification."""
+        import os
+        from pathlib import Path
+
+        event = self.terminal(attempt)
+        if event is None:
+            raise ValueError("Receipt requires a committed attempt terminal")
+        # Attempt identifiers are framework keys, never filesystem paths.
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        if not isinstance(attempt, str) or not attempt or any(c not in allowed for c in attempt):
+            raise ValueError("Invalid receipt attempt ID")
+        payload = dict(
+            schema_version=1,
+            run_id=self.run_id,
+            submission_id=attempt,
+            status=event["status"],
+            reason=event["status"],
+            parent=event.get("parent"),
+            candidate=event.get("candidate"),
+            evaluation_refs=event.get("evaluation_refs", []),
+        )
+        delivery = (
+            self.artifact(f"{attempt}:optimize", "platform-delivery", max_bytes=16384)
+            if self._kernel.journal.get(f"{attempt}:optimize") is not None
+            else None
+        )
+        if isinstance(delivery, dict):
+            payload["delivery"] = delivery
+        receipt = self.record(f"{attempt}:receipt", payload)
+        roots = [Path(self._kernel.archive.directory) / "receipts"]
+        if directory is not None:
+            if not Path(directory).is_absolute():
+                raise ValueError("Receipt directory must be absolute")
+            roots.append(Path(directory) / self.run_id)
+        for root in roots:
+            root.mkdir(parents=True, exist_ok=True)
+            path = root / f"{attempt}.json"
+            pending = path.with_suffix(".tmp")
+            pending.write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(pending, path)
+            # Consumers watch *.ready and read the matching JSON. Reprojection
+            # preserves identity and never reruns evaluation.
+            path.with_suffix(".ready").touch()
+        return str(path)
 
     def result(self, key):
         return decode(self._kernel.journal.get(key)["value"])
@@ -1910,9 +2038,12 @@ class ScopedRuntime:
         self._observe_terminal(q_att, "updated")
         return res
 
-    def fail(self, attempt, reason):
+    def fail(self, attempt, reason, *, stage=None):
         q_att = self._qualify_attempt(attempt)
-        self._base.fail(q_att, reason)
+        if stage is None:
+            self._base.fail(q_att, reason)
+        else:
+            self._base.fail(q_att, reason, stage=stage)
         self._observe_terminal(q_att, "failed")
 
     def record_experience(self, event, **kwargs):
