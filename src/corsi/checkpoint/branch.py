@@ -14,8 +14,12 @@ from typing import NamedTuple
 
 from filelock import lock_descriptor
 
+from corsi.checkpoint.algorithm import encode_state
+from corsi.checkpoint.binding import checkpoint_for
 from corsi.checkpoint.catalog import committed, open_source, select
-from corsi.checkpoint.state import accepts, report_conditions
+from corsi.checkpoint.compatibility import accepts, normalize
+from corsi.checkpoint.contracts import ImportContext
+from corsi.checkpoint.restore import report_conditions
 from corsi.kernel.assembly import _rules, _validate_prepared
 from corsi.kernel.evaluation.managed import construct, recipe_bindings
 from corsi.kernel.recipe import normalize_recipe
@@ -123,6 +127,8 @@ def _plan(directory, selection, overrides, output, base_dir):
     source, store, identity = open_source(directory)
     previous = identity["config"]
     origin, state = select(source, previous["orchestrator"]["use"], **selection)
+    if state is not None:
+        state = normalize(source.directory, state)
     if overrides is not None and not isinstance(overrides, dict):
         raise ValueError("Recipe overrides must be a mapping")
     override = copy.deepcopy(overrides or {})
@@ -158,18 +164,11 @@ def _plan(directory, selection, overrides, output, base_dir):
     config = normalized.config
     reuse_tasks = config["evaluation"]["benchmark"] == old_benchmark
     prepared = committed(source, "recipe:benchmark") if reuse_tasks else None
-    if state and state["method"] == "opro" and config["scope"] != identity["config"]["scope"]:
-        raise ValueError("OPRO checkpoint requires its original Scope. Select a candidate to start a new search.")
-    if state and state["method"] == "ace":
-        source_mode = identity["config"]["orchestrator"]["config"]["mode"]
-        if config["orchestrator"]["config"]["mode"] != source_mode:
-            raise ValueError("ACE online and offline state differ. Select a candidate to change mode.")
-    if state and state["method"] == "skillopt":
-        previous_config = identity["config"]["orchestrator"]["config"]
-        if config["orchestrator"]["config"] != previous_config:
-            raise ValueError(
-                "SkillOpt epoch state requires its original method config. Select a candidate to change it."
-            )
+    loaded = None
+    if state:
+        reader = checkpoint_for(config["orchestrator"]["use"])
+        payload = encode_state(state["state"]) if state.get("legacy") else state["state"]
+        loaded = reader.load(payload, state["state_version"])
     budget_override = override.get("loop", {}).get("budget", {})
     pricing = committed(source, "recipe:pricing") if "price_file" not in budget_override else None
     root_id = identity["expected_root"] if state else origin["snapshot_id"]
@@ -184,11 +183,12 @@ def _plan(directory, selection, overrides, output, base_dir):
     if state is None:
         snapshots = {root_id: build_snapshot(snapshots[root_id].files)}
     evaluation_ids = list(state["evaluations"]) if state else []
-    if state and state["method"] == "ace":
-        witness = f"attempt-{state['completed_round'] - 1}-reflection-0:train"
-        row = source.evaluation(witness)
-        if row and row["event"]["metadata"].get("complete") and witness not in evaluation_ids:
-            evaluation_ids.append(witness)
+    if state:
+        witness = checkpoint_for(state["method"]).witness_id(state["completed_round"])
+        if witness:
+            row = source.evaluation(witness)
+            if row and row["event"]["metadata"].get("complete") and witness not in evaluation_ids:
+                evaluation_ids.append(witness)
     recorded_reports = []
     for evaluation_id in evaluation_ids:
         event = source.evaluation(evaluation_id)["event"]
@@ -243,28 +243,21 @@ def _plan(directory, selection, overrides, output, base_dir):
         or not recorded_reports
         and config["evaluation"] != identity["config"]["evaluation"]
     )
-    if (
-        state
-        and scoring_context_changed
-        and state["method"]
-        in (
-            "ace",
-            "ahe",
-            "arbor",
-            "dgm",
-            "evo_harness",
-            "hyperagents",
-            "meta_harness",
-            "opro",
-            "rrsi",
-            "skillopt",
-            "tree_exploration",
+    scored = {fact["report"]["snapshot_id"] for _, fact in reports if fact["report"]["split"] == "val"}
+    planned = ()
+    if state:
+        context = ImportContext(
+            source_config=identity["config"],
+            target_config=config,
+            scoring_context_changed=bool(scoring_context_changed),
+            valid_validation_scores=frozenset(scored),
         )
-    ):
-        raise ValueError(
-            f"{state['method']} checkpoint includes scoring-dependent state. "
-            "Choose a candidate point to change evaluation conditions."
-        )
+        plan = checkpoint_for(config["orchestrator"]["use"]).plan_import(loaded, context)
+        planned = tuple(plan.reevaluate)
+        imported_ids = set(snapshots)
+        for snapshot_id in planned:
+            if snapshot_id not in imported_ids:
+                raise ValueError(f"Import plan references a snapshot that was not imported: {snapshot_id}")
     paths = {
         *refs,
         *(f"snapshots/{sid}.json" for sid in snapshots),
@@ -272,12 +265,6 @@ def _plan(directory, selection, overrides, output, base_dir):
     }
     payload_bytes = sum(len(read_regular(source.directory, path)) for path in paths)
     report_bytes = sum(len(encode_json(fact)) for _, fact in reports)
-    scored = {fact["report"]["snapshot_id"] for _, fact in reports if fact["report"]["split"] == "val"}
-    scoring_pool = (
-        state["requested_snapshots"]
-        if state and config["orchestrator"]["use"] in ("default", "multi_candidate", "population")
-        else []
-    )
 
     summary = dict(
         branched_from=origin,
@@ -285,7 +272,7 @@ def _plan(directory, selection, overrides, output, base_dir):
         overrides=override,
         inherit=dict(tasks=prepared is not None, evaluations=[event["evaluation_id"] for event, _ in reports]),
         rebuild=[*recreated, *([] if prepared else ["benchmark"])],
-        reevaluate=sorted(set(scoring_pool) - scored),
+        reevaluate=list(planned),
         previous_scores=old_scores,
         source_bytes=_sizes(source.directory),
         snapshots=sorted(snapshots),
@@ -380,10 +367,28 @@ def _import(stage, plan, cancelled):
         snapshot=dict(run_id=run_id, snapshot_id=root.snapshot_id),
     )
     if state:
-        journal.put("branch:state", state)
-        from corsi.kernel.execution.supervisor import decode
-
-        payload = decode(state["state"])
+        stored = dict(
+            schema_version=state["schema_version"],
+            method=state["method"],
+            completed_round=state["completed_round"],
+            next_round=state["next_round"],
+            state_version=state["state_version"],
+            state=encode_state(state["state"]),
+            metric_calls=state["metric_calls"],
+            planning_run_id=state["planning_run_id"],
+            changes=state["changes"],
+            snapshots=state["snapshots"],
+            requested_snapshots=state["requested_snapshots"],
+            evaluations=state["evaluations"],
+            candidate_nodes=state.get("candidate_nodes", []),
+        )
+        journal.put("branch:state", stored)
+        reader = checkpoint_for(config["orchestrator"]["use"])
+        payload = reader.load(stored["state"], stored["state_version"])
+        shown = reader.display(payload)
+        population = shown.get("population")
+        if population is None:
+            population = list(snapshots)
         nodes = state.get("candidate_nodes", [])
         artifacts = []
         if nodes:
@@ -394,8 +399,8 @@ def _import(stage, plan, cancelled):
             artifacts=artifacts,
             metadata=dict(
                 branched_from=summary["branched_from"],
-                population=payload.get("versions", list(snapshots)),
-                current_version=payload.get("current"),
+                population=population,
+                current_version=shown.get("current_version"),
                 method=state["method"],
             ),
         )

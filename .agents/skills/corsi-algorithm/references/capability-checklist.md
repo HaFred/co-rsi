@@ -22,7 +22,7 @@
 | Operator 短名注册 | `src/corsi/kernel/registry.py` | 在 `builtin_registry()` 登记阶段短名 |
 | Orchestrator 短名注册 | `library/common/orchestrators/__init__.py` | 在 `BUILTINS` 登记编排器短名 |
 | Experiment 方法绑定 | `src/corsi/run/native_methods.py`、`evolution.py`、`evolution_policy.py` | 需要通过高层 `Experiment` 配置的 `method` 字段选择时同步 |
-| 断点分支 / 热更新 / 视图 | `src/corsi/checkpoint/branch.py`、`src/corsi/checkpoint/state.py`、`src/corsi/views/evolution_details.py` | 算法通过 `commit_round` 持久化含分数/成本的 `archive` 状态时，须同步加入 `branch.py` 的评分依赖方法名单，并在 `state.py` 收集 `archive` 依赖的评测 ID；需报告详情或热更新时同步适配 |
+| 断点分支 / 热更新 / 视图 | `src/corsi/checkpoint/branch.py`、`library/algorithms/dgm/checkpoint.py`、`src/corsi/views/evolution_details.py` | 算法通过 `commit_round` 持久化含分数或成本的 `archive` 状态时，在该方法的 checkpoint 模块声明评测 ID，并在 `plan_import` 中说明评分条件变化后能否继承；需报告详情或热更新时同步适配 |
 | 对照实验配方 | `examples/<case>/variants/`（如 `examples/searchqa_harness/variants/liteagent-sampled/`） | 放置与 Baseline / 已有算法同条件的对照 YAML；新增官方示例时须同步更新 `tests/unit_tests/plugins/rsi_lab/test_rsi_lab.py` 的内置示例集合 |
 | 选测规则 | `scripts/ut_selection.json` | 新增动态注册入口或独立测试组时更新，并跑 `--preview` 核对命中 |
 

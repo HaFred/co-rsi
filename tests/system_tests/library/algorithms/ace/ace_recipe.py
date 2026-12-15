@@ -24,7 +24,7 @@ def ace_recipe(recipe_config, tmp_path, mode):
     seed = tmp_path / "seed" / path
     seed.parent.mkdir(parents=True)
     original = "Keep native behavior" + MARKER + "[prob-00001] helpful=0 harmful=0 :: Check inputs\n"
-    seed.write_text(original)
+    seed.write_text(original, newline="\n")
     config["target"]["include"] = [path]
     config["scope"]["editable"] = [path]
     config["target"]["adapter"] = dict(module=__name__, name="Target")

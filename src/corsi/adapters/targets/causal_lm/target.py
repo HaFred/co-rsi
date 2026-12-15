@@ -113,12 +113,15 @@ class LocalCausalChatTarget:
             raise AdapterError("Target runtime lacks run directory", fatal=True)
         store = SnapshotStore(Path(run_dir), FileRules(lambda _: True, "target_read"), create=False)
         snapshot = store.load(snapshot_id)
-        if "model/checkpoint_ref.json" not in snapshot.files:
+        from corsi.checkpoint.model_ref import load_model_ref
+
+        ref = load_model_ref(snapshot.files)
+        if ref is None:
             raise AdapterError(
                 f"Snapshot {snapshot_id} is missing model/checkpoint_ref.json",
                 fatal=True,
             )
-        return ModelRef.from_bytes(snapshot.files["model/checkpoint_ref.json"].content)
+        return ref
 
     @contextlib.contextmanager
     def bind_snapshot(self, snapshot_id: str, split: str):

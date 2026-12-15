@@ -1,7 +1,6 @@
 """Managed model-training and weight-merging adapters."""
 
 from .base import (
-    CheckpointJournal,
     TrainerAdapter,
     UnsupportedTrainingKnobError,
     linear_merge_tensors,
@@ -13,7 +12,6 @@ from .mock import MockTrainerAdapter
 from .verl_agent_rl import VerlAgentRLTrainerAdapter
 
 __all__ = [
-    "CheckpointJournal",
     "JevDecisionTrainerAdapter",
     "LLaMAFactoryTrainerAdapter",
     "MockTrainerAdapter",

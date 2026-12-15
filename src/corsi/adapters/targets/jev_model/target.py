@@ -323,12 +323,14 @@ class JevBatchServingTarget:
             raise AdapterError("Target runtime lacks run directory", fatal=True)
         store = SnapshotStore(Path(run_dir), FileRules(lambda _: True, "target_read"), create=False)
         snapshot = store.load(snapshot_id)
-        if "model/checkpoint_ref.json" not in snapshot.files:
+        from corsi.checkpoint.model_ref import load_model_ref
+
+        ref = load_model_ref(snapshot.files)
+        if ref is None:
             raise AdapterError(
                 f"Snapshot {snapshot_id} is missing model/checkpoint_ref.json",
                 fatal=True,
             )
-        ref = ModelRef.from_bytes(snapshot.files["model/checkpoint_ref.json"].content)
         layout_path = ref.inference_config_path
         layout_bytes = snapshot.files[layout_path].content if layout_path in snapshot.files else None
         return ref, _parse_inference_layout(layout_bytes)

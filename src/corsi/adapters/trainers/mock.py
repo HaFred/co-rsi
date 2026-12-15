@@ -6,6 +6,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from corsi.checkpoint.training import CheckpointJournal
 from corsi.contracts.model_rsi import (
     DecontaminationReceipt,
     ModelRef,
@@ -17,7 +18,6 @@ from corsi.kernel.execution.supervisor import RecoverableExecutionError
 from corsi.substrate.configuration import fields, integer, number, text
 
 from .base import (
-    CheckpointJournal,
     TrainerAdapter,
     linear_merge_tensors,
     ties_merge_tensors,

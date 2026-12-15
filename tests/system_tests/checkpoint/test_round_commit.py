@@ -8,7 +8,6 @@ import pytest
 
 from corsi.checkpoint import branch, catalog
 from corsi.kernel.assembly import create_run, resume_run
-from corsi.kernel.execution.supervisor import decode
 from corsi.kernel.recipe import normalize_recipe
 from corsi.orchestration.runtime import OrchestrationRuntime
 from corsi.substrate.reporting import read_report
@@ -269,7 +268,9 @@ def test_checkpoint_branch_replays_the_natural_method_continuation(
     history = catalog.history(source)
     (checkpoint,) = history["checkpoints"]
     assert checkpoint["completed_round"] == 1
-    state = json.loads((source / "checkpoints/round-1.json").read_bytes())
+    manifest = json.loads((source / "checkpoints/round-1.json").read_bytes())
+    assert manifest["schema_version"] == 2
+    assert manifest["algorithm"]["id"] == method
     source_log = tmp_path / ("worker.jsonl" if method == "rrsi" else "model.jsonl")
     worker_prefix = source_log.read_bytes()
     target_prefix = (source / "target-calls.jsonl").read_bytes()
@@ -312,7 +313,8 @@ def test_checkpoint_branch_replays_the_natural_method_continuation(
         kernel = run._kernel
         imported = kernel.journal.get("branch:state")
         assert imported["completed_round"] == 1
-        assert decode(imported["state"]) == decode(state["state"])
+        published = json.loads((offline / "checkpoints/round-1.state.json").read_bytes())
+        assert imported["state"] == published
         assert kernel.archive.query(kind="attempt_started") == []
         continued = run.run()
         assert continued["status"] == "stopped"

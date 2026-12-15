@@ -752,6 +752,29 @@
         "tests/unit_tests/library/algorithms/hyperagents/test_hyperagents.py"
       ]
     },
+    "algorithm-checkpoint-modules": {
+      "sources": [
+        "src/corsi/checkpoint/binding.py",
+        "library/common/orchestrators/default_checkpoint.py",
+        "library/common/orchestrators/multi_candidate_checkpoint.py",
+        "library/common/orchestrators/artifact_group_checkpoint.py",
+        "library/common/orchestrators/tree_exploration_checkpoint.py",
+        "library/algorithms/gepa/checkpoint.py",
+        "library/algorithms/ace/checkpoint.py",
+        "library/algorithms/ahe/checkpoint.py",
+        "library/algorithms/opro/checkpoint.py",
+        "library/algorithms/rrsi/checkpoint.py",
+        "library/algorithms/skillopt/checkpoint.py",
+        "library/algorithms/dgm/checkpoint.py",
+        "library/algorithms/hyperagents/checkpoint.py",
+        "library/algorithms/meta_harness/checkpoint.py",
+        "library/algorithms/evo_harness/checkpoint.py",
+        "library/algorithms/arbor/checkpoint.py"
+      ],
+      "tests": [
+        "tests/unit_tests/checkpoint/test_algorithm_checkpoint.py"
+      ]
+    },
     "meta-harness-recipe-and-experiment": {
       "sources": [
         "library/algorithms/meta_harness/recipe.yaml",

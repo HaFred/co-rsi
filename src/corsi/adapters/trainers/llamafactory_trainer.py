@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from corsi.checkpoint.training import CheckpointJournal, latest_numbered_checkpoint
 from corsi.contracts.model_rsi import (
     DecontaminationReceipt,
     ModelRef,
@@ -21,7 +22,7 @@ from corsi.contracts.model_rsi import (
 )
 from corsi.substrate.configuration import fields, integer, text
 
-from .base import CheckpointJournal, TrainerAdapter, UnsupportedTrainingKnobError
+from .base import TrainerAdapter, UnsupportedTrainingKnobError
 
 
 class LLaMAFactoryTrainerAdapter(TrainerAdapter):
@@ -155,15 +156,11 @@ class LLaMAFactoryTrainerAdapter(TrainerAdapter):
                 lora_alpha=recipe_config.lora_alpha,
                 lora_target=str(recipe_config.extra_knobs.get("lora_target", "all")),
             )
-        checkpoints = {
-            int(path.name.removeprefix("checkpoint-")): path
-            for path in out_dir.glob("checkpoint-*")
-            if path.is_dir() and path.name.removeprefix("checkpoint-").isdigit()
-        }
-        if checkpoints:
-            resumed_from_step = max(checkpoints)
+        resume_dir = latest_numbered_checkpoint(out_dir)
+        if resume_dir is not None:
+            resumed_from_step = int(resume_dir.name.removeprefix("checkpoint-"))
             lf_config.update(
-                resume_from_checkpoint=str(checkpoints[resumed_from_step]),
+                resume_from_checkpoint=str(resume_dir),
                 overwrite_output_dir=False,
             )
 

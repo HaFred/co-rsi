@@ -1142,7 +1142,7 @@ class Kernel:
         recover_from=None,
         _cooperative=False,
     ):
-        from corsi.checkpoint.state import report_for
+        from corsi.checkpoint.restore import report_for
 
         if _TRAIN_RECOVERY_DESTINATION.fullmatch(evaluation_id):
             raise ValueError("Evaluation ID is reserved for managed Train recovery")
@@ -1487,7 +1487,7 @@ class Kernel:
         return key, dict(destination=destination, snapshot_id=snapshot_id)
 
     def _verify_recovery_source(self, source, snapshot_id, *, split, attempt=None):
-        from corsi.checkpoint.state import report_conditions
+        from corsi.checkpoint.restore import report_conditions
         from corsi.kernel.evaluation.managed import ManagedEvaluation
 
         label = "Train" if split == "train" else "Validation"
@@ -1783,17 +1783,17 @@ class Kernel:
         return ModelCatalog(catalog_path, blob_store=BlobStore(blob_dir, run_id=run_id), run_id=run_id)
 
     def _ensure_model_catalog_seed(self, root):
-        from corsi.contracts.model_rsi import ModelRef
+        from corsi.checkpoint.model_ref import load_model_ref
 
-        if "model/checkpoint_ref.json" in root.files:
-            ref = ModelRef.from_bytes(root.files["model/checkpoint_ref.json"].content)
+        ref = load_model_ref(root.files)
+        if ref is not None:
             self._model_catalog().register(ref, snapshot_id=root.snapshot_id, promoted=True)
 
     def _bind_candidate_model_snapshot(self, attempt, snapshot):
-        from corsi.contracts.model_rsi import ModelRef
+        from corsi.checkpoint.model_ref import load_model_ref
 
-        if "model/checkpoint_ref.json" in snapshot.files:
-            ref = ModelRef.from_bytes(snapshot.files["model/checkpoint_ref.json"].content)
+        ref = load_model_ref(snapshot.files)
+        if ref is not None:
             catalog = self._model_catalog()
             catalog.register(ref, snapshot_id=snapshot.snapshot_id, attempt_id=attempt)
 

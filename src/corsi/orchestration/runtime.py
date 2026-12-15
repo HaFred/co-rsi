@@ -1279,20 +1279,27 @@ class OrchestrationRuntime:
         return saved["planning_run_id"] if saved else self.run_id
 
     def commit_round(self, method, index, state, snapshots, *, baseline="baseline"):
-        from corsi.checkpoint.state import publish
+        from corsi.checkpoint.publish import publish
 
         return publish(self._kernel, method, index, state, snapshots, baseline=baseline)
 
     def import_round(self, method, *, rescore=None):
-        from corsi.checkpoint.state import imported
+        from pathlib import Path
+
+        from corsi.checkpoint.restore import imported
 
         start, state = imported(self._kernel, method)
-        if state and rescore:
-            plan = self._kernel.journal.get("branch:import")
-            pending = set(plan["reevaluate"])
+        if state:
+            plan = self._kernel.journal.get("branch:import") or {}
+            pending = list(plan.get("reevaluate") or [])
+            saved = self._kernel.journal.get("branch:state") or {}
+            allowed = {Path(ref["path"]).stem for ref in saved.get("snapshots") or []}
+            for snapshot_id in pending:
+                if snapshot_id not in allowed:
+                    raise ValueError(f"Import plan references a snapshot that was not imported: {snapshot_id}")
             baseline = self.evaluation_report("baseline")["snapshot_id"] if pending else None
-            for snapshot_id in dict.fromkeys(state[rescore]):
-                if snapshot_id not in pending or snapshot_id == baseline:
+            for snapshot_id in pending:
+                if snapshot_id == baseline:
                     continue
                 report = self.evaluate(f"branch:val:{snapshot_id}", snapshot_id, "val")
                 if not report["complete"]:
@@ -1420,7 +1427,10 @@ class OrchestrationRuntime:
     def _checkpoint_artifact(self, call_key, name):
         inherited = self._kernel.journal.get("branch:state")
         if inherited:
-            evidence = decode(inherited["state"]).get("evidence", {})
+            payload = inherited["state"]
+            if isinstance(payload, dict) and any(key in payload for key in ("$map", "$type", "$wire_buffers")):
+                payload = decode(payload)
+            evidence = payload.get("evidence", {}) if isinstance(payload, dict) else {}
             return evidence.get(f"{call_key}/{name}")
         return None
 

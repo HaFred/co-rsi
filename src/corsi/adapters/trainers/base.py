@@ -1,4 +1,4 @@
-"""Base contract, fail-fast capability validation, checkpoint journal, and weight merging."""
+"""Base contract, fail-fast capability validation, and weight merging."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import math
 import random
 from pathlib import Path
 
+from corsi.checkpoint.training import CheckpointJournal
 from corsi.contracts.model_rsi import (
     DecontaminationReceipt,
     ModelRef,
@@ -16,7 +17,6 @@ from corsi.contracts.model_rsi import (
     TrainRecipeConfig,
     TrainResult,
 )
-from corsi.substrate.storage._archive_storage import durable_publish, encode_json
 from corsi.substrate.storage.blob_store import BlobStore
 
 
@@ -25,76 +25,6 @@ class UnsupportedTrainingKnobError(ValueError):
 
 
 _DEFAULT_RECIPE = TrainRecipeConfig()
-
-
-class CheckpointJournal:
-    """Durable step-level checkpoint tracker keyed by deterministic `job_fingerprint`."""
-
-    def __init__(self, checkpoint_root: str | Path, job_fingerprint: str) -> None:
-        self.root = Path(checkpoint_root).resolve() / job_fingerprint
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.journal_path = self.root / "journal.json"
-
-    def load(self) -> dict | None:
-        if not self.journal_path.is_file():
-            return None
-        return json.loads(self.journal_path.read_text(encoding="utf-8"))
-
-    def record_start(
-        self,
-        *,
-        job_fingerprint: str,
-        parent_identities: tuple[str, ...],
-        dataset_sha256: str | None,
-        recipe_config: TrainRecipeConfig,
-    ) -> dict:
-        existing = self.load()
-        if existing is not None:
-            if existing.get("job_fingerprint") != job_fingerprint:
-                raise ValueError("Checkpoint journal fingerprint mismatch")
-            return existing
-        state = dict(
-            schema_version=1,
-            job_fingerprint=job_fingerprint,
-            parent_identities=list(parent_identities),
-            dataset_sha256=dataset_sha256,
-            recipe=recipe_config.to_dict(),
-            latest_step=0,
-            latest_checkpoint=None,
-            completed=False,
-        )
-        durable_publish(self.journal_path, encode_json(state), replace=True)
-        return state
-
-    def save_step(self, step: int, payload: dict) -> Path:
-        step_file = self.root / f"step-{step:06d}.json"
-        durable_publish(step_file, encode_json(payload), replace=True)
-        current = self.load() or {}
-        current.update(
-            latest_step=int(step),
-            latest_checkpoint=step_file.name,
-            completed=False,
-        )
-        durable_publish(self.journal_path, encode_json(current), replace=True)
-        return step_file
-
-    def load_latest_step(self) -> tuple[int, dict | None]:
-        state = self.load()
-        if not state or not state.get("latest_checkpoint"):
-            return 0, None
-        ckpt_path = self.root / state["latest_checkpoint"]
-        if not ckpt_path.is_file():
-            return 0, None
-        return int(state["latest_step"]), json.loads(ckpt_path.read_text(encoding="utf-8"))
-
-    def mark_completed(self, final_step: int, blob_sha256: str) -> None:
-        state = self.load() or {}
-        state.update(
-            latest_step=int(final_step),
-            completed=True,
-            output_blob_sha256=blob_sha256,
-        )
-        durable_publish(self.journal_path, encode_json(state), replace=True)
 
 
 def split_train_for_early_stop(

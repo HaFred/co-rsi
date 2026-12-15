@@ -4,15 +4,30 @@
 import math
 import os
 import posixpath
-import shutil
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from filelock import FileLock
 
-from corsi.adapters.workers.continuous_session.manager import TURN_IDENTITY, read_json, receipt_name, write_json
+from corsi.adapters.workers.continuous_session.manager import (
+    TURN_IDENTITY,
+    read_json,
+    receipt_name,
+    write_json,
+)
+from corsi.checkpoint.session import (
+    clear_pending,
+    discard_sequence,
+    ensure_root,
+    materialize_conversation,
+    publish_conversation,
+    read_pending,
+    write_pending,
+)
+from corsi.checkpoint.session import (
+    root as session_checkpoint_root,
+)
 from corsi.substrate.sandbox.agentic import execute_edit
 from corsi.substrate.sandbox.client import client_from_environment
 
@@ -53,21 +68,18 @@ class ContainerSession:
 
     @property
     def checkpoint_root(self):
-        return Path(self.session["directory"]) / "broker-checkpoints"
+        return session_checkpoint_root(self.session["directory"])
 
     @contextmanager
     def ownership(self, ctx, binding):
-        root = self.checkpoint_root
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if root.is_symlink():
-            raise ValueError("Session checkpoints cannot use a symlink")
+        root = ensure_root(self.checkpoint_root)
         with FileLock(root / "owner.lock", timeout=0):
             self.recover_abandoned_turn(ctx, binding)
             if hasattr(ctx.record, "previous_execution_result"):
                 ctx.record.allow_crash_retry()
             yield
             if not hasattr(ctx.record, "previous_execution_result"):
-                (root / "pending.json").unlink(missing_ok=True)
+                clear_pending(root)
 
     def recover_abandoned_turn(self, ctx, binding):
         root = self.checkpoint_root
@@ -110,27 +122,21 @@ class ContainerSession:
                 raise ValueError("Completed execution is missing its session checkpoint")
         else:
             # Discard even a ready checkpoint if its Optimize result was not admitted.
-            orphan = root / str(previous["sequence"] + 1)
-            if orphan.exists():
-                shutil.rmtree(orphan)
+            discard_sequence(root, previous["sequence"] + 1)
             receipt = receipt_name(self.session["scope_id"], claim["call_key"])
             (root.parent / "receipts" / receipt).unlink(missing_ok=True)
             write_json(state_path, previous)
-        pending.unlink()
+        clear_pending(root)
 
     def prepare_session(self, lease, state, ctx):
         turn = lease.turn
         root = self.checkpoint_root
-        if turn["previous_session_id"] is not None:
-            shutil.copytree(root / str(turn["sequence"] - 1), state / "conversation", symlinks=True)
-        else:
-            (state / "conversation").mkdir()
-            (state / "conversation/.initial").touch()
+        materialize_conversation(root, turn, state)
         broker = client_from_environment()
         outer_execution_id = os.environ["CORSI_EXECUTION_ID"]
         managed = hasattr(ctx.record, "previous_execution_result")
-        write_json(
-            root / "pending.json",
+        write_pending(
+            root,
             dict(
                 binding=turn["binding"],
                 attempt_id=turn["attempt_id"],
@@ -195,7 +201,7 @@ class ContainerSession:
                 raise ValueError("Container session receipt does not match the leased turn")
         session = receipt.get("native_session_id")
         finished_at = receipt.get("finished_at")
-        claim = read_json(self.checkpoint_root / "pending.json")
+        claim = read_pending(self.checkpoint_root)
         if type(finished_at) not in (int, float) or not math.isfinite(finished_at) or finished_at > claim["deadline"]:
             raise ValueError("Container session delivery exceeded its deadline")
         invalid = "Container turn did not return a verified native checkpoint"
@@ -203,9 +209,5 @@ class ContainerSession:
             raise ValueError(invalid)
         if not isinstance(session, str) or not session or turn["previous_session_id"] not in (None, session):
             raise ValueError(invalid)
-        root = self.checkpoint_root
-        with TemporaryDirectory(dir=root, prefix=".staging-") as staging:
-            checkpoint = Path(staging) / "checkpoint"
-            shutil.copytree(state.parent / "conversation", checkpoint)
-            checkpoint.rename(root / str(turn["sequence"]))
+        publish_conversation(self.checkpoint_root, turn["sequence"], state.parent / "conversation")
         write_json(Path(turn["receipt_path"]), dict(receipt, call_key=turn["call_key"]))

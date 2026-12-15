@@ -41,7 +41,7 @@ def test_checkpoint_commit_window_and_destination_conflict(recipe_config, tmp_pa
     with resume_run(source) as run:
         result = run.run()
         assert len(run._kernel.archive.query(kind="checkpoint_committed")) == 1
-        from corsi.checkpoint.state import publish
+        from corsi.checkpoint.publish import publish
 
         with pytest.raises(ValueError, match="Checkpoint content conflict"):
             publish(run._kernel, "default", 0, {"unexpected": True}, [run.root_id])

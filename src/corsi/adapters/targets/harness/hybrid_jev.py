@@ -13,6 +13,7 @@ from urllib.parse import urljoin
 
 from corsi.adapters.targets.harness.agent import AgentTarget
 from corsi.adapters.targets.jev_model.target import _LoadedModelSession, _parse_inference_layout
+from corsi.checkpoint.model_ref import REF_PATH, load_model_ref
 from corsi.contracts.model_rsi import ModelRef
 from corsi.substrate.configuration import ConfigurationError, fields, number, text
 from corsi.substrate.storage.blob_store import BlobStore, validate_lightweight_model_workspace
@@ -139,7 +140,7 @@ class HybridJevAgentTarget(AgentTarget):
 
     def validate_candidate(self, files: dict) -> None:
         super().validate_candidate(files)
-        if "model/checkpoint_ref.json" in files:
+        if REF_PATH in files:
             validate_lightweight_model_workspace(files)
 
     def _load_snapshot_jev_artifacts(self, snapshot_id: str) -> tuple[ModelRef, dict] | None:
@@ -147,9 +148,9 @@ class HybridJevAgentTarget(AgentTarget):
             return None
         store = SnapshotStore(self.directory, FileRules(lambda _: True, "hybrid-jev"), create=False)
         snap = store.load(snapshot_id)
-        if "model/checkpoint_ref.json" not in snap.files:
+        ref = load_model_ref(snap.files)
+        if ref is None:
             return None
-        ref = ModelRef.from_bytes(snap.files["model/checkpoint_ref.json"].content)
         layout_bytes = (
             snap.files[ref.inference_config_path].content if ref.inference_config_path in snap.files else None
         )

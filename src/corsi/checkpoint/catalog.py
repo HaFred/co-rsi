@@ -5,8 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from corsi.checkpoint.binding import checkpoint_for
 from corsi.kernel.assembly import _rules, recipe_identity_path
-from corsi.kernel.state.candidates import CandidateTree
 from corsi.run.run_format import validate
 from corsi.substrate.storage._archive_storage import read_regular
 from corsi.substrate.storage.archive import Archive
@@ -45,34 +45,17 @@ def _value(archive, event):
     return json.loads(read_regular(archive.directory, event["artifacts"][0]["path"]))
 
 
-def _rrsi_rounds(archive):
-    rounds = {}
-    for row in archive.query(kind="runtime_recorded"):
-        event = row["event"]
-        if re.fullmatch(r"rrsi:round-\d+:decision", event["metadata"].get("key", "")):
-            decision = _value(archive, event)
-            for outcome in decision["outcomes"]:
-                rounds[outcome["attempt_id"]] = decision["round"] + 1
-    return rounds
-
-
 def candidates(archive, method):
-    rounds = _rrsi_rounds(archive) if method == "rrsi" else {}
+    codec = checkpoint_for(method)
+    rounds = codec.decision_rounds(archive)
     nodes = {}
-    tree = CandidateTree(archive)
-    projections = tree.committed_nodes() if method == "tree_exploration" else tree.query()
-    for node in projections:
+    for node in codec.projections(archive):
         node_id = node["node_id"]
         match = re.fullmatch(r"batch-(\d+)", node.get("batch_id", "")) or re.match(
             r"attempt-(\d+)(?:-|$)",
             node_id,
         )
-        round_number = node.get("round")
-        if round_number is None:
-            if method == "rrsi":
-                round_number = rounds.get(node_id)
-            elif match:
-                round_number = int(match[1]) + 1
+        round_number = codec.round_number(node, match, rounds)
         snapshot = node["snapshot_id"] or (node["parent_snapshot_id"] if node["status"] == "no_change" else None)
         scores = {}
         for evaluation in node["evaluations"]:

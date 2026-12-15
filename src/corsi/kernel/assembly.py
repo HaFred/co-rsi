@@ -715,7 +715,7 @@ def _assemble(
     if policy["cost_limit_ignored_reason"]:
         meter = UsageMeter(identity["run_id"], UsageRecorder(archive), **budget, **policy)
     if archive.get("runtime:branch:state"):
-        from corsi.checkpoint.state import validate_imported_reports
+        from corsi.checkpoint.restore import validate_imported_reports
 
         validate_imported_reports(archive, tasks, target_instance, benchmark_instance, config["evaluation"], benchmark)
     evaluation = {k: v for k, v in config["evaluation"].items() if k not in ("benchmark", "primary_metric", "pairwise")}

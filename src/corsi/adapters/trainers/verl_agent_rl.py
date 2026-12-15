@@ -10,6 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from corsi.checkpoint.training import CheckpointJournal
 from corsi.contracts.model_rsi import (
     DecontaminationReceipt,
     ModelRef,
@@ -19,7 +20,7 @@ from corsi.contracts.model_rsi import (
 )
 from corsi.substrate.configuration import fields, integer, text
 
-from .base import CheckpointJournal, TrainerAdapter, UnsupportedTrainingKnobError
+from .base import TrainerAdapter, UnsupportedTrainingKnobError
 
 
 def prepare_prefix_faithful_rollout_groups(records: list[dict]) -> list[dict]:
