@@ -13,6 +13,8 @@ from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from tests.support.recipe import resolve
 from tests.unit_tests.cli.commands import contents
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def build_batch_source(recipe_config, tmp_path, *, rounds, candidates, workspace_edit=False):
     recipe_config["loop"]["max_attempts"] = rounds

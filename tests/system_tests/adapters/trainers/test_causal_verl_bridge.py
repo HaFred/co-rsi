@@ -29,6 +29,8 @@ from library.algorithms.model_harness_rsi.operators._shared.model_data import (
 from tests.support.gateway_provider import body
 from tests.support.liteagent_http import provider
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def test_local_causal_target_gateway_capture_and_verl_adapter_bridge(tmp_path: Path):
     blob_dir = tmp_path / "blobs"

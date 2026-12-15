@@ -7,6 +7,8 @@ import pytest
 
 from tests.support.cannbench_probe import check_delivery, probe_session_fixture
 
+pytestmark = pytest.mark.live_env
+
 __all__ = ["probe_session_fixture"]
 
 

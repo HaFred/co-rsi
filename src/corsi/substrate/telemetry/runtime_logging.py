@@ -77,7 +77,7 @@ def progress_logger(name, stream, *, terminator="\n"):
 
 
 class DiagnosticHandler(logging.StreamHandler):
-    def handleError(self, record):
+    def handleError(self, record):  # noqa: N802
         self.stream.mark_failed()
 
 

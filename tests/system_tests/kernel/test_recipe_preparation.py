@@ -17,6 +17,8 @@ from corsi.kernel.execution.supervisor import decode
 from corsi.kernel.state.journal import Journal
 from tests.support.recipe import journal, resolve
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_swebench_first_prepare_after_resume_uses_frozen_task_protocol(recipe_config, tmp_path, monkeypatch):

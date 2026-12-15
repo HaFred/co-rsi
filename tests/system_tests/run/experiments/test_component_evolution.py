@@ -20,7 +20,7 @@ from tests.unit_tests.run.experiment_configurations import configuration, write_
 from tests.unit_tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 
 pytestmark = pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires Docker task image and socket")
-pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene")]
+pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene"), pytest.mark.live_env]
 
 
 @pytest.mark.usefixtures("local_component_checks")

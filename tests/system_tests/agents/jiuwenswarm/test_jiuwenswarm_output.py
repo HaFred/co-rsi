@@ -13,6 +13,8 @@ from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_lifecycle import candidat
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_lifecycle import complete, sse_provider
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_lifecycle import native as native_fixture
 
+pytestmark = pytest.mark.live_env
+
 __all__ = ["candidate_fixture", "native_fixture"]
 
 LIMIT = 4 * 1024 * 1024

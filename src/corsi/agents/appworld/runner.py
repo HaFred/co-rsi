@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+import logging
 import secrets
 import shutil
 import time
@@ -152,7 +153,7 @@ class AppWorldAdapter(LiteAgentAdapter):
                 raise
             except Exception:
                 # An already observed service failure must not overwrite model usage.
-                pass
+                logging.getLogger(__name__).debug("Ignoring AppWorld runner error after service failure", exc_info=True)
             # ProcessRun propagates ExecutionUncertain if cleanup cannot be proved.
             ready.cancel()
             if process.process is None or process.state["scope_closed"]:

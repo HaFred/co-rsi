@@ -70,4 +70,4 @@ Harness 数据缓存位于 `local_runs/.rsi_lab/dataset-cache`。是否下载由
 
 ## 核对实现
 
-操作与工具返回不一致时，定位插件内 `tools/rsi_lab_run_tool.py`、`rsi_lab_monitor_tool.py` 的实际 schema，页面路由查 `rsi_lab_api.py`，命令与控制流程查 `rsi_lab_core.py`。这些是故障追溯入口。
+操作与工具返回不一致时，定位 `apps/rsi_lab/tools/rsi_lab_run_tool.py`、`rsi_lab_monitor_tool.py` 的实际 schema，页面路由查 `rsi_lab_api.py`，命令与控制流程查 `rsi_lab_core.py`（插件包内对应 `plugins/rsi-lab/tools/`）。

@@ -21,6 +21,8 @@ from tests.support.paths import PROJECT
 from tests.unit_tests.run.experiment_configurations import write_single_config
 from tests.unit_tests.run.synthetic_benchmark_plan import install_synthetic_benchmark
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.fixture
 def offline_scene(monkeypatch):

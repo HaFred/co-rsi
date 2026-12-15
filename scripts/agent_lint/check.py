@@ -20,11 +20,16 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = (
     "AGENTS.md",
     "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "docs/testing.md",
+    "tests/README.md",
     "src/corsi/agents/AGENTS.md",
     "src/corsi/agents/CLAUDE.md",
     ".agents/skills",
     ".agents/agent-docs",
+    "plugins/rsi-lab/skills",
 )
+SKILL_PREFIXES = (".agents/skills/", "plugins/rsi-lab/skills/")
 REF_PREFIXES = (
     "src/corsi/",
     "adapters/",
@@ -47,7 +52,7 @@ PLAIN_PATH_RE = re.compile(
 
 def source(root, path):
     name = path.relative_to(root).as_posix()
-    return name in SOURCES or (name.startswith((".agents/skills/", ".agents/agent-docs/")) and path.suffix == ".md")
+    return name in SOURCES or (name.startswith((*SKILL_PREFIXES, ".agents/agent-docs/")) and path.suffix == ".md")
 
 
 @cache
@@ -180,7 +185,19 @@ def diagnostics(root, paths=None, parsed=None):
 
 
 def _instruction_files(root, paths=None):
-    files = git_paths(root, "ls-files", "--cached", "--", "AGENTS.md", "src/corsi/agents/AGENTS.md", ".agents/skills")
+    files = git_paths(
+        root,
+        "ls-files",
+        "--cached",
+        "--",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "docs/testing.md",
+        "tests/README.md",
+        "src/corsi/agents/AGENTS.md",
+        ".agents/skills",
+        "plugins/rsi-lab/skills",
+    )
     if paths is not None:
         for path in paths:
             if source(root, path) and not path.relative_to(root).as_posix().startswith(".agents/agent-docs/"):
@@ -253,7 +270,14 @@ def instruction_diagnostics(root):
         importer = root / rel
         if importer.is_file() and importer.read_text(encoding="utf-8").strip() != "@AGENTS.md":
             issues.append(f"{rel} CLAUDE_IMPORT 入口文件须仅包含 @AGENTS.md")
-    skills = git_paths(root, "ls-files", "--cached", "--", ".agents/skills/*/SKILL.md")
+    skills = git_paths(
+        root,
+        "ls-files",
+        "--cached",
+        "--",
+        ".agents/skills/*/SKILL.md",
+        "plugins/rsi-lab/skills/*/SKILL.md",
+    )
     for path in sorted(skills):
         if not path.is_file() or path.is_symlink():
             continue

@@ -14,6 +14,8 @@ from tests.unit_tests.adapters.workers.continuous_session.session_inputs import 
     fixture_import_path as fixture_import_path,
 )
 
+pytestmark = pytest.mark.live_env
+
 ROOT = PROJECT
 CASE = ROOT / "examples/tank_arena"
 

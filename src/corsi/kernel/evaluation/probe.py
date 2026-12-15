@@ -61,12 +61,12 @@ class ProbeService:
             key = f"{self.attempt}:probe:{token}"
             saved = self.kernel.journal.get(key)
             if saved is None:
-                stop = self.kernel._stop()
+                stop = self.kernel.stop_reason()
                 if stop:
                     raise BudgetExhausted(stop)
                 if time.time() >= self.deadline:
                     raise InvalidEvaluationResult("Train probe stage deadline expired")
-                report = self.kernel._evaluate(
+                report = self.kernel.evaluate(
                     key,
                     request["snapshot_id"],
                     "train",

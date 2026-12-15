@@ -20,7 +20,10 @@ from tests.support.container_resources import address, assert_removed
 from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET
 
-pytestmark = pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Select a Task image")
+pytestmark = [
+    pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Select a Task image"),
+    pytest.mark.live_env,
+]
 
 SERVER = """
 import json, sys

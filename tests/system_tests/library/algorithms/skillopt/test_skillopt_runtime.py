@@ -10,7 +10,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.views.reporting import read_report
 from tests.system_tests.library.algorithms.skillopt.components import recipe
 
-pytestmark = pytest.mark.usefixtures("direct_evaluation")
+pytestmark = [pytest.mark.usefixtures("direct_evaluation"), pytest.mark.replay_e2e]
 
 
 def requests(tmp_path):

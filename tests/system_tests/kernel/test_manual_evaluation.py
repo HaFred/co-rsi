@@ -8,7 +8,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.reporting import read_report
 from tests.support.recipe_components import Target
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 @pytest.mark.usefixtures("direct_evaluation")

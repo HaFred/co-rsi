@@ -8,6 +8,8 @@ import pytest
 from library.common.operators.optimize.agentic_mutator import AgenticMutator
 from tests.unit_tests.adapters.workers.candidate_workspace import alive, config
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.fixture
 def script(tmp_path):

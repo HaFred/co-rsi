@@ -3,6 +3,8 @@
 
 import json
 
+import pytest
+
 from adapters.workers.liteagent import LiteAgentWorker
 from corsi.adapters.targets.harness.legacy import SnapshotHarness
 from corsi.adapters.workers.workspace.candidate_bridge import edit_candidate
@@ -12,6 +14,8 @@ from corsi.substrate.evaluation.evaluator import Task
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.liteagent_http import provider
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_worker_edits_prompt_that_target_uses_from_candidate_snapshot(tmp_path, monkeypatch):

@@ -10,11 +10,11 @@ import json
 import os
 import re
 import sys
-import threading
 import uuid
 from contextlib import ExitStack
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import pytest
 
 from corsi.adapters.workers.continuous_session.manager import read_json
 from corsi.contracts.interfaces import OptimizeContext
@@ -22,7 +22,10 @@ from corsi.contracts.models import DiagnosisReport, ScopeSpec
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from library.common.operators.optimize.agentic_mutator import AgenticMutator
+from tests.support.replay import chat_json_response, chat_sse_frame, dynamic_replay_server
 from tests.unit_tests.adapters.workers.continuous_session.session_inputs import session_directory
+
+pytestmark = pytest.mark.live_env
 
 
 def exercise(root, source, core, *, image=None):
@@ -44,102 +47,89 @@ def exercise(root, source, core, *, image=None):
             return "\n".join(content_text(part.get("text", "")) for part in content if isinstance(part, dict))
         return ""
 
-    class Provider(BaseHTTPRequestHandler):
-        def log_message(self, *_):
-            pass
+    def sse_chunks(delta, finish):
+        return [
+            chat_sse_frame(
+                delta=delta,
+                finish_reason=None,
+                model="local-fake-model",
+                response_id="local-fake",
+            ),
+            chat_sse_frame(
+                delta={},
+                finish_reason=finish,
+                usage=dict(prompt_tokens=4, completion_tokens=2, total_tokens=6),
+                model="local-fake-model",
+                response_id="local-fake",
+            ),
+            "data: [DONE]\n\n",
+        ]
 
-        def do_POST(self):  # noqa: N802
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            calls.append(body)
-            messages = body["messages"]
-            current = next(
-                (
-                    m
-                    for m in reversed(messages)
-                    if m["role"] == "user" and "WORKSPACE: " in content_text(m.get("content"))
+    def respond(req):
+        body = req.body
+        calls.append(body)
+        messages = body["messages"]
+        current = next(
+            (
+                m
+                for m in reversed(messages)
+                if m["role"] == "user" and "WORKSPACE: " in content_text(m.get("content"))
+            ),
+            None,
+        )
+        if current is None:
+            if image and body.get("stream"):
+                return {
+                    "status": 200,
+                    "headers": {"content-type": "text/event-stream", "connection": "close"},
+                    "sse_chunks": sse_chunks(dict(role="assistant", content="Local test title"), "stop"),
+                }
+            return {
+                "status": 200,
+                "headers": {"content-type": "application/json"},
+                "body_json": chat_json_response(
+                    message=dict(role="assistant", content="Local test title"),
+                    model="local-fake-model",
+                    response_id="local-aux",
                 ),
-                None,
+            }
+        text = content_text(current["content"])
+        match = re.search(r"WORKSPACE: ([^\n]+)", text)
+        workspace = Path(match[1])
+        turn = 2 if f"NATIVE_TURN_2_{nonce}" in text else 1
+        counts[turn] = counts.get(turn, 0) + 1
+        step = counts[turn]
+        tools = {t["function"]["name"]: t["function"] for t in body.get("tools", [])}
+        if step <= 2:
+            name = "read_file" if step == 1 else "write_file"
+            properties = tools[name]["parameters"]["properties"]
+            path_key = next(k for k in ("file_path", "path", "file") if k in properties)
+            args = {path_key: str(workspace / "main.py")}
+            if step == 2:
+                parent_text = json.dumps(messages[-1], ensure_ascii=False)
+                assert ("return 1" if turn == 1 else "return 99") in parent_text, parent_text
+                args["content"] = f"def solve():\n    return {turn + 1}\n# {nonce}\n"
+            delta = dict(
+                role="assistant",
+                tool_calls=[
+                    dict(
+                        index=0,
+                        id=f"local-{turn}-{step}",
+                        type="function",
+                        function=dict(name=name, arguments=json.dumps(args)),
+                    )
+                ],
             )
-            if current is None:
-                if image and body.get("stream"):
-                    self.send_stream(dict(role="assistant", content="Local test title"), "stop")
-                    return
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(
-                    json.dumps(
-                        dict(
-                            id="local-aux",
-                            model="local-fake-model",
-                            choices=[
-                                dict(
-                                    index=0,
-                                    message=dict(role="assistant", content="Local test title"),
-                                    finish_reason="stop",
-                                )
-                            ],
-                        )
-                    ).encode()
-                )
-                return
-            text = content_text(current["content"])
-            match = re.search(r"WORKSPACE: ([^\n]+)", text)
-            workspace = Path(match[1])
-            turn = 2 if f"NATIVE_TURN_2_{nonce}" in text else 1
-            counts[turn] = counts.get(turn, 0) + 1
-            step = counts[turn]
-            tools = {t["function"]["name"]: t["function"] for t in body.get("tools", [])}
-            if step <= 2:
-                name = "read_file" if step == 1 else "write_file"
-                properties = tools[name]["parameters"]["properties"]
-                path_key = next(k for k in ("file_path", "path", "file") if k in properties)
-                args = {path_key: str(workspace / "main.py")}
-                if step == 2:
-                    parent_text = json.dumps(messages[-1], ensure_ascii=False)
-                    assert ("return 1" if turn == 1 else "return 99") in parent_text, parent_text
-                    args["content"] = f"def solve():\n    return {turn + 1}\n# {nonce}\n"
-                delta = dict(
-                    role="assistant",
-                    tool_calls=[
-                        dict(
-                            index=0,
-                            id=f"local-{turn}-{step}",
-                            type="function",
-                            function=dict(name=name, arguments=json.dumps(args)),
-                        )
-                    ],
-                )
-                finish = "tool_calls"
-            else:
-                delta = dict(role="assistant", content=f"NATIVE_ASSISTANT_TURN_{turn}_{nonce}")
-                finish = "stop"
-            self.send_stream(delta, finish)
+            finish = "tool_calls"
+        else:
+            delta = dict(role="assistant", content=f"NATIVE_ASSISTANT_TURN_{turn}_{nonce}")
+            finish = "stop"
+        return {
+            "status": 200,
+            "headers": {"content-type": "text/event-stream", "connection": "close"},
+            "sse_chunks": sse_chunks(delta, finish),
+        }
 
-        def send_stream(self, delta, finish):
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.end_headers()
-            for chunk in (
-                dict(
-                    id="local-fake",
-                    model="local-fake-model",
-                    choices=[dict(index=0, delta=delta, finish_reason=None)],
-                ),
-                dict(
-                    id="local-fake",
-                    model="local-fake-model",
-                    choices=[dict(index=0, delta={}, finish_reason=finish)],
-                    usage=dict(prompt_tokens=4, completion_tokens=2, total_tokens=6),
-                ),
-            ):
-                self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
-            self.wfile.write(b"data: [DONE]\n\n")
-            self.wfile.flush()
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
     names = (
         "CORSI_FAKE_KEY",
         "CORSI_FAKE_BASE",
@@ -148,12 +138,13 @@ def exercise(root, source, core, *, image=None):
         "CORSI_EXECUTION_ID",
     )
     old = {name: os.environ.get(name) for name in names}
-    os.environ.update(
-        CORSI_FAKE_KEY="local-test-only",
-        CORSI_FAKE_BASE=f"http://127.0.0.1:{server.server_port}/v1",
-    )
     stack = ExitStack()
     try:
+        server = stack.enter_context(dynamic_replay_server(respond, protocol="chat", model="local-fake-model"))
+        os.environ.update(
+            CORSI_FAKE_KEY="local-test-only",
+            CORSI_FAKE_BASE=server.base_url,
+        )
         mutator_type, sandbox, python = AgenticMutator, {}, sys.executable
         if image:
             from corsi.substrate.sandbox.experiment_broker import ExperimentBroker
@@ -271,9 +262,6 @@ def exercise(root, source, core, *, image=None):
     finally:
         stack.close()
         (root / "model-requests.json").write_text(json.dumps(calls, indent=2))
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
         for name, value in old.items():
             if value is None:
                 os.environ.pop(name, None)

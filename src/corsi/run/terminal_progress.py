@@ -51,7 +51,7 @@ class Progress:
         try:
             output.write(value)
             output.flush()
-        except Exception:
+        except Exception:  # noqa: S110
             # Display failures cannot change the command result.
             pass
 

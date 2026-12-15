@@ -7,6 +7,7 @@ import yaml
 
 from corsi.agents.jiuwenswarm import source
 from corsi.agents.jiuwenswarm.source import build
+from corsi.kernel.recipe import load_recipe
 from corsi.run.experiment import load_experiment, plan_experiment
 from tests.support.paths import PROJECT
 
@@ -19,9 +20,16 @@ def test_public_research_recipes_load_and_freeze_without_references(tmp_path, mo
     assert not list(ROOT.glob("*/*/*.yaml"))
     frozen_path = tmp_path / "frozen.yaml"
     for path in sorted(ROOT.glob("*/*.yaml")):
+        raw = yaml.safe_load(path.read_text())
+        if path.name.endswith(".template.yaml") and isinstance(raw, dict) and raw.get("schema_version") == 1:
+            resolved_recipe = load_recipe(path)
+            assert resolved_recipe.config["schema_version"] == 1, path
+            frozen_path.write_text(yaml.safe_dump(resolved_recipe.config))
+            assert load_recipe(frozen_path).config == resolved_recipe.config, path
+            continue
         content = None
         if path.name == "jiuwenswarm-hotpotqa-subtrees-ahe.yaml":
-            config = yaml.safe_load(path.read_text())
+            config = raw
             benchmark = config["benchmark"]["config"]
             for split, count in benchmark["counts"].items():
                 source_file = tmp_path / f"{split}.jsonl"

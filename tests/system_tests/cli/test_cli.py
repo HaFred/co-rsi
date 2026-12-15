@@ -19,7 +19,7 @@ from tests.support.paths import PROJECT
 from tests.support.recipe_components import Benchmark
 from tests.unit_tests.cli.commands import checked, command, contents
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 @pytest.fixture

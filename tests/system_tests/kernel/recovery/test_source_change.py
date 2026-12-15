@@ -17,6 +17,8 @@ from corsi.substrate.storage.archive import Archive
 from library.common.operators.filter.resource_guard import ResourceGuard
 from tests.support.paths import PROJECT
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class SourceChangeResourceGuard(ResourceGuard):
     """Exercise an externally defined binding with the current resource guard."""

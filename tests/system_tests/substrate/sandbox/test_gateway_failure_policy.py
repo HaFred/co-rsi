@@ -5,7 +5,6 @@ import base64
 import http.client
 import json
 from dataclasses import asdict
-from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -34,6 +33,9 @@ from tests.support.benchmark import evaluation_prepared
 from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
 from tests.support.codex_provider import events, serve
 from tests.support.liteagent_http import provider
+from tests.support.replay import dynamic_replay_server, split_sse_frames
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def _local_transport(tmp_path, working, gateway, make_adapter):
@@ -89,31 +91,26 @@ def _install_local_transport(monkeypatch, tmp_path, working, gateway, make_adapt
 def test_codex_gateway_failure_agrees_with_broker_settlement(tmp_path, monkeypatch, fail_first):
     pytest.importorskip("openai_codex")
     expected_answer = "Worcester Cathedral"
-    requests, native_results = [], []
+    native_results = []
+    faults = (
+        {0: {"status": 502, "body": {"error": {"message": "synthetic temporary upstream failure"}}}}
+        if fail_first
+        else None
+    )
 
-    class Model(BaseHTTPRequestHandler):
-        def log_message(self, *_):
-            pass
-
-        def do_POST(self):  # noqa: N802
-            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            status = 502 if fail_first and len(requests) == 1 else 200
-            raw = (
-                b'{"error":{"message":"synthetic temporary upstream failure"}}'
-                if status == 502
-                else events(expected_answer)
-            )
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json" if status == 502 else "text/event-stream")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+    def respond(_req):
+        return {
+            "status": 200,
+            "headers": {"content-type": "text/event-stream"},
+            "sse_chunks": split_sse_frames(events(expected_answer)),
+        }
 
     source = materialize_codex(tmp_path / "source")
     working = tmp_path / "task"
     working.mkdir()
-    with serve(Model) as upstream:
-        config = dict(model_name="mock-model", api_key="fixture", base_url=upstream, max_tokens=128)
+    with dynamic_replay_server(respond, faults=faults, protocol="responses", model="mock-model") as upstream_srv:
+        requests = upstream_srv.requests
+        config = dict(model_name="mock-model", api_key="fixture", base_url=upstream_srv.base_url, max_tokens=128)
         gateway = ResponsesGateway(
             dict(llm=config, max_calls=3, timeout=5, downstream_sse=True),
             tmp_path / "gateway-audit.json",

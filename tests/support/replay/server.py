@@ -7,9 +7,11 @@ import base64
 import http.client
 import json
 import os
+import sys
 import threading
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -71,12 +73,35 @@ def _paths_match(expected: str, actual: str) -> bool:
     return actual.endswith(expected) if expected.startswith("/") else False
 
 
+@dataclass(frozen=True)
+class ReplayRequest:
+    """Incoming HTTP request passed to a dynamic replay responder."""
+
+    method: str
+    path: str
+    query: dict[str, Any]
+    headers: dict[str, str]
+    raw_headers: Any
+    body: Any
+    call_index: int
+
+
+class _ReplayHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class ReplayServer:
     """In-process local HTTP/SSE replay and recording endpoint."""
 
     def __init__(
         self,
-        cassette_path: Path | str,
+        cassette_path: Path | str | None = None,
         *,
         mode: str | None = None,
         upstream_url: str | None = None,
@@ -84,17 +109,22 @@ class ReplayServer:
         match_mode: str = "sequence",
         ignore_fields: Collection[str] | None = None,
         faults: dict[int, dict[str, Any]] | None = None,
+        responder: Callable[[ReplayRequest], Any] | None = None,
         protocol: str = "http",
         model: str = "replay-fixture",
         description: str = "",
         host: str = "127.0.0.1",
     ) -> None:
-        self.cassette_path = Path(cassette_path)
+        if cassette_path is None and responder is None:
+            raise ValueError("Either cassette_path or responder must be provided")
+        self.cassette_path = Path(cassette_path) if cassette_path is not None else None
         self.mode = mode or os.environ.get("CORSI_REPLAY_MODE", "replay")
         if self.mode not in VALID_MODES:
             raise ValueError(f"Unsupported replay mode {self.mode!r}; expected one of {sorted(VALID_MODES)}")
         if _is_ci_environment() and self.mode != "replay":
             raise RuntimeError("CORSI_REPLAY_MODE must be 'replay' in CI")
+        if responder is not None and self.mode != "replay":
+            raise ValueError("Dynamic responder requires mode='replay'")
         if self.mode in {"record", "rewrite"} and not upstream_url:
             raise ValueError(f"Mode {self.mode!r} requires upstream_url")
         if match_mode not in {"sequence", "key"}:
@@ -105,6 +135,7 @@ class ReplayServer:
         self.match_mode = match_mode
         self.ignore_fields = frozenset(DEFAULT_IGNORE_FIELDS if ignore_fields is None else ignore_fields)
         self.faults = dict(faults or {})
+        self.responder = responder
         self.host = host
 
         self.requests: list[dict[str, Any]] = []
@@ -114,10 +145,14 @@ class ReplayServer:
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
-        if self.mode == "replay":
+        if self.responder is not None:
+            self.cassette = Cassette(protocol=protocol, model=model, description=description)
+            self._unused = []
+        elif self.mode == "replay":
+            assert self.cassette_path is not None
             self.cassette = Cassette.load(self.cassette_path)
             self._unused = list(self.cassette.interactions)
-        elif self.mode == "record" and self.cassette_path.is_file():
+        elif self.mode == "record" and self.cassette_path is not None and self.cassette_path.is_file():
             self.cassette = Cassette.load(self.cassette_path)
             self._unused = []
         else:
@@ -125,11 +160,17 @@ class ReplayServer:
             self._unused = []
 
     @property
-    def root_url(self) -> str:
-        """Base HTTP URL without /v1 suffix."""
+    def port(self) -> int:
+        """Ephemeral TCP port bound by the running server."""
         if self._server is None:
             raise RuntimeError("ReplayServer is not started")
-        return f"http://{self.host}:{self._server.server_port}"
+        return int(self._server.server_port)
+
+    @property
+    def root_url(self) -> str:
+        """Base HTTP URL without /v1 suffix."""
+        client_host = "127.0.0.1" if self.host == "0.0.0.0" else self.host
+        return f"http://{client_host}:{self.port}"
 
     @property
     def base_url(self) -> str:
@@ -157,6 +198,7 @@ class ReplayServer:
                 pass
 
             def _handle_request(self) -> None:
+                self.close_connection = True
                 length = int(self.headers.get("Content-Length") or "0")
                 raw_body = self.rfile.read(length) if length > 0 else b""
                 parsed = urlsplit(self.path)
@@ -185,7 +227,7 @@ class ReplayServer:
             def do_DELETE(self) -> None:  # noqa: N802
                 self._handle_request()
 
-        self._server = ThreadingHTTPServer((self.host, 0), Handler)
+        self._server = _ReplayHTTPServer((self.host, 0), Handler)
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             kwargs={"poll_interval": 0.01},
@@ -203,7 +245,7 @@ class ReplayServer:
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
-        if self.mode in {"record", "rewrite"}:
+        if self.mode in {"record", "rewrite"} and self.cassette_path is not None:
             self.cassette.save(self.cassette_path)
 
     def _send_json_error(self, handler: BaseHTTPRequestHandler, status: int, body: Any) -> None:
@@ -340,6 +382,41 @@ class ReplayServer:
             self._send_json_error(handler, status, body)
             return
 
+        if self.responder is not None:
+            replay_req = ReplayRequest(
+                method=req_record["method"],
+                path=req_record["path"],
+                query=req_record["query"],
+                headers=req_record["headers"],
+                raw_headers=handler.headers,
+                body=req_record["body"],
+                call_index=call_idx,
+            )
+            try:
+                outcome = self.responder(replay_req)
+                if callable(outcome):
+                    outcome(handler)
+                    return
+                if isinstance(outcome, Interaction):
+                    self._send_interaction(handler, outcome)
+                    return
+                if isinstance(outcome, dict):
+                    interaction = Interaction(index=call_idx, request=req_record, response=outcome)
+                    self._send_interaction(handler, interaction)
+                    return
+                if outcome is None:
+                    return
+                raise TypeError(f"Unsupported dynamic replay outcome: {type(outcome).__name__}")
+            except Exception as exc:
+                with self._lock:
+                    self.errors.append(exc)
+                self._send_json_error(
+                    handler,
+                    500,
+                    {"error": {"message": f"responder failed: {exc}", "type": "replay_error"}},
+                )
+                return
+
         if self.mode in {"record", "rewrite"}:
             self._forward_and_record(handler, req_record, raw_body)
             return
@@ -386,6 +463,36 @@ def replay_server(
         match_mode=match_mode,
         ignore_fields=ignore_fields,
         faults=faults,
+        protocol=protocol,
+        model=model,
+        description=description,
+        host=host,
+    ).start()
+    try:
+        yield server
+    finally:
+        server.close()
+    if not allow_errors and server.errors:
+        raise server.errors[0]
+
+
+@contextmanager
+def dynamic_replay_server(
+    responder: Callable[[ReplayRequest], Any],
+    *,
+    host: str = "127.0.0.1",
+    faults: dict[int, dict[str, Any]] | None = None,
+    protocol: str = "http",
+    model: str = "replay-fixture",
+    description: str = "",
+    allow_errors: bool = False,
+) -> Iterator[ReplayServer]:
+    """Run an in-process HTTP/SSE replay endpoint backed by a cassette-aware responder."""
+    server = ReplayServer(
+        None,
+        mode="replay",
+        faults=faults,
+        responder=responder,
         protocol=protocol,
         model=model,
         description=description,

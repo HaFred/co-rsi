@@ -15,7 +15,10 @@ from adapters.shared import remote_task
 from adapters.targets.cannbench import client, detached, remote_job
 from corsi.adapters.shared.receipt_inbox import ReceiptInbox, serve
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Remote supervision requires Linux")
+pytestmark = [
+    pytest.mark.skipif(sys.platform != "linux", reason="Remote supervision requires Linux"),
+    pytest.mark.live_env,
+]
 
 
 def request(tmp_path, url, script):

@@ -405,8 +405,9 @@ src/corsi/
 adapters/
 ├── targets/harness/jiuwenswarm.py       # JiuwenSwarm 容器任务入口
 └── workers/
-    ├── jiuwenswarm.py                   # Worker 调用与编辑回执
-    └── continuous_session/drivers/jiuwenswarm.py
+    └── jiuwenswarm/
+        ├── worker.py                    # Worker 调用与编辑回执
+        └── session.py                   # 原生连续会话驱动
 tests/
 ├── unit_tests/
 │   ├── agents/jiuwenswarm/              # 资源加载、环境和后端运行
@@ -466,8 +467,6 @@ JiuwenSwarm 的 `materialize_benchmark` 准备初始目录，`resources.yaml` �
 JiuwenSwarm 的 [Worker 适配器](../../../adapters/workers/jiuwenswarm/worker.py) 提供编辑调用和回执处理；其 Broker Worker 通过容器任务执行。Worker 接收允许编辑的工作区和任务，返回实际修改及执行记录。算法 Optimize 决定修改目标和要求，Worker 负责后端调用与工作区交接。
 
 在 `adapters/workers/<后端>/` 下，`worker.py` 提供普通调用，`session.py` 通过 `SESSION_DRIVER` 声明该后端的原生续接能力。已接入的后端提供 `SessionDriver` 实现，其余后端声明 `None`，开启连续会话时会在装配阶段报错。公共会话管理和派发维护在 `src/corsi/adapters/workers/continuous_session/`。目前 JiuwenSwarm 提供内置原生续接。
-
-JiuwenSwarm 的 [Worker 适配器](../../../adapters/workers/jiuwenswarm/worker.py) 提供编辑调用和回执处理；其 Broker Worker 通过容器任务执行。Worker 接收允许编辑的工作区和任务，返回实际修改及执行记录。算法 Optimize 决定修改目标和要求，Worker 负责后端调用与工作区交接。
 
 新增 Worker 时，复用现有暂存、受管执行和回执机制，按契约写回允许路径内的改动并返回执行状态。真实后端需要的依赖锁、镜像入口及来源说明随实现交付。Target 与 Worker 可以使用不同后端，角色选择示例见 [JiuwenSwarm Target 与 LiteAgent Worker](../../../examples/searchqa_harness/variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-ahe.yaml)。
 

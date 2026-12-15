@@ -12,6 +12,8 @@ from corsi.adapters.workers.client import AgentClient
 from corsi.agents.jiuwenswarm.environment import check_environment
 from tests.support.liteagent_http import provider
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.fixture(scope="module")
 def native_environment():

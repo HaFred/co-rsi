@@ -2,12 +2,18 @@
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-python=${VIRTUAL_ENV:+$VIRTUAL_ENV/bin/python}
-if [ -x .venv/bin/python ]; then
-    python=.venv/bin/python
-elif [ ! -x "${python:-}" ]; then
-    common=$(git rev-parse --path-format=absolute --git-common-dir)
-    shared=$(dirname "$common")/.venv/bin/python
-    if [ -x "$shared" ]; then python=$shared; fi
-fi
+has_deps() {
+    [ -x "${1:-}" ] && "$1" -c "import markdown_it, yaml" 2>/dev/null
+}
+python=
+for candidate in \
+    .venv/bin/python \
+    "${VIRTUAL_ENV:+$VIRTUAL_ENV/bin/python}" \
+    "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
+do
+    if has_deps "$candidate"; then
+        python=$candidate
+        break
+    fi
+done
 exec "${python:-python3}" scripts/agent_lint/feedback.py

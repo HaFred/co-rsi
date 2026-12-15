@@ -16,6 +16,8 @@ from corsi.kernel.execution.supervisor import ExecutionUncertain, decode
 from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from tests.unit_tests.kernel.runtime_scenarios import Target, make_kernel
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def launch(directory, **options):
     return subprocess.Popen(

@@ -148,7 +148,7 @@ def expire(broker, stopped):
                             redact_text(run_id, secrets)[:512],
                             redact_text(execution_id, secrets)[:512],
                         )
-                    except Exception:
+                    except Exception:  # noqa: S112
                         # A diagnostic failure must not interrupt expiry for other tasks.
                         continue
 

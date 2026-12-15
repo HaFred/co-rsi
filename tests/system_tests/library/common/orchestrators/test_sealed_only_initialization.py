@@ -7,7 +7,7 @@ from corsi.kernel.assembly import create_run, resume_run
 from tests.support.recipe import resolve
 from tests.unit_tests.kernel.prepared_splits import configure
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 def test_zero_search_sealed_only_runs_and_resumes_without_gate_or_worker(recipe_config, tmp_path):

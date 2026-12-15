@@ -17,7 +17,7 @@ from tests.support.liteagent_http import provider
 from tests.unit_tests.agents.smoke_recipe import prepare
 from tests.unit_tests.run.experiment_cli import cli
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 @pytest.fixture

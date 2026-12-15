@@ -9,6 +9,8 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from corsi.run.hotfix import submit
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation", "local_component_checks")
 def test_mid_round_switch_resume_reuses_calls_and_extends_limit(recipe_config, tmp_path):

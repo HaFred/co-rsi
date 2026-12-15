@@ -12,6 +12,8 @@ from tests.support.recipe_components import Benchmark, Target
 from tests.unit_tests.cli.commands import checked, contents
 from tests.unit_tests.library.algorithms.gepa.gepa_scoring import gepa_config as gepa_config
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def run_through_first_selection(run):
     """Stop after the real selector has consumed and committed its branch inputs."""

@@ -24,10 +24,13 @@ from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Requires a matching JiuwenSwarm Linux Task image and Docker socket",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 def save_evidence(name, value):

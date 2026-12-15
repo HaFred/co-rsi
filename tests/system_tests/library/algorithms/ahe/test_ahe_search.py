@@ -18,6 +18,8 @@ from tests.support.paths import PROJECT
 from tests.support.recipe_components import Target as BaseTarget
 from tests.system_tests.library.algorithms.ahe.two_train_tasks import Benchmark
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class RoundCommitted(Exception):
     pass

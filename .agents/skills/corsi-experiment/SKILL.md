@@ -5,24 +5,26 @@ description: 在 CO-RSI 中准备、运行或恢复 baseline/evolution/transfer 
 
 # CO-RSI 实验运行
 
-先辨认请求类型（新实验、恢复运行、冻结评估/迁移、只读报告）并读取 [运行检查表](references/run-checklist.md)。新增或修复适配器转交 [corsi-adapter](../corsi-adapter/SKILL.md)。
+实现见 `src/corsi/run/experiment_run.py`，CLI 参数以 `python -m corsi --help` 为准；适配器开发转交 [corsi-adapter](../corsi-adapter/SKILL.md)。
 
-## 入口判断与标准命令
+## 入口与授权门禁
 
-- **核对注册项**：用 `BENCHMARKS`（`adapters/benchmarks/registry.py`）与 `HARNESSES`（`src/corsi/agents/registry.py`）确认是否走 Experiment YAML；未注册实现在用户同意下走 Recipe，不得未经说明切换入口。
-- **授权与门禁**：缺少模型/预算授权、清理未确认、或声明值与实际生效值不一致（如 `cost_limit_ignored=true`）时停止真实调用并询问；`--deep` 与 `--probe-model` 仅在明确授权下运行。
+- **入口核对**：用 `BENCHMARKS`（`adapters/benchmarks/registry.py`）与 `HARNESSES`（`src/corsi/agents/registry.py`）确认是否走 Experiment YAML；未注册实现需用户同意后再走 Recipe。
+- **停止与硬预算门禁**：缺少模型/预算授权、清理未确认、或声明值与实际生效值不一致时停止真实调用（`--deep` 与 `--probe-model` 仅在明确授权下运行）。缺必要模型价格时 `doctor` 给出 `warn` 并设 `cost_limit_ignored=true`，若要求硬性费用上限必须停止并补齐价格或改用外部硬限额；框架自身 `cost_limit`/`token_limit` 为软预算（在途并发调用可能超额，`null` 表无限额、`0` 表立即触限）。`loop.stage_overrides` 仅支持正数 `timeout`。同一逻辑调用的重试与恢复共享原截止时间。
 
 ```sh
-python -m corsi doctor --experiment CONFIG --components --format json   # Recipe 改用 --recipe
+python -m corsi doctor --experiment CONFIG --components --format json   # Recipe 用 --recipe
 python -m corsi prepare --config CONFIG --output DIR                    # 离线加 --offline --dataset-cache ...
-python -m corsi run --output DIR --resume                               # max_attempts=0 仍会评估 Validation baseline
+python -m corsi run --output DIR --resume                               # max_attempts=0 仍评估 Validation baseline
 python -m corsi evaluate --output DIR --snapshot SNAPSHOT_ID --split train --evaluation-id EVAL_ID
 python -m corsi report --output DIR                                     # 只读查看，禁止误加 --refresh
 ```
 
-## 运行、恢复与只读边界
+## 评估、恢复与报告边界
 
-- **恢复与新建**：原配置与实现不变时用原目录 `--resume`；实现、行为配置、数据或价格策略变化须新建输出目录。`ExecutionUncertain` 或归属未明时保留现场与锁文件，禁止删锁或按历史 PID 强杀。
-- **只读报告**：查看已有结果只用 `report --output DIR` 或直接读取已有报告，禁止触发 `doctor`、`prepare` 或 `report --refresh`（除非用户明确要求刷新）。
+- **评估区分**：`run` 在 `max_attempts=0` 时仍会执行 Validation baseline，普通进 Gate 的 attempt 会重评 `attempt-N:parent-val`；单题冒烟用显式 `evaluate --snapshot ... --split ... --evaluation-id ...`（避开 `baseline`、`test-audit`、`attempt-` 前缀）；冻结评估/迁移用 `evaluate --config CONFIG --output DIR`。
+- **恢复与新建**：仅在原配置与实现不变时对原目录 `--resume`（不重跑准备，不重置累计用量和总时限）；行为配置、数据或价格变化须新建输出目录。`ExecutionUncertain` 或归属未明时保留现场与锁文件，禁止删锁或按历史 PID 强杀。
+- **只读报告与完整性**：只读查询直接读已有报告或 `report --output DIR`，禁止运行 `doctor`、`prepare` 或 `report --refresh`。模型答错属有效分；`failure_scored` 计入全部计划项分母不可剔除，须同时报告 `valid`、`failure_scored`、未判分项与覆盖率；区分「模型达输出上限 / 输出捕获截断 / 执行超时」，未知用量/费用单独标未知禁止补零，`requires_usage=True` 下缺完整用量属设施失败。
+- **输出上限推荐起点**：用户指定时在模型/API、上下文与 adapter cap 约束内取最小值；未指定且不确定时优先用已核实可用的模型最大输出长度保证稳定运行，运行后再结合截断与推理 Token 调整。
 
 交付时汇报入口选择、配置与实际生效差异、完成数/终态、用量与费用完整性及证据路径。

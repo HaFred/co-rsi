@@ -32,7 +32,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene")]
+pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene"), pytest.mark.live_env]
 
 
 def test_target_client_timeout_settles_late_provider_usage_without_accepting_answer(tmp_path):

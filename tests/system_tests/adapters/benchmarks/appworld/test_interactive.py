@@ -22,7 +22,10 @@ from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.unit_tests.adapters.benchmarks.appworld.test_appworld import prepared_data
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="AppWorld runtime requires POSIX signals")
+pytestmark = [
+    pytest.mark.skipif(sys.platform == "win32", reason="AppWorld runtime requires POSIX signals"),
+    pytest.mark.replay_e2e,
+]
 
 
 def test_actual_agent_tool_state_receipt_and_fresh_world_per_snapshot(tmp_path, monkeypatch):

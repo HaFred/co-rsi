@@ -14,6 +14,8 @@ from tests.support.liteagent_search import offline_scene as offline_scene
 from tests.support.prompt_method import write_prompt_method_config
 from tests.unit_tests.run.experiment_configurations import configuration, write_single_config
 
+pytestmark = pytest.mark.replay_e2e
+
 MARKER = "REUSABLE_METHOD_RULE"
 
 

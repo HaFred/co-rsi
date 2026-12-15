@@ -158,7 +158,7 @@ class CandidateTree:
                     node["generation"] = event["generation"]
                     node["parent_snapshot_id"] = event["generation"]["edit_base"]["snapshot_id"]
                 elif node["parent_snapshot_id"] is None:
-                    node["parent_snapshot_id"] = archive._snapshot(event["snapshot"]).parent_id
+                    node["parent_snapshot_id"] = archive.load_snapshot(event["snapshot"]).parent_id
             if event["kind"] == "attempt_finished":
                 node.update(status=event["status"], reason=event["reason"])
                 if "evaluation_refs" in event:

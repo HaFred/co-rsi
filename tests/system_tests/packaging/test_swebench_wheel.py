@@ -6,6 +6,8 @@ import subprocess
 
 import pytest
 
+pytestmark = pytest.mark.live_env
+
 
 def test_installed_wheel_exposes_swebench_resources(tmp_path):
     python = os.environ.get("CORSI_INSTALLED_PYTHON")

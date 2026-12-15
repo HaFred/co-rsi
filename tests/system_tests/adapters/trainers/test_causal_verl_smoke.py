@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.live_env
+
 
 def test_run_smoke_mock_end_to_end(tmp_path: Path, monkeypatch):
     for package in ("torch", "verl"):

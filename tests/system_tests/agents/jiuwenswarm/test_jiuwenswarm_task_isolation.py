@@ -19,10 +19,13 @@ from corsi.substrate.sandbox.payload import stdout_bytes
 from tests.support.liteagent_http import provider
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Requires an explicitly prepared native Jiuwen Task image and Docker socket",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 @pytest.fixture

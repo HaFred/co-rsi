@@ -5,10 +5,14 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+import pytest
+
 from adapters.targets.harness.liteagent import run_target
 from corsi.agents.liteagent import materialize
 from corsi.substrate.sandbox.gateways import local
 from tests.support.liteagent_http import provider
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_broker_target_routes_jev_service_to_live_middleware(tmp_path, monkeypatch):

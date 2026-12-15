@@ -20,6 +20,8 @@ from corsi.substrate.sandbox.docker_api import DockerAPI, DockerError
 from corsi.substrate.sandbox.payload import decode_files
 from tests.support.container_timeout import assert_outer_timeout_cleanup
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.mark.skipif(
     not os.environ.get("CORSI_SANDBOX_TEST_IMAGE"),

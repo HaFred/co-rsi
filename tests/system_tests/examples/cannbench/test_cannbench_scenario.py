@@ -20,9 +20,12 @@ from tests.support.cannforge import write_fake_cannforge
 from tests.support.paths import PROJECT
 from tests.unit_tests.adapters.benchmarks.cannbench.product_inputs import make_dataset
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     os.name != "posix", reason="Formal execution requires the POSIX process owner"
-)
+),
+    pytest.mark.replay_e2e,
+]
 
 BRIEF_CASE = PROJECT / "examples/cannbench"
 

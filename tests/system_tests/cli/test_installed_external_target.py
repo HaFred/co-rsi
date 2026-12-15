@@ -22,10 +22,13 @@ from tests.support.paths import PROJECT
 from tests.support.recipe import make_config
 from tests.support.sandbox_broker import SECRET, service
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_INSTALLED_PYTHON") or not os.environ.get("CORSI_TASK_IMAGE"),
     reason="Requires an installed CO-RSI Python and a Docker Task image",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 @pytest.fixture

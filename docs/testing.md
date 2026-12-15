@@ -14,6 +14,8 @@
 - **`replay_e2e`（确定性离线集成与端到端）**：零外网、零 Docker、零 Node.js，通过真实装配与 `tests/support/replay/` 统一 HTTP/SSE 重放盒带覆盖多组件协作和协议边界；登记在选例清单 `replay_e2e` 组中的场景随 PR CI 运行。
 - **`live_env`（真实环境与防漂移校验）**：承接依赖 Docker 镜像、Node.js 或真实模型后端的兼容验证，以及用于发现上游协议字段漂移的定时/手动重录校验。
 
+`tests/system_tests/` 下的每条用例都必须显式标注且仅标注 `replay_e2e` 或 `live_env` 之一，由 [ST 标记契约测试](../tests/unit_tests/scripts/test_st_markers.py) 在收集期强制校验。
+
 既有非不变量的伪集成与重 Mock 胶水单测可直接裁撤，无需等待 PR CI 补齐 1:1 替代，主链路交付由开发者本地提前验证与 Nightly `replay_e2e` 承接；参数化矩阵按代表性等价类与极端边界采样，避免跨字段/跨类别笛卡尔积重复展开。
 
 Python UT 与 `replay_e2e` 必须能在没有 Node.js 的环境中运行。用例、fixture 和被测代码都不得直接或间接启动真实 Node.js，也不得以缺少 Node.js 为由跳过用例。验证 Python 如何构造请求、消费返回值或处理错误时，优先在网关或调用边界使用 `tests/support/replay/`。JavaScript 自身的行为由独立的 JavaScript 测试验证。
@@ -47,7 +49,7 @@ tests/
 
 ### 确定性 HTTP/SSE 重放规范
 
-模型网关、Agent 运行时与外部 HTTP 服务的集成测试优先复用 [replay 模块](../tests/support/replay/__init__.py)（支持 Chat Completions、Responses、Messages 的 JSON 与 SSE 流式录制回放），不再为新用例手写局部假 HTTP 协议桩。
+模型网关、Agent 运行时与外部 HTTP 服务的集成测试优先复用 [replay 模块](../tests/support/replay/__init__.py)（支持 Chat Completions、Responses、Messages 的 JSON 与 SSE 流式录制回放），不再为新用例手写局部假 HTTP 协议桩。需按演化请求动态改写答案或注入故障的模型桩（`liteagent_http`、`codex_provider`、`jev_hybrid`、`sse_provider`）统一构建于 `dynamic_replay_server` 与 `tests/support/replay/templates.py` 之上，使响应结构从 `tests/cassettes/` 盒带派生；协议一致性与禁止新增手写 LLM `BaseHTTPRequestHandler` 桩由 [replay 引擎单测](../tests/unit_tests/test_replay_engine.py) 与 [ST 标记契约测试](../tests/unit_tests/scripts/test_st_markers.py) 强制校验。
 
 - **模式隔离**：本地默认 `CORSI_REPLAY_MODE=replay`；仅在本地接入真实/沙箱上游重录时使用 `record` 或 `rewrite`，CI 环境（`CI=true`）强制禁止非 `replay` 模式，盒带缺失或请求失配直接失败。
 - **脱敏与密钥扫描**：重放引擎在落盘前剥离易变传输头并替换 `Authorization`、`x-api-key` 等凭据与令牌模式为 `<REDACTED>`；禁止提交未脱敏密钥或私网凭据，新增盒带须通过 `scripts/verify_cassettes.py --check`（结构、协议完整性与密钥脱敏作为硬门禁；超过 90 天默认输出维护者预警不阻塞 CI，需严格卡点时显式传入 `--fail-on-stale`）。

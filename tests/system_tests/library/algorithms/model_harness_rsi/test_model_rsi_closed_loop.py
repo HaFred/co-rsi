@@ -18,6 +18,8 @@ from library.algorithms.model_harness_rsi.operators.diagnose.jev_slice_diagnoser
     JevSliceDiagnoser,
 )
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def _prepare_model_recipe(root: Path) -> Path:
     """Create a realistic multi-slice JEV benchmark + training pool (including 1 planted leak)."""

@@ -12,6 +12,8 @@ from corsi.orchestration.runtime import OrchestrationRuntime
 from corsi.substrate.metering.llm_meter import UsageRecorder
 from tests.unit_tests.library.algorithms.rrsi.rrsi_recipe import recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def mixed_recipe(tmp_path, **worker_options):
     value = recipe(tmp_path, require_findings=True, **worker_options)

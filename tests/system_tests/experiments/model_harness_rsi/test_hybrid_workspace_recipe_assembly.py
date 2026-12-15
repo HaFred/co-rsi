@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_prepare_hybrid_workspace_bfcl_v3_validates_all_recipes(

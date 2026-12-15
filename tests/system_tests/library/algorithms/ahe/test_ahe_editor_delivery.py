@@ -22,7 +22,13 @@ MARKER = "REUSABLE_METHOD_RULE"
 
 
 @pytest.mark.usefixtures("local_component_checks")
-@pytest.mark.parametrize("profile", ["process", "container"])
+@pytest.mark.parametrize(
+    "profile",
+    [
+        pytest.param("process", marks=pytest.mark.replay_e2e),
+        pytest.param("container", marks=pytest.mark.live_env),
+    ],
+)
 @pytest.mark.usefixtures("offline_scene")
 def test_ahe_external_editor_manifest_resource_guard_final_and_resume(tmp_path, monkeypatch, profile):
     log = tmp_path / "editor-calls.jsonl"
@@ -155,6 +161,7 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
             assert "用量记录不完整" in (root / "README.md").read_text()
 
 
+@pytest.mark.replay_e2e
 @pytest.mark.usefixtures("local_component_checks")
 def test_builtin_ahe_edits_resources_with_metered_tool_calls_and_resume(tmp_path, monkeypatch, offline_scene):
     workers = []
@@ -299,6 +306,7 @@ def test_builtin_ahe_edits_resources_with_metered_tool_calls_and_resume(tmp_path
             assert (transferred / "input/source" / path).read_bytes() == content.encode()
 
 
+@pytest.mark.live_env
 def test_liteagent_ahe_reads_edits_and_returns_the_prompt_through_container_worker(tmp_path):
     image = os.environ.get("CORSI_MINI_CONTAINER_WORKER_IMAGE")
     if not image:

@@ -17,10 +17,13 @@ from tests.support.synthetic_dataset import SyntheticDataset, install_synthetic_
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_broker import jiuwenswarm_broker
 from tests.unit_tests.run.experiment_configurations import configuration, write_single_config
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Select an explicit native Skill Task image",
-)
+),
+    pytest.mark.live_env,
+]
 SKILL_PATH = "skills/strict_output/SKILL.md"  # Seed fixture only; production scope comes from YAML.
 
 

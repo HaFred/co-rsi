@@ -186,9 +186,9 @@ class CancelToken:
         self._parent = parent
         self._children: weakref.WeakSet[CancelToken] = weakref.WeakSet()
         if parent is not None:
-            parent._register_child(self)
+            parent.register_child(self)
 
-    def _register_child(self, child: CancelToken) -> None:
+    def register_child(self, child: CancelToken) -> None:
         with self._lock:
             if self._event.is_set():
                 child.cancel(self._reason or "parent_cancelled")

@@ -22,6 +22,8 @@ from tests.support.recipe import make_config
 from tests.support.recipe_components import Benchmark
 from tests.support.rsi_lab import PLUGIN, load
 
+pytestmark = pytest.mark.replay_e2e
+
 GRADING_PAUSE = "CORSI_TEST_PTY_GRADING_PAUSE"
 
 

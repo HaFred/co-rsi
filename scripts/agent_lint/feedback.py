@@ -21,6 +21,8 @@ def stop_reply(event, reason):
 
 
 def python_diagnostic(root, paths):
+    import python_rules
+
     files = sorted(p.relative_to(root) for p in paths if p.suffix == ".py" and p.is_file() and not p.is_symlink())
     if not files:
         return ""
@@ -28,10 +30,17 @@ def python_diagnostic(root, paths):
     ruff = str(executable) if executable.is_file() else shutil.which("ruff")
     if not ruff:
         return "找不到 Ruff，请安装项目的开发依赖。"
+    parts = []
     result = subprocess.run(
         [ruff, "check", "--no-fix", "--output-format=concise", "--", *files], cwd=root, capture_output=True, text=True,
     )
-    return (result.stdout + result.stderr).strip() if result.returncode else ""
+    if result.returncode:
+        text = (result.stdout + result.stderr).strip()
+        if text:
+            parts.append(text)
+    parts.extend(python_rules.check_files(root, files, diff_only=True))
+    parts.extend(python_rules.plr6301_diagnostics(root, ruff, files))
+    return "\n".join(parts)
 
 
 def handle(event):
@@ -73,8 +82,40 @@ def handle(event):
     return stop_reply(event, "\n".join(messages)) if messages else {}
 
 
+def managed_document_diagnostics(root, paths):
+    validator = root / ".agents/skills/corsi-doc-writing/scripts/validate_document.py"
+    if not validator.is_file():
+        return []
+    docs_root = root / ".agents/agent-docs"
+    candidates = []
+    for path in sorted(paths):
+        if path.suffix != ".md" or not path.is_file() or path.is_symlink():
+            continue
+        if not path.is_relative_to(docs_root) or path.name == "INDEX.md":
+            continue
+        if path.is_relative_to(docs_root / "designs" / "testing"):
+            continue
+        candidates.append(path)
+    if not candidates:
+        return []
+    cmd = [sys.executable, str(validator), "--current-schema"]
+    for doc in candidates:
+        cmd.extend(["--document", str(doc)])
+    result = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+    if result.returncode == 0:
+        return []
+    output = (result.stderr or result.stdout).strip()
+    return [output] if output else ["受管文档元数据校验失败。"]
+
+
 def document_and_example_diagnostics(session_id, paths):
-    from check import ROOT, diagnostics, example_diagnostics, instruction_diagnostics, reference_diagnostics
+    from check import (
+        ROOT,
+        diagnostics,
+        example_diagnostics,
+        instruction_diagnostics,
+        reference_diagnostics,
+    )
 
     session = hashlib.sha256(f"{ROOT}:{session_id}".encode()).hexdigest()
     cache = Path(tempfile.gettempdir()) / f"corsi-agent-lint-{os.getuid()}"
@@ -84,7 +125,12 @@ def document_and_example_diagnostics(session_id, paths):
         fcntl.flock(lock, fcntl.LOCK_EX)
         old = json.loads(state.read_text()) if state.exists() else []
         # Recheck previously diagnosed sources, including when the fix touches another file.
-        paths.update(ROOT / issue.split(":", 1)[0] for issue in old)
+        for issue in old:
+            if ":" not in issue:
+                continue
+            cand = issue.split(":", 1)[0]
+            if "/" in cand or cand.endswith(".md"):
+                paths.add(ROOT / cand)
         # A checker update invalidates entries across working-tree revisions.
         from check import __file__ as checker
 
@@ -100,6 +146,7 @@ def document_and_example_diagnostics(session_id, paths):
         issues = diagnostics(ROOT, paths, parsed) if paths else []
         issues.extend(reference_diagnostics(ROOT, paths or None))
         issues.extend(instruction_diagnostics(ROOT))
+        issues.extend(managed_document_diagnostics(ROOT, paths))
         issues.extend(example_diagnostics(ROOT))
         payload = json.dumps({"version": version, "entries": parsed})
         if previous_payload != payload:

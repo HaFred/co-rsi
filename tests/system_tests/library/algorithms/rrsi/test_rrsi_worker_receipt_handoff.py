@@ -11,6 +11,8 @@ from corsi.orchestration.runtime import OrchestrationRuntime
 from tests.support.liteagent_http import provider
 from tests.unit_tests.library.algorithms.rrsi.rrsi_recipe import recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_worker_receipt_feeds_structured_diagnosis_and_rrsi_proposal(tmp_path, monkeypatch):

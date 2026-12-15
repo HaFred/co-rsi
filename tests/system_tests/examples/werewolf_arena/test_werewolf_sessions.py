@@ -8,6 +8,8 @@ import pytest
 from adapters.benchmarks.games.werewolf.context.game.conversation import Conversation
 from tests.support.liteagent_http import provider
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.mark.skipif(not Path("/opt/corsi-backends/jiuwenswarm").is_dir(), reason="Native Linux backend required")
 def test_jiuwen_gameplay_native_session_persists_and_isolates(tmp_path, monkeypatch):

@@ -10,6 +10,8 @@ from corsi.substrate.reporting import read_report
 from tests.support.liteagent_http import provider
 from tests.system_tests.substrate.evaluation.evaluation_recovery_recipe import environment, recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def test_transient_retry_keeps_unknown_usage_and_finishes(tmp_path, monkeypatch, direct_evaluation):
     path = recipe(tmp_path, count=2)

@@ -132,9 +132,29 @@ extend-exclude = ["./examples", "./experiments"]
 force-exclude = true
 
 [tool.ruff.lint]
-select = ["E", "F", "B", "UP", "I", "PLR0916", "S607", "TID251"]
+select = [
+    "E",
+    "F",
+    "B",
+    "UP",
+    "I",
+    "A002",     # G.NAM.04: builtin argument shadowing
+    "E306",     # G.FMT.03: blank line before nested def/class (preview)
+    "N802",     # G.NAM.01: lowercase function/method name
+    "PLR0916",  # too many boolean expressions
+    "S101",     # G.TES.01: forbid assert in production code
+    "S110",     # G.ERR.07: try-except-pass
+    "S112",     # G.ERR.07: try-except-continue
+    "S607",     # start-process-with-partial-path
+    "SLF001",   # G.CLS.11: private member access outside class
+    "TID251",   # banned-api
+    "TRY203",   # G.ERR.13: useless try-except immediately re-raising
+]
 preview = true
 explicit-preview-rules = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["A002", "E306", "N802", "S101", "S110", "S112", "SLF001", "TRY203"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "sys.stdout.write".msg = "Use logging for diagnostics. Preserve stdout for explicit output protocols."

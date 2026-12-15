@@ -18,6 +18,8 @@ from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.unit_tests.run.experiment_profiles import write_experiment_profile
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def _local_profile(path, benchmark):
     write_experiment_profile(path, benchmark)

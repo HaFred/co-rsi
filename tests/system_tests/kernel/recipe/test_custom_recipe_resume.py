@@ -13,6 +13,8 @@ from library.common.operators.rollout.full_or_random_sampler import FullOrRandom
 from tests.support.recipe import journal
 from tests.unit_tests.cli.commands import contents
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_custom_yaml_pipeline_resume_and_changed_mapping(recipe_config, tmp_path):

@@ -29,7 +29,8 @@ DOC_FILES = {
     "CONTRIBUTING.md",
     "CLAUDE.md",
     "AGENTS.md",
-    "agent-text-inventory.md",
+    "src/corsi/agents/AGENTS.md",
+    "src/corsi/agents/CLAUDE.md",
     "tests/README.md",
 }
 CODE_ROOTS = ("src/corsi/", "library/", "adapters/", "examples/", "experiments/", "plugins/", "apps/")
@@ -329,7 +330,10 @@ class Plan:
 
 
 def documentation(path):
-    return path in DOC_FILES or path.startswith(("docs/", ".agents/agent-docs/")) and path.endswith(".md")
+    return path in DOC_FILES or (
+        path.startswith(("docs/", ".agents/agent-docs/", ".agents/skills/", "plugins/rsi-lab/skills/"))
+        and path.endswith(".md")
+    )
 
 
 def shared(path):

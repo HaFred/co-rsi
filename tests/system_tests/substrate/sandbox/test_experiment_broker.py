@@ -24,7 +24,10 @@ from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
 from tests.unit_tests.run.experiment_configurations import write_config
 
-pytestmark = pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a prepared Docker image")
+pytestmark = [
+    pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Requires a prepared Docker image"),
+    pytest.mark.live_env,
+]
 
 __all__ = ["searchqa_source_fixture"]
 

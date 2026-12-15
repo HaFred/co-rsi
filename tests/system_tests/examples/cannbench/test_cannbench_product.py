@@ -11,6 +11,8 @@ from examples.cannbench.optimize_operator import build_recipe, export_product, p
 from tests.unit_tests.adapters.benchmarks.cannbench.product_inputs import inputs
 from tests.unit_tests.examples.cannbench.knowledge_files import resources
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.skipif(os.name != "posix", reason="Product execution requires POSIX")
 @pytest.mark.usefixtures("local_component_checks")

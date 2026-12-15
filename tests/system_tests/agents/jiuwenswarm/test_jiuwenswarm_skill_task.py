@@ -14,10 +14,13 @@ from corsi.agents.jiuwenswarm.runner import JiuwenSwarmAdapter
 from tests.support.liteagent_http import provider
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_broker import jiuwenswarm_broker
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Select the explicit native Skill Task image",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 @pytest.mark.parametrize("deny", [False, True])

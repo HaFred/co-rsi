@@ -11,6 +11,8 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.substrate.reporting import read_report
 from tests.support.recipe import journal, resolve
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def test_full_pipeline_resume_saved_inputs_and_closed_handle(recipe_config, tmp_path, monkeypatch):
     monkeypatch.setenv("CORSI_MODEL_NAME", "wrong-model")

@@ -5,6 +5,8 @@ import pytest
 
 from tests.unit_tests.kernel.runtime_scenarios import make_kernel
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def test_complete_run_is_idempotent_and_explicit_audit(tmp_path):
     kernel, root = make_kernel(tmp_path)

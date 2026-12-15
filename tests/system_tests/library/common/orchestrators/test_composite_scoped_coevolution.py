@@ -12,6 +12,8 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import RecipeError, load_recipe, normalize_recipe
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 
+pytestmark = pytest.mark.replay_e2e
+
 HELPER_MOD = "tests.system_tests.library.common.orchestrators.composite_coevolution"
 
 

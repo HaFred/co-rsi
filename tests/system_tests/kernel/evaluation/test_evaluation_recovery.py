@@ -9,6 +9,8 @@ from corsi.kernel.evaluation.managed import ManagedEvaluation
 from tests.support.benchmark import evaluation_prepared
 from tests.support.evaluation import Benchmark, Target
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.parametrize(
     "policy,reason,retryable",

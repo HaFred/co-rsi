@@ -12,10 +12,13 @@ import yaml
 from tests.support.benchmark_sources import searchqa_source as searchqa_source
 from tests.system_tests.agents.jiuwenswarm.method_broker_scenario import PRIVATE, TARGET_MODEL, run_method_source
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Select an explicit native Jiuwen Task image and mount Docker socket",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 def test_jiuwen_one_question_searchqa_baseline_uses_original_scorer(tmp_path, monkeypatch, searchqa_source):

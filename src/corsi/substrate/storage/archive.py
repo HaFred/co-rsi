@@ -198,6 +198,9 @@ class Archive:
         except (SnapshotError, OSError, ValueError) as exc:
             raise EventValidationError(f"Snapshot reference is not ready: {reference}") from exc
 
+    def load_snapshot(self, reference: SnapshotRef):
+        return self._snapshot(reference)
+
     def _evaluation(self, reference: EvaluationRef, index: _Index) -> ArchiveRecord:
         _reference(reference, "evaluation_id")
         if reference["run_id"] == self.run_id:

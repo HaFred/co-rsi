@@ -14,6 +14,8 @@ from tests.support.instruction_playbook_worker import OfflineModel as BaseModel
 from tests.support.instruction_scoring import Target
 from tests.support.recipe_components import Usage
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_multi_candidate_recovers_shared_generation_and_candidate_train(recipe_config, tmp_path):

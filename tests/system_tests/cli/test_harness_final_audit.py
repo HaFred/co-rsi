@@ -15,6 +15,8 @@ from corsi.substrate.reporting import read_report
 from tests.support.liteagent_http import provider
 from tests.unit_tests.agents.smoke_recipe import prepare
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_public_run_final_audit_is_explicit_cumulative_and_idempotent(tmp_path, monkeypatch):

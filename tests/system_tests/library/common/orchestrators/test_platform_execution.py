@@ -12,6 +12,8 @@ from corsi.substrate.configuration import fields
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.recipe_components import Target as BaseTarget
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class Target(BaseTarget):
     execution_timeout = 30

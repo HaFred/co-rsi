@@ -8,6 +8,8 @@ import pytest
 
 from tests.support.paths import PROJECT
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.mark.parametrize("mode", ["distill", "self-play"])
 def test_tetris_training_rejects_missing_feature_rows(mode, tmp_path, monkeypatch):

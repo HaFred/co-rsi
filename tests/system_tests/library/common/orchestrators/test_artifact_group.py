@@ -20,6 +20,8 @@ from tests.unit_tests.adapters.workers.continuous_session.session_inputs import 
     fixture_import_path as fixture_import_path,
 )
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class GroupInterrupted(Exception):
     pass

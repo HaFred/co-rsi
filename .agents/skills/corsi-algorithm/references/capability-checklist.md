@@ -55,8 +55,8 @@
 - [ ] **协议还原**：父本选择、采样顺序、反思输入、编辑约束、过滤与准入分支与算法定义一致。
 - [ ] **隔离与权限**：不读取 Test 反馈；越权写路径被 `CandidateWorkspace` / Scope 拦截。
 - [ ] **中断恢复**：轮中/阶段间中断后使用 `--resume` 继续，复用已提交调用与计量，不重复扣费。
-- [ ] **注册、布局与目录回归**：正式内置时同步更新预期内置名单并通过 `tests/unit_tests/kernel/test_registry.py`、`tests/unit_tests/library/common/test_operator_layout.py` 与 `tests/unit_tests/test_managed_documents.py`；新增官方案例 YAML 时同步更新并通过 `tests/unit_tests/plugins/rsi_lab/test_rsi_lab.py`；修改底座文件时同步通过对应底座 UT。
-- [ ] **代码静态检查与 CodeCheck**：所有变更 `.py` 文件通过 `ruff check`，并逐项自检符合 `.agents/rules/python-codecheck.md` 高频规则（`G.FMT.02` / `G.FMT.04` / `G.EXP.04` / `G.TYP.07` / `G.ERR.13` / `G.OPR.04`）。
+- [ ] **注册、目录与底座关联回归**：正式内置时同步更新预期内置名单并通过 `tests/unit_tests/kernel/test_registry.py`；新增官方案例 YAML 时同步更新并通过 `tests/unit_tests/plugins/rsi_lab/test_rsi_lab.py`；修改底座文件时同步通过对应底座 UT。
+- [ ] **代码静态检查与 CodeCheck**：所有变更 `.py` 文件通过 `ruff check` 与 Stop hook CodeCheck 检查，并核对 `.agents/rules/python-codecheck.md` 中无法静态判定的约束（如 `G.TYP.07`）。
 
 ### 第 2 层：真实 Benchmark 对照验证
 

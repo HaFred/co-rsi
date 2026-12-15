@@ -8,7 +8,7 @@ from corsi.kernel.recipe import normalize_recipe
 from tests.support.advanced_pipeline import advanced_config
 from tests.support.recipe import journal
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 def test_advanced_recipe_real_processes_resume_without_duplicate_usage(recipe_config, tmp_path):

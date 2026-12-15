@@ -8,6 +8,8 @@ from corsi.kernel.recipe import load_recipe
 from tests.support.liteagent_http import provider
 from tests.unit_tests.agents.smoke_recipe import prepare
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_worker_unknown_usage_never_creates_candidate(tmp_path, monkeypatch):

@@ -22,6 +22,8 @@ from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
 from tests.unit_tests.kernel.runtime_scenarios import Benchmark, Target, make_kernel
 
+pytestmark = pytest.mark.live_env
+
 
 class ArtifactTarget(Target):
     def execute(self, snapshot_id, task, *, timeout):

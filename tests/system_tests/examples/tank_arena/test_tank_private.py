@@ -4,6 +4,8 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Landlock boundary")
 def test_landlock_private_worker_cannot_read_opponent_tree(tmp_path):

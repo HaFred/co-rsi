@@ -8,7 +8,7 @@ import pytest
 
 from tests.unit_tests.library.common.experience.history_pipeline import make
 
-pytestmark = pytest.mark.skipif(os.name != "posix", reason="Managed Kernel requires POSIX")
+pytestmark = [pytest.mark.skipif(os.name != "posix", reason="Managed Kernel requires POSIX"), pytest.mark.replay_e2e]
 
 
 @pytest.mark.usefixtures("direct_evaluation")

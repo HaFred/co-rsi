@@ -6,7 +6,11 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 from tests.support.operator_pipeline import make_kernel
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def crash_at(tmp_path, point):

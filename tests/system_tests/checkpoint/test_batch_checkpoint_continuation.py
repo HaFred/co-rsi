@@ -10,6 +10,8 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.orchestration.runtime import OrchestrationRuntime
 from tests.unit_tests.cli.commands import contents
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def first_inputs(run):
     attempt = "attempt-1-candidate-0"

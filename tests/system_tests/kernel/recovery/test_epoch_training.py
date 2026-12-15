@@ -12,6 +12,8 @@ from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from corsi.substrate.reporting import read_report
 from tests.support.recipe_components import Benchmark
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_public_runner_epoch_tail_and_branch_sampler_override(recipe_config, tmp_path):

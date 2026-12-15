@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.mark.skipif(os.name != "posix" or os.getuid() != 0, reason="Root UID isolated Worker")
 def test_agents_share_readonly_bytes_but_edit_separate_projects():

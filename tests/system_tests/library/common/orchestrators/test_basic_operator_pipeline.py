@@ -13,6 +13,8 @@ from corsi.substrate.evaluation.evaluator import AdapterError
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.recipe_components import Target
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_default_pipeline_records_model_usage_and_promotes_failure_scored_reports(recipe_config, tmp_path):

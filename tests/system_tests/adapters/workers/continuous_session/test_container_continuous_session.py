@@ -17,6 +17,8 @@ from tests.support.container_resources import assert_removed
 from tests.support.sandbox_broker import SECRET, service
 from tests.unit_tests.adapters.workers.continuous_session.session_inputs import config, session_directory
 
+pytestmark = pytest.mark.live_env
+
 
 class ExitBeforeResult(AgenticMutator):
     def optimize(self, candidate, diagnosis, ctx):

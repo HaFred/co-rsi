@@ -10,6 +10,8 @@ from tests.support.liteagent_http import provider
 from tests.unit_tests.run.experiment_cli import cli
 from tests.unit_tests.run.user_qa_fixtures import configure_provider, make_config
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_musique_test_uses_user_order_and_private_aliases(tmp_path, monkeypatch):

@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene")]
+pytestmark = [pytestmark, pytest.mark.usefixtures("experiment_broker_scene"), pytest.mark.live_env]
 
 
 def target(config, *, turns=3):

@@ -16,6 +16,8 @@ from corsi.substrate.metering.llm_meter import UsageRecorder
 from tests.support.liteagent_http import provider
 from tests.unit_tests.agents.smoke_recipe import prepare
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_promotion_and_rejection_keep_test_out_of_worker(tmp_path, monkeypatch):

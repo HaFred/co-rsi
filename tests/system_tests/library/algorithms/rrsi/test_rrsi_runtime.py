@@ -16,6 +16,8 @@ from corsi.orchestration.runtime import OrchestrationRuntime
 from tests.system_tests.library.algorithms.rrsi.rrsi_experience import configured, proposals
 from tests.unit_tests.library.algorithms.rrsi.rrsi_recipe import Benchmark, Target, recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 def test_cli_yaml_init_run_audit_and_report(tmp_path):
     from corsi.cli import main

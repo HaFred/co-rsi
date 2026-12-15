@@ -421,6 +421,9 @@ def test_non_product_changes_include_base(tmp_path, rules):
     rules["base"] = [base]
     for change, extra in (
         (("M", "docs/testing.md"), [selection.DOCUMENT_UT]),
+        (("M", "src/corsi/agents/AGENTS.md"), [selection.DOCUMENT_UT]),
+        (("M", ".agents/skills/corsi-dev/SKILL.md"), [selection.DOCUMENT_UT]),
+        (("M", "plugins/rsi-lab/skills/rsi-lab/SKILL.md"), [selection.DOCUMENT_UT]),
         (("M", ".agents/skills/tool/run.py"), []),
         (("D", selection.ST + "test_removed.py"), []),
     ):

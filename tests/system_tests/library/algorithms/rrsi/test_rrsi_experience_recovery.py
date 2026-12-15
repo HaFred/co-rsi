@@ -10,6 +10,8 @@ from corsi.substrate.reporting import read_report
 from tests.system_tests.library.algorithms.rrsi.rrsi_experience import configured, proposals
 from tests.unit_tests.library.algorithms.rrsi.rrsi_recipe import recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_resume_round_projection_preserves_winners_and_gate_experience(tmp_path):

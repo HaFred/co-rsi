@@ -22,6 +22,8 @@ from corsi.substrate.evaluation.evaluation_records import EvaluationRecorder
 from corsi.substrate.metering.llm_meter import UsageRecorder
 from tests.unit_tests.kernel.runtime_scenarios import Target, make_kernel
 
+pytestmark = pytest.mark.replay_e2e
+
 MODULE = "tests.system_tests.kernel.recovery.test_search_decisions"
 PREFIX = "search:run:4:tree"
 

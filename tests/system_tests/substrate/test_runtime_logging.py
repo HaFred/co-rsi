@@ -1,7 +1,11 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Public run entrypoints retain logs while formal records stay idempotent."""
 
+import pytest
+
 from tests.unit_tests.kernel.runtime_scenarios import make_kernel
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_runtime_log_open_failure_does_not_change_run_result(tmp_path):

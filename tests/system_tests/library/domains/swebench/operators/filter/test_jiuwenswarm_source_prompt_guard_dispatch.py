@@ -15,6 +15,8 @@ from library.domains.swebench.operators.filter.jiuwenswarm_source_prompt_guard i
 )
 from tests.support.recipe_components import Benchmark, Target
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class PromptFixtureTarget(Target):
     def execute(self, snapshot_id, task, *, timeout):

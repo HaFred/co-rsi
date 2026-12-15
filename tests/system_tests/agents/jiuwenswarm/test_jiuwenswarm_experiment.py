@@ -24,10 +24,13 @@ from tests.support.liteagent_http import provider
 from tests.system_tests.agents.jiuwenswarm.jiuwenswarm_broker import assert_removed, jiuwenswarm_broker
 from tests.unit_tests.run.experiment_configurations import configuration, write_single_config
 
-pytestmark = pytest.mark.skipif(
+pytestmark = [
+    pytest.mark.skipif(
     not os.environ.get("CORSI_JIUWEN_TASK_IMAGE"),
     reason="Select an existing native Jiuwen Task image and mount Docker socket",
-)
+),
+    pytest.mark.live_env,
+]
 
 
 @pytest.fixture

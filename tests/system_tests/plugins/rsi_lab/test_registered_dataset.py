@@ -8,8 +8,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.support.rsi_lab import PLUGIN, load, write_json_fixture
 from tests.support.rsi_lab import lab as lab
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_dataset_import_packages_explicit_benchmark_and_grades(lab, monkeypatch):

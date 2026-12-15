@@ -11,7 +11,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.views.reporting import read_report
 from tests.system_tests.library.algorithms.opro.opro_recipe import GUIDE, PROMPT, opro_recipe
 
-pytestmark = pytest.mark.usefixtures("direct_evaluation")
+pytestmark = [pytest.mark.usefixtures("direct_evaluation"), pytest.mark.replay_e2e]
 
 
 def test_opro_branch_uses_saved_train_history_and_delivers_earliest_best(recipe_config, tmp_path, monkeypatch):

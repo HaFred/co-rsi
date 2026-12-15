@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 import corsi
@@ -16,6 +17,8 @@ from corsi.substrate.reporting import read_report
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 from tests.unit_tests.run.experiment_profiles import write_experiment_profile
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_path):

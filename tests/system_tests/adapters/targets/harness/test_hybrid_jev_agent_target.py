@@ -19,7 +19,13 @@ from examples.jev_model_rsi.prepare_hybrid import prepare_seed
 from tests.support.jev_hybrid import hybrid_broker_options, hybrid_liteagent_llm_server
 
 
-@pytest.mark.parametrize("transport", ["host", "broker"])
+@pytest.mark.parametrize(
+    "transport",
+    [
+        pytest.param("host", marks=pytest.mark.replay_e2e),
+        pytest.param("broker", marks=pytest.mark.live_env),
+    ],
+)
 def test_hybrid_jev_agent_target_mounts_live_jev_endpoint_into_liteagent(
     tmp_path: Path, monkeypatch, transport,
 ):

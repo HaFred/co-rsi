@@ -10,6 +10,7 @@ import pytest
 from tests.unit_tests.cli.commands import contents
 
 
+@pytest.mark.replay_e2e
 @pytest.mark.usefixtures("direct_evaluation")
 def test_checkpoint_commit_window_and_destination_conflict(recipe_config, tmp_path):
     from concurrent.futures import ThreadPoolExecutor
@@ -87,6 +88,7 @@ def test_checkpoint_commit_window_and_destination_conflict(recipe_config, tmp_pa
     assert not (tmp_path / "corrupt").exists()
 
 
+@pytest.mark.live_env
 @pytest.mark.usefixtures("local_component_checks")
 @pytest.mark.skipif(
     os.environ.get("CORSI_TEST_LONG_CHECKPOINT") != "1",

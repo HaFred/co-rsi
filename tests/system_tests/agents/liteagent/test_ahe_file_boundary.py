@@ -12,7 +12,10 @@ from corsi.adapters.workers.client import AgentClient
 from corsi.substrate.process.supervision import ProcessRun, process_alive
 from tests.support.liteagent_http import provider
 
-pytestmark = pytest.mark.skipif(os.name != "posix", reason="Real managed LiteAgent process acceptance uses POSIX")
+pytestmark = [
+    pytest.mark.skipif(os.name != "posix", reason="Real managed LiteAgent process acceptance uses POSIX"),
+    pytest.mark.replay_e2e,
+]
 
 
 def test_ahe_file_tools_reject_absolute_traversal_and_symlink_reads_before_valid_edit(tmp_path, monkeypatch):

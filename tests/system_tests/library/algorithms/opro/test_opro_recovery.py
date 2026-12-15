@@ -8,7 +8,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.views.reporting import read_report
 from tests.system_tests.library.algorithms.opro.opro_recipe import Benchmark, opro_recipe
 
-pytestmark = pytest.mark.usefixtures("direct_evaluation")
+pytestmark = [pytest.mark.usefixtures("direct_evaluation"), pytest.mark.replay_e2e]
 
 
 def test_opro_resume_reuses_model_filter_and_train_evidence(recipe_config, tmp_path):

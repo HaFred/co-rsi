@@ -15,6 +15,8 @@ from corsi.adapters.shared import broker_task
 from corsi.adapters.targets.harness.agent import AgentTarget
 from corsi.substrate.sandbox import git_workspace, task_workspace
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.parametrize(
     "result_kind,patch_line,export_fails,settled_event",

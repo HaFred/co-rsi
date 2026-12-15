@@ -47,6 +47,7 @@
     "tests/unit_tests/substrate/test_snapshot_store.py::test_interrupted_save_never_publishes_a_partial_snapshot",
     "tests/unit_tests/substrate/test_snapshot_store.py::test_load_validates_file_content_even_when_json_is_well_formed",
     "tests/unit_tests/test_replay_engine.py",
+    "tests/unit_tests/scripts/test_st_markers.py",
     "tests/unit_tests/scripts/test_verify_cassettes.py"
   ],
   "replay_e2e": [
@@ -55,6 +56,18 @@
     "tests/system_tests/cli/test_doctor.py"
   ],
   "groups": {
+    "agent_lint": {
+      "sources": [
+        "scripts/agent_lint/",
+        ".agents/hooks.json",
+        ".claude/settings.json",
+        ".codex/hooks.json"
+      ],
+      "tests": [
+        "tests/unit_tests/test_agent_lint.py",
+        "tests/unit_tests/test_managed_documents.py"
+      ]
+    },
     "ace-recipe-operator-binding": {
       "sources": [
         "library/algorithms/ace/recipe.yaml",

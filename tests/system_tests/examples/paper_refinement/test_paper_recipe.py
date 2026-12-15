@@ -16,7 +16,7 @@ from tests.support.paths import PROJECT
 SCENARIO = PROJECT / "examples" / "paper_refinement"
 
 
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("local_component_checks")]
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 def _image_ready():

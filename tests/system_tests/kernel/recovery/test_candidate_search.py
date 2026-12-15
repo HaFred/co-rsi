@@ -15,6 +15,8 @@ from tests.support.benchmark import prepare_benchmark
 from tests.support.recipe import make_config
 from tests.support.recipe_components import Benchmark
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class SearchBenchmark(Benchmark):
     @classmethod

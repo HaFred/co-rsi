@@ -15,6 +15,8 @@ from corsi.substrate.reporting import read_report
 from tests.unit_tests.cli.commands import contents
 from tests.unit_tests.library.algorithms.rrsi.rrsi_recipe import recipe as rrsi_recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 INSTRUCTION = "prompts/system.md"
 
 

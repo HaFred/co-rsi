@@ -13,6 +13,7 @@ import difflib
 import hashlib
 import importlib.util
 import json
+import logging
 import os
 import re
 import shutil
@@ -1801,7 +1802,8 @@ def build_catalog(root: Path, *, force: bool = False) -> dict[str, Any]:
             try:
                 refresh()
             except Exception:
-                pass  # Keep the last successful directory; explicit refresh reports errors.
+                # Keep the last successful directory; explicit refresh reports errors.
+                logging.getLogger(__name__).debug("Background catalog refresh failed", exc_info=True)
 
         threading.Thread(target=background, name="rsi-catalog-refresh", daemon=True).start()
         return response
@@ -2125,9 +2127,8 @@ def _describe_container(item: dict[str, Any]) -> dict[str, Any] | None:
     for index, token in enumerate(tokens):
         if token.startswith("--") and index + 1 < len(tokens):
             options[token] = tokens[index + 1]
-    run_dir = (
-        options.get("--output") or options.get("--run-dir") or f"{CONTAINER_RUNS_PATH}/{name[len(CONTAINER_PREFIX) :]}"
-    )
+    prefix_len = len(CONTAINER_PREFIX)
+    run_dir = options.get("--output") or options.get("--run-dir") or f"{CONTAINER_RUNS_PATH}/{name[prefix_len:]}"
     return {
         "container": name,
         "image": str(config.get("Image") or ""),

@@ -34,13 +34,13 @@ class Kernel:
         self.calls = []
         self.stop = None
 
-    def _stop(self):
+    def stop_reason(self):
         return self.stop
 
     def checkpoint(self, name):
         pass
 
-    def _evaluate(self, *args, **kwargs):
+    def evaluate(self, *args, **kwargs):
         self.calls.append((args, kwargs))
         return report(args[1])
 

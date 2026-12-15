@@ -19,7 +19,10 @@ from tests.support.container_resources import address
 from tests.support.liteagent_http import provider
 from tests.support.sandbox_broker import SECRET, service
 
-pytestmark = pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Select a local Python Task image")
+pytestmark = [
+    pytest.mark.skipif(not os.environ.get("CORSI_TASK_IMAGE"), reason="Select a local Python Task image"),
+    pytest.mark.live_env,
+]
 
 TASK_REQUEST = """
 import concurrent.futures, json, urllib.error, urllib.request

@@ -12,6 +12,8 @@ from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.liteagent_http import provider
 from tests.unit_tests.agents.smoke_recipe import prepare
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 @pytest.mark.parametrize("fault", ["unknown", "missing"])

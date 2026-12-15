@@ -4,9 +4,13 @@
 import json
 import sys
 
+import pytest
+
 from adapters.benchmarks.games.werewolf.context.game.game import LANES
 from examples.werewolf_arena.cli import main
 from examples.werewolf_arena.src.arena import paired
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_full_preview_batch_and_paired_score(tmp_path, monkeypatch, capsys):

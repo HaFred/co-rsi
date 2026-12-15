@@ -12,6 +12,8 @@ from corsi.substrate.reporting import read_report
 from tests.support.liteagent_http import provider
 from tests.system_tests.substrate.evaluation.evaluation_recovery_recipe import environment, recipe
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_evolution_rejects_failed_gate_and_still_audits(tmp_path, monkeypatch):

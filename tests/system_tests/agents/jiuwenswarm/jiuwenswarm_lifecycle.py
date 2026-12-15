@@ -13,6 +13,7 @@ import yaml
 from corsi.agents.jiuwenswarm import materialize_smoke
 from corsi.agents.jiuwenswarm.environment import check_environment
 from corsi.substrate.process.supervision import process_alive
+from tests.support.replay import chat_sse_frame
 
 
 @pytest.fixture(scope="module", name="native")
@@ -80,16 +81,14 @@ def sse_provider(script, *, pause=False, completion_tokens=2):
             self.end_headers()
 
             def send(delta, finish=None, usage=None):
-                value = dict(
-                    id="local-projection",
-                    object="chat.completion.chunk",
-                    created=1,
+                frame = chat_sse_frame(
+                    delta=delta,
+                    finish_reason=finish,
+                    usage=usage,
                     model="local-projection",
-                    choices=[dict(index=0, delta=delta, finish_reason=finish)],
+                    response_id="local-projection",
                 )
-                if usage is not None:
-                    value["usage"] = usage
-                self.wfile.write(b"data: " + json.dumps(value, ensure_ascii=False).encode("utf-8") + b"\n\n")
+                self.wfile.write(frame.encode("utf-8"))
 
             try:
                 if request["stream"] is not True:

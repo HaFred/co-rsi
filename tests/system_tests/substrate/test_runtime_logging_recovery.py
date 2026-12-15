@@ -4,9 +4,13 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from corsi.kernel.execution.supervisor import RecoverableExecutionError
 from corsi.kernel.runtime import implementation
 from tests.unit_tests.kernel.runtime_scenarios import Operators, make_kernel
+
+pytestmark = pytest.mark.replay_e2e
 
 
 def test_retry_once_then_resume_preserves_results_and_execution_facts(tmp_path):

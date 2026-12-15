@@ -11,6 +11,8 @@ from corsi.kernel.assembly import create_run, resume_run
 from corsi.kernel.recipe import normalize_recipe
 from tests.system_tests.library.common.orchestrators.test_platform_execution import Target
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class CheckpointService:
     def __init__(self, workspace, state, candidate, ctx, config, *, timeout, uid, max_bytes):

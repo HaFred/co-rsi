@@ -20,6 +20,8 @@ from corsi.substrate.process.supervision import process_alive
 from tests.support.liteagent_http import provider
 from tests.support.paths import PROJECT
 
+pytestmark = pytest.mark.live_env
+
 
 @pytest.fixture(scope="module")
 def native():

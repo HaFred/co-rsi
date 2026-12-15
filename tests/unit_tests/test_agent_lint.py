@@ -312,3 +312,177 @@ def test_layer_diagnostics_blocks_upward_imports(project):
     bad.write_text("from corsi.contracts import models\n", encoding="utf-8")
     clean = subprocess.run([sys.executable, project / "scripts/agent_lint/check.py"], capture_output=True, text=True)
     assert clean.returncode == 0
+
+
+def test_plugin_skill_metadata_check(project):
+    stop = CODEX.make_stop(False)
+    plugin_skill = project / "plugins/rsi-lab/skills/rsi-lab/SKILL.md"
+    plugin_skill.parent.mkdir(parents=True)
+    plugin_skill.write_text("---\nname: wrong-name\ndescription: ''\n---\n")
+    subprocess.run([git_executable(), "-C", project, "add", "plugins/rsi-lab/skills/rsi-lab/SKILL.md"], check=True)
+    test_legacy = project / "tests/test_legacy.py"
+    test_legacy.parent.mkdir(parents=True)
+    test_legacy.write_text(
+        "class TestHelper:\n"
+        "    def helper(self, items: list[int], raw: object) -> list[int]:\n"
+        "        try:\n"
+        "            _ok = type(raw) is not bool\n"
+        "        except (TimeoutError, OSError):\n"
+        "            _ok = False\n"
+        "        return [y for x in items if x > 0 for y in (x, x + 1)]\n"
+    )
+    reason = CODEX.notify(project, stop)["reason"]
+    assert "tests/test_legacy.py" not in reason
+    assert "plugins/rsi-lab/skills/rsi-lab/SKILL.md SKILL_META" in reason
+
+
+def test_stop_runs_validate_document_for_modified_agent_docs(project):
+    stop = CLAUDE.make_stop(False)
+    shutil.copytree(
+        ROOT / ".agents/skills/corsi-doc-writing",
+        project / ".agents/skills/corsi-doc-writing",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    bad_spec = project / ".agents/agent-docs/specs/S-99-bad.md"
+    bad_spec.parent.mkdir(parents=True)
+    bad_spec.write_text("---\nid: wrong\ntype: S\ntitle: Bad\nauthor: null\nauthor_email: null\n---\n")
+    subprocess.run([git_executable(), "-C", project, "add", "."], check=True)
+    reason = CLAUDE.notify(project, stop)["reason"]
+    assert "Document validation failed:" in reason
+
+
+def test_stop_reports_new_ruff_codecheck_rules(project):
+    stop = CLAUDE.make_stop(False)
+    prod = project / "src/demo.py"
+    prod.parent.mkdir(parents=True)
+    prod.write_text(
+        '"""Demo module."""\n\n\n'
+        "def badName(obj, format: str) -> None:\n"
+        "    assert obj is not None\n"
+        "    def _nested() -> object:\n"
+        "        return obj._secret\n"
+        "    try:\n"
+        "        _nested()\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "    try:\n"
+        "        _nested()\n"
+        "    except ValueError:\n"
+        "        raise\n"
+    )
+    test_file = project / "tests/test_demo.py"
+    test_file.parent.mkdir(parents=True)
+    test_file.write_text(
+        "def test_ok(obj, format: str) -> None:\n"
+        "    assert obj._secret == 1\n"
+        "    def _badName() -> None:\n"
+        "        for _ in range(1):\n"
+        "            try:\n"
+        "                pass\n"
+        "            except Exception:\n"
+        "                continue\n"
+        "        try:\n"
+        "            obj()\n"
+        "        except ValueError:\n"
+        "            raise\n"
+    )
+    reason = CLAUDE.notify(project, stop)["reason"]
+    assert "src/demo.py" in reason
+    for slug in (
+        "builtin-argument-shadowing",
+        "blank-lines-before-nested-definition",
+        "invalid-function-name",
+        "assert",
+        "try-except-pass",
+        "private-member-access",
+        "useless-try-except",
+    ):
+        assert slug in reason
+    assert "tests/test_demo.py" not in reason
+
+
+def test_stop_reports_ast_codecheck_rules_and_diff_scoped_plr6301(project):
+    stop = CODEX.make_stop(False)
+    legacy = project / "src/legacy.py"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(
+        "def legacy_type_check(value: object) -> bool:\n"
+        "    return type(value) is int\n\n\n"
+        "class LegacyWorker:\n"
+        "    def old_method(self, value: int) -> int:\n"
+        "        return value + 1\n"
+    )
+    subprocess.run([git_executable(), "-C", project, "add", "src/legacy.py"], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add legacy",
+        ],
+        check=True,
+    )
+    legacy.write_text(
+        legacy.read_text()
+        + "\n    def new_method(self, value: int) -> int:\n"
+        "        return value * 2\n\n\n"
+        "def new_code(items: list[int], raw: object) -> list[int]:\n"
+        "    try:\n"
+        "        ok = isinstance(raw, int) and type(raw) is not bool\n"
+        "    except (TimeoutError, OSError):\n"
+        "        ok = False\n"
+        "    _suppressed = type(raw) is str  # noqa: G.TYP.08\n"
+        "    clean_multi = [\n"
+        "        x\n"
+        "        for x in items\n"
+        "        if x > 0\n"
+        "    ]\n"
+        "    too_many = [y for x in clean_multi if x > 0 for y in (x, x + 1)]\n"
+        "    multiline_cond = [\n"
+        "        x\n"
+        "        for x in too_many\n"
+        "        if ok\n"
+        "        and x > 1\n"
+        "    ]\n"
+        "    if (item_count := len(items)) > 0:\n"
+        "        _bad_slice = multiline_cond[item_count - 1 :]\n"
+        "        tail_start = item_count - 1\n"
+        "        _clean_slice = multiline_cond[tail_start:]\n"
+        "        _dict_ok = [{'k': _clean_slice}]\n"
+        "    return multiline_cond\n"
+    )
+    test_legacy = project / "tests/test_legacy.py"
+    test_legacy.parent.mkdir(parents=True)
+    test_legacy.write_text(
+        "class TestHelper:\n"
+        "    def helper(self, items: list[int], raw: object) -> list[int]:\n"
+        "        try:\n"
+        "            _ok = type(raw) is not bool\n"
+        "        except (TimeoutError, OSError):\n"
+        "            _ok = False\n"
+        "        if (n := len(items)) > 0:\n"
+        "            _ = items[n - 1 :]\n"
+        "        return [y for x in items if x > 0 for y in (x, x + 1)]\n"
+    )
+    reason = CODEX.notify(project, stop)["reason"]
+    assert "tests/test_legacy.py" not in reason
+    assert "src/legacy.py:9:9: no-self-use" in reason
+    assert "old_method" not in reason and "src/legacy.py:6:" not in reason
+    assert "src/legacy.py:15: G.TYP.08" in reason
+    assert "src/legacy.py:2:" not in reason
+    assert "src/legacy.py:18:" not in reason
+    assert "src/legacy.py:16: G.ERR.09" in reason
+    assert "src/legacy.py:24: G.EXP.04" in reason
+    assert "src/legacy.py:28: G.EXP.04" in reason
+    assert "src/legacy.py:31: G.OPR.04" in reason
+    assert "src/legacy.py:32: G.FMT.04" in reason
+    assert "src/legacy.py:34:" not in reason and "src/legacy.py:35:" not in reason
+    assert "src/legacy.py:19:" not in reason and "src/legacy.py:21:" not in reason

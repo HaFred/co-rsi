@@ -10,6 +10,8 @@ import yaml
 from corsi.views.metrics import formatted_scores
 from tests.support.paths import PROJECT
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.fixture
 def external_entry(tmp_path, recipe_config):

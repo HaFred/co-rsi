@@ -18,6 +18,8 @@ from tests.unit_tests.adapters.workers.continuous_session.session_inputs import 
     session_directory,
 )
 
+pytestmark = pytest.mark.replay_e2e
+
 
 class RecipeSessionDriver(SessionDriver):
     """No network/model fixture behind the normal trusted extension interface."""

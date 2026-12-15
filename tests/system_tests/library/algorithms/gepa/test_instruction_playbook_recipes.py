@@ -12,7 +12,7 @@ from corsi.kernel.recipe import normalize_recipe
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.paths import PROJECT
 
-pytestmark = pytest.mark.usefixtures("local_component_checks")
+pytestmark = [pytest.mark.usefixtures("local_component_checks"), pytest.mark.replay_e2e]
 
 
 def test_gepa_instruction_recipe_applies_edit_and_admits_candidate(recipe_config, tmp_path):

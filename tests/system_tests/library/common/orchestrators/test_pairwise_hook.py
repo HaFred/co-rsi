@@ -10,6 +10,8 @@ from corsi.substrate.metering.llm_meter import UsageRecorder
 from tests.support.pairwise_gate import calls, paired_config
 from tests.support.recipe import journal
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_pairwise_report_reaches_decide_paired_once_and_is_metered(recipe_config, tmp_path):

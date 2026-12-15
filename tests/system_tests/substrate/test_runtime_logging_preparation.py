@@ -8,6 +8,8 @@ import pytest
 from corsi.kernel.assembly import create_run, resume_run
 from tests.support.recipe import make_config, resolve
 
+pytestmark = pytest.mark.replay_e2e
+
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_public_preparation_resume_uses_same_log_after_cwd_change(tmp_path, monkeypatch):
