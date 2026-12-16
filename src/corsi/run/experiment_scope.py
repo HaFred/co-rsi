@@ -6,8 +6,9 @@ from pathlib import Path
 
 from corsi.agents.components import component_for, read_component_file
 from corsi.agents.registry import harness, resolve
-from corsi.compatibility import experiment as canonical_experiment
 from corsi.contracts.models import ScopeSpec
+from corsi.orchestration.scope_limit import load_scope_limit
+from corsi.run.config import infer_strategy
 from corsi.run.evolution import ahe_path_allowed, compile_policy
 from corsi.run.harness import (
     effective_resource_profile,
@@ -15,7 +16,7 @@ from corsi.run.harness import (
     validate_evolution_profile,
     worker_selection,
 )
-from corsi.run.native_methods import METHODS
+from corsi.run.native_methods import METHOD_FLOWS, METHODS, configure, uses_method_flow
 from corsi.substrate.storage.scope_guard import ScopeGuard
 
 
@@ -41,32 +42,42 @@ def _entries(paths, declarations, modules):
     return entries
 
 
-def _selected_policy(preset, entries, template_policy):
+def _selected_scope(preset, entries, template_scope, *, readonly_limit=()):
     modules = {}
     for entry in entries:
         for name in entry["modules"]:
             modules.setdefault(name, []).append(entry["path"])
+    raw_readonly = list(template_scope.get("readonly", []))
+    if readonly_limit == []:
+        readonly = []
+    elif readonly_limit == "any":
+        readonly = raw_readonly
+    else:
+        readonly = [item for item in raw_readonly if item in readonly_limit]
     return dict(
-        deepcopy(preset["evolution"]),
+        deepcopy(preset.get("scope", {})),
         modules=modules,
-        editable_components=list(dict.fromkeys(entry["component"] for entry in entries)),
-        readonly_components=list(template_policy.get("readonly_components", [])),
+        editable=list(dict.fromkeys(entry["component"] for entry in entries)),
+        readonly=readonly,
     )
 
 
 def _compile(template, selected, declarations):
-    backend = template["agent"]["backend"]
+    backend = template["target"]["backend"]
     from corsi.orchestration.assembly import operator_slots
-    from corsi.run.native_methods import METHOD_FLOWS, configure, uses_method_flow
 
     template = deepcopy(template)
-    method = (template.get("evolution") or {}).get("strategy")
-    flow = template.get("orchestrator", {})
+    flow = template.get("orchestrator") or {}
+    method = infer_strategy(flow)
     if (template.get("loop") or {}).get("max_attempts") == 0:
-        template["evolution"] = None
+        template["scope"] = None
         template["orchestrator"] = flow = dict(use="evaluation", config={}, operators={})
         method = None
-    defaults = configure(template) if method in METHOD_FLOWS and not uses_method_flow(method, flow) else None
+    defaults = (
+        configure(template)
+        if method in METHOD_FLOWS and (not uses_method_flow(method, flow) or not flow.get("operators"))
+        else None
+    )
     scope, operators = compile_policy(
         template,
         selected.no_access,
@@ -75,18 +86,17 @@ def _compile(template, selected, declarations):
         evolution_paths=selected.evolution_paths,
         backend=backend,
         method_operators=defaults,
-        explicit_bindings=template.get("schema_version") == 3 and defaults is None,
+        warnings=None,
     )
     flow = template["orchestrator"]
     _, fixed = operator_slots(flow.get("use", "default"))
     effective = {**operators, **fixed}
-    if template.get("schema_version") == 3:
-        from corsi.kernel.recipe import _operator_reference
-        from corsi.kernel.registry import builtin_registry
+    from corsi.kernel.recipe import _operator_reference
+    from corsi.kernel.registry import builtin_registry
 
-        registry = builtin_registry()
-        for stage, binding in effective.items():
-            effective[stage] = _operator_reference(binding, stage, registry)
+    registry = builtin_registry()
+    for stage, binding in effective.items():
+        effective[stage] = _operator_reference(binding, stage, registry)
     return dict(
         scope=scope,
         operators=effective,
@@ -97,21 +107,20 @@ def _compile(template, selected, declarations):
     )
 
 
-def _selected_method(template, selected, declarations, policy, preset):
+def _selected_method(template, selected, declarations, preset_scope, preset, method):
     active_loop = dict(template["loop"], max_attempts=template["loop"].get("max_attempts") or 1)
     active_loop.update(deepcopy(preset.get("loop", {})))
     active = dict(
         template,
-        evolution=policy,
+        scope=preset_scope,
         loop=active_loop,
         orchestrator=deepcopy(preset.get("orchestrator", {})),
-        training=None,
     )
-    active.pop("recipe", None)
     compiled = _compile(active, selected, declarations)
-    if policy["strategy"] == "ahe":
-        worker = dict(template["agent"].get("worker") or {})
-        if worker.get("backend", template["agent"]["backend"]) != "liteagent":
+    if method == "ahe":
+        target = template["target"]
+        worker = dict(template.get("worker") or {})
+        if worker.get("backend", target["backend"]) != "liteagent":
             for key in (
                 "execution",
                 "environment",
@@ -124,33 +133,53 @@ def _selected_method(template, selected, declarations, policy, preset):
             worker["model_api"] = harness("liteagent").wire_api
         worker["backend"] = "liteagent"
         worker["operations"] = ["ask", "edit"]
-        compiled["worker"] = worker_selection(dict(template["agent"], worker=worker), compiled["operators"])
+        compiled["worker"] = worker_selection(target, compiled["operators"], worker=worker)
     return compiled
 
 
 def frozen_evaluation_reason(template):
     """Identify templates dedicated to evaluation independently of the attempt budget."""
-    if template.get("transfer_from"):
-        return "transfer"
-    if (template.get("benchmark") or {}).get("use") == "hello_world":
+    benchmark = (template.get("evaluation") or {}).get("benchmark") or {}
+    if benchmark.get("use") == "hello_world":
         return "initial"
-    if (template.get("agent") or {}).get("resources") == "benchmark-initial":
+    if (template.get("target") or {}).get("resources") == "benchmark-initial":
         return "initial"
     return None
 
 
-def _method_scope(template, selected, declarations, scope, rules, preset, *, expand, picked, frozen_reason):
+def _method_scope(
+    template,
+    selected,
+    declarations,
+    scope,
+    rules,
+    preset,
+    *,
+    resource_profile,
+    method,
+    expand,
+    picked,
+    frozen_reason,
+):
     if frozen_reason:
         raise ValueError("该模板只评估冻结资源")
-    method = preset["evolution"]["strategy"]
-    if method == "ahe" and not selected.resource_inventory:
+    limit = load_scope_limit(METHOD_FLOWS[method])
+    if limit is None:
+        raise ValueError(f"{method} 未声明 scope_limit")
+    if limit["editable"] == "any" and not selected.resource_inventory:
         raise ValueError("当前 Harness 未提供初始文件清单，无法逐文件选择")
-    validate_evolution_profile(template["agent"], preset["evolution"])
-    resource_profile = template["agent"].get("resources", "text")
-    template_policy = template.get("evolution") or {}
-    modules = template_policy.get("modules") or {}
+    target = template["target"]
+    validate_evolution_profile(
+        target,
+        template.get("worker"),
+        preset.get("scope"),
+        strategy=method,
+        operators=(preset.get("orchestrator") or {}).get("operators"),
+    )
+    template_scope = template.get("scope") or {}
+    modules = template_scope.get("modules") or {}
     guard = _guard(scope)
-    if method != "ahe":
+    if limit["editable"] != "any":
         instruction = selected.instruction_file
         if (
             not instruction
@@ -162,9 +191,9 @@ def _method_scope(template, selected, declarations, scope, rules, preset, *, exp
             if instruction not in resolve(selected.resource_inventory)(resource_profile):
                 raise ValueError(f"初始资源缺少 Target 指令文件：{instruction}")
         entries = _entries([instruction], declarations, modules)
-        policy = _selected_policy(preset, entries, template_policy)
-        compiled = _selected_method(template, selected, declarations, policy, preset)
-        return dict(available=True, kind="instruction", rules=entries, policy=policy, **compiled)
+        selected_scope = _selected_scope(preset, entries, template_scope, readonly_limit=limit["readonly"])
+        compiled = _selected_method(template, selected, declarations, selected_scope, preset, method)
+        return dict(available=True, kind="instruction", rules=entries, policy=selected_scope, **compiled)
 
     if not any(
         entry["component"] and guard.resolve(entry["path"]) == "editable" and ahe_path_allowed(template, entry["path"])
@@ -189,37 +218,36 @@ def _method_scope(template, selected, declarations, scope, rules, preset, *, exp
         if outside:
             raise ValueError("文件超出本次 AHE 编辑范围：" + ", ".join(outside))
         chosen = [available[path] for path in dict.fromkeys(picked)]
-    policy = _selected_policy(preset, chosen, template_policy)
-    compiled = _selected_method(template, selected, declarations, policy, preset)
-    return dict(available=True, kind="files", rules=rules, files=entries, policy=policy, **compiled)
+    selected_scope = _selected_scope(preset, chosen, template_scope, readonly_limit=limit["readonly"])
+    compiled = _selected_method(template, selected, declarations, selected_scope, preset, method)
+    return dict(available=True, kind="files", rules=rules, files=entries, policy=selected_scope, **compiled)
 
 
 def query_experiment_scope(template, method_policies, *, base_dir=None, method="", expand=False, editable_paths=None):
-    """Return compiler-derived rules and method availability for a resolved template.
-
-    A catalog can omit expansion. File-level choices are resolved against this
-    profile's seed only for a selected method. Paths never come from the Worker.
-    """
-    template = canonical_experiment(template)
-    agent = template.get("agent") or {}
-    selected = harness(agent.get("backend"))
-    resource_profile = effective_resource_profile(agent, template.get("evolution"))
+    """Return compiler-derived rules and method availability for a resolved template."""
+    template = deepcopy(template)
+    target = template.get("target") or {}
+    selected = harness(target.get("backend"))
+    scope_cfg = template.get("scope")
+    resource_profile = effective_resource_profile(target, scope_cfg)
     if resource_profile not in selected.resource_profiles:
         raise ValueError("Unknown harness resource profile")
-    explicit = agent.get("components")
-    if "components_file" in agent:
-        if "components" in agent or not isinstance(agent["components_file"], str):
+    explicit = target.get("components")
+    if "components_file" in target:
+        if "components" in target or not isinstance(target["components_file"], str):
             raise ValueError("Use components_file OR frozen components mapping")
-        declaration = Path(agent["components_file"])
+        declaration = Path(target["components_file"])
         if not declaration.is_absolute():
             if base_dir is None:
                 raise ValueError("Relative components_file requires the template directory")
             declaration = Path(base_dir) / declaration
         explicit, _ = read_component_file(declaration)
-    declarations = resource_declaration(selected, explicit, profile=resource_profile, target=agent.get("target"))
+    declarations = resource_declaration(
+        selected, explicit, profile=resource_profile, runtime=target.get("runtime")
+    )
     compiled = _compile(template, selected, declarations)
     scope = compiled["scope"]
-    modules = (template.get("evolution") or {}).get("modules") or {}
+    modules = (scope_cfg or {}).get("modules") or {}
     rules = _entries(scope["editable"], declarations, modules)
     frozen_reason = frozen_evaluation_reason(template)
     inherited = dict(available=True, kind="template", rules=rules, **compiled)
@@ -242,11 +270,8 @@ def query_experiment_scope(template, method_policies, *, base_dir=None, method="
     active = inherited
     for name, preset in method_policies.items():
         try:
-            if (
-                name not in METHODS
-                or not isinstance(preset, dict)
-                or (preset.get("evolution") or {}).get("strategy") != name
-            ):
+            preset_strategy = infer_strategy((preset or {}).get("orchestrator")) if isinstance(preset, dict) else None
+            if name not in METHODS or not isinstance(preset, dict) or preset_strategy != name:
                 raise ValueError("所选方法没有匹配的策略")
             result = _method_scope(
                 template,
@@ -255,6 +280,8 @@ def query_experiment_scope(template, method_policies, *, base_dir=None, method="
                 scope,
                 rules,
                 preset,
+                resource_profile=resource_profile,
+                method=name,
                 expand=expand and name == method,
                 picked=editable_paths if name == method else None,
                 frozen_reason=frozen_reason,
@@ -264,4 +291,4 @@ def query_experiment_scope(template, method_policies, *, base_dir=None, method="
         if name == method:
             active = {**inherited, **result} if frozen_reason else result
         methods[name] = {key: result[key] for key in ("available", "reason") if key in result}
-    return dict(backend=agent["backend"], methods=methods, selection=active)
+    return dict(backend=target["backend"], methods=methods, selection=active)

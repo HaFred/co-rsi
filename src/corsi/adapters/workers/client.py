@@ -21,7 +21,6 @@ from corsi.adapters.workers.container import (
 from corsi.adapters.workers.container import ContainerWorker
 from corsi.adapters.workers.workspace.staging import ScopeSpec, scope_guard, tree
 from corsi.agents.registry import harness
-from corsi.compatibility import renamed_keywords
 from corsi.contracts.models import validate_relative_path
 from corsi.substrate.configuration import text
 from corsi.substrate.metering.external_usage import usage_is_complete
@@ -91,7 +90,6 @@ class AgentClient:
     def __init__(self, **config):
         self.config = self.normalize_config(config, base_dir=Path.cwd())
 
-    @renamed_keywords(surface="scope")
     async def invoke(
         self,
         *,

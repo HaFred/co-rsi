@@ -68,13 +68,13 @@ def test_registered_harness_and_benchmark_execute_without_dispatch_changes(tmp_p
     )
     path = write_experiment_profile(tmp_path / "experiment.yaml", "aime")
     config = yaml.safe_load(path.read_text())
-    config["agent"]["backend"] = "fixture_harness"
-    config["benchmark"]["use"] = "fixture_math"
-    config["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
+    config["target"]["backend"] = "fixture_harness"
+    config["evaluation"]["benchmark"]["use"] = "fixture_math"
+    config["evaluation"]["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
     config["loop"]["max_attempts"] = 0
-    config["mode"] = "baseline"
     config["orchestrator"] = dict(use="evaluation", config={}, operators={})
-    config["training"] = None
+    config.pop("worker", None)
+    config.pop("scope", None)
     path.write_text(yaml.safe_dump(config))
     output = tmp_path / "result"
     with provider() as (llm, requests):

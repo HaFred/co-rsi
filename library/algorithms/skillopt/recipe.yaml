@@ -1,4 +1,8 @@
 # Merge into a complete Recipe with Skill-only Scope, Train/Validation and a Worker.
+scope_limit:
+  editable:
+  - skill
+  readonly: []
 orchestrator:
   use: skillopt
   config:
@@ -9,8 +13,6 @@ orchestrator:
     min_edit_budget: 2
     lr_scheduler: cosine
     merge_batch_size: 8
-    seed: 42
-    max_steps: null
     success_threshold: 0.0
     use_slow_update: true
     use_meta_skill: true

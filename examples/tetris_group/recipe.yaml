@@ -4,17 +4,10 @@ orchestrator:
     num_agents: 6
     optimization_workers: 6
     persistent_sessions: false
-    seed: 0
     evaluation_seed: 17
     showcase: true
     report_train: true
   operators:
-    select:
-      use: greedy_best
-    rollout:
-      use: full_or_random_sampler
-    diagnose:
-      use: raw_passthrough
     optimize:
       module: library.common.operators.optimize.private_artifact
       name: PrivateArtifactAgent
@@ -63,9 +56,9 @@ loop:
       timeout: 1960
   max_retries: 0
   total_timeout: 21600
-schema_version: 1
 name: tetris-six-directions
 target:
+  kind: workspace
   source: ./seed
   context: ../../adapters/benchmarks/games/tetris/context
   include:

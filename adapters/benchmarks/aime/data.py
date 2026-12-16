@@ -38,9 +38,7 @@ def sources(cache, *, offline=False, cancelled=lambda: False):
 
 
 def build(raw, *, counts, seed, prompt_protocol=None):
-    from corsi.compatibility import SPLITS, aliases
-
-    counts = aliases(counts, SPLITS)
+    counts = dict(counts)
     if prompt_protocol not in (None, "flashrsi-v1"):
         raise ValueError("Unknown AIME prompt protocol")
     use_all = full_pool(counts)
@@ -157,9 +155,8 @@ def _verified_files(manifest_path):
         seed=manifest.get("seed"),
         prompt_protocol=manifest.get("prompt_protocol"),
     )
-    from corsi.compatibility import verify_dataset_contents
-
-    verify_dataset_contents(root, manifest, expected, files, "AIME")
+    if manifest != expected or any(read_regular(root, name) != payload for name, payload in files.items()):
+        raise ValueError("AIME dataset or manifest changed")
     return manifest, files
 
 

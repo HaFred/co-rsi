@@ -126,14 +126,14 @@ def test_registered_project_candidate(tmp_path, monkeypatch, name, build_file, a
     def scope_for(declarations):
         compiled, _ = compile_policy(
             dict(
-                orchestrator={},
-                target=dict(trusted_model_gateway=True),
-                evolution=dict(
-                    strategy="ahe",
-                    editable_components=["code"],
-                    readonly_components=[],
+                orchestrator=dict(use="ahe", operators={}),
+                target=dict(kind="agent", backend=name + "-source", runtime=dict(trusted_model_gateway=True)),
+                scope=dict(
+                    editable=["code"],
+                    readonly=[],
                     modules={"build": declarations["code"]},
                 ),
+                loop=dict(max_attempts=1),
             ),
             selected.no_access,
             declarations,

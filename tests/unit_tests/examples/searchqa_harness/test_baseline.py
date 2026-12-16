@@ -53,5 +53,7 @@ def test_default_compose_evaluates_explicit_configurations(tmp_path):
         assert args[:3] == ["evaluate", "--config", f"builtin:hello_world/{backend}.yaml"]
         plan = plan_experiment(args[2], tmp_path / backend, operation=args[0])
         assert plan["recipe"]["worker"] is None
-        assert plan["resolved"]["config"]["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
+        assert plan["resolved"]["config"]["evaluation"]["benchmark"]["config"]["counts"] == dict(
+            train=0, val=0, test=1
+        )
         assert [item["field"] for item in plan["generated_resources"]] == ["target.source"]

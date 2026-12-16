@@ -255,10 +255,10 @@
     "jiuwenswarm-source-target-binding": {
       "sources": [
         "examples/searchqa_harness/variants/jiuwenswarm-sampled/jiuwenswarm-hotpotqa-subtrees-ahe.yaml",
-        "experiments/swebench/jiuwenswarm-ahe-control-formal.yaml",
-        "experiments/swebench/jiuwenswarm-ahe-control-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-dsh-ahe-formal.yaml",
-        "experiments/swebench/jiuwenswarm-dsh-ahe-smoke.yaml",
+        "examples/swebench/jiuwenswarm-ahe-control-formal.yaml",
+        "examples/swebench/jiuwenswarm-ahe-control-smoke.yaml",
+        "examples/swebench/jiuwenswarm-dsh-ahe-formal.yaml",
+        "examples/swebench/jiuwenswarm-dsh-ahe-smoke.yaml",
         "src/corsi/agents/jiuwenswarm/runtime/output.py",
         "src/corsi/agents/jiuwenswarm/runtime/run_agent.py",
         "src/corsi/agents/jiuwenswarm/source/exclusions.yaml",
@@ -649,18 +649,18 @@
     "swebench-experiment-inputs": {
       "sources": [
         "adapters/benchmarks/swebench/assets/source.json",
-        "experiments/swebench/dsh-baseline.yaml",
-        "experiments/swebench/jiuwenswarm-ahe-control-formal.yaml",
-        "experiments/swebench/jiuwenswarm-ahe-control-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-baseline-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-baseline.yaml",
-        "experiments/swebench/jiuwenswarm-component-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-component.yaml",
-        "experiments/swebench/jiuwenswarm-dsh-ahe-formal.yaml",
-        "experiments/swebench/jiuwenswarm-dsh-ahe-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-source-baseline.yaml",
-        "experiments/swebench/jiuwenswarm-trace-comparison-smoke.yaml",
-        "experiments/swebench/jiuwenswarm-trace-comparison.yaml"
+        "examples/swebench/dsh-baseline.yaml",
+        "examples/swebench/jiuwenswarm-ahe-control-formal.yaml",
+        "examples/swebench/jiuwenswarm-ahe-control-smoke.yaml",
+        "examples/swebench/jiuwenswarm-baseline-smoke.yaml",
+        "examples/swebench/jiuwenswarm-baseline.yaml",
+        "examples/swebench/jiuwenswarm-component-smoke.yaml",
+        "examples/swebench/jiuwenswarm-component.yaml",
+        "examples/swebench/jiuwenswarm-dsh-ahe-formal.yaml",
+        "examples/swebench/jiuwenswarm-dsh-ahe-smoke.yaml",
+        "examples/swebench/jiuwenswarm-source-baseline.yaml",
+        "examples/swebench/jiuwenswarm-trace-comparison-smoke.yaml",
+        "examples/swebench/jiuwenswarm-trace-comparison.yaml"
       ],
       "tests": [
         "tests/unit_tests/experiments/test_public_research_recipes.py"

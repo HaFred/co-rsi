@@ -11,7 +11,7 @@ SWE-bench Verified 固定版本及单 Skill TSI 的接入方式见 [Verified 说
 从仓库根目录运行。基线配方用 `evaluate`，演进配方用 `run --audit-final`，每份配方使用独立输出目录。
 
 ```sh
-study=experiments/swebench
+study=examples/swebench
 uv run corsi doctor --experiment "$study/jiuwenswarm-baseline-smoke.yaml" --components
 uv run corsi evaluate --config "$study/jiuwenswarm-baseline-smoke.yaml" \
   --output local_runs/swebench/baseline
@@ -23,7 +23,7 @@ uv run corsi run --config "$study/jiuwenswarm-trace-comparison-smoke.yaml" \
 
 ## 选择配方
 
-配方通过 `benchmark.use: swebench` 选择官方评分。固定成员写在 `benchmark.config.instances`，各切分的计数须与 `benchmark.config.counts` 相符。
+配方通过 `evaluation.benchmark.use: swebench` 选择官方评分。固定成员写在 `evaluation.benchmark.config.instances`，各切分的计数须与 `evaluation.benchmark.config.counts` 相符。
 
 | 条件 | Smoke | 正式规模 |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ uv run corsi run --config "$study/jiuwenswarm-trace-comparison-smoke.yaml" \
 | 源码 AHE 对照 | [配方](jiuwenswarm-ahe-control-smoke.yaml) | [配方](jiuwenswarm-ahe-control-formal.yaml) |
 | 双轨迹源码 AHE | [配方](jiuwenswarm-dsh-ahe-smoke.yaml) | [配方](jiuwenswarm-dsh-ahe-formal.yaml) |
 
-组件演进配方在 `agent.environment` 指定进程 Worker 所需的本机 JiuwenSwarm 环境。源码 AHE 需要先用 `corsi agent setup --backend jiuwenswarm-source --directory PATH` 准备固定源码环境。将该目录填到所选配方的 `agent.target.source_environment`，框架按 `artifact_stores` 声明自动挂载产物。使用自备清单或外部 Broker 时，参阅[实验配置](../../docs/zh/reference/experiment-config.md)和 [JiuwenSwarm 源码环境](../../docs/zh/how-to/install.md#jiuwenswarm-源码与-worker)。自备清单中的每题都需提供已发布的 Git 工作区工件。使用外部 Broker 时，需使用支持 `task_workspace_v1` 的 Broker 和包含通用工作区入口的 Task 镜像。
+组件演进配方在 `target.environment` 指定进程 Worker 所需的本机 JiuwenSwarm 环境。源码 AHE 需要先用 `corsi agent setup --backend jiuwenswarm-source --directory PATH` 准备固定源码环境。将该目录填到所选配方的 `target.runtime.source_environment`，框架按 `broker.artifact_stores` 声明自动挂载产物。使用自备清单或外部 Broker 时，参阅[实验配置](../../docs/zh/reference/experiment-config.md)和 [JiuwenSwarm 源码环境](../../docs/zh/how-to/install.md#jiuwenswarm-源码与-worker)。自备清单中的每题都需提供已发布的 Git 工作区工件。使用外部 Broker 时，需使用支持 `task_workspace_v1` 的 Broker 和包含通用工作区入口的 Task 镜像。
 
 源码 AHE 需要复用历史双轨迹时，把 `trace_reference` 设为 `{archive_env: CORSI_SWEBENCH_PAIRED_ARCHIVE}`，并让该变量指向含 `run/` 和 `dsh-reference/run/` 的完整父归档。该入口同时复用历史 JiuwenSwarm Train 轨迹和 DSH Train 参考，组件演进配方使用其自身的受管 DSH 子评估。
 
@@ -48,7 +48,7 @@ uv run corsi run --config "$study/jiuwenswarm-trace-comparison-smoke.yaml" \
 组件演进组与冻结基线比较，源码 AHE 组与源码冻结基线比较。源码组使用同一份已准备的源码环境和相同的 `source_layout: harness-subtrees`。在准备对照批次时固定实际 Target 镜像内容和模型版本，并核对归档记录。同一个镜像标签可以解析到不同镜像，网关记录的模型名也可能是供应商别名。
 
 ```sh
-study=experiments/swebench
+study=examples/swebench
 uv run corsi evaluate --config "$study/jiuwenswarm-source-baseline.yaml" \
   --output local_runs/swebench/source-baseline
 uv run corsi run --config "$study/jiuwenswarm-ahe-control-formal.yaml" \
@@ -62,7 +62,7 @@ uv run corsi run --config "$study/jiuwenswarm-dsh-ahe-formal.yaml" \
 DSH 基线单独评估这 24 道 Test 题，用于和演进后的 JiuwenSwarm 比较最终得分。它使用与双轨迹 Train 参考相同的 DSH Target 配置和提示词，运行时沿用生成 Train 参考时的模型和 Messages 供应商。
 
 ```sh
-uv run corsi evaluate --config experiments/swebench/dsh-baseline.yaml \
+uv run corsi evaluate --config examples/swebench/dsh-baseline.yaml \
   --output local_runs/swebench/dsh-baseline
 ```
 

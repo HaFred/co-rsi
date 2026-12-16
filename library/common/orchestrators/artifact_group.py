@@ -10,16 +10,20 @@ from corsi.contracts.benchmark import Task
 from corsi.contracts.models import AttemptStatus, AttemptSummary, DiagnosisReport
 from corsi.contracts.validation import InvalidEvaluationResult
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_seed
 from corsi.run.game_showcase import managed_showcase
 from corsi.substrate.configuration import fields, integer
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.common.operators._artifact_task import roles
 
+configurable_operators = ("optimize", "filter", "gate")
+RETIRES_ORCHESTRATOR_SEED = True
+
 
 def normalize_config(config):
     defaults = dict(persistent_sessions=False) if "persistent_sessions" in config else {}
     value = fields(config, dict(num_agents=None, optimization_workers=6, rollout_workers=1,
-                               seed=0, showcase=False,
+                               seed=None, showcase=False,
                                evaluation_seed=None, report_train=False, **defaults))
     if not isinstance(value['report_train'], bool):
         raise ValueError('report_train must be boolean')
@@ -39,7 +43,10 @@ def normalize_config(config):
         integer(value["num_agents"], "num_agents", 2)
     integer(value["optimization_workers"], "optimization_workers", 1)
     integer(value["rollout_workers"], "rollout_workers", 1)
-    integer(value["seed"], "seed", 0)
+    if value["seed"] is not None:
+        integer(value["seed"], "seed", 0)
+    else:
+        value.pop("seed", None)
     if value["rollout_workers"] == 1:
         value.pop("rollout_workers")  # Preserve existing serial Recipe identities.
     return value
@@ -167,9 +174,10 @@ class Orchestrator:
         if plan is None:
             seed = config.get("evaluation_seed")
             if seed is None:
+                payload = f"{runtime.planning_run_id}:{runtime_seed(runtime, config)}:{index}".encode()
                 seed = (
                     int.from_bytes(
-                        hashlib.sha256(f"{runtime.planning_run_id}:{config['seed']}:{index}".encode()).digest()[:4],
+                        hashlib.sha256(payload).digest()[:4],
                         "big",
                     )
                     or 1

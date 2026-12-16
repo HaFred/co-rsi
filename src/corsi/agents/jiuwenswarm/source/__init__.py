@@ -92,23 +92,23 @@ def resource_components(profile="text", *, source_identity=None):
     return result
 
 
-def validate_experiment_profile(profile, task_kind, policy):
+def validate_experiment_profile(profile, task_kind, scope, *, strategy=None):
     """Check that source evolution edits the resources staged by the selected profile."""
     if profile == SWEBENCH_SOURCE_PROFILE and task_kind != "repository_patch":
         raise ValueError("The swebench_source JiuwenSwarm profile requires a repository patch Benchmark")
-    if profile != SWEBENCH_SOURCE_PROFILE or policy is None:
+    if profile != SWEBENCH_SOURCE_PROFILE or scope is None:
         return
-    if not isinstance(policy, dict):
-        raise ValueError("SWE-bench source evolution requires an evolution mapping")
-    editable = policy.get("editable_components")
-    readonly = policy.get("readonly_components")
-    joint = policy.get("strategy") == "ahe" and editable == ["code", "prompt", "skill"] and readonly == []
+    if not isinstance(scope, dict):
+        raise ValueError("SWE-bench source evolution requires a scope mapping")
+    editable = scope.get("editable")
+    readonly = scope.get("readonly", [])
+    joint = strategy == "ahe" and editable == ["code", "prompt", "skill"] and readonly == []
     code_only = (
         editable == ["code"]
         and isinstance(readonly, list)
         and all(component in readonly for component in ("prompt", "skill"))
     )
-    if not (joint or code_only) or not policy.get("modules"):
+    if not (joint or code_only) or not scope.get("modules"):
         raise ValueError("SWE-bench source evolution requires explicit modules for code or joint AHE resources")
 
 
@@ -129,15 +129,21 @@ def experiment_resource_profile(policy):
         return "text"
     modules = policy.get("modules", {})
     if not isinstance(modules, dict):
-        raise ValueError("evolution.modules must be a mapping")
+        raise ValueError("scope.modules must be a mapping")
     declarations = resource_components("joint")
     for paths in modules.values():
         if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
-            raise ValueError("evolution.modules must contain lists of resource paths")
+            raise ValueError("scope.modules must contain lists of resource paths")
         if any(component_for(path, declarations) in ("prompt", "skill") for path in paths):
             return "joint"
-    readonly = policy.get("readonly_components", [])
-    if isinstance(readonly, list) and any(name in ("prompt", "skill") for name in readonly):
+    for item in policy.get("editable", []):
+        if item in ("prompt", "skill") or (isinstance(item, str) and item.startswith(("prompts/", "skills/"))):
+            return "joint"
+    readonly = policy.get("readonly", [])
+    if isinstance(readonly, list) and any(
+        name in ("prompt", "skill") or (isinstance(name, str) and name.startswith(("prompts/", "skills/")))
+        for name in readonly
+    ):
         return "joint"
     return "text"
 

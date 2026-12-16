@@ -1,6 +1,6 @@
-schema_version: 1
 name: offline-recipe
 target:
+  kind: workspace
   source: seed
   include: [solver.py]
   exclude: []

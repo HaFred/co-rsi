@@ -1,4 +1,7 @@
 # Merge into a complete Recipe, specializing components and objective for the Target.
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: rrsi
   config:
@@ -19,5 +22,5 @@ orchestrator:
     gate:
       use: rrsi_gate
 loop:
-  max_attempts: 2
+  max_attempts: 1
   run_seed: 42

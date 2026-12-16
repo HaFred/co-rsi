@@ -71,16 +71,14 @@ def test_workspace_baseline_completes_and_resumes_without_replaying_test(tmp_pat
 def test_zero_attempt_ahe_runs_only_frozen_test(tmp_path, monkeypatch):
     document = configuration(
         method="ahe",
-        mode="evolution",
+        mode="baseline",
         dataset="sampled",
         overrides={
-            "benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}},
-            "loop": {"max_attempts": 0},
+            "evaluation": {"benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}}},
         },
     )
     # The selected evaluation mode never loads an unused Worker.
-    document["agent"]["worker"] = {"backend": "absent-worker"}
-    document["recipe"] = "absent-method.yaml"  # The legacy converter discards this unused reference.
+    document["worker"] = {"backend": "absent-worker"}
     path = tmp_path / "evaluation.yaml"
     write_single_config(path, document)
     root = tmp_path / "evaluation"

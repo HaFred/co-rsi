@@ -84,6 +84,8 @@ def test_defaults_budget_and_padded_epoch():
         normalize_population(dict(use_merge=True))
 
 
-def test_full_pool_iterations_are_capped_without_changing_minibatch():
-    config = normalize_population(dict(num_epochs=1, max_iterations=3))
-    assert budget(config, 400, 200) == (818, 206, 3)
+def test_full_pool_iterations_follow_epochs_and_reject_max_iterations():
+    with pytest.raises(ConfigurationError):
+        normalize_population(dict(max_iterations=3))
+    config = normalize_population(dict(num_epochs=1))
+    assert budget(config, 10, 20) == (124, 26, 4)

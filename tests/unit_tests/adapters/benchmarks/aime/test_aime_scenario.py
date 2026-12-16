@@ -56,33 +56,6 @@ def test_dataset_roles_are_deterministic_and_all_artifacts_are_checked(aime_sour
         data.build(aime_source, counts=dict(train=1, val=1, test=1), seed=0)
 
 
-def test_predecessor_dataset_keeps_bytes_and_declared_filenames(aime_source, tmp_path):
-    from corsi.substrate.preparation import PreparationContext
-
-    root = tmp_path / "old-dataset"
-    manifest = data.write_dataset(root, aime_source, counts=dict(train=2, val=2, test=2), seed=42)
-    # Fixed predecessor schema: role keys and filenames used gate/sealed.
-    roles = {"val": "gate", "test": "sealed"}
-    for field in ("counts", "members"):
-        manifest[field] = {roles.get(key, key): value for key, value in manifest[field].items()}
-    manifest["sha256"] = {
-        roles.get(Path(name).stem, Path(name).stem) + ".jsonl": value for name, value in manifest["sha256"].items()
-    }
-    for current, previous in roles.items():
-        (root / (current + ".jsonl")).rename(root / (previous + ".jsonl"))
-    path = root / "manifest.json"
-    path.write_bytes(data.encode(manifest))
-    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    assert data.verify_dataset(path) == manifest
-    context = PreparationContext(tmp_path / "run", "old-input", "prepare", None)
-    prepared = AIME.prepare(dict(manifest=str(path)), context)
-    assert {task["split"] for task in prepared["tasks"]} == {"train", "val", "test"}
-    assert all(p.read_bytes() == content for p, content in before.items())
-    (root / "gate.jsonl").write_bytes(b"changed")
-    with pytest.raises(ValueError, match="changed"):
-        data.verify_dataset(path)
-
-
 def test_cross_year_content_overlap_is_rejected_before_sampling(aime_source):
     first = json.loads((aime_source / "aime2025.jsonl").read_text().splitlines()[0])
     target = aime_source / "aime2026.jsonl"

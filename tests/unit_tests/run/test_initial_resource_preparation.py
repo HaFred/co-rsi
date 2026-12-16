@@ -23,7 +23,7 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(searchqa_sou
             mode=mode,
             harness="jiuwenswarm",
             dataset="sampled",
-            overrides=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
+            overrides=dict(evaluation=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))))),
         )
         destination = tmp_path / f"prepared-{mode}"
         plan = plan_experiment(path, destination)
@@ -32,7 +32,7 @@ def test_preparation_keeps_initial_resources_when_search_is_enabled(searchqa_sou
             backend="jiuwenswarm",
             source_dir=None,
             python_executable=None,
-            environment=plan["resolved"]["config"]["agent"]["environment"],
+            environment=plan["resolved"]["config"]["target"]["environment"],
             dataset_cache=searchqa_source.parent,
             offline=True,
             cancelled=lambda: False,

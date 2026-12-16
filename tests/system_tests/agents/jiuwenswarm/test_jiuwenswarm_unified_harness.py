@@ -309,7 +309,6 @@ def test_real_broker_worker_cancellation_keeps_checkout_and_cleans(tmp_path, mon
 
 def test_native_client_dispatches_broker_worker_without_host_backend(tmp_path, monkeypatch):
     from corsi.adapters.workers.client import AgentClient
-    from corsi.compatibility import recipe
 
     with provider(host="0.0.0.0") as (llm, calls):
         with jiuwenswarm_broker(tmp_path, monkeypatch, llm, timeout=180) as scene:
@@ -324,17 +323,7 @@ def test_native_client_dispatches_broker_worker_without_host_backend(tmp_path, m
                 max_tokens=128,
                 timeout=120,
             )
-            references = [
-                recipe(dict(worker=dict(client=dict(module=module, name=name, config=config))))["worker"]["client"]
-                for module, name in (
-                    ("corsi.adapters.workers.native.client", "NativeAgentClient"),
-                    ("corsi.adapters.workers.client", "AgentClient"),
-                )
-            ]
-            reference, canonical = references
-            assert reference == canonical
-            assert (reference["module"], reference["name"]) == (AgentClient.__module__, "AgentClient")
-            client = AgentClient(**reference["config"])
+            client = AgentClient(**config)
             assert client.config["worker_execution"] == "broker"
             result = asyncio.run(client.invoke(messages=[dict(role="user", content="Reply exactly 42.")]))
             assert result["error"] is None and result["output"].strip() == "42"
@@ -367,21 +356,28 @@ def test_public_experiment_scores_and_resumes(tmp_path, monkeypatch, source_buil
         with jiuwenswarm_broker(tmp_path, monkeypatch, llm, timeout=180) as scene:
             monkeypatch.setenv("MODEL_NAME", scene.llm["model_name"])
             example = yaml.safe_load(profile_path("hello_world/jiuwenswarm.yaml").read_bytes())
-            example["agent"]["target"].update(container_image=scene.image)
+            example["target"]["runtime"].update(container_image=scene.image)
             if source_build:
-                example["system_prompt"] = ""
-                example["agent"]["backend"] = "jiuwenswarm-source"
-                example["agent"].pop("environment")
-                example["agent"]["target"]["source_environment"] = source_environment
+                example["target"]["system_prompt"] = ""
+                example["target"]["backend"] = "jiuwenswarm-source"
+                example["target"].pop("environment", None)
+                example["target"]["runtime"]["source_environment"] = source_environment
                 if source_build in ("joint", "inferred"):
-                    example["agent"]["target"]["source_layout"] = "process-cli"
+                    example["target"]["runtime"]["source_layout"] = "process-cli"
                 if source_build == "joint":
-                    example["agent"]["resources"] = "joint"
+                    example["target"]["resources"] = "joint"
                 elif source_build == "inferred":
-                    example["evolution"] = dict(
-                        strategy="ahe",
-                        modules={"instructions": ["prompts/system.md"]},
-                    )
+                    example["orchestrator"] = {
+                        "use": "ahe",
+                        "config": {},
+                        "operators": {
+                            "rollout": {"use": "full_or_random_sampler"},
+                            "diagnose": {"use": "ahe_debugger"},
+                            "optimize": {"use": "ahe_agentic_mutator"},
+                            "filter": {"use": "ahe_manifest_filter"},
+                        },
+                    }
+                    example["scope"] = {"modules": {"instructions": ["prompts/system.md"]}}
                 monkeypatch.setenv("CORSI_JIUWENSWARM_SOURCE_ARTIFACTS", str(Path(source_environment) / "artifacts"))
             path = tmp_path / "experiment.yaml"
             path.write_text(yaml.safe_dump(example))
@@ -400,12 +396,12 @@ def test_public_experiment_scores_and_resumes(tmp_path, monkeypatch, source_buil
                 return json.loads(completed.stdout)
 
             builtin = cli("agent", "plan", "--config", "builtin:hello_world/jiuwenswarm.yaml")
-            assert builtin["config"]["agent"]["backend"] == "jiuwenswarm"
+            assert builtin["config"]["target"]["backend"] == "jiuwenswarm"
             planned = cli("agent", "plan", "--config", path)
-            assert planned["config"]["agent"]["backend"] == example["agent"]["backend"]
+            assert planned["config"]["target"]["backend"] == example["target"]["backend"]
             if source_build == "inferred":
-                assert "resources" not in planned["config"]["agent"]
-                assert planned["config"]["agent"]["target"]["source_resources"] == "joint"
+                assert "resources" not in planned["config"]["target"]
+                assert planned["config"]["target"]["runtime"]["source_resources"] == "joint"
             root = tmp_path / "run"
             result = cli("evaluate", "--config", path, "--output", root, "--offline")
             assert result["final_complete"] and result["metrics"]["correct"] == 1

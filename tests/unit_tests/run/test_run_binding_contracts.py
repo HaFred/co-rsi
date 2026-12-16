@@ -18,11 +18,14 @@ from tests.unit_tests.run.experiment_profiles import write_experiment_profile
 def test_custom_size_is_inherited_by_baseline(tmp_path, counts):
     for mode in ("baseline", "evolution"):
         value = entry("searchqa", mode=mode, dataset="sampled")
-        value["overrides"] = dict(benchmark=dict(config=dict(counts=counts)), training=dict(batch_size=8))
+        value["overrides"] = dict(
+            evaluation=dict(benchmark=dict(config=dict(counts=counts))),
+            orchestrator=dict(operators=dict(rollout=dict(use="epoch_batch_sampler", config=dict(batch_size=8)))),
+        )
         path = tmp_path / (mode + ".yaml")
         write_single_config(path, value)
         config = load_experiment(path)["config"]
-        assert config["benchmark"]["config"]["counts"] == counts
+        assert config["evaluation"]["benchmark"]["config"]["counts"] == counts
         assert config["loop"]["max_attempts"] == (0 if mode == "baseline" else (counts["train"] + 7) // 8)
 
 
@@ -35,11 +38,11 @@ def test_custom_size_is_inherited_by_baseline(tmp_path, counts):
 )
 def test_method_completion_requires_matching_method_and_valid_terminal(method, reason):
     report = dict(reason=reason, selected_version="selected", complete_read=True)
-    assert completed(report, dict(evolution=dict(strategy=method)))
-    assert not completed(dict(report, reason="budget_exhausted"), dict(evolution=dict(strategy=method)))
-    assert not completed(dict(report, complete_read=False), dict(evolution=dict(strategy=method)))
+    assert completed(report, dict(method=method))
+    assert not completed(dict(report, reason="budget_exhausted"), dict(method=method))
+    assert not completed(dict(report, complete_read=False), dict(method=method))
     if reason != "attempt_limit":
-        assert not completed(report, dict(evolution=dict(strategy="component_rca")))
+        assert not completed(report, dict(method="component_rca"))
 
 
 def test_deadline_allows_only_auditable_selected_result_and_legacy_ace_can_finish():
@@ -51,7 +54,7 @@ def test_deadline_allows_only_auditable_selected_result_and_legacy_ace_can_finis
     assert not audit_eligible(dict(deadline, reason="budget_exhausted"))
     assert completed(
         dict(deadline, reason="stream_finished"),
-        dict(method="ace", evolution=dict(strategy="component_rca")),
+        dict(method="ace"),
     )
 
 
@@ -76,7 +79,7 @@ def test_incompatible_task_kind_is_rejected_before_preparation(tmp_path, monkeyp
     monkeypatch.setitem(BENCHMARKS, "workspace_fixture", replace(BENCHMARKS["aime"], task_kind="workspace"))
     path = write_experiment_profile(tmp_path / "experiment.yaml", "aime")
     config = yaml.safe_load(path.read_text())
-    config["benchmark"]["use"] = "workspace_fixture"
+    config["evaluation"]["benchmark"]["use"] = "workspace_fixture"
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match="task kind"):
         load_experiment(path)

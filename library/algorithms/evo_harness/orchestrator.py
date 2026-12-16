@@ -21,11 +21,13 @@ from dataclasses import replace
 from statistics import mean
 
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.algorithms.evo_harness.config import normalize_config, prepare, validate_scope
 
 __all__ = ["EvoHarnessOrchestrator", "Orchestrator", "normalize_config", "prepare", "validate_scope"]
 configurable_operators = ("diagnose", "optimize", "filter")
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _better(runtime, candidate_report: dict, incumbent_report: dict) -> bool:
@@ -144,8 +146,9 @@ class EvoHarnessOrchestrator:
 
         batches_per_epoch = (len(train_ids) + config["batch_size"] - 1) // config["batch_size"]
         total_steps = batches_per_epoch * config["num_epochs"]
-        if config["max_steps"] is not None:
-            total_steps = min(total_steps, config["max_steps"])
+        cap = runtime_max_attempts(runtime)
+        if cap is not None:
+            total_steps = min(total_steps, cap)
 
         reason = "stream_finished"
         for step in runtime.rounds("evo_harness", start, limit=total_steps):
@@ -157,7 +160,7 @@ class EvoHarnessOrchestrator:
             epoch, offset = divmod(step, batches_per_epoch)
             ordered = list(train_ids)
             if config["shuffle"]:
-                random.Random(config["seed"] + epoch * 1000).shuffle(ordered)
+                random.Random(runtime_seed(runtime, config) + epoch * 1000).shuffle(ordered)
             batch_start = offset * config["batch_size"]
             batch_end = (offset + 1) * config["batch_size"]
             batch_ids = tuple(ordered[batch_start:batch_end])

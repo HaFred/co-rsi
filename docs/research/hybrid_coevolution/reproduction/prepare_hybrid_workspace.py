@@ -610,7 +610,6 @@ def build_recipes(
 
     # G0_NO_JEV: Naked LiteAgent without System-1 JEV gate
     g0_no_jev = {
-        "schema_version": 1,
         "name": "g0-no-jev-baseline",
         "target": deepcopy(target_block),
         "scope": {
@@ -626,7 +625,6 @@ def build_recipes(
 
     # G0: Base 4B JEV + Seed Harness evaluation only
     g0 = {
-        "schema_version": 1,
         "name": "g0-seed-baseline",
         "target": deepcopy(target_block),
         "scope": {
@@ -641,7 +639,6 @@ def build_recipes(
 
     # G1: Only-H (Harness editable, Model frozen)
     g1 = {
-        "schema_version": 1,
         "name": "g1-only-h",
         "target": deepcopy(target_block),
         "worker": deepcopy(worker_block),
@@ -669,7 +666,6 @@ def build_recipes(
 
     # G2: Only-M (Model editable, Harness frozen)
     g2 = {
-        "schema_version": 1,
         "name": "g2-only-m",
         "target": deepcopy(target_block),
         "trainer": deepcopy(trainer_block),
@@ -712,7 +708,6 @@ def build_recipes(
 
     # G3: Co-RSI Sequence (2H -> 1M x 2 rounds = 6 attempts)
     g3 = {
-        "schema_version": 1,
         "name": "g3-co-sequence",
         "target": deepcopy(target_block),
         "trainer": deepcopy(trainer_block),

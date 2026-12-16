@@ -19,20 +19,26 @@ PROMPT = "prompts/system.md"
 def recipe(config, tmp_path, **options):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/meta_harness/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
+    max_iterations = options.pop("max_iterations", 2)
+    run_seed = options.pop("seed", 42)
     config["orchestrator"]["config"].update(
         {
-            "max_iterations": 2,
             "candidates_per_iteration": 2,
             "max_workers": 1,
             "parent_selection": "best_frontier",
             "pareto_mode": "accuracy_cost",
             "proposer_info_mode": "full",
             "smoke_eval_size": 0,
-            "seed": 42,
             **options,
         }
     )
-    config["loop"].update(max_attempts=8, max_retries=0, stage_timeout=180, total_timeout=900)
+    config["loop"].update(
+        max_attempts=max_iterations,
+        run_seed=run_seed,
+        max_retries=0,
+        stage_timeout=180,
+        total_timeout=900,
+    )
     seed = tmp_path / "seed" / PROMPT
     seed.parent.mkdir(parents=True)
     seed.write_text("Initial prompt\n", encoding="utf-8")

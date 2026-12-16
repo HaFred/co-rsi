@@ -9,6 +9,7 @@ modules:
 files:
 - src/corsi/cli.py
 - src/corsi/run/command.py
+- src/corsi/run/config.py
 - src/corsi/run/experiment_run.py
 - src/corsi/views/publication.py
 - src/corsi/views/catalog.py
@@ -44,13 +45,13 @@ Recipe 是声明配置；运行目录中的正式事实保存准备结果、演�
 
 ### 3.1 初始化
 
-`prepare --recipe PATH --output DIR` 校验配置并创建新运行，准备根快照和 Benchmark 任务，保存结果后退出，不执行演进或评测。非空目录不作为新运行使用。
+`prepare --config PATH --output DIR`（兼容别名 `--recipe PATH`）经统一配置入口识别 `target.kind: agent | workspace` 后校验配置并创建新运行，准备根快照和 Benchmark 任务，保存结果后退出，不执行演进或评测。非空目录不作为新运行使用。
 
 `prepare --resume --output DIR` 恢复已有初始化，仅完成准备；必要时可再次提供原 Recipe，框架核对一致性。首次身份尚未保存时，使用 `prepare --recipe PATH --resume --output DIR` 提供原 Recipe。Experiment 配置通过原目录恢复。截止时间从首次身份创建起计算，初始化后的等待时间计入运行时限。
 
 ### 3.2 演进
 
-`run --recipe PATH --output DIR` 创建并运行新 Recipe。
+`run --config PATH --output DIR`（兼容别名 `--recipe PATH`）创建并运行新的 Agent 或 Workspace 配置。
 
 `run --resume --output DIR` 使用保存的配置完成剩余准备并执行或恢复六步循环。已结束运行返回原结果；不存在可恢复身份时报告错误。并发占用同一运行的操作失败返回，不另起一次运行。
 
@@ -68,9 +69,9 @@ Recipe 是声明配置；运行目录中的正式事实保存准备结果、演�
 
 ### 3.5 doctor 与配置校验
 
-`corsi doctor [--recipe PATH | --experiment PATH] [--active] [--components] [--deep --image IMAGE] [--probe-model [--model-ref PATH]] [--strict] [--format text|json]`；模块入口行为一致。运行入口使用 `prepare`、`run`、`evaluate` 和 `report`，Agent 环境管理使用 `agent`。
+`corsi doctor [--config PATH | --recipe PATH | --experiment PATH] [--active] [--components] [--deep --image IMAGE] [--probe-model [--model-ref PATH]] [--strict] [--format text|json]`；模块入口行为一致。运行入口使用 `prepare`、`run`、`evaluate` 和 `report`，Agent 环境管理使用 `agent`。
 
---recipe 与 --experiment 互斥，分别输入 Recipe 或 Experiment YAML。无输入时执行主机诊断，配置相关检查为 skip；结果不能声称特定配置已可运行。默认 text，JSON stdout 为单个结果对象；检查结果结构和脱敏规则见 [S-20](S-20-doctor.md)。
+--config、--recipe 与 --experiment 互斥：`--config` 自动识别 Agent 与 Workspace 配置，`--recipe` 与 `--experiment` 保留为向后兼容别名。无输入时执行主机诊断，配置相关检查为 skip；结果不能声称特定配置已可运行。默认 text，JSON stdout 为单个结果对象；检查结果结构和脱敏规则见 [S-20](S-20-doctor.md)。
 
 默认诊断读取本地信息。配置需要本机 Broker 时，诊断还查询 Docker Engine 和已有服务的就绪情况。`--active` 执行最小范围自检。`--components` 执行自检、Recipe 组件校验和适用的只读环境检查。`--deep` 与 `--probe-model` 分别授权容器和模型探测。实际检查 ID 见 [S-20 §4](S-20-doctor.md#4-主动检查与启动交接)。
 
@@ -148,7 +149,7 @@ Experiment schema、默认值和 benchmark/options 校验由 [S-11 §3.7](S-11-r
 
 `agent plan` 只解析源运行路径，不读取源运行。`prepare --config` 核验源运行完成状态与所选快照，并将迁移资源固定到目标初始快照；恢复不再读取外部源运行。
 
-冻结迁移使用 `evaluate --config`，只评估目标 Test，不执行目标 Validation、Train 或候选阶段。迁移成绩与目标独立优化成绩分别报告。`transfer_from`、`transfer_resources` 的校验、复制边界及正式 YAML 路径见 [S-11 §3.7.5](S-11-recipe-assembly.md#375-冻结资源迁移配置)。
+冻结迁移使用 `evaluate --config`，只评估目标 Test，不执行目标 Validation、Train 或候选阶段。迁移成绩与目标独立优化成绩分别报告。`transfer.from`、`transfer.resources` 的校验、复制边界及正式 YAML 路径见 [S-11 §3.7.5](S-11-recipe-assembly.md#375-冻结资源迁移配置)。
 
 ### 3.11 Experiment 报告与比较
 

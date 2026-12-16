@@ -42,13 +42,13 @@ def _evaluation_report(directory, event):
     return report
 
 
-def open_committed_archive(directory, *, run_id=None, legacy_record_format=None):
+def open_committed_archive(directory, *, run_id=None):
     from corsi.run.run_format import validate
 
     directory = Path(directory).resolve()
     if not directory.is_dir():
         raise FileNotFoundError(directory)
-    validate(directory, None, legacy_record_format=legacy_record_format)
+    validate(directory, None)
     with (directory / "archive.jsonl").open("rb") as stream:
         first = stream.readline()
     if not first.endswith(b"\n"):
@@ -103,7 +103,6 @@ def prepared_declaration(prepared, identity):
 
 
 def read_report(directory):
-    from corsi.compatibility import record as canonical
     from corsi.run.run_format import validate
     from corsi.views.usage import explain
 
@@ -126,8 +125,7 @@ def read_report(directory):
         eligible = event["kind"] == "runtime_recorded" and isinstance(key, str)
         if eligible and (key in report_keys or key.startswith(("manual-evaluation:", "hotfix:round:"))):
             reference = event["artifacts"][0]
-            value = json.loads(read_regular(directory, reference["path"]))
-            runtime[key] = value if key == "recipe:identity" else canonical(value)
+            runtime[key] = json.loads(read_regular(directory, reference["path"]))
     identity = runtime.get("recipe:identity")
     if identity is None:
         raise ValueError("No committed Recipe identity")

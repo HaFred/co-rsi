@@ -1,6 +1,6 @@
-schema_version: 1
 name: werewolf-harness-group
 target:
+  kind: workspace
   source: ./seed
   context: ../../adapters/benchmarks/games/werewolf/context
   include:
@@ -41,12 +41,6 @@ orchestrator:
     showcase: true
     report_train: true
   operators:
-    select:
-      use: greedy_best
-    rollout:
-      use: full_or_random_sampler
-    diagnose:
-      use: raw_passthrough
     optimize:
       use: artifact_single_agent
       config:

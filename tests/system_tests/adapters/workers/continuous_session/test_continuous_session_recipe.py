@@ -119,8 +119,8 @@ def test_formal_recipe_two_turns_keep_session_and_rejected_parent(recipe_config,
 def test_formal_ace_tally_and_curate_share_session_and_current_parent(recipe_config, tmp_path, monkeypatch):
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(PROJECT / "src"), str(PROJECT))))
     value = recipe_with_continuous_session(recipe_config, tmp_path)
-    value["loop"].update(stage_timeout=40, total_timeout=180)
-    value["orchestrator"].update(use="ace", config=dict(max_steps=1, max_reflection_rounds=1, curator_frequency=1))
+    value["loop"].update(max_attempts=1, stage_timeout=40, total_timeout=180)
+    value["orchestrator"].update(use="ace", config=dict(max_reflection_rounds=1, curator_frequency=1))
     del value["orchestrator"]["operators"]["gate"]
     del value["orchestrator"]["operators"]["select"]
     value["orchestrator"]["operators"]["rollout"] = dict(use="ace_task_stream_sampler")

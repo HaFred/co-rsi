@@ -48,6 +48,8 @@ CO-RSI/v1_mvp/examples/cannbench_operator/grading.ssh.yaml
 CO-RSI/v1_mvp/examples/paper_refinement/.paper_cache/
 
 # Local runs, datasets, and private case settings in the release checkout.
+# 禁止再将顶层 experiments/ 纳入版本管理（历史研究配方已迁至 examples/ 或归档至 docs/research/）
+/experiments/
 /local_runs/
 /.cache/
 /resources/

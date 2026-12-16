@@ -202,11 +202,13 @@ def compare_pilots(jiuwen, dsh):
 
 def paired_config(component, reference):
     """Retain the autonomous comparison settings and replace only diagnosis."""
+    from corsi.run.config import infer_strategy
+
     config = deepcopy(component)
     if (
-        experiment_name(config["benchmark"]) != "swebench"
-        or config["agent"]["backend"] != "jiuwenswarm"
-        or config["evolution"]["strategy"] != "component_rca"
+        experiment_name(config["evaluation"]["benchmark"]) != "swebench"
+        or config["target"]["backend"] != "jiuwenswarm"
+        or infer_strategy(config.get("orchestrator")) != "component_rca"
     ):
         raise ValueError("Expected the matched JiuwenSwarm SWE-bench component experiment")
     diagnose = config["orchestrator"]["operators"]["diagnose"]

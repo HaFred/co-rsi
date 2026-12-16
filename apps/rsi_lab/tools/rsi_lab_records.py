@@ -20,9 +20,7 @@ else:
 
 projection = _records
 
-SPLIT_ALIASES = _records.SPLIT_ALIASES
 artifact = _records.artifact
-canonical_names = _records.canonical_names
 decode_event = _records.decode_event
 events = _records.events
 overview = _records.overview

@@ -147,13 +147,11 @@ def test_component_accepts_then_rejects_and_transfers_selected_runtime(tmp_path,
         _, files, _ = selected_resources(root / "run", ["code"])
         assert marker.encode() in files["runtime/agent.py"].content
         config = load_experiment(path)["config"]
-        config.pop("evolution")
+        config.pop("scope", None)
+        config.pop("worker", None)
         config.update(
-            mode="transfer",
-            transfer_from=str(root / "run"),
-            transfer_resources=["code"],
+            transfer={"from": str(root / "run"), "resources": ["code"], "method": config["orchestrator"]["use"]},
             orchestrator=dict(use="evaluation", config={}, operators={}),
-            training=None,
         )
         config["loop"]["max_attempts"] = 0
         transfer = tmp_path / "transfer.yaml"

@@ -34,7 +34,7 @@ def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_pat
     install_synthetic_dataset(monkeypatch, "searchqa")
     set_offline_models(monkeypatch)
     config = entry(method="gepa", dataset="sampled")
-    config["overrides"] = {"benchmark": {"config": {"counts": {"train": 2, "val": 1, "test": 1}}}}
+    config["overrides"] = {"evaluation": {"benchmark": {"config": {"counts": {"train": 2, "val": 1, "test": 1}}}}}
     # An external checkout can be removed after prepare. Keep source checkout fixtures intact.
     for role in ("dataset", "method"):
         source = Path(config[role])
@@ -51,9 +51,9 @@ def test_prepare_and_resume_use_frozen_flat_config_without_original_yaml(tmp_pat
     prepared, code = execute(output, config=standalone, prepare_only=True, offline=True)
     assert code == 0 and prepared["model_calls"] == 0
     metadata = json.loads((output / "reports/experiment.json").read_text())
-    assert metadata["experiment"]["schema_version"] == 3
-    assert metadata["experiment"]["config"]["evolution"]["strategy"] == "gepa"
-    assert yaml.safe_load((output / "reports/experiment.yaml").read_text())["schema_version"] == 3
+    assert "schema_version" not in metadata["experiment"]["config"]
+    assert metadata["experiment"]["config"]["orchestrator"]["use"] == "population"
+    assert "schema_version" not in yaml.safe_load((output / "reports/experiment.yaml").read_text())
     recipe = (output / "input/recipe.yaml").read_bytes()
     members = {
         split: (output / "input/dataset" / (split + ".jsonl")).read_bytes() for split in ("train", "val", "test")
@@ -92,7 +92,7 @@ def test_prepare_freezes_method_operators_and_instruction_path(tmp_path, monkeyp
     assert not (root / "run/archive.jsonl").exists()
     assert frozen["worker"]["client"]["config"]["upstream_stream"] is True
     receipt = json.loads((root / "reports/experiment.json").read_text())
-    assert receipt["experiment"]["config"]["benchmark"]["use"] == benchmark
+    assert receipt["experiment"]["config"]["evaluation"]["benchmark"]["use"] == benchmark
     for stage in ("diagnose", "optimize"):
         options = flow["operators"][stage]["config"]
         if method == "opro":
@@ -131,15 +131,13 @@ def test_zero_attempt_gepa_prepare_freezes_evaluation_only(
     monkeypatch.setattr(harness, "worker_selection", unexpected_worker)
     document = configuration(
         method="gepa",
-        mode="evolution",
+        mode="baseline",
         dataset="sampled",
         overrides={
-            "benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}},
-            "loop": {"max_attempts": 0},
+            "evaluation": {"benchmark": {"config": {"counts": {"train": 1, "val": 1, "test": 1}}}},
         },
     )
-    document["agent"]["worker"] = {"backend": "absent-worker"}
-    document["recipe"] = "absent-method.yaml"
+    document["worker"] = {"backend": "absent-worker"}
     path = tmp_path / "evaluation.yaml"
     write_single_config(path, document)
     root = tmp_path / "evaluation"

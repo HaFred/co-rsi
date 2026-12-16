@@ -1,7 +1,7 @@
 # LiteAgent → portable JEV → LiteAgent, with local fixtures prepared by prepare_hybrid.
-schema_version: 1
 name: liteagent-jev-hmh
 target:
+  kind: workspace
   source: ./workspace_seed
   include:
   - agent.yaml

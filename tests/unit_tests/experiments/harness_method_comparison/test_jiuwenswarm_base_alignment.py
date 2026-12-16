@@ -1,53 +1,23 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Both Harnesses share measured budgets without sharing their native abilities."""
 
-import shutil
-from pathlib import PurePosixPath
-
 import pytest
-import yaml
 
-from corsi.run.experiment import load_legacy_experiment as load_experiment
-from tests.support.paths import PROJECT
+from corsi.run.config import infer_strategy, run_mode
+from tests.unit_tests.run.experiment_configurations import configuration
 
 pytestmark = pytest.mark.unit
-EXPERIMENTS = PROJECT / "experiments"
 
 
-@pytest.fixture
-def experiments(tmp_path):
-    destination = tmp_path / "experiments"
-    comparison = PROJECT / "tests/fixtures/experiment-composition"
-    for folder in ("datasets", "evolution-policies"):
-        shutil.copytree(comparison / folder, destination / folder)
-    agents = PROJECT / "tests/fixtures/experiment-composition/harness"
-    local = destination / "_base"
-    local.mkdir()
-    for backend in ("liteagent", "jiuwenswarm"):
-        (destination / backend).mkdir()
-        source = "liteagent-runtime.yaml" if backend == "liteagent" else "jiuwenswarm.yaml"
-        shutil.copy(agents / source, local / f"{backend}.yaml")
-    return destination
-
-
-def selected(root, backend, benchmark, *, method="component", mode="baseline", source="sampled"):
+def selected(experiments, backend, benchmark, *, method="component", mode="baseline", source="sampled"):
+    del experiments
     if benchmark not in ("aime", "searchqa"):
         source = "local"
-    path = root / backend / ("alignment-" + benchmark + "-" + method + "-" + mode + ".yaml")
-    value = dict(
-        schema_version=2,
-        name="alignment-" + backend + "-" + benchmark,
-        harness=PurePosixPath("..", "_base", f"{backend}.yaml").as_posix(),
-        dataset=PurePosixPath("..", "datasets", source, f"{benchmark}.yaml").as_posix(),
-        method=PurePosixPath("..", "evolution-policies", f"{method}.yaml").as_posix(),
-        mode=mode,
-    )
-    path.write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
-    return load_experiment(path)["config"]
+    return configuration(benchmark=benchmark, method=method, mode=mode, harness=backend, dataset=source)
 
 
 def common_budgets(config):
-    target = config["agent"]["target"]
+    target = config["target"]["runtime"]
     fields = (
         "max_tokens",
         "max_retry_tokens",
@@ -67,10 +37,10 @@ def common_budgets(config):
 
 
 @pytest.mark.parametrize("benchmark", ["aime", "hotpotqa"])
-def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiments, benchmark):
-    mini, jiuwen = [selected(experiments, backend, benchmark) for backend in ("liteagent", "jiuwenswarm")]
+def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(tmp_path, benchmark):
+    mini, jiuwen = [selected(tmp_path, backend, benchmark) for backend in ("liteagent", "jiuwenswarm")]
     assert common_budgets(mini) == common_budgets(jiuwen)
-    target = jiuwen["agent"]["target"]
+    target = jiuwen["target"]["runtime"]
     high_budget = benchmark in ("hotpotqa", "musique")
     assert (target["max_tokens"], target["timeout"], jiuwen["evaluation"]["execution_timeout"]) == (
         (32768, 600, 720) if high_budget else (16384, 300, 420)
@@ -78,20 +48,21 @@ def test_same_sampled_baseline_has_equal_budgets_and_original_dataset(experiment
     assert target["max_turns"] == 10 and target["max_calls"] == 11
     assert mini["evaluation"] == jiuwen["evaluation"]
     assert mini["loop"] == jiuwen["loop"]
-    assert mini["benchmark"] == jiuwen["benchmark"]
-    assert mini["system_prompt"] == jiuwen["system_prompt"]
+    assert mini["target"]["system_prompt"] == jiuwen["target"]["system_prompt"]
     assert mini["loop"]["max_attempts"] == jiuwen["loop"]["max_attempts"] == 0
-    assert mini["training"] is jiuwen["training"] is None
-    assert jiuwen["benchmark"]["config"]["counts"]["test"] == {"aime": 20, "searchqa": 32}.get(benchmark, 2)
+    assert run_mode(mini) == run_mode(jiuwen) == "baseline"
+    assert jiuwen["evaluation"]["benchmark"]["config"]["counts"]["test"] == {"aime": 20, "searchqa": 32}.get(
+        benchmark, 2
+    )
 
 
-def test_evolution_worker_public_budget_matches_without_replacing_native_client(experiments):
+def test_evolution_worker_public_budget_matches_without_replacing_native_client(tmp_path):
     method, benchmark = "component", "hotpotqa"
     mini, jiuwen = [
-        selected(experiments, backend, benchmark, method=method, mode="evolution")
+        selected(tmp_path, backend, benchmark, method=method, mode="evolution")
         for backend in ("liteagent", "jiuwenswarm")
     ]
-    workers = [config["agent"]["worker"] for config in (mini, jiuwen)]
+    workers = [config["worker"] for config in (mini, jiuwen)]
     assert [(worker["max_tokens"], worker["timeout"], worker["reasoning_effort"]) for worker in workers] == [
         (65536, 900, "high"),
         (65536, 900, "high"),
@@ -99,29 +70,31 @@ def test_evolution_worker_public_budget_matches_without_replacing_native_client(
     assert workers[1]["max_turns"] == 1 and workers[1]["max_calls"] == 4
     assert workers[1]["model_api"] == "auto"
     assert not set(workers[1]) & {"type", "name", "resources", "container_image", "llm_max_retries"}
-    assert jiuwen["evolution"]["editable_components"] == (
-        ["prompt", "skill", "config"] if method == "component" else ["prompt"]
-    )
-    assert jiuwen["evolution"]["readonly_components"] == []
+    assert infer_strategy(jiuwen["orchestrator"]) == "component_rca"
+    assert jiuwen["scope"]["editable"] == ["prompt", "skill", "config"]
+    assert jiuwen["scope"]["readonly"] == []
 
 
-def test_aligned_task_limits_keep_harness_specific_permissions_and_api(experiments):
-    mini, jiuwen = [selected(experiments, backend, "searchqa") for backend in ("liteagent", "jiuwenswarm")]
-    left, right = mini["agent"], jiuwen["agent"]
+def test_aligned_task_limits_keep_harness_specific_permissions_and_api(tmp_path):
+    mini, jiuwen = [selected(tmp_path, backend, "searchqa") for backend in ("liteagent", "jiuwenswarm")]
+    left, right = mini["target"], jiuwen["target"]
     assert left["resources"] == "benchmark-evolution" and right["resources"] == "resources"
-    assert left["target"]["enable_file_tools"] is True
-    assert "enable_file_tools" not in right["target"] and "llm_max_retries" not in right["target"]
-    assert left["target"]["model_api"] == "chat_completions" and right["target"]["model_api"] == "auto"
-    assert right["target"]["prompt_profile"] == "qa_skill_v1"
-    assert right["worker"]["reasoning_effort"] == "high" and right["worker"]["max_calls"] == 4
-    assert jiuwen["evolution"]["editable_components"] == ["prompt", "skill", "config"]
+    assert left["runtime"]["enable_file_tools"] is True
+    assert "enable_file_tools" not in right["runtime"] and "llm_max_retries" not in right["runtime"]
+    assert left["runtime"]["model_api"] == "chat_completions" and right["runtime"]["model_api"] == "auto"
+    assert right["runtime"]["prompt_profile"] == "qa_skill_v1"
+    evolved = selected(tmp_path, "jiuwenswarm", "searchqa", mode="evolution")
+    assert evolved["worker"]["reasoning_effort"] == "high" and evolved["worker"]["max_calls"] == 4
+    assert evolved["scope"]["editable"] == ["prompt", "skill", "config"]
 
 
-def test_search_hard_protocol_is_shared_only_for_sampled_skillopt_source(experiments):
+def test_search_hard_protocol_is_shared_only_for_sampled_skillopt_source(tmp_path):
     for backend in ("liteagent", "jiuwenswarm"):
-        sampled = selected(experiments, backend, "searchqa")
-        fixed = selected(experiments, backend, "searchqa", source="local")
-        assert sampled["benchmark"]["config"]["source"] == "skillopt2000"
-        assert sampled["benchmark"]["variant"] == "skillopt-hard-f1"
-        assert fixed["benchmark"]["config"]["source"] == "local"
-        assert fixed["benchmark"]["variant"] == "text-em-f1"
+        sampled = selected(tmp_path, backend, "searchqa")
+        fixed = selected(tmp_path, backend, "searchqa", source="local")
+        sampled_bench = sampled["evaluation"]["benchmark"]
+        fixed_bench = fixed["evaluation"]["benchmark"]
+        assert sampled_bench["config"]["source"] == "skillopt2000"
+        assert sampled_bench["variant"] == "skillopt-hard-f1"
+        assert fixed_bench["config"]["source"] == "local"
+        assert fixed_bench["variant"] == "text-em-f1"

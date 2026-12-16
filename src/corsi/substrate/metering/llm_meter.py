@@ -359,9 +359,6 @@ class UsageMeter:
 
     def restore(self, facts):
         """Rebuild budget state without repricing or emitting new facts."""
-        from corsi.compatibility import record as canonical
-
-        facts = [canonical(fact) for fact in facts]
         with self._lock:
             for fact in facts:
                 if fact["context"]["run_id"] != self.run_id:
@@ -485,11 +482,10 @@ class UsageRecorder:
         for_archive(self.archive).append_fact(event)
 
     def facts(self):
-        from corsi.compatibility import record as canonical
         from corsi.substrate.storage._archive_storage import read_regular
 
         return [
-            canonical(json.loads(read_regular(self.archive.directory, artifact["path"])))
+            json.loads(read_regular(self.archive.directory, artifact["path"]))
             for record in self.archive.query(kind="usage_recorded")
             for artifact in record["event"]["artifacts"]
         ]

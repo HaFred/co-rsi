@@ -120,9 +120,22 @@ Orchestrator = DefaultOrchestrator
 
 
 def normalize_config(config):
-    from corsi.substrate.configuration import fields
+    from corsi.substrate.configuration import fields, integer, text
 
-    return fields(config, {})
+    result = fields(config, dict(edit_budget=None, max_evidence_chars=None, objective=None))
+    if result["edit_budget"] is not None:
+        integer(result["edit_budget"], "edit_budget", 1)
+    else:
+        result.pop("edit_budget")
+    if result["max_evidence_chars"] is not None:
+        integer(result["max_evidence_chars"], "max_evidence_chars", 1)
+    else:
+        result.pop("max_evidence_chars")
+    if result["objective"] is not None:
+        text(result["objective"], "objective")
+    else:
+        result.pop("objective")
+    return result
 
 
 def prepare(config, **requirements):

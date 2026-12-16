@@ -2,6 +2,7 @@
 """Explicit method resources, checked before model calls and before file edits."""
 
 import json
+from collections.abc import Mapping
 
 from corsi.contracts.models import validate_relative_path
 from corsi.contracts.validation import InvalidOperatorOutput
@@ -10,7 +11,7 @@ from library.common.operators._shared.file_operations import apply_operations, u
 
 
 def normalize_object(value, kind):
-    result = fields(value, {}, ("kind", "paths"))
+    result = fields(value, {"kind": kind}, ("paths",))
     if result["kind"] != kind:
         raise ConfigurationError("optimization_object.kind", f"Expected {kind}")
     paths = result["paths"]
@@ -88,3 +89,32 @@ def validate_patch(candidate, obj, operations):
             current = after[path]["entries"]
             if current[: len(previous)] != previous:
                 raise InvalidOperatorOutput("ACE must preserve existing entries and their order")
+
+
+def derive_instruction_defaults(scope, operators, *, diagnose_names, optimize_names):
+    """Fill instruction optimization_object and diagnose modules from scope.editable."""
+    if not isinstance(scope, Mapping) or not isinstance(operators, dict):
+        return
+    editable = scope.get("editable")
+    if not isinstance(editable, list):
+        return
+    paths = [p for p in editable if isinstance(p, str) and p.strip() and "*" not in p]
+    if not paths:
+        return
+    targets = (("diagnose", *diagnose_names), ("optimize", *optimize_names))
+    for stage, aliases, pairs in targets:
+        binding = operators.get(stage)
+        if not isinstance(binding, dict):
+            continue
+        if binding.get("use") not in aliases and (binding.get("module"), binding.get("name")) not in pairs:
+            continue
+        cfg = dict(binding.get("config") or {})
+        changed = False
+        if "optimization_object" not in cfg:
+            cfg["optimization_object"] = {"kind": "instruction", "paths": list(paths)}
+            changed = True
+        if stage == "diagnose" and "components" not in cfg and "modules" not in cfg:
+            cfg["modules"] = {"instruction": list(paths)}
+            changed = True
+        if changed:
+            operators[stage] = dict(binding, config=cfg)

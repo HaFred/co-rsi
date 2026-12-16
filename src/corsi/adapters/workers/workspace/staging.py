@@ -12,14 +12,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from corsi.adapters.workers.workspace.writeback import writeback_existing
-from corsi.compatibility import keyword_aliases
 from corsi.contracts.models import ScopeSpec as FrozenScopeSpec
 from corsi.substrate.sandbox.workspace_paths import checked_directory
 from corsi.substrate.storage.scope_guard import ScopeGuard
 from corsi.substrate.telemetry.log_redaction import redact
 
 
-@keyword_aliases(observable_globs="readonly_globs", protected_globs="no_access_globs")
 @dataclass
 class ScopeSpec:
     editable_globs: list[str]

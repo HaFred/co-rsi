@@ -192,10 +192,10 @@ def test_codex_target_consumes_candidate_from_liteagent_worker(tmp_path, monkeyp
     project = PROJECT
     source = project / "tests/fixtures/evolution/codex-searchqa.yaml"
     config = yaml.safe_load(source.read_bytes())
-    config["agent"]["target"].update(container_image=target_image, max_tokens=256)
+    config["target"]["runtime"].update(container_image=target_image, max_tokens=256)
     worker_recipe = yaml.safe_load((project / "examples/searchqa_harness/searchqa.yaml").read_bytes())
-    config["agent"]["worker"] = dict(
-        worker_recipe["agent"]["worker"],
+    config["worker"] = dict(
+        worker_recipe["worker"],
         backend="liteagent",
         container_image=worker_image,
         max_tokens=1024,

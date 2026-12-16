@@ -22,7 +22,7 @@ def test_method_publication_uses_selected_test_report():
     from corsi.reports.publication import _final, _state
 
     report = dict(reason=reason, selected_version="selected", complete_read=True)
-    cfg = dict(evolution=dict(strategy=method))
+    cfg = dict(orchestrator=dict(use="population"))
     report.update(
         evaluations=[
             dict(
@@ -141,4 +141,4 @@ def test_frozen_pair_checks_source_actual_model_too(tmp_path, monkeypatch):
     monkeypatch.setattr(tool, "read_report", lambda _: source_report)
     monkeypatch.setattr(comparison, "actual_target_models", lambda root, report: {("provider", report["model"])})
     with pytest.raises(ValueError, match="provider/model"):
-        tool.verify(baseline, candidate, source_run=right["transfer_from"], require_complete=True)
+        tool.verify(baseline, candidate, source_run=tmp_path / "source/run", require_complete=True)

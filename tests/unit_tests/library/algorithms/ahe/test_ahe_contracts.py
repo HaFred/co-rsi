@@ -51,16 +51,11 @@ def test_resource_and_manifest_checks(rows, source, expect):
 
 def test_jiuwen_ahe_rejects_retired_evolution_agent_field(tmp_path):
     path = tmp_path / "invalid.yaml"
-    with pytest.raises(ValueError, match="agent: Unknown field"):
-        write_config(
-            path,
-            method="ahe",
-            harness="jiuwenswarm",
-            dataset="sampled",
-            overrides=dict(
-                evolution=dict(agent=dict(backend="command", command="unused-editor", args=["{prompt_file}"]))
-            ),
-        )
+    write_config(path, method="ahe", harness="jiuwenswarm", dataset="sampled")
+    doc = yaml.safe_load(path.read_text())
+    doc["evolution"] = dict(agent=dict(backend="command", command="unused-editor", args=["{prompt_file}"]))
+    path.write_text(yaml.safe_dump(doc))
+    with pytest.raises(ValueError, match="experiment\\.evolution"):
         load_experiment(path)
 
 
@@ -70,8 +65,9 @@ def test_jiuwen_ahe_accepts_shared_nullable_budget_without_expanding_permissions
     write_config(path, method="ahe", harness="jiuwenswarm", dataset="sampled")
     plan = plan_experiment(path, tmp_path / "not-created")
     config, recipe = plan["resolved"]["config"], plan["recipe"]
-    assert config["evolution"]["edit_budget"] is None
-    assert config["orchestrator"]["config"]["max_steps"] == 5
+    assert config["orchestrator"]["config"].get("edit_budget") is None
+    assert "max_steps" not in config["orchestrator"]["config"]
+    assert config["loop"]["max_attempts"] == 5
     assert config["orchestrator"]["config"]["debugger_max_tasks"] == 10
     assert recipe["orchestrator"]["use"] == "ahe"
     assert recipe["orchestrator"]["operators"]["optimize"]["workspace"]["max_operations"] is None
@@ -91,7 +87,7 @@ def test_jiuwen_ahe_compatibility_keeps_custom_operator_bindings_visible(tmp_pat
     operators = config["orchestrator"]["operators"]
     path = tmp_path / "derived-ahe.yaml"
     config["name"] = "derived-ahe"
-    config["benchmark"]["config"]["counts"] = {"train": 2, "val": 1, "test": 1}
+    config["evaluation"]["benchmark"]["config"]["counts"] = {"train": 2, "val": 1, "test": 1}
     plan = plan_experiment(
         path, tmp_path / "prepared", frozen=load_experiment(path, content=yaml.safe_dump(config).encode())
     )

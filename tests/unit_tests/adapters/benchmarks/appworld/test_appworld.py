@@ -274,11 +274,11 @@ def test_public_experiment_prepares_registered_target_and_dataset(
     }.items():
         monkeypatch.setenv(key, value)
     config = yaml.safe_load((PROJECT / "examples/appworld" / example).read_text())
-    config["benchmark"]["config"]["root"] = str(upstream(tmp_path / "upstream"))
+    config["evaluation"]["benchmark"]["config"]["root"] = str(upstream(tmp_path / "upstream"))
     import sys
 
-    config["agent"]["target"]["appworld_python"] = sys.executable
-    config["benchmark"]["config"]["appworld_python"] = sys.executable
+    config["target"]["runtime"]["appworld_python"] = sys.executable
+    config["evaluation"]["benchmark"]["config"]["appworld_python"] = sys.executable
     source = tmp_path / "experiment.yaml"
     source.write_text(yaml.safe_dump(config))
     plan = validate_experiment(source, tmp_path / "input", offline=True)

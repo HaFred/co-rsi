@@ -127,6 +127,8 @@ class SwebenchPatchDebugger(AHEDebugger):
 class SwebenchAHEDebugger(SwebenchPatchDebugger):
     """Feed scored SWE-bench trace pairs into the native AHE diagnosis loop."""
 
+    evolution_bindings = ("policy", "declarations")
+    allowed_strategies = ("component_rca", "ahe")
     implementation_dependencies = (SwebenchPatchDebugger, TraceComparisonDiagnose, _editor_trace)
     task_instructions = (
         "Compare the same-task scored JiuwenSwarm and DSH tool actions and cite original event indexes. "
@@ -137,10 +139,14 @@ class SwebenchAHEDebugger(SwebenchPatchDebugger):
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
-        return TraceComparisonDiagnose.normalize_config(config, base_dir=base_dir)
+        return TraceComparisonDiagnose.normalize_config(
+            config,
+            base_dir=base_dir,
+            allowed_strategies=cls.allowed_strategies,
+        )
 
     def __init__(self, **config):
-        self.comparison = TraceComparisonDiagnose(**config)
+        self.comparison = TraceComparisonDiagnose(**config, _allowed_strategies=self.allowed_strategies)
 
     def task_evidence(self, parent, rollout, ctx):
         rows = defaultdict(list)

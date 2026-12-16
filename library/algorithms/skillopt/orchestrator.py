@@ -5,6 +5,7 @@ import json
 import random
 from dataclasses import replace
 
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.evaluation.evaluator import operator_feedback
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.algorithms.skillopt.config import edit_budget, normalize_config, prepare, validate_scope
@@ -13,6 +14,7 @@ from library.algorithms.skillopt.operators._shared import evidence, texts
 __all__ = ["Orchestrator", "normalize_config", "prepare", "validate_scope"]
 configurable_operators = ("diagnose", "optimize", "filter")
 fixed_operators = {"gate": dict(use="simple_hillclimb_gate", config=dict(strict=True))}
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _update(runtime, config, attempt, state, report, phase, **extra):
@@ -128,8 +130,9 @@ class Orchestrator:
             raise ValueError("SkillOpt requires nonempty Train tasks")
         batches = (len(tasks) + config["batch_size"] - 1) // config["batch_size"]
         steps = batches * config["num_epochs"]
-        if config["max_steps"] is not None:
-            steps = min(steps, config["max_steps"])
+        cap = runtime_max_attempts(runtime)
+        if cap is not None:
+            steps = min(steps, cap)
         start, imported = runtime.import_round("skillopt")
         state = imported or dict(current=root, validation="baseline", best=root, best_validation="baseline",
                                  previous_epoch=None, step_buffer=[], meta_skill="")
@@ -147,8 +150,9 @@ class Orchestrator:
                     "skillopt", step, state, [state["current"], state["best"], state["previous_epoch"] or root])
                 continue
             epoch, offset = divmod(step, batches)
+            base_seed = runtime_seed(runtime, config)
             shuffled = list(tasks)
-            random.Random(config["seed"] + (epoch + 1) * 1000).shuffle(shuffled)
+            random.Random(base_seed + (epoch + 1) * 1000).shuffle(shuffled)
             batch_start = offset * config["batch_size"]
             batch_end = (offset + 1) * config["batch_size"]
             selected = shuffled[batch_start:batch_end]
@@ -160,12 +164,12 @@ class Orchestrator:
                 runtime.start(attempt, parent=state["current"])
                 report = runtime.evaluate(f"{attempt}:train", state["current"], "train", attempt, tuple(selected))
                 state = _update(runtime, step_config, attempt, state, report, "fast", step=step,
-                                batch_seed=config["seed"] + (epoch + 1) * 1000 + offset + 1)
+                                batch_seed=base_seed + (epoch + 1) * 1000 + offset + 1)
                 if offset == batches - 1:
                     previous = state["previous_epoch"]
                     if previous is not None and (config["use_slow_update"] or config["use_meta_skill"]):
                         sample = list(tasks)
-                        random.Random(config["seed"] + (epoch + 1) * 2000).shuffle(sample)
+                        random.Random(base_seed + (epoch + 1) * 2000).shuffle(sample)
                         sample = sample[:config["slow_update_samples"]]
                         slow = f"attempt-{step}-slow"
                         runtime.start(slow, parent=state["current"])

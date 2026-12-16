@@ -113,7 +113,7 @@ Harness 可注册 `workspace_entry` 接收 Task 底座准备的 Git checkout，�
 
 ### 接入不变量
 
-1. **资源上限**。后端目录提供随包发布的 `resources.yaml`、种子准备入口和 `runner.run_task`。声明列出由 runner 实际消费且允许候选控制的资源。Experiment 准备用该后端声明解析类别和路径。显式组件声明沿用后端注册的类别名，每条路径必须落在同名类别及所选 profile 的范围内。实验通过 `evolution.modules` 对获准编辑的具体文件分组。
+1. **资源上限**。后端目录提供随包发布的 `resources.yaml`、种子准备入口和 `runner.run_task`。声明列出由 runner 实际消费且允许候选控制的资源。Experiment 准备用该后端声明解析类别和路径。显式组件声明沿用后端注册的类别名，每条路径必须落在同名类别及所选 profile 的范围内。实验通过 `scope.modules` 对获准编辑的具体文件分组。
 2. **候选范围**。候选实际修改必须属于 Recipe 的编辑范围，该范围必须属于后端资源声明。准备后将生效声明记录为种子 `components.yaml`，供报告和资源迁移读取。Filter 经注册的可选 `scoped_resource_check` 校验所选 Harness 的可见文件。检查实际文件差异和权限后，调用注册的可选 `candidate_check(files, config)` 校验完整候选，成功后保存快照。
 3. **角色独立**。Harness 的 `task` 注册项负责执行候选，`worker` 按提供的编辑能力选填。固定后端通常使用同后端 Worker。源码版只登记 Target，配方须绑定受支持的 Worker。可通过 `agent.worker.backend` 选择另一个已注册 Worker，独立外部环境用 `agent.worker.environment` 声明。
 4. **新后端接入**。在 `agents/<backend>/` 放置资源声明、准备入口与 runner，在 `agents/registry.py` 登记，沿用 `AgentTarget`。先验证不同候选的标记到达实际 Prompt 或工具消费点，再通过 Experiment 准备、评估和报告核对用量、失败与清理。
@@ -253,7 +253,7 @@ AgentGate 默认要求质量严格提高、原已答对任务保留率为 1、�
 
 ## 5. 统一包与可选环境
 
-Compose 的 `corsi` 和 `corsi-native` 默认运行 [SearchQA 初始评测](../../../docs/zh/tutorial/01-first-evolution.md#运行基线)。Codex、DSH、Pi 和 Claude Code 服务默认运行 [Hello World 自检](../../../examples/hello_world/README.md)，JiuwenSwarm 服务继续执行其 HotpotQA 示例的 `doctor`。服务只读挂载官方配置、示例和研究配方。宿主 `experiments/` 映射到 `/project/experiments`，研究命令直接按项目相对路径读取配方。宿主 `local_runs` 映射为可写 `/work`，`.cache/datasets` 映射为数据缓存。模型环境由只读 file secret 加载。
+Compose 的 `corsi` 和 `corsi-native` 默认运行 [SearchQA 初始评测](../../../docs/zh/tutorial/01-first-evolution.md#运行基线)。Codex、DSH、Pi 和 Claude Code 服务默认运行 [Hello World 自检](../../../examples/hello_world/README.md)，JiuwenSwarm 服务继续执行其 HotpotQA 示例的 `doctor`。服务只读挂载官方配置、内置 Harness 与 `examples/` 配方，宿主 `local_runs` 映射为可写 `/work`，`.cache/datasets` 映射为数据缓存。模型环境由只读 file secret 加载。
 
 corsi及兼容native profile的corsi-native通过独立Broker管理Docker，控制器不挂载socket；Broker持有socket，任务逐次隔离。corsi与corsi-native均由uv从只读model.env加载模型设置，Compose不硬编码MODEL_NAME或WORKER_MODEL_NAME；Task/Worker通过各自YAML的model_env引用，允许同名及共用API地址/密钥。任务子容器不继承控制器挂载。模型更改由用户在根.env显式配置，新实验记录实际身份，不能静默替换或修改旧冻结运行。
 
@@ -339,7 +339,7 @@ qa_skill_v1保留identity/safety/output/memory_forbidden，选中Skill时另保�
 
 项目候选以整个文件集、字节和可执行位标识，支持增加、改写及删除。新源码构建从固定提交创建私有工作目录并应用候选差异，依赖准备和构建脚本仅在既有离线 Builder 中执行。Codex 在新目标目录编译，候选改写或删除 Cargo 锁文件时使用候选的结果。未改写的锁文件继续使用 setup 已冻结的 release 锁。DSH 与 Pi 从各自的离线依赖缓存安装后构建，Pi 还使用 setup 已生成的模型数据和 Task 镜像内的固定运行依赖。JiuwenSwarm 从候选直接发布源码归档，保留固定 Core 与 Task 镜像的 Python 依赖及 Process CLI 入口。只有现有构建配方或任务进程实际消费的内容会改变运行行为。
 
-使用共享 Broker 编辑入口的 Codex、JiuwenSwarm、DSH、Pi、Claude 和 LiteAgent Worker，需将可编辑与只读文件的并集收窄到传输限制内。请求最多携带 4096 个工作区文件，原始文件字节总量须在 16 MiB 内。含 Base64 文件、路径和题目的 Task JSON 须在 16 MiB 内。超过限制时控制端在派发前报错。返回的工作区还须满足 Broker 的归档条目限制（含目录）和 16 MiB 解码数据上限。四种上游完整项目均超过此入口的限制。Scope 外文件仍随父快照进入候选和构建；收窄可通过 AHE 的 `evolution.modules` 指定子树或文件，也可通过 `agent.components` 收窄类别。
+使用共享 Broker 编辑入口的 Codex、JiuwenSwarm、DSH、Pi、Claude 和 LiteAgent Worker，需将可编辑与只读文件的并集收窄到传输限制内。请求最多携带 4096 个工作区文件，原始文件字节总量须在 16 MiB 内。含 Base64 文件、路径和题目的 Task JSON 须在 16 MiB 内。超过限制时控制端在派发前报错。返回的工作区还须满足 Broker 的归档条目限制（含目录）和 16 MiB 解码数据上限。四种上游完整项目均超过此入口的限制。Scope 外文件仍随父快照进入候选和构建；收窄可通过 AHE 的 `scope.modules` 指定子树或文件，也可通过 `target.components` 收窄类别。
 
 旧入口文件快照按原覆盖规则读取。归档中的 `project/` 全树以相同的上游相对路径和产物键构建。从该布局转移资源到新快照时，目标目录按后端名称映射，归档来源仍保留原路径和摘要。归档的环境、Task 镜像和运行身份继续按原记录校验。发布回执与产物通过摘要绑定，已登记产物缺失或损坏时拒绝替换。
 

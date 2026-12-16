@@ -130,7 +130,7 @@ def main():
         module='corsi.substrate.metering.model_client', name='AgentCoreClient', config=dict(
             model=model, client_provider='OpenAI', api_base=base+'/meta/v1', api_key_env='CORSI_ACCEPT_KEY',
             timeout=115, max_tokens=4096)))
-    recipe = dict(schema_version=1, name='meta-searchqa-bad-prompt',
+    recipe = dict(name='meta-searchqa-bad-prompt',
         target=dict(source=str(seed), include=['prompts/system.md'], exclude=[], adapter=dict(
             module='tests.acceptance.meta_agent_searchqa.target', name='PromptTarget', config=dict(
                 model=model, api_base=base+'/target/v1', api_key_env='CORSI_ACCEPT_KEY', max_tokens=2048))),

@@ -191,7 +191,10 @@ def _summarize(core, preview, form, row, image, model):
         "backend": row.get("backend"),
         "method": form.get("method") or row.get("method"),
         "max_attempts": loop.get("max_attempts", form["max_attempts"]),
-        "counts": ((config.get("benchmark") or {}).get("config") or {}).get("counts"),
+        "counts": (
+            (((config.get("evaluation") or {}).get("benchmark") or config.get("benchmark") or {}).get("config") or {})
+            .get("counts")
+        ),
         "token_limit": budget.get("token_limit"),
         "cost_limit": budget.get("cost_limit"),
         "model": model,

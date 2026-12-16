@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""C-only configuration assembly for the existing A method implementations."""
+"""Method assembly and lifecycle helpers for built-in evolution algorithms."""
 
 import shutil
 
@@ -31,6 +31,7 @@ METHOD_FLOWS = {
     "meta_harness": "meta_harness",
     "arbor": "arbor",
 }
+FLOW_STRATEGIES = {flow: strategy for strategy, flow in METHOD_FLOWS.items()}
 METHODS = frozenset(METHOD_FLOWS)
 
 
@@ -48,7 +49,8 @@ def method_recipe(method, path=None, *, sources=None):
     resource = Path(path) if path is not None else files("library").joinpath("algorithms", method, "recipe.yaml")
     try:
         raw = resource.read_bytes()
-        overlay = fields(load_configuration(raw), {"loop": {}}, ("orchestrator",))
+        overlay = fields(load_configuration(raw), {"loop": {}, "scope_limit": None}, ("orchestrator",))
+        overlay.pop("scope_limit", None)
     except (OSError, yaml.YAMLError) as exc:
         raise ValueError(f"Cannot load method Recipe {resource}: {type(exc).__name__}") from exc
     _no_secrets(overlay)
@@ -59,22 +61,18 @@ def method_recipe(method, path=None, *, sources=None):
     return overlay
 
 
-def configure(config, *, sources=None):
-    """Resolve an Experiment's selected method before validating its bindings."""
+def configure(config, *, sources=None, method=None):
+    """Resolve an Experiment's selected method overlay before validating bindings."""
     from corsi.adapters.benchmarks.pinned_data import full_pool
-    from corsi.orchestration.assembly import operator_slots
+    from corsi.orchestration.assembly import load, operator_slots
+    from corsi.run.config import infer_strategy
     from corsi.run.experiment import _merge
 
-    policy = config.get("evolution") or {}
-    method = policy.get("strategy") if isinstance(policy, dict) else None
+    if method is None:
+        method = infer_strategy(config.get("orchestrator"))
     if method not in METHODS:
-        if "recipe" in config:
-            raise ValueError("recipe requires a native method")
         return None
-    if config.get("training") is not None:
-        raise ValueError("Native methods require training: null")
-    recipe_path = config.pop("recipe", None)
-    template = method_recipe(method, recipe_path, sources=sources)
+    template = method_recipe(method, sources=sources)
     definition = template["orchestrator"]
     use = definition["use"]
     override = fields(config.get("orchestrator", {}), dict(use=use, config={}, operators={}))
@@ -87,58 +85,46 @@ def configure(config, *, sources=None):
         if stage in fixed or stage not in roles:
             reason = "fixed by this orchestrator" if stage in fixed else "not called by this orchestrator"
             raise ValueError(f"orchestrator.operators.{stage}: {reason}")
-    from corsi.orchestration.assembly import load
-
     flow_config = load(use).normalize_config(_merge(definition["config"], override["config"]))
+    flow_config.pop("seed", None)
     if method == "ace" and flow_config["mode"] != "offline":
         raise ValueError("Benchmark ACE requires offline mode")
     config["orchestrator"] = dict(use=use, config=flow_config, operators=override["operators"])
     optimize_override = override["operators"].get("optimize", {})
-    default_ahe = method == "ahe" and recipe_path is None
-    if default_ahe and isinstance(optimize_override, dict) and not optimize_override.keys() & {"use", "module", "name"}:
+    if (
+        method == "ahe"
+        and isinstance(optimize_override, dict)
+        and not optimize_override.keys() & {"use", "module", "name"}
+    ):
         optimize = definition["operators"]["optimize"]
         optimize["use"] = "ahe_liteagent_mutator"
         del optimize["config"]["agent"], optimize["config"]["timeout"]
     if not isinstance(config.get("loop"), dict):
         raise ValueError("Native methods require a loop mapping")
-    counts, loop = config["benchmark"]["config"]["counts"], config["loop"]
-    if full_pool(counts):
-        if loop.get("max_attempts") is None:
-            raise ValueError("Full-pool methods require explicit loop.max_attempts")
-        cap = {"gepa": "max_iterations", "ace": "max_steps"}.get(method)
-        if cap and loop["max_attempts"] > 0 and flow_config.get(cap) is None:
-            config["orchestrator"]["config"][cap] = loop["max_attempts"]
+    counts = config["evaluation"]["benchmark"]["config"]["counts"]
+    loop = config["loop"]
+    if full_pool(counts) and loop.get("max_attempts") is None:
+        raise ValueError("Full-pool methods require explicit loop.max_attempts")
     if loop.get("max_attempts") is None:
         if method == "gepa":
             from library.algorithms.gepa.config import budget
 
             _, _, iterations = budget(flow_config, counts["train"], counts["val"], config["evaluation"]["repetitions"])
-            loop["max_attempts"] = iterations or 10
-        elif method == "ace":
+            loop["max_attempts"] = iterations or template["loop"].get("max_attempts", 100)
+        elif method in ("ace", "skillopt", "evo_harness"):
             batches = (counts["train"] + flow_config["batch_size"] - 1) // flow_config["batch_size"]
             steps = flow_config["num_epochs"] * batches
-            loop["max_attempts"] = 2 * min(steps, flow_config["max_steps"] or steps)
-        elif method in ("skillopt", "evo_harness"):
-            batches = (counts["train"] + flow_config["batch_size"] - 1) // flow_config["batch_size"]
-            steps = flow_config["num_epochs"] * batches
-            loop["max_attempts"] = min(steps, flow_config["max_steps"] or steps)
-        elif method == "dgm":
-            loop["max_attempts"] = flow_config["max_generation"] * flow_config["selfimprove_size"]
-        elif method == "hyperagents":
-            loop["max_attempts"] = flow_config["max_generation"]
-        elif method == "meta_harness":
-            loop["max_attempts"] = flow_config["max_iterations"] * flow_config["candidates_per_iteration"]
-        elif method == "arbor":
-            loop["max_attempts"] = flow_config["max_cycles"]
+            cap = template["loop"].get("max_attempts")
+            loop["max_attempts"] = min(steps, cap) if cap else steps
         else:
-            loop["max_attempts"] = flow_config.get("max_steps", template["loop"].get("max_attempts", 1))
+            loop["max_attempts"] = template["loop"].get("max_attempts", 1)
     if loop.get("stage_timeout") is None:
         loop.pop("stage_timeout", None)
     config["loop"] = _merge(template["loop"], loop)
     return definition["operators"]
 
 
-def harness_adaptations(policy, *, instruction_file):
+def harness_adaptations(policy, *, instruction_file, editable_paths=None):
     """Provide resource settings for the standard bindings in the method Recipe."""
     method = policy["strategy"]
     if method in ("skillopt", "evo_harness"):
@@ -160,17 +146,18 @@ def harness_adaptations(policy, *, instruction_file):
         )
     if method == "opro":
         return dict(diagnose=dict(config={}), optimize=dict(config=dict(objective=policy["objective"])))
-    obj = dict(kind="instruction", paths=[instruction_file])
+    paths = list(editable_paths) if editable_paths else ([instruction_file] if instruction_file else [])
+    modules = dict(policy["modules"]) if policy.get("modules") else dict(instruction=paths)
+    obj = dict(kind="instruction", paths=paths)
     diagnose = dict(
-        components=dict(instruction=[instruction_file]),
+        modules=modules,
         optimization_object=obj,
         history_enabled=False,
     )
-    result = dict(
+    return dict(
         diagnose=dict(config=diagnose),
         optimize=dict(config=dict(objective=policy["objective"], optimization_object=obj)),
     )
-    return result
 
 
 def is_liteagent_editor(binding):
@@ -183,8 +170,6 @@ def is_liteagent_editor(binding):
 def uses_method_flow(method, orchestrator):
     use = orchestrator.get("use")
     if method == "ahe" and use == "default":
-        # The standalone AHE editor implements Optimize without depending on
-        # the AHE attribution loop. The default flow can validate its edit.
         return is_liteagent_editor(orchestrator.get("operators", {}).get("optimize", {}))
     return use == METHOD_FLOWS.get(method)
 
@@ -203,7 +188,6 @@ def preflight(config):
         return
     options = optimize["config"]
     if options.get("sandbox", {}).get("profile") == "container":
-        # The Broker launches the command inside the selected image.
         return
     from corsi.adapters.workers.agentic.cli import COMMANDS
 
@@ -222,25 +206,14 @@ def completed(report, config=None, *, recipe=None):
     reason = report.get("reason")
     if reason in ("attempt_limit", "evaluation_only", "delivery_limit"):
         return True
-    method = (config or {}).get("method") or ((config or {}).get("evolution") or {}).get("strategy")
+    from corsi.run.config import infer_strategy
+
+    method = (config or {}).get("method")
+    if not method and isinstance(config, dict):
+        method = infer_strategy(config.get("orchestrator"))
     if recipe:
         flow = recipe.get("orchestrator", {}).get("use")
-        method = {
-            "population": "gepa",
-            "ace": "ace",
-            "ahe": "ahe",
-            "skillopt": "skillopt",
-            "evo_harness": "evo_harness",
-            "dgm": "dgm",
-            "hyperagents": "hyperagents",
-            "meta_harness": "meta_harness",
-            "hgm": "hgm",
-            "arbor": "arbor",
-            "batch": "opro",
-            "flashrsi_gepa": "gepa",
-            "flashrsi_opro": "opro",
-            "flashrsi_ahe": "ahe",
-        }.get(flow, method)
+        method = {**FLOW_STRATEGIES, "hgm": "hgm", "batch": "opro"}.get(flow, method)
     return reason in NORMAL_ENDINGS.get(method, ())
 
 

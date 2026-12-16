@@ -11,8 +11,8 @@ def config(**overrides):
     return dict(
         policy=dict(
             strategy="component_rca",
-            editable_components=["code", "tool", "config"],
-            readonly_components=["prompt", "skill"],
+            editable=["code", "tool", "config"],
+            readonly=["prompt", "skill"],
             **overrides,
         ),
         declarations=rules(),

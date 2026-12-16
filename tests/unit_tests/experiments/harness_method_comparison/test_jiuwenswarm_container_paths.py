@@ -13,10 +13,11 @@ def test_published_linux_container_paths_remain_absolute_after_migration():
     assert paths
     for path in paths:
         authored = yaml.safe_load(path.read_text(encoding="utf-8"))
-        assert authored["schema_version"] == 3
-        agent = authored["agent"]
-        if agent["backend"] == "jiuwenswarm-source":
-            assert agent["target"]["source_environment"] == "/opt/corsi-backends/jiuwenswarm-source/source"
+        assert "schema_version" not in authored
+        target = authored["target"]
+        assert target["kind"] == "agent"
+        if target["backend"] == "jiuwenswarm-source":
+            assert target["runtime"]["source_environment"] == "/opt/corsi-backends/jiuwenswarm-source/source"
         else:
-            assert agent["backend"] == "jiuwenswarm"
-            assert agent["environment"] == "/opt/corsi-backends/jiuwenswarm"
+            assert target["backend"] == "jiuwenswarm"
+            assert target["environment"] == "/opt/corsi-backends/jiuwenswarm"

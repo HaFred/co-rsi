@@ -1,6 +1,6 @@
-schema_version: 1
 name: kitchen-emergent-cooperation
 target:
+  kind: workspace
   source: seeds/team
   context: ../../adapters/benchmarks/games/kitchen/context
   exclude: ["**/__pycache__/**", "**/*.pyc"]
@@ -22,17 +22,10 @@ orchestrator:
     optimization_workers: 4
     rollout_workers: 4
     persistent_sessions: false
-    seed: 0
     evaluation_seed: 17
     showcase: true
     report_train: true
   operators:
-    select:
-      use: greedy_best
-    rollout:
-      use: full_or_random_sampler
-    diagnose:
-      use: raw_passthrough
     optimize:
       module: library.common.operators.optimize.private_artifact
       name: PrivateArtifactAgent

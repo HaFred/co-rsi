@@ -57,7 +57,7 @@ def test_formal_profile_is_neutral_and_does_not_put_dataset_into_target(aime_sou
 
     config = write_experiment_profile(tmp_path / "aime.yaml", "aime")
     document = yaml.safe_load(config.read_text())
-    document["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
+    document["evaluation"]["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=2)
     config.write_text(yaml.safe_dump(document))
     monkeypatch.setattr(data, "sources", lambda *args, **kwargs: aime_source)
 

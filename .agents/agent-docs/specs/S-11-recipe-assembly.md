@@ -34,6 +34,7 @@ files:
 - src/corsi/substrate/configuration.py
 - tests/unit_tests/kernel/test_recipe_registry.py
 - tests/system_tests/kernel/recipe/test_custom_recipe_resume.py
+- src/corsi/run/config.py
 - src/corsi/run/native_methods.py
 - src/corsi/run/resource_transfer.py
 ---
@@ -89,7 +90,7 @@ Recipe 保存用户选择与参数；生效配置是校验、补齐默认值和�
 
 外部旧入口 `surface`、`observable`、`protected`、`mutate`、`guardrail` 及 Benchmark 的 `gate`、`sealed` 在加载边界集中归一化为新名称。新旧同义键同时出现时明确报错，即使值相等也不覆盖。公共导入与旧方法保留必要别名，新配置和新记录只使用新名称；Gate 算子名称保留。
 
-配置格式使用 `schema_version: 1`，`name` 为必填非空名称。`target`、`scope`、`orchestrator` 和 `evaluation` 必填；`worker` 缺省为 `null`，`loop` 缺省时补齐下述默认值。名称用于展示，不参与运行行为一致性比较。以下字段由统一入口校验并保存。
+配置格式采用统一前端模型：`target.kind` 必填，声明为 `agent`（Harness 演进，执行参数置 `target.runtime`，指令文本置 `target.system_prompt`，可选 Worker 置顶层 `worker:`）或 `workspace`（通用工作区/产物演进）。用户手写 YAML 及归一化后配置均不再包含 `schema_version`（仅在 `run-format.json`、`reports/experiment.json` 等持久化记录信封中保留 `schema_version: 1`），旧版 `extends`、顶层 `agent:`、`evolution:`、`training:`、`mode:`、`benchmark:`、`artifact_stores:`、`transfer_*` 已移除；冻结恢复仅校验历史归档中兼容保留的 `schema_version == 1`。`name` 为必填非空名称。`target`、`scope`（纯基线 `orchestrator.use: evaluation` 时 `agent` 可省略）、`orchestrator` 和 `evaluation` 必填；`worker` 缺省为 `{}` 或 `null`，`loop` 缺省时补齐下述默认值。名称用于展示，不参与运行行为一致性比较。以下字段由统一入口校验并保存。
 
 目标资产和访问权限分别表达。可选的 `target.context` 指向第二个资产根目录。文件以 `context/` 前缀参与相同的纳入与排除规则，所有被捕获的文件须为只读，主资产根目录也可提供该前缀下的只读案例资源。两处的受管文件不得同名或发生文件与目录冲突。两处资产组成同一个初始快照，恢复已捕获的初始快照时直接读取归档。`target.source` 是必填的资产根目录；`target.include` 是必填、非空的受管文件模式列表，`target.exclude` 默认空列表，并叠加 S-02 的固定排除规则；`target.adapter` 指定 TargetAdapter。文件模式采用 S-03 的路径模式语法，排除优先于纳入，纳入本身不授予读取或修改权限。`scope.editable`、`scope.readonly`、`scope.no_access` 均为模式列表，缺省为空，三者全空按 S-03 提示。
 
@@ -98,8 +99,8 @@ Recipe 与 Experiment 共用阶段声明。准备阶段保存生效绑定与默�
 
 运行控制使用以下字段，所有时间单位均为秒：
 
-- `loop.max_attempts` 默认 `1`，为非负整数，供 default 统计尝试次数，供 multi_candidate 和 OPRO 统计轮数。`0` 时只执行对应初始评估。population、ACE 和 AHE 分别使用其算法配置中的额度、轮次或 max_steps 规则。RRSI 将 max_attempts 作为总候选数，要求为正且能被每轮候选数整除。
-- `loop.run_seed` 默认 `0`，为整数；Benchmark 的数据种子放在其 `config`，不隐式跟随运行种子。
+- `loop.max_attempts` 默认 `1`，为非负整数，统一表示外层编排**最大轮数**（适用于所有编排器与演进方法，含 `rrsi`、`population`、`ace`、`ahe`、`dgm`、`hyperagents`、`meta_harness`、`skillopt`、`multi_candidate`、`opro` 等）。`0` 时只执行对应初始评估。算法自有的不同单位停止条件（如 `max_metric_calls`、`num_epochs`、`max_task_evals`）保留并与 `loop.max_attempts` 并存，先到者停。各算法曾用同义轮数键（`max_steps`、`max_generation`、`max_iterations`）在非冻结加载时自动迁移为 `loop.max_attempts` 并触发 WARN（同时显式声明且值不同时报错）；不再支持作为默认冗余字段写入模板 Recipe。
+- `loop.run_seed` 默认 `0`，为整数，作为搜索随机性与训练批次划分（含 `EpochBatchSampler`、`ace`、`gepa`、`skillopt`、`dgm`、`hyperagents`、`meta_harness` 等）的唯一事实来源；不再接受非冻结配方配置 `orchestrator.config.seed`（`frozen=True` 恢复保留兼容）。仅保留两个独立域扩展种子：`benchmark.config.seed`（数据划分/采样）与 `artifact_group` 的 `orchestrator.config.evaluation_seed`（对局座次顺序）。
 - `loop.stage_timeout` 默认 `60`，为有限正数，用于非评估阶段及 Benchmark 准备调用；阶段固定时限语义见 S-07。
 - `loop.stage_overrides` 为可选映射，缺省或 `{}` 表示全部继承全局 stage_timeout。键允许 `select`、`rollout`、`diagnose`、`optimize`、`filter`、`gate`，推荐为 diagnose/optimize/filter 配置。每个值必须为只含 `timeout` 的映射；timeout 为有限正数，排除 bool。拒绝未知阶段、未知字段、空覆盖项、null、0、负数及非有限值，并定位完整字段路径。未覆盖阶段继承全局。不接受阶段 max_retries/retry/budget，不新增 preparation 配置；准备仍共用全局 stage_timeout/max_retries。此字段通过 Recipe 归一化后传入 Kernel；等于全局默认值的显式覆盖规范为继承，以保持行为身份一致。
 - `loop.max_retries` 默认 `2`，为非负整数，表示首次执行之外的恢复次数；准备调用同样只对明确可安全重复的故障使用此额度。
@@ -203,21 +204,21 @@ Experiment 先生成内存 Recipe 与资源计划，再调用同一校验核心�
 
 ### 3.7 Experiment 配置与编译
 
-CLI 与 RSI Lab 接受的正式 Experiment YAML 文件最大为 256 KiB（262,144 字节，含注释）。正式 Experiment 使用 `schema_version: 3` 的单 YAML，声明本次 Harness、Benchmark、Worker、编排、可配置阶段、资源、评测和停止条件。准备从该文档生成内存 Recipe，再做共享组件校验。直接 Recipe 的 `schema_version: 1` 继续有效。
+CLI 与 RSI Lab 接受的正式 Experiment YAML 文件最大为 256 KiB（262,144 字节，含注释）。正式 Agent Experiment 使用统一 `target.kind: agent` 单 YAML，声明本次 Harness、Benchmark、Worker、作用域（`scope`）、编排（`orchestrator`）、停止条件（`loop`）和评测（`evaluation`）。准备从该文档生成内部运行规划，再做共享组件校验。
 
 #### 3.7.1 Schema、文件内复用与来源
 
 Experiment 与直接 Recipe 支持本文件内的锚点、别名和 `<<` 映射合并。本层显式值覆盖合并值。同一映射的重复显式键、非字符串键、循环别名、非 JSON 值及非有限数均拒绝。合并后执行普通组件和阶段校验。
 
-以完整正式文档为入口。案例目录与 wheel 中的官方 YAML 由 `config/official_cases.json` 通过 `builtin:<case>/<config>.yaml` 定位。使用 Harness 的注册能力和资源默认值时，按注册契约装配。自定义组件路径内联在 `agent.components`。数据、Benchmark bundle、Harness 环境、预算价格表和运行源归档等资源相对路径以本文件为基准；凭据只保存环境变量名。
+以完整规范单文件 YAML 为入口。案例目录与 wheel 中的官方 YAML 由 `config/official_cases.json` 通过 `builtin:<case>/<config>.yaml` 定位。使用 Harness 的注册能力和资源默认值时，按注册契约装配。自定义组件路径内联在 `target.components`（或外部 `target.components_file`）。数据、Benchmark bundle、Harness 环境、预算价格表和运行源归档等资源相对路径以本文件为基准；凭据只保存环境变量名。
 
-Experiment 要求 `schema_version: 3`，并校验每个配置对象的允许字段。运行限制写入 `loop`，编排参数写入 `orchestrator.config`，算子参数写入具体绑定的 `config`。
+Agent Experiment 与 Workspace Recipe 统一不声明 `schema_version`，顶层仅允许 `name`、`target`、`worker`、`scope`、`orchestrator`、`loop`、`evaluation`、`transfer`、`broker`、`trace_reference`。运行限制写入 `loop`，编排参数写入 `orchestrator.config`，算子参数写入具体绑定的 `config`。
 
 ### 3.7.2 Benchmark 与资源选择
 
-单 YAML 对应单实验，Benchmark 与规模由 YAML 字段选择。Experiment 的 `benchmark` 和 Recipe 的 `evaluation.benchmark` 共享选择形状。SearchQA 的两种评分协议用命名 `variant` 区分，各 Benchmark 的采样选项、切分校验与数据准备由对应实现或数据模块负责。注册表根据名称和 variant 绑定实现及配置。正式准备直接生成目标数据和 Recipe。非零轮 ACE 在生成的 Recipe 中以内部 `module/name` 装配评分包装，保留选中的 Benchmark 在 `evaluation.benchmark.config.benchmark` 中。Experiment 将生成资源登记到内层 Benchmark 的 `config` 字段。
+单 YAML 对应单实验，Benchmark 与规模由 `evaluation.benchmark` 选择。SearchQA 的两种评分协议用命名 `variant` 区分，各 Benchmark 的采样选项、切分校验与数据准备由对应实现或数据模块负责。注册表根据名称和 variant 绑定实现及配置。正式准备直接生成目标数据和 Recipe。非零轮 ACE 在生成的 Recipe 中以内部 `module/name` 装配评分包装，保留选中的 Benchmark 在 `evaluation.benchmark.config.benchmark` 中。Experiment 将生成资源登记到内层 Benchmark 的 `config` 字段。
 
-SearchQA、HotpotQA、MRQA NQ、MRQA TriviaQA 和 MuSiQue 接受 `benchmark.config.source: local` 与 `benchmark.config.splits`。切分路径相对声明文件，Test 为必填。Train 与演进的切分要求见 [S-15 §8](S-15-agent-components.md#8-自备问答数据)。counts 缺省时从文件导出，显式 counts 作为断言。seed 可用于训练采样，缺省为 0。计划验证数据并冻结原始文件摘要。准备时重新核对摘要，写入有序任务文件和 manifest。输入发布后，恢复使用运行目录中的准备产物。输入发布前的恢复会核对已记录的原始摘要。
+SearchQA、HotpotQA、MRQA NQ、MRQA TriviaQA 和 MuSiQue 接受 `evaluation.benchmark.config.source: local` 与 `splits`。切分路径相对声明文件，Test 为必填。Train 与演进的切分要求见 [S-15 §8](S-15-agent-components.md#8-自备问答数据)。counts 缺省时从文件导出，显式 counts 作为断言。seed 可用于训练采样，缺省为 0。计划验证数据并冻结原始文件摘要。准备时重新核对摘要，写入有序任务文件和 manifest。输入发布后，恢复使用运行目录中的准备产物。输入发布前的恢复会核对已记录的原始摘要。
 
 资源 profile 默认值、Target 的 `reasoning_effort`/`llm_max_retries` 透传及任务选项限制归 [S-15 §1](S-15-agent-components.md#1-快照-target)。隔离执行遵循 [S-10](S-10-managed-execution.md)，任务镜像缺失不自动拉取或降级到宿主 shell。
 
@@ -225,13 +226,15 @@ JiuwenSwarm 旧 text 基线只接受精确的 `prompt: [prompts/system.md]`，Re
 
 #### 3.7.3 组件授权与策略装配
 
-可选 `evolution` 声明 `strategy`、`editable_components`、`readonly_components`；liteagent省略时保留旧 Prompt 演进。能力准入来自可信Harness及对应实际加载能力，不能由候选或`model_api`开关声明。liteagent组件演进使用隔离的`benchmark-evolution` profile；Jiuwen旧text只允许精确prompt:[prompts/system.md]，当前公开resources按S_15 §13从YAML编译prompt/skill/资源选择范围，不固定两个文件。两类组件列表必须互斥，Editable 非空。
+可选 `scope` 声明 `editable`、`readonly`、`no_access`、`modules`；演进策略由 `orchestrator`（`infer_strategy`：`use` 或 `default` 下的算子组合）自动推导。`editable` 和 `readonly` 的元素可为注册类别名（仅限闭集 `CATEGORIES`: `prompt`、`skill`、`tool`、`plugin`、`code`、`config`；`instruction` 已合并至 `prompt`）和/或相对文件路径/通配规则。两类声明必须互斥且 `editable` 非空；当 `readonly` 规则严格覆盖某条 `editable` 规则时，按资源清单/工作区文件展开 `readonly` 排除该 `editable` 集合，使细粒度可编辑控制不被宽泛只读覆盖。算法级最大允许范围由 `library/algorithms/*/recipe.yaml` 的顶层 `scope_limit`（仅 `editable`/`readonly` 两字段）声明为唯一上限；用户 YAML 不允许声明顶层 `scope_limit`，非冻结装配和策略校验拒绝超出算法 `scope_limit` 的越界配置（`frozen=True` 恢复绕过）。`ace` 强制单文件编辑并在加载与清单展开阶段对多文件立即报错，`gepa` 与 `opro` 支持多 `prompt` 文件；当 `editable` 覆盖 `prompt` 类别但未包含 Harness 的 `instruction_file` 时发出非阻断 WARN（如 `skillopt` 不包含 `prompt` 则不告警）。能力准入来自可信 Harness 及对应实际加载能力，不能由候选或 `model_api` 开关声明。liteagent 组件演进使用隔离的 `benchmark-evolution` profile；Jiuwen 旧 text 只允许精确 `prompt: [prompts/system.md]`，当前公开 resources 按 S_15 §13 从 YAML 编译 prompt/skill/资源选择范围，不固定两个文件。
+
+Experiment 的作用域与资源规则只在 `scope` 单次声明，演进超参（`edit_budget`、`max_evidence_chars`、`objective`）统一置于 `orchestrator.config` 或算子 `config`：`compile_policy` 自动为下层 `diagnose`/`optimize`/`filter` 派生缺失的 `policy`、`declarations`、`modules`、`optimization_object`（其中 `optimization_object.kind` 可省略并由算子默认 `object_kind` 补齐）及 `required_entries`，若显式覆盖与 `scope` 或 Harness `declarations` 冲突则拒绝；诊断算子（`LLMDiagnoser`、`MethodDiagnoser`）统一使用 `modules` 并兼容 `components` 别名。配置与装载阶段的非阻断告警统一以 `{"level": "warn", "path": ..., "reason": ...}` 结构化通过 `ResolvedRecipe.warnings`、`reports/warnings.json`（不计入 `experiment.json`/`sha256` 冻结身份）、CLI stderr、`corsi doctor` 与 RSI Lab 预览透传。
 
 Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.yaml固定；resources以YAML声明的组件/Editable/Readonly/modules编译原Scope，config/config.yaml、components.yaml和未匹配路径不因资源选择扩大可见面。GEPA/ACE/OPRO及component_rca使用无工具AgentClient；前三者保留单指令对象，component/AHE可使用已有多资源加载能力。AHE 诊断和编辑选择 LiteAgent Worker。该 Worker 独立于 JiuwenSwarm Target 的运行环境。Target read_file许可不传给Worker；所有方法复用既有编排和选择，不创建执行循环。
 
 资源类别默认来自所选 Harness 的 `resources.yaml`。显式声明须采用后端已注册的类别名，各路径必须落在同名类别的范围内。路径可为具体文件、`目录/**` 或一级 Skill 正文模式 `skills/*/SKILL.md`。跨组件路径不得重叠。冻结的 `components.yaml` 始终 NoAccess，供报告和资源迁移读取。后端注册、执行和验证契约见 [S-15](S-15-agent-components.md#接入不变量)。
 
-可选 `modules` 将模块名映射到具体文件列表，文件必须属于 `editable_components`。实际可编辑范围是这些文件的并集，不是模块轮流迭代；省略或 `{}` 时使用组件路径。各策略对现有文件与新建文件的处理见 [S-08 §3.8–3.9](S-08-basic-operators.md#38-benchmark-文本资源策略)。
+可选 `modules` 将模块名映射到具体文件列表，文件必须属于 `editable` 覆盖的有效可编辑路径。省略或 `{}` 时作为纯可选项使用有效可编辑路径集合，不按模块轮流迭代。各策略对现有文件与新建文件的处理见 [S-08 §3.8–3.9](S-08-basic-operators.md#38-benchmark-文本资源策略)。
 
 `skillopt` 使用独立编排且仅观察和修改 Skill；`bounded_patch` 支持单类或联合组件；`component_rca` 复用相同资源权限与 `modules`，参数 `edit_budget`、`max_evidence_chars`、`objective` 及算子行为归 S-08。在正式文档中显式选择 Diagnose、Optimize，并把相应策略和组件参数写入绑定。模板生成可物化这些绑定。未知字段或类别、跨策略参数、非单轮 Worker 或缺少 Task 隔离均在模型调用前拒绝。
 
@@ -244,13 +247,13 @@ Jiuwen非零演进必须显式声明policy。旧text的Readonly为空且agent.ya
 **冻结评估。** 资源迁移、`benchmark-initial` 和 [Hello World 自检](../../../examples/hello_world/README.md) 在范围查询中显示为冻结评估。冻结模板限制为零次演进。RSI Lab 从普通模板生成零次尝试配置时，按生效的评测编排校验 Scope。独立评测的恢复沿用记录的操作。
 
 
-**原生方法装配。** `evolution.strategy` 可选择 GEPA、ACE、OPRO 或 AHE；算法参数放 `orchestrator.config`，由方法校验，不能与 `training` 同用。零尝试不装配搜索；使用全量题池时要求显式尝试上限，其余情况可按方法派生。GEPA、ACE、OPRO 使用登记的单一指令文件，准备核对合法路径、组件归属、非空 UTF-8 及方法声明的一致性。AHE 由资源声明和 Scope 编译编辑对象，省略方法 Recipe 的 AHE Experiment 使用 `AHELiteAgentMutator`，从 `agent.worker` 取操作能力、模型和各操作预算。命令编辑使用 `AHEAgenticMutator` 的 `optimize.config.agent` 与 `timeout`，切换命令后端时替换整块 `agent`。已冻结实验按归档中的算子绑定和 Worker 选项恢复，裁决与交付见 [S-08](S-08-basic-operators.md) 和 [S-21](S-21-orchestration.md)。外部编辑器可执行性由 [S-20](S-20-doctor.md) 交接。
+**原生方法装配。** 通过 `orchestrator.use`（`population`、`ace`、`opro`、`ahe`、`skillopt`、`dgm`、`hyperagents`、`meta_harness` 等）直接选择方法；算法参数放 `orchestrator.config`，由方法校验。零尝试（`loop.max_attempts: 0`）不装配搜索，此时使用 `orchestrator.use: evaluation`；使用全量题池时要求显式尝试上限。GEPA、ACE、OPRO 使用登记的单一指令文件，准备核对合法路径、组件归属、非空 UTF-8 及方法声明的一致性。AHE 由资源声明和 `scope` 编译编辑对象，使用 `AHELiteAgentMutator` 时从顶层 `worker` 取操作能力、模型和各操作预算。命令编辑使用 `AHEAgenticMutator` 的 `optimize.config.agent` 与 `timeout`，切换命令后端时替换整块 `agent`。已冻结实验按归档中的算子绑定和 Worker 选项恢复，裁决与交付见 [S-08](S-08-basic-operators.md) 和 [S-21](S-21-orchestration.md)。外部编辑器可执行性由 [S-20](S-20-doctor.md) 交接。
 
 原 S-12 的 Train epoch 配置集中于 [§3.8](#38-train-epoch-训练装配)，实际采样见 [S-08](S-08-basic-operators.md#321-train-epoch-采样)。使用共享基线时须核对零候选、无迁移来源、相同初始资源、Task 模型及设置、运行种子、评估协议、题目成员与顺序。优化配置、Worker 和搜索预算可随方法变化；同条件已有结果可复用，冻结输入继续按原身份读取。
 
 #### 3.7.4 正式配置与兼容范围
 
-公开研究按问题在 `experiments/<研究目录>/*.yaml` 平铺。每份 YAML 是一个完整的 V3 Experiment，直接声明 Benchmark、Harness、策略、Scope 与预算。正式示例由 `config/official_cases.json` 登记。Lab 的模板发现、方法默认值和旧标识解析归 [S-30](S-30-harness-base.md)。
+公开研究与示例按案例在 `examples/<目录>/*.yaml` 平铺（顶层 `experiments/` 目录已退役，禁止重新引入受管配方）。每份 YAML 通过 `corsi.run.config.load_config`（及兼容入口 `load_experiment` / `load_recipe`）统一加载，使用多态 `target.kind: agent | workspace` 直接声明目标（`agent` 模式使用 `target.runtime` 与可选顶层 `worker:`），用户侧可省略 `schema_version`；内部编译与冻结归档继续保持规范 `schema_version: 3` 与 Recipe IR `schema_version: 1` 不变。正式示例由 `config/official_cases.json` 登记，并由仓内静态语义检查门禁对全量可运行示例执行零错误零告警验证。Lab 的模板发现、方法默认值和旧标识解析归 [S-30](S-30-harness-base.md)。
 
 [SearchQA 正式配置](../../../examples/searchqa_harness/README.md)通过 `builtin:searchqa/searchqa.yaml` 选择。用 `evaluate` 评测初始 Harness，用 `run` 执行演进。新运行记录所选操作，恢复读取冻结的配置及运行环境。
 
@@ -266,21 +269,19 @@ profile复用native初始资源字节；旧benchmark-initial仍强制零候选�
 
 `transfer-provenance.json` 记录来源运行、初始和选中快照、文件摘要与可执行位、删除路径和 Target 绑定。新运行以准备后的资源创建自己的初始快照，并以评估编排执行 Test。恢复依据该运行的提交记录。 [执行与恢复](S-12-unified-cli.md#310-experiment-执行模式与最终留出)
 
-当前配置入口与 SearchQA 到 NQ、SearchQA 到 TriviaQA、HotpotQA 到 MuSiQue 的历史配方位置见 [冻结迁移操作指南](../../../docs/zh/how-to/manage-runs.md#评估冻结-harness-的迁移)。单文件入口可通过 `transfer_method` 指定源方法，必须同时声明 `transfer_resources`。框架核验源 Recipe 的方法，并记录 `source_method`。省略该字段时沿用历史 V1 接受规则。
+当前配置入口与 SearchQA 到 NQ、SearchQA 到 TriviaQA、HotpotQA 到 MuSiQue 的历史配方位置见 [冻结迁移操作指南](../../../docs/zh/how-to/manage-runs.md#评估冻结-harness-的迁移)。冻结迁移统一通过 `transfer: {from, resources, method?}` 声明；指定 `transfer.method` 时必须同时声明 `transfer.resources`，框架核验源 Recipe 的方法并记录 `source_method`。
 
-`transfer_from` 采用各配方中声明的源运行路径。Compose 路径 `/work` 指向宿主 `local_runs/`。源任务完成后，目标通过 `corsi evaluate` 执行 Test。
+`transfer.from` 采用各配方中声明的源运行路径。Compose 路径 `/work` 指向宿主 `local_runs/`。源任务完成后，目标通过 `corsi evaluate` 执行 Test。
 
 历史批次恢复使用自己的冻结配置与原镜像，不因默认 YAML 更新而改写 input/run。
 
 ### 3.8 Train epoch 训练装配
 
-AIME、SearchQA 及四种官方上下文 QA 的 Experiment 中，三个 `benchmark.counts` 可同时填 `all`，使用固定发布中符合角色和排除规则的完整题池。正式准备清单保存具体题数。全量配置用显式 `loop.max_attempts`，不使用 epoch 调度时声明 `training: null`。SearchQA 全量方法配方默认三轮，且不设累计 Token 上限。固定包保留既有成员。[SearchQA 方法变体](../../../examples/searchqa_harness/README.md#方法变体与配对基线)
+AIME、SearchQA 及四种官方上下文 QA 的 Experiment 中，三个 `evaluation.benchmark.config.counts` 可同时填 `all`，使用固定发布中符合角色和排除规则的完整题池。正式准备清单保存具体题数。全量配置用显式 `loop.max_attempts`。SearchQA 全量方法配方默认三轮，且不设累计 Token 上限。固定包保留既有成员。[SearchQA 方法变体](../../../examples/searchqa_harness/README.md#方法变体与配对基线)
 
-正式 benchmark 演进用正整数 `training.num_epochs` 和 `training.batch_size` 声明完整 Train 遍历。具体顺序、尾批与重建见 [S-08 §3.2.1](S-08-basic-operators.md#321-train-epoch-采样)。
+正式 benchmark 演进需按 epoch 遍历全部 Train 题时，直接在 `orchestrator.operators.rollout` 绑定 `library.common.operators.rollout.epoch_batch:EpochBatchSampler` 并在其 `config` 中配置正整数 `num_epochs` 与 `batch_size`（不再使用独立顶层 `training` 块）。具体顺序、尾批与重建见 [S-08 §3.2.1](S-08-basic-operators.md#321-train-epoch-采样)。
 
-尝试上限派生为 `num_epochs * ceil(train_count / batch_size)`。基线和冻结迁移以 `loop.max_attempts=0` 禁用训练；显式非零上限与派生次数不一致时报错，不静默截断。epoch 配置拒绝旧 `sample_size`，正式入口不提供独立随机抽样开关。
-
-启用 epoch 时必须显式绑定 `library.common.operators.rollout.epoch_batch:EpochBatchSampler`。装配使用原 `RolloutOperator/RolloutPlan` 接口，按 Runner 的 `attempt-N` 身份计算 epoch 与批次，不增加持久游标或内核循环。每批重新执行当前所选父本，不返回 `reuse_result_id`。恢复复用已归档阶段，未提交阶段重算得到相同批次。原 A 公共随机算子仍供历史 Recipe 和其他消费者使用。
+启用 `EpochBatchSampler` 时，期望总轮数为 `num_epochs * ceil(train_count / batch_size)`，校验 `loop.max_attempts` 等于该派生值或 `0`（省略时自动补齐）。基线和冻结迁移以 `loop.max_attempts=0` 禁用训练；显式非零上限与派生次数不一致时报错，不静默截断。
 
 这里的 epoch 是 Train 分批遍历，不是 SkillOpt 的慢更新或 meta-skill 算法；后者限制见 [S-08](S-08-basic-operators.md#38-benchmark-文本资源策略)。训练完成统计属于[阅读层设计（当前设计）](../designs/D-20261109-run-views/design.md)，不以尝试上限推断完整覆盖或演进收益。
 
@@ -293,18 +294,19 @@ AIME、SearchQA 及四种官方上下文 QA 的 Experiment 中，三个 `benchma
 | GEPA（`population`） | Select、Rollout、Diagnose、Optimize、Filter、Gate | 无 |
 | ACE（`ace`） | Rollout、Diagnose、Optimize、Filter | 无，编排器直接使用 current 并保留通过 Filter 的更新 |
 | AHE（`ahe`） | Rollout、Diagnose、Optimize、Filter | Gate 由该编排入口绑定为 `ahe_attribution_gate` |
+| 群体产物（`artifact_group`） | Optimize、Filter、Gate | 无（占位阶段已收敛；非冻结旧配置含 Select/Rollout/Diagnose 时告警并忽略，冻结配置保留兼容） |
 
-新配方提供固定阶段时，在准备阶段按 `orchestrator.operators.<阶段>` 报错，例如 `orchestrator.operators.gate`。配置未调用的阶段或漏填可配置阶段也按该字段报错。阶段时限可配置到固定实现所在阶段，未调用的阶段时限按 `loop.stage_overrides.<阶段>` 报错。冻结 Recipe 记录展开后的实现。恢复先核对冻结的固定绑定与当前声明。身份不一致时在调度前拒绝。
+新配方提供固定阶段时，在准备阶段按 `orchestrator.operators.<阶段>` 报错，例如 `orchestrator.operators.gate`。配置未调用的阶段或漏填可配置阶段也按该字段报错（`artifact_group` 对旧 `select`/`rollout`/`diagnose` 占位绑定除外：非冻结加载输出 WARN 并剥离，`frozen=True` 兼容恢复）。阶段时限可配置到固定实现所在阶段，未调用的阶段时限按 `loop.stage_overrides.<阶段>` 报错。冻结 Recipe 记录展开后的实现。恢复先核对冻结的固定绑定与当前声明。身份不一致时在调度前拒绝。
 
-群体使用 `orchestrator.use: artifact_group`。当前装配仍要求六个阶段绑定。Select、Rollout、Diagnose 为装配占位，群体编排直接读取任务与父阵容并构造诊断，不派发这三个算子调用。群体 Optimize 可绑定 `artifact_single_agent` 或 `artifact_single_patch`。`artifact_single_agent` 通过绑定的 `config.session.enabled` 开启按角色续接。装配时 `loop.scheduling` 解析出的调度上限（`search.frontier` 与 `compute.slots`）须容纳声明的候选并发，已声明人数时按 `min(num_agents, optimization_workers)` 校验两项额度，省略人数时按 `optimization_workers` 校验。Tetris 的轮数与时限见 [案例 Recipe](../../../examples/tetris_group/recipe.yaml)，轮内行为见 [S-21 群体产物编排](S-21-orchestration.md#14-群体产物编排)。
+群体使用 `orchestrator.use: artifact_group`。群体仅声明 Optimize、Filter、Gate 三个可配置阶段，编排器直接读取任务与父阵容并构造诊断，不派发 Select、Rollout、Diagnose 算子。群体 Optimize 可绑定 `artifact_single_agent` 或 `artifact_single_patch`。`artifact_single_agent` 通过绑定的 `config.session.enabled` 开启按角色续接。装配时 `loop.scheduling` 解析出的调度上限（`search.frontier` 与 `compute.slots`）须容纳声明的候选并发，已声明人数时按 `min(num_agents, optimization_workers)` 校验两项额度，省略人数时按 `optimization_workers` 校验。Tetris 的轮数与时限见 [案例 Recipe](../../../examples/tetris_group/recipe.yaml)，轮内行为见 [S-21 群体产物编排](S-21-orchestration.md#14-群体产物编排)。
 
 GEPA 与 ACE 的绑定声明 Target 指令路径。OPRO Recipe 只在 Scope 声明可编辑文本，算法从初始快照解析并冻结完整集合。Harness Experiment 把 Target 登记的指令文件编译到 Scope。本地 QA OPRO 可只提供 Train 和 Test，并用同一配置通过 `evaluate` 运行 Test 基线。AHE 直接绑定 AHEDebugger 和选定的 AHEAgenticMutator 或 AHELiteAgentMutator，Worker 按实际编辑器能力装配。Optimize 绑定可带 `workspace` 文件操作上限和注册资源校验器。绑定的实现、配置、计量声明及工作区政策进入冻结身份。
 
 内核按归一化的 Worker 操作和后端解析 `worker_edit`。内置 AHE 编辑要求 LiteAgent Worker。冻结 Experiment 包含所选 Worker 的后端、镜像、启用的操作和编辑预算。操作契约见 [S-15](S-15-agent-components.md)。
 
-零轮配置声明 `orchestrator.use: evaluation` 和空算子表，只准备 Target、Benchmark 与评测资源。声明 `mode` 时，`evolution` 使用 `run`，`baseline` 和 `transfer` 使用 `evaluate`。自动时限读取实际任务数、单题和 Worker 时限以及已校验的算法参数，显式时限优先。
+零轮配置声明 `orchestrator.use: evaluation` 和空算子表，只准备 Target、Benchmark 与评测资源；执行模式（`evolution` / `baseline` / `transfer`）由 `run_mode(config)` 从 `transfer`、`loop.max_attempts == 0`、`orchestrator.use == "evaluation"` 自动推导，`evolution` 使用 `run`，`baseline` 和 `transfer` 使用 `evaluate`。自动时限读取实际任务数、单题和 Worker 时限以及已校验的算法参数，显式时限优先。
 
-`reports/experiment.yaml` 和 `reports/experiment.json` 保存完整的生效配置及其摘要，来源列表记录原 YAML 摘要。预处理后的 `input/recipe.yaml` 记录正式执行配方。恢复核对冻结记录及运行身份；无需重新读取源 YAML 或模板。历史 V1 和 V2 归档核验原摘要，V2 另保留原选择及来源身份。迁移评测交叉核验冻结源方法和归档实施身份。
+`reports/experiment.yaml` 和 `reports/experiment.json` 保存完整的生效配置及其摘要，来源列表记录原 YAML 摘要。预处理后的 `input/recipe.yaml` 记录正式执行配方。恢复核对冻结记录及运行身份；无需重新读取源 YAML 或模板。历史兼容仅保留 `schema_version == 1` 的归档读取。迁移评测交叉核验冻结源方法和归档实施身份。
 
 ## 4. 公共装配与准备交接
 

@@ -19,7 +19,7 @@ def test_experiment_freezes_selected_worker_execution(tmp_path, monkeypatch, exe
             / "jiuwenswarm-searchqa-component-prompt.yaml"
         ).read_text()
     )
-    worker = value["agent"]["worker"]
+    worker = value["worker"]
     worker.pop("execution", None)
     worker["max_calls"] = 4
     if execution is not None:
@@ -60,8 +60,8 @@ def test_experiment_defaults_to_container_without_worker_image(tmp_path):
             / "jiuwenswarm-searchqa-component-prompt.yaml"
         ).read_text()
     )
-    value["agent"]["worker"].pop("execution")
-    value["agent"]["worker"].pop("environment")
+    value["worker"].pop("execution")
+    value["worker"].pop("environment")
     path = tmp_path / "experiment.yaml"
     path.write_text(yaml.safe_dump(value))
     resolved = load_experiment(path)

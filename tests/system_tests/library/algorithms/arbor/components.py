@@ -33,14 +33,13 @@ def recipe(config, tmp_path, **options):
             "smoke_eval_size": 0,
             "convergence_enabled": True,
             "convergence_min_experiments": 4,
-            "seed": 42,
             **options,
         }
     )
     config["orchestrator"]["operators"]["optimize"]["config"] = {
         "objective": "Improve SearchQA solving through Arbor Hypothesis-Tree Refinement.",
     }
-    config["loop"].update(max_attempts=6, max_retries=0)
+    config["loop"].update(max_attempts=6, max_retries=0, run_seed=42)
     if config["orchestrator"]["config"]["max_workers"] > 1:
         workers = config["orchestrator"]["config"]["max_workers"]
         config["loop"]["scheduling"] = {

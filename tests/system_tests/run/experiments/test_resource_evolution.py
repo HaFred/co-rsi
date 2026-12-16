@@ -91,20 +91,16 @@ def test_public_resource_evolution_selected_audit_cost_and_resume(tmp_path, monk
                 "42" if saw_skill and (kind == "skill" or saw_prompt) else "wrong"
             )
 
+    from corsi.run.experiment import _merge, load_experiment
+
     config = tmp_path / "experiment.yaml"
-    config.write_text(
-        yaml.safe_dump(
-            dict(
-                extends=str(PROJECT / f"tests/fixtures/evolution/{kind}.yaml"),
-                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
-                agent=dict(
-                    target=dict(max_turns=2, max_tokens=256),
-                    worker=dict(execution="process", container_image=None, max_tokens=512),
-                ),
-            )
-        )
+    base = load_experiment(PROJECT / f"tests/fixtures/evolution/{kind}.yaml")["config"]
+    override = dict(
+        evaluation=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
+        target=dict(runtime=dict(max_turns=2, max_tokens=256)),
+        worker=dict(execution="process", container_image=None, max_tokens=512),
     )
-    write_single_config(config, yaml.safe_load(config.read_text()))
+    write_single_config(config, _merge(base, override))
     root = tmp_path / "experiment"
     baseline = tmp_path / "initial"
     source = config.read_bytes()
@@ -134,7 +130,7 @@ def test_public_resource_evolution_selected_audit_cost_and_resume(tmp_path, monk
                 assert not requests and not (baseline / "input").exists()
                 frozen = json.loads((baseline / "reports/experiment.json").read_text())
                 assert frozen["operation"] == "evaluate"
-                assert frozen["experiment"] == load_experiment(config)
+                assert frozen["experiment"] == {k: v for k, v in load_experiment(config).items() if k != "warnings"}
                 assert config.read_bytes() == source
                 moved = config.rename(config.with_suffix(".moved"))
                 receipt = baseline / "reports/experiment.json"
@@ -238,21 +234,17 @@ def test_resource_failure_is_visible_and_does_not_promote(tmp_path, monkeypatch,
         else:
             response["choices"][0]["message"]["content"] = "wrong"
 
+    from corsi.run.experiment import _merge, load_experiment
+
     config = tmp_path / "bad.yaml"
-    config.write_text(
-        yaml.safe_dump(
-            dict(
-                extends=str(PROJECT / "tests/fixtures/evolution/skill.yaml"),
-                benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))),
-                agent=dict(
-                    target=dict(max_turns=1, max_tokens=256),
-                    worker=dict(execution="process"),
-                ),
-                loop=dict(budget=dict(token_limit=1 if fault == "budget" else 500000)),
-            )
-        )
+    base = load_experiment(PROJECT / "tests/fixtures/evolution/skill.yaml")["config"]
+    override = dict(
+        evaluation=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
+        target=dict(runtime=dict(max_turns=1, max_tokens=256)),
+        worker=dict(execution="process"),
+        loop=dict(budget=dict(token_limit=1 if fault == "budget" else 500000)),
     )
-    write_single_config(config, yaml.safe_load(config.read_text()))
+    write_single_config(config, _merge(base, override))
     with provider(transform=transform) as (llm, recorded):
         requests = recorded
         for key, value in dict(

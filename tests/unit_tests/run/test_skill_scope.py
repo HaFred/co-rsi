@@ -25,21 +25,21 @@ def test_same_public_harness_compiles_yaml_editable_readonly_and_modules(tmp_pat
     )
     policies = dict(
         joint=dict(
-            editable_components=["prompt", "skill", "config"],
-            readonly_components=[],
+            editable=["prompt", "skill", "config"],
+            readonly=[],
             modules=dict(
                 reasoning=["prompts/system.md", "skills/format_rules/SKILL.md"],
                 selection=["agent.yaml"],
             ),
         ),
         prompt=dict(
-            editable_components=["prompt"],
-            readonly_components=["skill"],
+            editable=["prompt"],
+            readonly=["skill"],
             modules=dict(instruction=["prompts/system.md"]),
         ),
         skill=dict(
-            editable_components=["skill"],
-            readonly_components=["prompt"],
+            editable=["skill"],
+            readonly=["prompt"],
             modules=dict(format=["skills/format_rules/SKILL.md"]),
         ),
     )
@@ -48,10 +48,10 @@ def test_same_public_harness_compiles_yaml_editable_readonly_and_modules(tmp_pat
         tmp_path / "entry.yaml",
         harness="jiuwenswarm",
         dataset="sampled",
-        overrides=dict(evolution=policy),
+        overrides=dict(scope=policy),
     )
     config = yaml.safe_load(path.read_text())
-    config["evolution"].update(policy)
+    config["scope"].update(policy)
     path.write_text(yaml.safe_dump(config))
     plan = plan_experiment(path, tmp_path / "not-created")
     scope = plan["recipe"]["scope"]
@@ -63,7 +63,7 @@ def test_same_public_harness_compiles_yaml_editable_readonly_and_modules(tmp_pat
     assert scope["editable"] == expected
     assert scope["readonly"] == dict(joint=[], prompt=["skills/**"], skill=["prompts/**"])[kind]
     assert set(scope["no_access"]) == {"components.yaml", "config/**"}
-    assert plan["profile"]["target"]["prompt_profile"] == "qa_skill_v1"
+    assert plan["profile"]["runtime"]["prompt_profile"] == "qa_skill_v1"
     assert (
         plan["recipe"]["orchestrator"]["operators"]["optimize"]["config"]["resource_validator"]
         == "corsi.agents.jiuwenswarm:validate_agent"

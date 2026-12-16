@@ -35,9 +35,7 @@ def failure_reason(root, *, evaluation_ids=None, task_ids=None):
         seen = set()
         for line in reversed(lines):
             try:
-                from corsi.compatibility import record as canonical
-
-                event = canonical(json.loads(line))
+                event = json.loads(line)
             except ValueError:
                 continue
             if not isinstance(event, dict) or event.get("source") != "corsi":

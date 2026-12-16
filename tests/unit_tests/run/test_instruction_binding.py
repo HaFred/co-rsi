@@ -2,16 +2,13 @@
 """Bind a Target's instruction path through method configuration."""
 
 from dataclasses import replace
-from functools import partial
 
 import pytest
 
 from corsi.agents.registry import HARNESSES, harness
 from corsi.run.evolution import compile_policy
-from corsi.run.experiment import load_legacy_experiment as load_experiment
-from tests.unit_tests.run.experiment_configurations import write_config as _write_config
-
-write_config = partial(_write_config, legacy=True)
+from corsi.run.experiment import load_experiment
+from tests.unit_tests.run.experiment_configurations import write_config
 
 
 @pytest.mark.parametrize("method", ["gepa"])
@@ -27,7 +24,7 @@ def test_target_instruction_declaration_drives_all_method_bindings(tmp_path, mon
     scope, operators = compile_policy(
         config,
         harness("liteagent").no_access,
-        config["agent"]["components"],
+        config["target"]["components"],
         instruction_file=harness("liteagent").instruction_file,
     )
     assert scope["editable"] == ["prompts/custom.md"]
@@ -83,6 +80,10 @@ def test_missing_or_unused_target_instruction_fails_during_offline_preparation(
 
 
 def test_parameter_overrides_report_resource_conflict_at_the_field(tmp_path):
+    import yaml
+
+    from tests.unit_tests.run.experiment_configurations import compose_descriptor, entry
+
     override = dict(
         orchestrator=dict(
             operators=dict(
@@ -90,6 +91,9 @@ def test_parameter_overrides_report_resource_conflict_at_the_field(tmp_path):
             )
         )
     )
-    path = write_config(tmp_path / "conflict.yaml", method="gepa", overrides=override)
-    with pytest.raises(ValueError, match=r"orchestrator.operators.optimize.config.optimization_object.*Harness"):
+    descriptor = entry(method="gepa")
+    descriptor["overrides"] = override
+    path = tmp_path / "conflict.yaml"
+    path.write_text(yaml.safe_dump(compose_descriptor(descriptor)))
+    with pytest.raises(ValueError, match=r"orchestrator\.operators\.optimize\.config\.optimization_object"):
         load_experiment(path)

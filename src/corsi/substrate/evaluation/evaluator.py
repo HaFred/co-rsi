@@ -500,9 +500,6 @@ class Evaluator:
         _cooperative=False,
     ):
         """Schedule an evaluation, optionally reusing committed grades for a continuing run."""
-        from corsi.compatibility import SPLITS
-
-        split = SPLITS.get(split, split)
         recovery = recovery if recovery is not None else Recovery()
         if type(parallelism) is not int or parallelism < 1:
             raise ValueError("Evaluation parallelism must be a positive integer")

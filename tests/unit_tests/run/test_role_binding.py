@@ -13,9 +13,9 @@ from tests.support.paths import PROJECT
 def test_frozen_recipe_uses_same_worker_operation_selection_as_preview(tmp_path):
     path = PROJECT / "examples/searchqa_harness/variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-ahe.yaml"
     raw = yaml.safe_load(path.read_bytes())
-    raw["agent"]["worker"].update(edit_max_turns=9, edit_timeout=321, max_calls=30, llm_max_retries=1)
-    del raw["agent"]["worker"]["timeout"]
-    del raw["agent"]["target"]["timeout"]
+    raw["worker"].update(edit_max_turns=9, edit_timeout=321, max_calls=30, llm_max_retries=1)
+    del raw["worker"]["timeout"]
+    del raw["target"]["runtime"]["timeout"]
     authored = tmp_path / "ahe.yaml"
     authored.write_text(yaml.safe_dump(raw))
     resolved = load_experiment(authored)
@@ -23,8 +23,8 @@ def test_frozen_recipe_uses_same_worker_operation_selection_as_preview(tmp_path)
     assert resolved["roles"]["worker"]["operations"]["edit"]["max_turns"] == 9
     assert resolved["roles"]["worker"]["operations"]["edit"]["timeout"] == 321
     assert resolved["roles"]["worker"]["operations"]["ask"]["max_turns"] == 1
-    assert resolved["config"]["agent"]["worker"]["timeout"] == 120
-    assert resolved["config"]["agent"]["target"]["timeout"] == 120
+    assert resolved["config"]["worker"]["timeout"] == 120
+    assert resolved["config"]["target"]["runtime"]["timeout"] == 120
     checks = diagnose(experiment=authored, components=True, run_dir=tmp_path)["checks"]
     assert next(row for row in checks if row["id"] == "config.components")["status"] == "pass"
     authored.unlink()

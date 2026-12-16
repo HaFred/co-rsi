@@ -36,11 +36,11 @@ pytestmark = pytest.mark.unit
 # ---------------------------------------------------------------------------
 
 
-def test_scope_spec_allow_executable_agent_config_coercion_and_aliases():
+def test_scope_spec_allow_executable_agent_config_coercion():
     spec = ScopeSpec(
         ["src/**"],
-        observable_globs=["docs/**"],
-        protected_globs=["secrets/**"],
+        readonly_globs=["docs/**"],
+        no_access_globs=["secrets/**"],
         allow_executable_agent_config=[".claude/settings.json"],
     )
     assert spec.editable_globs == ("src/**",)

@@ -54,7 +54,7 @@ def effective_worker(backend, options=None, *, operators=None):
     options = options or {}
     if "type" in options:
         raise ValueError(
-            "agent.worker.type refers to the retired FlashRSI Worker; select a Harness with agent.worker.backend"
+            "worker.type refers to the retired FlashRSI Worker; select a Harness with worker.backend"
         )
     from corsi.run.native_methods import is_liteagent_editor
 
@@ -69,48 +69,49 @@ def effective_worker(backend, options=None, *, operators=None):
     )
 
 
-def container_only_target(config, worker=None):
-    agent = config["agent"]
-    backend = agent["backend"]
-    if not harness(backend).external or not agent["target"].get("container_image") or config.get("transfer_from"):
+def container_only_target(config, worker=None, *, has_transfer=False):
+    target = config["target"]
+    backend = target["backend"]
+    runtime = target.get("runtime") or {}
+    if not harness(backend).external or not runtime.get("container_image") or has_transfer:
         return False
     orchestrator = config["orchestrator"]
     if orchestrator["use"] == "evaluation":
         return True
     if worker is None:
-        worker = worker_selection(agent, orchestrator["operators"])
+        worker = worker_selection(target, orchestrator["operators"], worker=config.get("worker"))
     return bool(worker.get("container_image") or worker.get("environment") or worker["backend"] != backend)
 
 
-def legacy_container_environment(agent):
-    target = agent.get("target")
+def legacy_container_environment(target):
+    runtime = target.get("runtime") or {}
     return (
-        agent.get("backend") == "jiuwenswarm"
-        and isinstance(target, dict)
-        and target.get("container_image") == "corsi-jiuwenswarm:latest"
-        and agent.get("environment") == "/opt/corsi-backends/jiuwenswarm"
+        target.get("backend") == "jiuwenswarm"
+        and isinstance(runtime, dict)
+        and runtime.get("container_image") == "corsi-jiuwenswarm:latest"
+        and target.get("environment") == "/opt/corsi-backends/jiuwenswarm"
     )
 
 
-def worker_image(agent, backend):
+def worker_image(target, backend, *, worker=None):
     """Select the Worker image independently, retaining explicit local environments."""
-    options = agent["worker"]
+    options = worker or {}
     if options.get("execution") == "process":
         if options.get("container_image"):
             raise ValueError("Process Worker cannot use a container image")
         return None
     if options.get("container_image") is not None or options.get("environment") is not None:
         return options.get("container_image")
-    target_image = agent["target"].get("container_image")
+    target_image = (target.get("runtime") or {}).get("container_image")
     if target_image not in ("corsi-corsi:latest", "corsi-jiuwenswarm:latest", "corsi-codex:latest"):
         return None
-    target = agent["backend"]
-    if harness(target).external:
+    target_backend = target["backend"]
+    if harness(target_backend).external:
         if target_image != "corsi-jiuwenswarm:latest":
             return None
-        if agent.get("environment") is not None and not legacy_container_environment(agent):
+        if target.get("environment") is not None and not legacy_container_environment(target):
             return None
-    if backend == target:
+    if backend == target_backend:
         return target_image if harness(backend).worker else None
     return {"liteagent": "corsi-corsi:latest", "jiuwenswarm": JIUWEN_WORKER_IMAGE}.get(backend)
 
@@ -133,11 +134,11 @@ def configure_recipe_editor(recipe, operators):
         client["config"] = dict(options, **ahe_edit_budgets(options))
 
 
-def worker_selection(agent, operators):
-    options = dict(agent["worker"])
-    selection = effective_worker(agent["backend"], options, operators=operators)
+def worker_selection(target, operators, *, worker=None):
+    options = dict(worker or {})
+    selection = effective_worker(target["backend"], options, operators=operators)
     options.update(selection["options"], backend=selection["backend"])
-    image = worker_image(agent, selection["backend"])
+    image = worker_image(target, selection["backend"], worker=worker)
     if options.get("execution") not in (None, "process", "broker", "container"):
         raise ValueError("Worker execution must be process or broker")
     if selection["backend"] == "jiuwenswarm":
@@ -201,29 +202,29 @@ def target_configuration(backend, native, options):
     return dict(options, backend=backend, **native)
 
 
-def effective_resource_profile(agent, policy=None):
+def effective_resource_profile(target, scope=None):
     """Resolve preparation resources without adding a redundant user option."""
-    if "resources" in agent:
-        return agent["resources"]
-    if agent.get("backend") == "jiuwenswarm-source":
+    if "resources" in target:
+        return target["resources"]
+    if target.get("backend") == "jiuwenswarm-source":
         from corsi.agents.jiuwenswarm.source import experiment_resource_profile
 
-        if policy is not None:
-            return experiment_resource_profile(policy)
-        target = agent.get("target")
-        return target.get("source_resources", "text") if isinstance(target, dict) else "text"
+        if scope is not None:
+            return experiment_resource_profile(scope)
+        runtime = target.get("runtime")
+        return runtime.get("source_resources", "text") if isinstance(runtime, dict) else "text"
     return "text"
 
 
-def validate_evolution_profile(agent, policy, *, operators=None):
-    selected = harness(agent["backend"])
-    resource_profile = effective_resource_profile(agent, policy)
+def validate_evolution_profile(target, worker, scope, *, strategy=None, operators=None):
+    selected = harness(target["backend"])
+    resource_profile = effective_resource_profile(target, scope)
     if resource_profile not in selected.evolution_profiles:
         raise ValueError("Harness resource profile is not enabled for evolution")
-    worker = agent.get("worker", {})
+    worker = worker or {}
     if "type" in worker:
-        effective_worker(agent["backend"], worker, operators=operators)
-    worker_backend = effective_worker(agent["backend"], worker, operators=operators)["backend"]
+        effective_worker(target["backend"], worker, operators=operators)
+    worker_backend = effective_worker(target["backend"], worker, operators=operators)["backend"]
     broker_worker = worker.get("container_image") and harness(worker_backend).broker_worker
     if worker_backend == "jiuwenswarm":
         broker_worker = (
@@ -231,28 +232,33 @@ def validate_evolution_profile(agent, policy, *, operators=None):
         )
     if not broker_worker and worker.get("max_turns") != 1:
         raise ValueError("Resource evolution uses a one-turn text Worker")
-    strategy = policy["strategy"]
-    if agent["backend"] == "jiuwenswarm-source" and strategy == "ahe":
+    if target["backend"] == "jiuwenswarm-source" and strategy == "ahe":
         from corsi.agents.components import _covers
         from corsi.agents.jiuwenswarm.source import TREE_LAYOUT, subtree_exclusions, subtree_layout
 
-        identity = source_layout_identity(agent["target"])
+        identity = source_layout_identity(target.get("runtime") or {})
         layout = subtree_layout(identity)
         if layout is not None or identity.get("source_layout") == TREE_LAYOUT:
             excluded = subtree_exclusions() if layout is None else layout["exclude"]
-            paths = (path for entries in policy["modules"].values() for path in entries)
+            paths = (path for entries in (scope or {}).get("modules", {}).values() for path in entries)
             if any(any(_covers(rule, path) for rule in excluded) for path in paths):
                 raise ValueError("AHE modules exceed the JiuwenSwarm subtree layout")
-    if agent["backend"] == "jiuwenswarm" and strategy == "ahe" and operators is not None:
-        if not effective_worker(agent["backend"], worker, operators=operators)["builtin_editor"]:
+    if target["backend"] == "jiuwenswarm" and strategy == "ahe" and operators is not None:
+        if not effective_worker(target["backend"], worker, operators=operators)["builtin_editor"]:
             raise ValueError("JiuwenSwarm AHE requires the built-in LiteAgent editor")
 
 
-def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
+def _recipe(backend, selected, native, profile, grading, *, cancelled=None, staged_files=None):
+    from corsi.run.config import infer_strategy
     from corsi.run.evolution import compile_policy
 
     evaluation_only = profile["orchestrator"].get("use") == "evaluation"
-    scope_profile = dict(profile, evolution=None) if evaluation_only else profile
+    scope_profile = dict(profile, scope=None) if evaluation_only else dict(profile)
+    scope_profile["target"] = dict(
+        profile.get("target") or {},
+        runtime=profile["runtime"],
+        resources=profile.get("resources", "text"),
+    )
     scope, operators = compile_policy(
         scope_profile,
         selected.no_access,
@@ -260,16 +266,15 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
             selected,
             profile.get("components"),
             profile=profile.get("resources", "text"),
-            target=profile["target"],
+            runtime=profile["runtime"],
         ),
         instruction_file=selected.instruction_file,
         evolution_paths=selected.evolution_paths,
         backend=backend,
-        explicit_bindings=profile.get("explicit_bindings", False),
+        staged_files=staged_files,
     )
     bind_scoped_filter(operators, backend)
-    policy = profile.get("evolution") or {}
-    if policy.get("strategy") == "ace" and profile["loop"]["max_attempts"]:
+    if infer_strategy(profile["orchestrator"]) == "ace" and profile["loop"]["max_attempts"]:
         grading = deepcopy(grading)
         grading["benchmark"] = dict(
             module=ACE_REFLECTION_GRADER[0],
@@ -287,13 +292,12 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
             model_name="environment-selected-agent",
         )
     return dict(
-        schema_version=1,
         name="agent-harness-" + backend,
         target=dict(
             source="source",
             include=["**"],
             exclude=[],
-            adapter=component(selected.target, target_configuration(backend, native, profile["target"])),
+            adapter=component(selected.target, target_configuration(backend, native, profile["runtime"])),
         ),
         worker=recipe_worker,
         scope=scope,
@@ -303,15 +307,16 @@ def _recipe(backend, selected, native, profile, grading, *, cancelled=None):
     )
 
 
-def source_layout_identity(target):
-    return target.get("source_build_identity") or (
-        {"source_layout": target["source_layout"]} if "source_layout" in target else {}
+def source_layout_identity(runtime):
+    return runtime.get("source_build_identity") or (
+        {"source_layout": runtime["source_layout"]} if "source_layout" in runtime else {}
     )
 
 
-def resource_declaration(selected, explicit=None, *, profile="text", target=None):
+def resource_declaration(selected, explicit=None, *, profile="text", runtime=None):
+    runtime_options = runtime if runtime is not None else {}
     if selected.resource_key == "jiuwenswarm" and selected.artifact_mounts:
-        identity = source_layout_identity(target or {})
+        identity = source_layout_identity(runtime_options)
         if "source_layout" in identity:
             from corsi.agents.components import _covers, rules
             from corsi.agents.jiuwenswarm.source import resource_components
@@ -330,8 +335,8 @@ def resource_declaration(selected, explicit=None, *, profile="text", target=None
     return backend_rules(selected, explicit)
 
 
-def _freeze_declaration(source, selected, explicit=None, *, profile="text", target=None):
-    declaration = resource_declaration(selected, explicit, profile=profile, target=target)
+def _freeze_declaration(source, selected, explicit=None, *, profile="text", runtime=None):
+    declaration = resource_declaration(selected, explicit, profile=profile, runtime=runtime)
     path = source / "components.yaml"
     from corsi.agents.components import read_yaml
 
@@ -377,7 +382,7 @@ def prepare_profile(
     resource_profile = profile.get("resources", "text")
     resource_options = {"profile": resource_profile} if backend == "jiuwenswarm" or resource_profile != "text" else {}
     resource_options.update(
-        {key: profile["target"][key] for key in selected.resource_target_options if key in profile["target"]}
+        {key: profile["runtime"][key] for key in selected.resource_target_options if key in profile["runtime"]}
     )
     source = resolve(selected.resources)(root / "source", **resource_options)
     _freeze_declaration(
@@ -385,10 +390,12 @@ def prepare_profile(
         selected,
         profile.get("components"),
         profile=profile.get("resources", "text"),
-        target=profile["target"],
+        runtime=profile["runtime"],
     )
+    from corsi.run.config import infer_strategy
+
     instruction = selected.instruction_file
-    if profile["loop"]["max_attempts"] and (profile.get("evolution") or {}).get("strategy") in (
+    if profile["loop"]["max_attempts"] and infer_strategy(profile["orchestrator"]) in (
         "gepa",
         "ace",
         "opro",
@@ -403,8 +410,11 @@ def prepare_profile(
             selections = validate_agent((source / "agent.yaml").read_bytes())
             if selections.get("prompts", {}).get("system", instruction) != instruction:
                 raise ValueError("Target instruction_file differs from the selected system prompt")
-    if not selected.preserve_instruction or profile["system_prompt"]:
-        (source / (instruction or "prompts/system.md")).write_text(profile["system_prompt"] + "\n", encoding="utf-8")
+    prompt = profile.get("system_prompt")
+    if prompt is not None and (not selected.preserve_instruction or prompt):
+        (source / (instruction or "prompts/system.md")).write_text(prompt + "\n", encoding="utf-8")
+    from corsi.agents.components import resource_files
+
     recipe = _recipe(
         backend,
         selected,
@@ -412,6 +422,7 @@ def prepare_profile(
         profile,
         profile["grading"],
         cancelled=cancelled,
+        staged_files=sorted(resource_files(source)),
     )
     path = root / "recipe.yaml"
     path.write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")

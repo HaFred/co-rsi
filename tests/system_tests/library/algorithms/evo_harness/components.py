@@ -15,7 +15,7 @@ from tests.support.recipe_components import Target as BaseTarget
 SEED_SKILL = "skills/base-guide/SKILL.md"
 
 
-def recipe(config, tmp_path, **options):
+def recipe(config, tmp_path, *, max_attempts=4, **options):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/evo_harness/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
     config["orchestrator"]["config"].update(
@@ -25,12 +25,11 @@ def recipe(config, tmp_path, **options):
             "batch_size": 2,
             "eval_steps": 1,
             "shuffle": False,
-            "seed": 42,
             "min_general_failures": 2,
             **options,
         }
     )
-    config["loop"].update(max_attempts=4, max_retries=0)
+    config["loop"].update(max_attempts=max_attempts, max_retries=0, run_seed=42)
     seed = tmp_path / "seed" / SEED_SKILL
     seed.parent.mkdir(parents=True)
     seed.write_text(

@@ -299,7 +299,6 @@ def build_recipe(
     benchmark = dict(dataset_root=str(Path(dataset_root).resolve()), operator=operator,
                      mode="official", eval=evaluation, profiling=profile)
     config = dict(
-        schema_version=1,
         name="cannbench-source-product",
         worker=None,
         target=dict(

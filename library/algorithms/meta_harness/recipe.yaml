@@ -1,8 +1,10 @@
 # Merge into a complete Recipe with Scope, Train/Validation and a Worker.
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: meta_harness
   config:
-    max_iterations: 10
     candidates_per_iteration: 2
     max_workers: 1
     parent_selection: best_frontier
@@ -15,7 +17,6 @@ orchestrator:
     anti_parameter_tuning: true
     anti_overfitting: true
     diagnose_max_attempts: 3
-    seed: 42
     max_evidence_chars: 30000
     max_traces_per_candidate: 16
     max_trace_chars: 4000
@@ -33,5 +34,5 @@ orchestrator:
       config:
         required_entries: {}
 loop:
-  max_attempts: 20
+  max_attempts: 10
   run_seed: 42

@@ -592,18 +592,18 @@ def test_public_gepa_baseline_evolution_frozen_transfer_with_real_broker(tmp_pat
             assert code == 0 and len(calls) == before
             transfer = tmp_path / "transfer.yaml"
             transfer_config = yaml.safe_load(evolution.read_text(encoding="utf-8"))
-            transfer_config.update(
-                mode="transfer",
-                training=None,
-                transfer_from=str(tmp_path / "evolution/run"),
-                transfer_resources=["prompt"],
-                transfer_method="gepa",
-            )
-            transfer_config["loop"]["max_attempts"] = 0
+            transfer_config.pop("scope", None)
+            transfer_config.pop("worker", None)
             transfer_config["orchestrator"] = dict(use="evaluation", config={}, operators={})
+            transfer_config["loop"]["max_attempts"] = 0
             transfer.write_text(yaml.safe_dump(transfer_config), encoding="utf-8")
             worker_calls = len(workers)
-            migrated, code = run_experiment(tmp_path / "transfer", config=transfer, evaluate_only=True)
+            migrated, code = run_experiment(
+                tmp_path / "transfer",
+                config=transfer,
+                evaluate_only=True,
+                transfer={"from": str(tmp_path / "evolution/run"), "resources": ["prompt"]},
+            )
             assert code == 0 and migrated["metrics"]["correct"] == 1 and len(workers) == worker_calls
             selected = read_report(tmp_path / "evolution/run")
             transfer_input = tmp_path / "transfer/input"

@@ -17,11 +17,11 @@ def test_published_component_comparison_keeps_task_and_search_budgets():
             PROJECT / "examples/searchqa_harness/searchqa.yaml",
         )
     )
-    for key in ("benchmark", "evaluation", "system_prompt"):
-        assert native[key] == baseline[key] == reference[key]
-    assert native["agent"]["target"] == baseline["agent"]["target"]
-    assert native["training"] == reference["training"]
-    assert native["training"]["batch_size"] == 8
+    assert native["evaluation"] == baseline["evaluation"] == reference["evaluation"]
+    assert native["target"]["system_prompt"] == baseline["target"]["system_prompt"] == reference["target"]["system_prompt"]
+    assert native["target"]["runtime"] == baseline["target"]["runtime"]
+    assert native["orchestrator"]["operators"]["rollout"] == reference["orchestrator"]["operators"]["rollout"]
+    assert native["orchestrator"]["operators"]["rollout"]["config"]["batch_size"] == 8
     assert native["loop"]["max_attempts"] == reference["loop"]["max_attempts"] == 4
 
 
@@ -30,7 +30,7 @@ def test_prompt_only_control_changes_scope_without_changing_study_inputs():
         yaml.safe_load((STUDY / f"jiuwenswarm-searchqa-{name}.yaml").read_bytes())
         for name in ("component", "component-prompt")
     )
-    for key in ("agent", "benchmark", "evaluation", "training", "loop", "system_prompt"):
+    for key in ("target", "worker", "evaluation", "loop"):
         assert full[key] == prompt[key]
-    assert prompt["evolution"]["editable_components"] == ["prompt"]
-    assert set(prompt["evolution"]["readonly_components"]) == {"skill", "config"}
+    assert prompt["scope"]["editable"] == ["prompt"]
+    assert set(prompt["scope"]["readonly"]) == {"skill", "config"}

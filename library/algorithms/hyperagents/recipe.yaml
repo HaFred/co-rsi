@@ -1,8 +1,10 @@
 # Merge into a complete Recipe with Scope, Train/Validation and a Worker.
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: hyperagents
   config:
-    max_generation: 10
     parent_selection: score_child_prop
     parent_score_split: val
     child_penalty_mode: exp_cubic
@@ -18,7 +20,6 @@ orchestrator:
     reset_task_agent: false
     reset_meta_agent: false
     diagnose_max_attempts: 3
-    seed: 42
     max_evidence_chars: 30000
     max_archive_entries_in_context: 20
     max_val_candidates: 5

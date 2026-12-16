@@ -11,18 +11,18 @@ from tests.unit_tests.run.experiment_profiles import write_experiment_profile
 def make_config(tmp_path, name, scoring, splits, *, ensure_ascii=True):
     path = write_experiment_profile(tmp_path / "experiment.yaml", "searchqa")
     config = yaml.safe_load(path.read_text())
-    config.update(
-        orchestrator=dict(use="evaluation", config={}, operators={}),
-        training=None,
-    )
+    config["orchestrator"] = dict(use="evaluation", config={}, operators={})
+    config.pop("scope", None)
+    config.pop("worker", None)
     config["loop"]["max_attempts"] = 0
     config["loop"]["scheduling"] = dict(quotas=dict(search=dict(frontier=1), compute=dict(slots=1)))
-    config["benchmark"] = dict(
+    benchmark = dict(
         use=name,
         config=dict(source="local", splits={split: f"{split}.jsonl" for split in splits}),
     )
     if name == "searchqa":
-        config["benchmark"]["variant"] = scoring.replace("_", "-")
+        benchmark["variant"] = scoring.replace("_", "-")
+    config["evaluation"]["benchmark"] = benchmark
     for split, rows in splits.items():
         (tmp_path / f"{split}.jsonl").write_text(
             "".join(json.dumps(row, ensure_ascii=ensure_ascii) + "\n" for row in rows),

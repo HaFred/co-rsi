@@ -331,20 +331,18 @@ def test_public_experiment_recipe_eval_and_resume(native, tmp_path, monkeypatch)
     base = PROJECT / "examples/searchqa_harness/variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-component-prompt.yaml"
     experiment = tmp_path / "experiment.yaml"
     config = yaml.safe_load(base.read_text())
-    config.update(
-        mode="baseline",
-        orchestrator=dict(use="evaluation", operators={}),
-        training=None,
-        system_prompt="Use the exact answer format. CORSI_EXPERIMENT_PROMPT",
-    )
-    config.pop("evolution", None)
-    config["benchmark"]["config"]["counts"] = dict(train=1, val=1, test=1)
+    config.update(orchestrator=dict(use="evaluation", operators={}))
+    config.pop("scope", None)
+    config.pop("worker", None)
+    config["evaluation"]["benchmark"]["config"]["counts"] = dict(train=1, val=1, test=1)
     config["loop"]["max_attempts"] = 0
-    config["agent"] = dict(
+    config["target"] = dict(
+        kind="agent",
         backend="jiuwenswarm",
         resources="text",
         environment=os.environ["CORSI_JIUWEN_ENVIRONMENT"],
-        target=dict(max_tokens=1024, max_turns=3, timeout=160, prompt_profile="qa_text_v1"),
+        system_prompt="Use the exact answer format. CORSI_EXPERIMENT_PROMPT",
+        runtime=dict(max_tokens=1024, max_turns=3, timeout=160, prompt_profile="qa_text_v1"),
     )
     experiment.write_text(yaml.safe_dump(config))
     with provider() as (llm, requests):

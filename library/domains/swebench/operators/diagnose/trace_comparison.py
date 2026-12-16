@@ -84,10 +84,11 @@ class TraceComparisonDiagnose(ComponentDiagnose):
     )
 
     @classmethod
-    def normalize_config(cls, config, *, base_dir):
+    def normalize_config(cls, config, *, base_dir, allowed_strategies=None):
         config = dict(config)
         reference = config.pop("reference", None)
-        normalized = super().normalize_config(config, base_dir=base_dir)
+        kwargs = {} if allowed_strategies is None else {"allowed_strategies": allowed_strategies}
+        normalized = super().normalize_config(config, base_dir=base_dir, **kwargs)
         if reference is None:
             return dict(normalized, reference=None)
         if not isinstance(reference, dict) or set(reference) - {"historical_parent"} != {

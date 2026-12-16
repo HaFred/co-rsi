@@ -33,7 +33,6 @@ def normalize_config(config):
     result = fields(
         config,
         dict(
-            max_generation=10,
             parent_selection="score_child_prop",
             parent_score_split="val",
             child_penalty_mode="exp_cubic",
@@ -48,7 +47,7 @@ def normalize_config(config):
             reset_task_agent=False,
             reset_meta_agent=False,
             diagnose_max_attempts=3,
-            seed=42,
+            seed=None,
             max_evidence_chars=30000,
             max_archive_entries_in_context=20,
             max_val_candidates=5,
@@ -61,7 +60,6 @@ def normalize_config(config):
         ),
     )
     for key in (
-        "max_generation",
         "top_k_midpoint",
         "staged_eval_samples",
         "diagnose_max_attempts",
@@ -71,7 +69,10 @@ def normalize_config(config):
         "ensemble_max_members",
     ):
         integer(result[key], key, 1)
-    integer(result["seed"], "seed")
+    if result["seed"] is not None:
+        integer(result["seed"], "seed")
+    else:
+        result.pop("seed", None)
     if result["parent_selection"] not in PARENT_SELECTION_METHODS:
         raise ConfigurationError(
             "parent_selection", f"Expected one of {', '.join(PARENT_SELECTION_METHODS)}"

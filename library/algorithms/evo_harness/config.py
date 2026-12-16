@@ -13,10 +13,9 @@ def normalize_config(config):
             mode="offline",
             num_epochs=1,
             batch_size=16,
-            max_steps=None,
             eval_steps=1,
             shuffle=True,
-            seed=42,
+            seed=None,
             success_threshold=0.0,
             max_skills_per_topic=5,
             max_general_skills=5,
@@ -44,9 +43,8 @@ def normalize_config(config):
         "max_failed_summaries",
     ):
         integer(result[key], key, 1)
-    integer(result["seed"], "seed")
-    if result["max_steps"] is not None:
-        integer(result["max_steps"], "max_steps", 1)
+    if result["seed"] is not None:
+        integer(result["seed"], "seed")
     if result["max_evidence_chars"] is not None:
         integer(result["max_evidence_chars"], "max_evidence_chars", 1)
     number(result["success_threshold"], "success_threshold", inclusive=True)

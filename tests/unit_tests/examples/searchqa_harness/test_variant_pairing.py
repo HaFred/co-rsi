@@ -33,9 +33,9 @@ def test_official_variants_preserve_baseline_and_config_identity(
         assert resolved["sha256"] == copied["sha256"]
         assert resolved["sources"][0]["sha256"] == copied["sources"][0]["sha256"]
         config = resolved["config"]
-        for field in ("benchmark", "evaluation", "system_prompt"):
-            assert config[field] == control[field]
-        for field in ("backend", "target", "resources", "environment"):
-            assert config["agent"].get(field) == control["agent"].get(field)
+        assert config["evaluation"] == control["evaluation"]
+        assert config["target"]["system_prompt"] == control["target"]["system_prompt"]
+        for field in ("backend", "runtime", "resources", "environment"):
+            assert config["target"].get(field) == control["target"].get(field)
         if group == "liteagent-full":
-            assert config["agent"]["components"] == control["agent"]["components"]
+            assert config["target"]["components"] == control["target"]["components"]

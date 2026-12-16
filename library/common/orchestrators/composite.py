@@ -18,7 +18,6 @@ from collections.abc import Mapping
 from dataclasses import replace
 from types import MappingProxyType
 
-from corsi.compatibility import aliases
 from corsi.contracts.models import AttemptStatus, AttemptSummary, Stage
 from corsi.contracts.validation import InvalidEvaluationResult, InvalidOperatorOutput
 from corsi.kernel.execution.supervisor import ExecutionFailed
@@ -880,8 +879,7 @@ Orchestrator = CompositeOrchestrator
 def _normalize_stage_scope(raw_scope, path_prefix: str) -> dict:
     if not isinstance(raw_scope, Mapping):
         raise ConfigurationError(path_prefix, "Expected a scope mapping")
-    normalized_raw = aliases(dict(raw_scope), {"observable": "readonly", "protected": "no_access"})
-    sc = fields(normalized_raw, dict(readonly=[], no_access=[]), ("editable",))
+    sc = fields(dict(raw_scope), dict(readonly=[], no_access=[]), ("editable",))
     editable = _patterns(sc["editable"], f"{path_prefix}.editable")
     if not editable:
         raise ConfigurationError(f"{path_prefix}.editable", "Stage editable Scope must be non-empty")
@@ -945,7 +943,15 @@ def _normalize_stage(raw_stage, idx: int, seen_ids: set[str]) -> dict:
 
     if not isinstance(st["operators"], Mapping):
         raise ConfigurationError(f"{prefix}.operators", "Expected a mapping")
-    raw_ops = aliases(dict(st["operators"]), _STAGE_ALIASES)
+    raw_ops = {}
+    for op_stage, op_val in st["operators"].items():
+        canonical_stage = _STAGE_ALIASES.get(op_stage, op_stage)
+        if canonical_stage in raw_ops:
+            raise ConfigurationError(
+                f"{prefix}.operators.{canonical_stage}",
+                f"Conflicting stage aliases: {op_stage}, {canonical_stage}",
+            )
+        raw_ops[canonical_stage] = op_val
     norm_ops = {}
     for op_stage, op_val in raw_ops.items():
         if op_stage not in _ALLOWED_STAGE_OPS:
@@ -1059,7 +1065,7 @@ def validate_scope(config: dict, root_scope: Mapping) -> None:
     """Validate Invariant I-1 (`stage.scope.editable <= root.scope.editable`) at recipe load time."""
     if not config.get("stages"):
         return
-    norm_root = aliases(dict(root_scope), {"observable": "readonly", "protected": "no_access"})
+    norm_root = dict(root_scope)
     if not isinstance(norm_root.get("editable"), list):
         return
     try:

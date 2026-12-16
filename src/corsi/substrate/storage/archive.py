@@ -714,9 +714,6 @@ class Archive:
                 type(sequence) is int and sequence > previous_sequence,
                 "Record sequence must increase",
             )
-            from corsi.compatibility import record as canonical
-
-            record["event"] = canonical(record["event"])
             self._validate(record["event"], index, internal=True)
             _require(record["event"]["record_id"] not in index.ids, "Duplicate persisted record_id")
             index.add(record)
@@ -754,9 +751,7 @@ class Archive:
         with self._lock:
             index = self._ready()
             try:
-                from corsi.compatibility import record as canonical
-
-                event = canonical(json.loads(encode_json(event)))
+                event = json.loads(encode_json(event))
             except (TypeError, ValueError) as exc:
                 raise EventValidationError("Event must be serializable finite JSON") from exc
             _require(isinstance(event, dict), "Event must be an object")
@@ -877,10 +872,6 @@ class Archive:
             filters.keys() <= {"attempt_id", "stage", "status", "purpose", "kind", "failure_kind"},
             "Unsupported history filter",
         )
-        from corsi.compatibility import SPLITS
-
-        if "purpose" in filters:
-            filters["purpose"] = SPLITS.get(filters["purpose"], filters["purpose"])
         matches = []
         for record in self.history():
             event = record["event"]

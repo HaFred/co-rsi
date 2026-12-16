@@ -64,7 +64,7 @@ corsi report --output local_runs/searchqa/meta_harness --format json
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `max_iterations` | `10` | 最大演进迭代轮数 |
+| `loop.max_attempts` | `10`（模板推荐） | 最大演进迭代轮数（统一通过 `loop.max_attempts` 控制） |
 | `candidates_per_iteration` | `2` | 每轮提议的候选数量 \(k\) |
 | `max_workers` | `1` | 同轮多候选并发度（需 `loop.scheduling` 满足配额） |
 | `parent_selection` | `best_frontier` | 工作区起点选择：`best_frontier` / `pareto_sample` / `latest` / `root`（全部历史均在经验文件系统中可见） |

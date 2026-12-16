@@ -21,19 +21,25 @@ META_PROMPT = "prompts/meta_agent.md"
 def recipe(config, tmp_path, **options):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/hyperagents/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
+    max_generation = options.pop("max_generation", 2)
+    run_seed = options.pop("seed", 42)
     config["orchestrator"]["config"].update(
         {
-            "max_generation": 2,
             "parent_selection": "best",
             "staged_eval_samples": 2,
             "staged_eval_threshold": 0.4,
             "staged_eval_strict_gt": True,
             "meta_agent_paths": [META_PROMPT],
-            "seed": 42,
             **options,
         }
     )
-    config["loop"].update(max_attempts=6, max_retries=0, stage_timeout=180, total_timeout=900)
+    config["loop"].update(
+        max_attempts=max_generation,
+        run_seed=run_seed,
+        max_retries=0,
+        stage_timeout=180,
+        total_timeout=900,
+    )
     task_seed = tmp_path / "seed" / TASK_PROMPT
     meta_seed = tmp_path / "seed" / META_PROMPT
     task_seed.parent.mkdir(parents=True, exist_ok=True)

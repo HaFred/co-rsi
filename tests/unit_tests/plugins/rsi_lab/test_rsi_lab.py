@@ -187,8 +187,8 @@ def test_compare_preserves_test_completeness_gate_boundary_and_unknown_usage(lab
     for name in ("a", "b"):
         run = RecordBuilder(root / f"local_runs/{name}/run")
         for identity, purpose, complete, score in (
-            ("parent:parent-gate", "gate", True, 1),
-            ("gate", "gate", True, 0.5),
+            ("parent:parent-val", "val", True, 1),
+            ("val", "val", True, 0.5),
             ("probe", "train_probe", True, 1),
             ("test", "test", False, 0.8),
         ):
@@ -205,7 +205,7 @@ def test_compare_preserves_test_completeness_gate_boundary_and_unknown_usage(lab
         assert row["test"] is None
         assert row["tokens"] is None
         assert row["usage_incomplete"]
-        assert [e["id"] for e in row["val_series"]] == ["gate"]
+        assert [e["id"] for e in row["val_series"]] == ["val"]
 
 
 def test_compare_uses_archived_metric_declaration_and_preserves_scoring_alias(lab):
@@ -274,7 +274,7 @@ def test_import_v2_template_with_local_fragments_rejects_unsupported_schema_vers
     result = api.dispatch("POST", "/api/experiment", body=payload, default_root=str(root))
     assert not result["success"]
     assert result["code"] == "EXPERIMENT_SCHEMA"
-    assert "schema_version: expected 3, got 2" in result["error"]
+    assert "target.kind" in result["error"]
     assert not list(imports.glob("*.yaml"))
 
 
@@ -296,12 +296,9 @@ def test_import_v2_template_rejects_reference_outside_config_area(lab, role):
     payload = dict(action="import-template", filename="custom.yaml", content=json.dumps(config))
 
     result = api.dispatch("POST", "/api/experiment", body=payload, default_root=str(root))
-    assert result == {
-        "success": False,
-        "code": "YAML_PARENT",
-        "error": f"{role} 须使用平台配置目录内的相对路径",
-    }
-    assert not imports.exists()
+    assert not result["success"]
+    assert result["code"] == "TEMPLATE_SCHEMA"
+    assert not list(imports.glob("*.yaml"))
 
 
 def test_call_record_is_lazy_bounded_and_checks_archive_digest(lab):

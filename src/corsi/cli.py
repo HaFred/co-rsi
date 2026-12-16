@@ -99,6 +99,7 @@ def _parser():
         "evaluate": (
             "Examples:\n"
             "  corsi evaluate --config builtin:searchqa/searchqa.yaml --output baseline-dir\n"
+            "  corsi evaluate --config eval.yaml --output transfer-dir --from-run source-dir\n"
             "  corsi evaluate --output run-dir --snapshot"
             " SNAPSHOT_ID --split val --evaluation-id check-1\n\n"
             "For a recorded snapshot, omit --config and --resume.\n"
@@ -134,7 +135,7 @@ def _parser():
         "run": "Resume in the original output directory, including a saved baseline Experiment.",
         "evaluate": "Resume a baseline in its original Experiment output directory.",
     }
-    config_help = "Experiment YAML path or builtin:<case>/<config>.yaml."
+    config_help = "Configuration YAML path (Agent or Workspace) or builtin:<case>/<config>.yaml."
     format_help = "Output format (default: text)."
     cache_help = "Directory to use for the Experiment dataset cache."
     for name, summary in summaries.items():
@@ -159,7 +160,11 @@ def _parser():
                 ),
             )
             if name != "evaluate":
-                inputs.add_argument("--recipe", type=Path, help="Path to a complete Recipe YAML.")
+                inputs.add_argument(
+                    "--recipe",
+                    type=Path,
+                    help="Alias for --config on direct Workspace configurations.",
+                )
             resume = command if name == "prepare" else inputs
             resume.add_argument("--resume", action="store_true", help=resume_help.get(name))
             command.add_argument("--dataset-cache", type=Path, help=cache_help)
@@ -168,13 +173,23 @@ def _parser():
                 action="store_true",
                 help="Use cached Experiment data only. Model access follows the configuration.",
             )
+        if name in ("evaluate", "prepare"):
+            command.add_argument(
+                "--from-run",
+                type=Path,
+                help="Source run directory to extract evolved resources from for frozen transfer.",
+            )
+            command.add_argument(
+                "--resources",
+                action="append",
+                help="Resource categories to transfer (comma-separated or repeatable). Requires --from-run.",
+            )
         if name == "evaluate":
             command.add_argument("--snapshot", help="Recorded snapshot ID. Pass with --split and --evaluation-id.")
             command.add_argument(
                 "--split",
-                choices=("train", "val", "test", "gate", "sealed"),
-                help="Task split. Test requires finished evolution and a final eligible snapshot. "
-                "gate and sealed are aliases for val and test.",
+                choices=("train", "val", "test"),
+                help="Task split. Test requires finished evolution and a final eligible snapshot.",
             )
             command.add_argument(
                 "--evaluation-id",
@@ -216,8 +231,9 @@ def _parser():
         "to validate components, test Docker, or contact a model service.",
     )
     inputs = doctor.add_mutually_exclusive_group()
-    inputs.add_argument("--recipe", type=Path, help="Path to a complete Recipe YAML.")
-    inputs.add_argument("--experiment", type=Path, help=config_help)
+    inputs.add_argument("--config", type=Path, help=config_help)
+    inputs.add_argument("--recipe", type=Path, help="Alias for --config on Workspace configurations.")
+    inputs.add_argument("--experiment", type=Path, help="Alias for --config on Agent configurations.")
     doctor.add_argument("--active", action="store_true", help="Run a local process supervision self-check.")
     doctor.add_argument(
         "--components",
@@ -349,7 +365,7 @@ def _write_line(text, *, stream=None):
 def _print_plan(result):
     config = result["config"]
     _write_line(f"Experiment: {config.get('name', 'unnamed')}")
-    benchmark = config.get("benchmark") or {}
+    benchmark = (config.get("evaluation") or {}).get("benchmark") or config.get("benchmark") or {}
     if isinstance(benchmark, dict) and benchmark.get("name"):
         _write_line(
             "Benchmark: " + " / ".join(str(benchmark[key]) for key in ("name", "source", "scoring") if key in benchmark)
@@ -483,6 +499,7 @@ def _execute(args, cancelled):
         from corsi.doctor import diagnose
 
         result = diagnose(
+            config=args.config,
             recipe=args.recipe,
             experiment=args.experiment,
             active=args.active,
@@ -568,8 +585,25 @@ def _validate_args(parser, args):
                 parser.error("explicit evaluation requires --snapshot, --split and --evaluation-id")
             if args.config or args.resume:
                 parser.error("explicit evaluation uses the existing output without --config or --resume")
+            if args.from_run is not None:
+                parser.error("--from-run cannot be combined with --snapshot")
         elif not (args.config or args.resume):
             parser.error("baseline evaluation requires --config or --resume")
+    if args.command in ("evaluate", "prepare"):
+        if args.resources is not None and args.from_run is None:
+            parser.error("--resources requires --from-run")
+        if args.from_run is not None:
+            if args.config is None:
+                parser.error("--from-run requires --config")
+            if args.resume:
+                parser.error("--from-run and --resume cannot be combined")
+            if getattr(args, "recipe", None) is not None:
+                parser.error("--from-run requires an Experiment --config, not --recipe")
+            if args.resources is not None:
+                from corsi.run.command import parse_transfer_resources
+
+                if not parse_transfer_resources(args.resources):
+                    parser.error("--resources requires at least one category")
     if args.command in ("prepare", "run"):
         if not (args.recipe or args.config or args.resume):
             parser.error(f"{args.command} requires --recipe, --config or --resume")

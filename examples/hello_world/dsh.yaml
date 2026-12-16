@@ -1,14 +1,9 @@
-schema_version: 3
 name: dsh-hello-world
-mode: baseline
-benchmark:
-  use: hello_world
-  config:
-    seed: 42
-    counts: {test: 1}
-agent:
+target:
+  kind: agent
   backend: dsh
-  target:
+  system_prompt: ''
+  runtime:
     container_image: corsi-dsh:0.2.2rc2
     reasoning_effort: high
     max_calls: 2
@@ -19,8 +14,6 @@ agent:
 orchestrator:
   use: evaluation
   operators: {}
-training: null
-system_prompt: ''
 loop:
   max_attempts: 0
   run_seed: 42
@@ -28,6 +21,12 @@ loop:
   max_retries: 0
   budget: {}
 evaluation:
+  benchmark:
+    use: hello_world
+    config:
+      seed: 42
+      counts:
+        test: 1
   repetitions: 1
   execution_timeout: 90
   grading_timeout: 10

@@ -117,18 +117,33 @@ class LLMDiagnoser(DiagnoseOperator):
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
+        if isinstance(config, dict) and "modules" in config and "components" in config:
+            raise ConfigurationError("modules", "Use either modules or components, not both")
+        has_modules = isinstance(config, dict) and "modules" in config
+        required = ("modules",) if has_modules else ("components",)
         result = fields(
             config,
             dict(history_enabled=False, history_max_queries=8, history_max_chars=12000),
-            ("components",),
+            required,
         )
         cls(**result)
         return result
 
-    def __init__(self, components, history_enabled=False, history_max_queries=8, history_max_chars=12000):
+    def __init__(
+        self,
+        modules=None,
+        history_enabled=False,
+        history_max_queries=8,
+        history_max_chars=12000,
+        *,
+        components=None,
+    ):
         from library.common.operators.optimize.targeted_component_mutator import validate_components
 
-        self.components = validate_components(components)
+        if modules is not None and components is not None:
+            raise ConfigurationError("modules", "Use either modules or components, not both")
+        selected = modules if modules is not None else components
+        self.modules = self.components = validate_components(selected)
         if not isinstance(history_enabled, bool):
             raise ConfigurationError("history_enabled", "Expected a boolean")
         for key, value, maximum in (

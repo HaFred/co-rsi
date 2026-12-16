@@ -57,4 +57,4 @@ Target 核对 `trial.json`、限制文件大小并发布具名工件 `harbor_rec
 
 `skill-tsi.template.yaml` 是单组件模板，仅允许编辑 Skill 文件。运行前固定任务成员、模型、任务镜像和版本，确认 Train/Validation/Sealed 隔离；请勿把测试集反馈交给优化器。
 
-配置好 `manifest.json`、可信桥接可执行文件及模型服务后，先执行 `corsi doctor --recipe experiments/terminal_bench/skill-tsi.yaml --components` 检查环境，再执行 `corsi run --recipe experiments/terminal_bench/skill-tsi.yaml --output local_runs/terminal-bench-2-skill --audit-final`。
+配置好 `manifest.json`、可信桥接可执行文件及模型服务后，先执行 `corsi doctor --recipe examples/terminal_bench/skill-tsi.yaml --components` 检查环境，再执行 `corsi run --recipe examples/terminal_bench/skill-tsi.yaml --output local_runs/terminal-bench-2-skill --audit-final`。

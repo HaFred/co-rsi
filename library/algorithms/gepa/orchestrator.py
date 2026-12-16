@@ -8,13 +8,31 @@ from corsi.contracts.models import AttemptStatus, AttemptSummary, Stage
 from corsi.kernel.batching import FAILURES
 from corsi.kernel.evaluation.facts import task_scores
 from corsi.kernel.execution.supervisor import decode
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.metering.llm_meter import BudgetExhausted
+from library.common.operators._shared.optimization_object import derive_instruction_defaults
 
 from .config import budget
 from .config import normalize_population as _normalize_config
 from .config import prepare as prepare
 
 normalize_config = _normalize_config
+RETIRES_ORCHESTRATOR_SEED = True
+
+
+def derive_operator_defaults(scope, operators):
+    derive_instruction_defaults(
+        scope,
+        operators,
+        diagnose_names=(
+            {"gepa_reflection"},
+            {("library.algorithms.gepa.operators.diagnose.gepa_reflection_diagnoser", "GEPAReflectionDiagnoser")},
+        ),
+        optimize_names=(
+            {"gepa_instruction"},
+            {("library.algorithms.gepa.operators.optimize.gepa_instruction", "GEPAInstructionMutator")},
+        ),
+    )
 
 
 class PopulationOrchestrator:
@@ -34,6 +52,9 @@ class PopulationOrchestrator:
             sum(t.split == "val" for t in runtime.tasks),
             decode(runtime.config["evaluation_options"]).get("repetitions", 1),
         )
+        raw_max = runtime_max_attempts(runtime)
+        if raw_max is not None:
+            iterations = raw_max if iterations is None else min(iterations, raw_max)
         step, state = runtime.import_round("population", rescore="versions")
         if state:
             versions, history = state["versions"], state["history"]
@@ -75,7 +96,7 @@ class PopulationOrchestrator:
             runtime.commit_round("population", step, dict(versions=versions, history=history), versions)
             step += 1
         else:
-            reason = "attempt_limit" if step == config.get("max_iterations") else "epoch_limit"
+            reason = "attempt_limit" if step == iterations else "epoch_limit"
         summaries = runtime.versions(versions)
         metric = runtime.config["primary_metric"]
         definition = runtime.validation_report(initial[0])["conditions"]["metrics"][metric]
@@ -104,7 +125,8 @@ class PopulationOrchestrator:
     @staticmethod
     def attempt(runtime, attempt, versions, history, step, config):
         ctx = runtime.context(attempt)
-        ctx = replace(ctx, config=dict(ctx.config, population=json.dumps(config), seed=config["seed"] + step))
+        seed = runtime_seed(runtime, config)
+        ctx = replace(ctx, config=dict(ctx.config, population=json.dumps(dict(config, seed=seed)), seed=seed + step))
         ops = runtime.operators
         choice = runtime.call(
             ops.select,

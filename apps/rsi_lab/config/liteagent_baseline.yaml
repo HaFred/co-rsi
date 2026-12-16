@@ -1,7 +1,12 @@
-schema_version: 3
-agent:
+target:
+  kind: agent
   backend: liteagent
-  target:
+  resources: benchmark-evolution
+  system_prompt: >-
+    You are a careful assistant solving the user's task. Use the supplied question,
+    context, skills, and any tools provided for this run. Check your work and follow
+    the requested output format. Return a clear, concise final answer.
+  runtime:
     max_tokens: 16384
     max_retry_tokens: null
     failure_policy: score
@@ -19,25 +24,18 @@ agent:
     model_only_network: true
     trusted_model_gateway: true
     upstream_stream: true
-  worker:
-    max_tokens: 32768
-    max_turns: 1
-    timeout: 600
-    api_key_env: OPENAI_API_KEY
-    base_url_env: OPENAI_BASE_URL
-    model_env: WORKER_MODEL_NAME
-    max_retry_tokens: null
-    reasoning_effort: high
-    model_api: chat_completions
-    llm_max_retries: 1
-    upstream_stream: true
-  resources: benchmark-evolution
-system_prompt: 'You are a careful assistant solving the user''s task. Use the supplied
-  question,
-
-  context, skills, and any tools provided for this run. Check your work and follow
-
-  the requested output format. Return a clear, concise final answer.'
+worker:
+  max_tokens: 32768
+  max_turns: 1
+  timeout: 600
+  api_key_env: OPENAI_API_KEY
+  base_url_env: OPENAI_BASE_URL
+  model_env: WORKER_MODEL_NAME
+  max_retry_tokens: null
+  reasoning_effort: high
+  model_api: chat_completions
+  llm_max_retries: 1
+  upstream_stream: true
 loop:
   max_attempts: 0
   run_seed: 42
@@ -56,9 +54,7 @@ evaluation:
     initial_delay: 1
     max_delay: 10
   total_timeout: null
-training: null
 orchestrator:
   use: evaluation
   config: {}
   operators: {}
-mode: baseline

@@ -1,62 +1,55 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Experiment selection, composition, and configurable stage boundaries."""
 
-from functools import partial
-
 import pytest
+import yaml
 
-from corsi.run.experiment import load_legacy_experiment as load_experiment
-from tests.unit_tests.run.experiment_configurations import write_config as _write_config
-
-write_config = partial(_write_config, legacy=True)
+from corsi.run.experiment import load_experiment
+from tests.unit_tests.run.experiment_configurations import compose_descriptor, entry, write_config
 
 
 @pytest.mark.parametrize(
     "override",
     [
-        dict(training=dict(num_epochs=1, batch_size=8)),
-        dict(evolution=dict(editable_components=["code"])),
+        dict(training=dict(num_epochs=1, batch_size=7)),
+        dict(orchestrator=dict(config=dict(unknown_parameter=1))),
+        dict(scope=dict(editable=["code"])),
     ],
 )
 def test_conflicting_schedule_unknown_parameters_and_resource_scope_rejected(tmp_path, override):
     config = tmp_path / "invalid.yaml"
+    base = compose_descriptor(entry(method="gepa"))
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            base[key] = {**base[key], **value}
+        else:
+            base[key] = value
+    config.write_text(yaml.safe_dump(base))
     with pytest.raises(ValueError):
-        write_config(config, method="gepa", overrides=override)
         load_experiment(config)
 
 
-@pytest.mark.parametrize("method,stage,schema", [("ahe", "gate", 1)])
-def test_experiment_rejects_explicit_unused_or_fixed_stage(tmp_path, method, stage, schema):
-    import yaml
-
-    from tests.unit_tests.run.experiment_configurations import entry
-
+@pytest.mark.parametrize("method,stage", [("ahe", "gate")])
+def test_experiment_rejects_explicit_unused_or_fixed_stage(tmp_path, method, stage):
     path = tmp_path / "method.yaml"
-    patch = {"orchestrator": {"operators": {stage: {"use": "simple_hillclimb_gate"}}}}
-    if schema == 1:
-        write_config(path, method=method, overrides=patch)
-    else:
-        path.write_text(yaml.safe_dump(dict(entry(method=method), overrides=patch)))
+    descriptor = entry(method=method)
+    descriptor["overrides"] = {"orchestrator": {"operators": {stage: {"use": "simple_hillclimb_gate"}}}}
+    path.write_text(yaml.safe_dump(compose_descriptor(descriptor)))
     with pytest.raises(ValueError, match=rf"orchestrator.operators.{stage}"):
         load_experiment(path)
 
 
 def test_native_method_discards_inherited_default_stages_but_checks_local_ones(tmp_path):
-    import yaml
-
-    base = write_config(tmp_path / "base.yaml", method="component")
     native = write_config(tmp_path / "native.yaml", method="ace")
-    policy = yaml.safe_load(native.read_text())["evolution"]
-    patch = {"extends": base.name, "training": None, "evolution": policy}
-    native.write_text(yaml.safe_dump(patch))
     assert set(load_experiment(native)["config"]["orchestrator"]["operators"]) == {
         "rollout",
         "diagnose",
         "optimize",
         "filter",
     }
-    patch["orchestrator"] = {"operators": {"select": {"use": "greedy_best"}}}
-    native.write_text(yaml.safe_dump(patch))
+    doc = yaml.safe_load(native.read_text())
+    doc["orchestrator"]["operators"]["select"] = {"use": "greedy_best"}
+    native.write_text(yaml.safe_dump(doc))
     with pytest.raises(ValueError, match="orchestrator.operators.select"):
         load_experiment(native)
 
@@ -76,7 +69,7 @@ def test_jiuwen_and_current_liteagent_method_assembly_coexist(tmp_path, monkeypa
         ("ahe", "searchqa", "ahe"),
     ):
         jiuwen = plan_experiment(
-            _write_config(
+            write_config(
                 tmp_path / ("jiuwen-" + method + ".yaml"),
                 method=method,
                 benchmark=benchmark,
@@ -102,7 +95,7 @@ def test_jiuwen_and_current_liteagent_method_assembly_coexist(tmp_path, monkeypa
     image = "liteagent-test:explicit"
     for method, flow in (("component", "default"), ("ace", "ace"), ("opro", "opro"), ("ahe", "ahe")):
         mini = plan_experiment(
-            _write_config(
+            write_config(
                 tmp_path / ("mini-" + method + ".yaml"),
                 method=method,
                 overrides=dict(agent=dict(target=dict(container_image=image), worker=dict(container_image=image))),

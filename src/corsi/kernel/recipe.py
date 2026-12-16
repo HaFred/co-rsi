@@ -6,6 +6,7 @@ import importlib
 import inspect
 import shutil
 import tempfile
+import warnings as py_warnings
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -16,6 +17,8 @@ from corsi.contracts.models import ScopeSpec
 from corsi.kernel.execution.supervisor import ExecutionUncertain, ProcessExecutor, decode
 from corsi.substrate.configuration import (
     ConfigurationError,
+    config_warning,
+    dedupe_warnings,
     fields,
     integer,
     json_copy,
@@ -23,7 +26,7 @@ from corsi.substrate.configuration import (
     stage_overrides,
     text,
 )
-from corsi.substrate.storage.scope_guard import ScopeGuard, _compile
+from corsi.substrate.storage.scope_guard import ScopeGuard, ScopeWarning, _compile
 from corsi.substrate.yaml_config import load_configuration
 
 from .registry import OperatorRegistry, RegistryError, builtin_registry
@@ -31,10 +34,8 @@ from .registry import OperatorRegistry, RegistryError, builtin_registry
 
 def bind_scoped_filter(operators, backend):
     """Freeze the selected Harness into built-in resource Filter options."""
-    from corsi.compatibility import operator_module
-
     filter_binding = operators.get("filter", {})
-    module = operator_module(filter_binding.get("module"), filter_binding.get("name"))
+    module = filter_binding.get("module")
     resource_bindings = {
         ("library.common.operators.filter.resource_guard", "ResourceGuard"),
         ("library.algorithms.ahe.operators.filter.ahe_manifest_filter", "AHEManifestFilter"),
@@ -49,9 +50,7 @@ def bind_scoped_filter(operators, backend):
 
 def bind_target_scoped_filter(target, operators):
     """Derive the resource Filter backend from an AgentTarget binding."""
-    from corsi.compatibility import reference
-
-    adapter = reference(target["adapter"])
+    adapter = target["adapter"]
     if (adapter["module"], adapter["name"]) in {
         ("corsi.adapters.targets.harness.agent", "AgentTarget"),
         ("corsi.adapters.targets.local", "LocalTarget"),
@@ -82,11 +81,12 @@ class RecipeError(ValueError):
 
 
 class ResolvedRecipe:
-    def __init__(self, config, implementations, *, base_dir=None, input_resources=None):
+    def __init__(self, config, implementations, *, base_dir=None, input_resources=None, warnings=()):
         self.base_dir = Path(base_dir).resolve() if base_dir is not None else None
         self._config = json_copy(config)
         self._implementations = json_copy(implementations)
         self._input_resources = json_copy(input_resources)
+        self._warnings = tuple(dedupe_warnings(warnings))
 
     @property
     def config(self):
@@ -107,6 +107,10 @@ class ResolvedRecipe:
     @property
     def input_resources(self):
         return copy.deepcopy(self._input_resources)
+
+    @property
+    def warnings(self):
+        return copy.deepcopy(self._warnings)
 
 
 def _no_secrets(value, path=""):
@@ -130,14 +134,20 @@ def _no_secrets(value, path=""):
 def load_recipe(
     path: str | Path,
     *,
+    content: bytes | str | None = None,
     validation_timeout: float = 20,
     registry: OperatorRegistry | None = None,
     components: bool = True,
     cancelled=lambda: False,
 ) -> ResolvedRecipe:
-    path = Path(path).resolve()
+    path = Path(path).resolve(strict=content is None)
     try:
-        data = load_configuration(path.read_bytes())
+        raw = (
+            path.read_bytes()
+            if content is None
+            else (content.encode("utf-8") if isinstance(content, str) else content)
+        )
+        data = load_configuration(raw)
     except (yaml.YAMLError, ConfigurationError, RecursionError) as exc:
         reason = getattr(exc, "problem", None) or "Invalid YAML mapping"
         raise RecipeError([dict(path="recipe", reason=reason)]) from None
@@ -414,7 +424,7 @@ def _normalize_components(
 ) -> ResolvedRecipe:
     if registry is None:
         registry = builtin_registry()
-    errors, implementations, resources = [], {}, {}
+    errors, implementations, resources, collected_warnings = [], {}, {}, []
 
     def checked(path, action):
         try:
@@ -428,19 +438,21 @@ def _normalize_components(
     def structure():
         _no_secrets(mapping)
         value = json_copy(dict(mapping) if isinstance(mapping, Mapping) else mapping)
+        if isinstance(value, dict) and "scope_limit" in value:
+            raise ConfigurationError(
+                "scope_limit",
+                "scope_limit is declared by the algorithm library and cannot be set in a Recipe",
+            )
         return fields(
             value,
             {"worker": None, "trainer": None, "loop": {}, "experience": None, "observability": {}},
-            ("schema_version", "name", "target", "scope", "operators", "evaluation"),
+            ("name", "target", "scope", "operators", "evaluation"),
         )
 
     config = checked("", structure)
     if config is None:
         raise RecipeError(errors)
     checked("observability", lambda: _normalize_observability(config))
-    checked("schema_version", lambda: integer(config["schema_version"], "", 1))
-    if config["schema_version"] != 1:
-        errors.append(dict(path="schema_version", reason="Unsupported schema version"))
     checked("name", lambda: text(config["name"], ""))
     checked("validation_timeout", lambda: number(validation_timeout, ""))
     base = Path(base_dir).resolve()
@@ -463,7 +475,12 @@ def _normalize_components(
     def scope_fields():
         s = fields(config["scope"], dict(editable=[], readonly=[], no_access=[]))
         s = {k: _patterns(v, k) for k, v in s.items()}
-        ScopeGuard(ScopeSpec(s["editable"], s["readonly"], s["no_access"]))
+        with py_warnings.catch_warnings(record=True) as caught:
+            py_warnings.simplefilter("always", ScopeWarning)
+            ScopeGuard(ScopeSpec(s["editable"], s["readonly"], s["no_access"]))
+        for item in caught:
+            if issubclass(item.category, ScopeWarning):
+                collected_warnings.append(config_warning("scope", str(item.message)))
         return s
 
     scope = checked("scope", scope_fields)
@@ -669,7 +686,7 @@ def _normalize_components(
             config.pop("experience", None)
         else:
             config["experience"] = experience
-        return ResolvedRecipe(config, {}, base_dir=base)
+        return ResolvedRecipe(config, {}, base_dir=base, warnings=collected_warnings)
     from corsi.kernel.execution.preflight import scope_self_check
 
     scope_self_check(cancelled=cancelled)
@@ -793,7 +810,9 @@ def _normalize_components(
         config.pop("experience", None)
     else:
         config["experience"] = experience
-    return ResolvedRecipe(config, implementations, base_dir=base, input_resources=resources)
+    return ResolvedRecipe(
+        config, implementations, base_dir=base, input_resources=resources, warnings=collected_warnings
+    )
 
 
 def normalize_recipe(
@@ -816,7 +835,7 @@ def normalize_recipe(
 def normalize_worker_binding(worker, *, recipe, base_dir):
     """Check one Worker independently of other roles' backend requirements."""
     envelope = {}
-    for key in ("schema_version", "name", "target", "scope", "evaluation", "loop"):
+    for key in ("name", "target", "scope", "evaluation", "loop"):
         envelope[key] = copy.deepcopy(recipe[key])
     envelope.update(worker=worker, operators={})
     resolved = _normalize_components(envelope, base_dir=base_dir, required_operators=())

@@ -49,15 +49,13 @@ def test_attempt_tree_scopes_and_snapshot_aliases():
 
 
 @pytest.mark.parametrize("key", ["recipe:identity", "run"])
-def test_journal_reuses_pre_move_epoch_identity(tmp_path, key):
-    previous = dict(module="corsi.adapters.operators.epoch_batch", name="EpochBatchSampler")
-    current = dict(previous, module="library.common.operators.rollout.epoch_batch")
+def test_journal_reuses_identical_identity_and_rejects_conflicts(tmp_path, key):
+    current = dict(module="library.common.operators.rollout.epoch_batch", name="EpochBatchSampler")
     if key == "recipe:identity":
 
         def identity(binding):
             return dict(
                 config=dict(
-                    schema_version=1,
                     target={},
                     scope={},
                     orchestrator=dict(operators={"rollout": binding}),
@@ -68,11 +66,11 @@ def test_journal_reuses_pre_move_epoch_identity(tmp_path, key):
         def identity(binding):
             return dict(config=dict(implementation_id="recipe-v1", operators={"rollout": binding}))
 
-    payload = json.dumps(identity(previous))
+    payload = json.dumps(identity(current))
     path = tmp_path / "runtime" / (hashlib.sha256(key.encode()).hexdigest() + ".json")
     path.parent.mkdir()
     path.write_text(payload)
-    restored = journal(tmp_path, "before-operator-move")
+    restored = journal(tmp_path, "identity-check")
     assert restored.get(key) == identity(current)
     assert restored.put(key, identity(current)) == identity(current)
     assert path.read_text() == payload
@@ -106,7 +104,7 @@ def test_saved_scheduling_identity_resumes_and_rejects_changes(tmp_path):
 @pytest.mark.parametrize(
     "attempts,splits",
     [
-        (1, ["sealed"]),
+        (1, ["test"]),
         (0, []),
     ],
 )
@@ -123,7 +121,7 @@ def test_prepared_splits_must_match_search_mode(recipe_config, tmp_path, attempt
 
 @pytest.mark.usefixtures("local_component_checks")
 def test_public_run_reports_missing_validation_split(recipe_config, tmp_path):
-    recipe = resolve(configure(recipe_config, attempts=1, splits=["train", "sealed"]), tmp_path)
+    recipe = resolve(configure(recipe_config, attempts=1, splits=["train", "test"]), tmp_path)
     directory = tmp_path / "run"
     with pytest.raises(RunConflict, match="required task splits"):
         with create_run(recipe, run_dir=directory):

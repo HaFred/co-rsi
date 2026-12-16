@@ -34,6 +34,7 @@ def scripted_runtime(*, candidate="child", guard=True, gate=True):
             "finish",
             "stop_reason",
             "max_attempts",
+            "run_seed",
             "rounds",
             "terminal",
             "started",
@@ -79,5 +80,6 @@ def scripted_runtime(*, candidate="child", guard=True, gate=True):
 
     rt.rounds.side_effect = rounds
     rt.max_attempts = 1
+    rt.run_seed = 0
     rt.started.return_value = False
     return rt

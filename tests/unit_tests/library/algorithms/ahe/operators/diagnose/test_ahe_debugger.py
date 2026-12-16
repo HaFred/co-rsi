@@ -13,7 +13,6 @@ pytestmark = pytest.mark.unit
 def test_defaults_and_debugger_off_needs_no_model():
     config = normalize_ahe({})
     assert config == dict(
-        max_steps=10,
         target_score=1.0,
         use_debugger=True,
         debugger_max_tasks=90,

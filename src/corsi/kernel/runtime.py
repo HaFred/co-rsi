@@ -17,7 +17,6 @@ from pathlib import Path
 
 from filelock import lock_descriptor
 
-from corsi.compatibility import keyword_aliases
 from corsi.contracts.models import (
     CachedRollout,
     RolloutPlan,
@@ -116,7 +115,6 @@ def implementation(spec, method):
     return dict(spec)
 
 
-@keyword_aliases(surface="scope")
 class Kernel:
     def __init__(
         self,
@@ -155,9 +153,7 @@ class Kernel:
         checkpoint=lambda _: None,
         validate_candidate=None,
     ):
-        from corsi.compatibility import reference
-
-        operators = {k: reference(v) for k, v in operators.items()}
+        operators = {k: dict(v) for k, v in operators.items()}
         from corsi.orchestration.assembly import operator_slots
         from library.common.orchestrators import legacy_flow
 
@@ -321,9 +317,8 @@ class Kernel:
             validate_execution(self.config["execution"], dict(max_attempts=max_attempts, scheduling=scheduling_cfg))
 
         saved_run = self.journal.get("run")
-        self.runtime_schema_version = 1 if saved_run is None else saved_run["config"].get("runtime_schema_version", 0)
-        if self.runtime_schema_version:
-            self.config["runtime_schema_version"] = self.runtime_schema_version
+        self.runtime_schema_version = 1
+        self.config["runtime_schema_version"] = 1
         if saved_run is not None and "scheduling" in saved_run["config"]:
             previous = saved_run["config"]["scheduling"]
             if scheduling_options(previous) == scheduling_cfg:
@@ -339,8 +334,7 @@ class Kernel:
             retry_policy=RetryPolicy(max_retries=max_retries),
         )
         self.executor.coordinator = self.coordinator
-        if self.runtime_schema_version:
-            self.executor.run_id = archive.run_id
+        self.executor.run_id = archive.run_id
         self.deadline = None
         self.active_stage = "select"
         from corsi.kernel.hotfix import RoundConfiguration
@@ -597,18 +591,14 @@ class Kernel:
                             dict(
                                 timeout=effective_timeout,
                                 deadline=stage_deadline,
-                                event_context=(
-                                    dict(
-                                        run_id=self.archive.run_id,
-                                        call_id=key,
-                                        attempt_id=attempt,
-                                        execution_id=execution_id,
-                                        trace_id=hashlib.sha256(self.archive.run_id.encode()).hexdigest()[:32],
-                                        span_id=hashlib.sha256(execution_id.encode()).hexdigest()[:16],
-                                        parent_span_id=hashlib.sha256(key.encode()).hexdigest()[:16],
-                                    )
-                                    if self.runtime_schema_version
-                                    else None
+                                event_context=dict(
+                                    run_id=self.archive.run_id,
+                                    call_id=key,
+                                    attempt_id=attempt,
+                                    execution_id=execution_id,
+                                    trace_id=hashlib.sha256(self.archive.run_id.encode()).hexdigest()[:32],
+                                    span_id=hashlib.sha256(execution_id.encode()).hexdigest()[:16],
+                                    parent_span_id=hashlib.sha256(key.encode()).hexdigest()[:16],
                                 ),
                                 probe_service=probe_service,
                                 **({"history_service": history_service} if history_service is not None else {}),
@@ -1573,9 +1563,6 @@ class Kernel:
     def evaluate_owned(self, snapshot_id, split, *, evaluation_id, initialization):
         """Evaluate an explicitly requested version while the caller owns run.lock."""
         self.round_configuration.restore_latest()
-        from corsi.compatibility import SPLITS
-
-        split = SPLITS.get(split, split)
         if split not in ("train", "val", "test"):
             raise ValueError("Unknown evaluation split")
         if not isinstance(evaluation_id, str) or not evaluation_id.strip():

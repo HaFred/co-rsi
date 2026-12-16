@@ -19,8 +19,7 @@ def normalize_config(config):
             min_edit_budget=2,
             lr_scheduler="cosine",
             merge_batch_size=8,
-            seed=42,
-            max_steps=None,
+            seed=None,
             success_threshold=0.0,
             use_slow_update=True,
             use_meta_skill=True,
@@ -47,9 +46,10 @@ def normalize_config(config):
     if result["max_evidence_chars"] is not None:
         integer(result["max_evidence_chars"], "max_evidence_chars", 1)
     integer(result["merge_batch_size"], "merge_batch_size", 2)
-    integer(result["seed"], "seed")
-    if result["max_steps"] is not None:
-        integer(result["max_steps"], "max_steps", 1)
+    if result["seed"] is not None:
+        integer(result["seed"], "seed")
+    else:
+        result.pop("seed", None)
     number(result["success_threshold"], "success_threshold", inclusive=True)
     for key in ("use_slow_update", "use_meta_skill", "slow_update_gate_with_selection"):
         if not isinstance(result[key], bool):

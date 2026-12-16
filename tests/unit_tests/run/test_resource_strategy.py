@@ -7,11 +7,11 @@ import yaml
 from corsi.agents.liteagent import materialize_benchmark
 from corsi.contracts.models import FileState
 from corsi.run.evolution import compile_policy
-from corsi.run.experiment import load_legacy_experiment as load_experiment
+from corsi.run.experiment import _merge, load_experiment
 from corsi.run.resource_transfer import install_resources
 from tests.support.paths import PROJECT
 
-SKILL = dict(strategy="bounded_patch", editable_components=["skill"], readonly_components=[])
+SKILL = dict(editable=["skill"], readonly=[])
 
 
 def test_profiles_and_strategy_replacement_preserve_seed(tmp_path):
@@ -22,9 +22,9 @@ def test_profiles_and_strategy_replacement_preserve_seed(tmp_path):
         scope, operators = compile_policy(config, ["runtime/**", "tools/**", "agent.yaml", "components.yaml"])
         assert operators["optimize"]["name"] == "BoundedPatchOptimize"
         assert "skills/**" in scope["editable"]
-        assert config["agent"]["worker"]["max_turns"] == 1
+        assert config["worker"]["max_turns"] == 1
         assert config["loop"]["max_attempts"] == 1
-    assert "reflection_minibatch_size" not in configs[1]["evolution"]
+    assert "reflection_minibatch_size" not in configs[1]["orchestrator"]["config"]
     left = materialize_benchmark(tmp_path / "left", profile="benchmark-initial")
     right = materialize_benchmark(tmp_path / "right", profile="benchmark-evolution")
 
@@ -40,13 +40,14 @@ def test_profiles_and_strategy_replacement_preserve_seed(tmp_path):
 @pytest.mark.parametrize(
     "override",
     [
-        {"evolution": dict(SKILL, editable_components=["unknown"])},
-        {"agent": {"target": {"model_only_network": False}}},
+        {"scope": dict(SKILL, editable=["unknown"])},
+        {"target": {"runtime": {"model_only_network": False}}},
     ],
 )
 def test_unsupported_or_conflicting_policy_rejected_before_execution(tmp_path, override):
+    base = yaml.safe_load((PROJECT / "tests/fixtures/evolution/skill.yaml").read_text())
     path = tmp_path / "bad.yaml"
-    path.write_text(yaml.safe_dump(dict(extends=str(PROJECT / "tests/fixtures/evolution/skill.yaml"), **override)))
+    path.write_text(yaml.safe_dump(_merge(base, override)))
     with pytest.raises(ValueError):
         load_experiment(path)
 

@@ -71,7 +71,7 @@ def test_worker_receipt_feeds_structured_diagnosis_and_rrsi_proposal(tmp_path, m
             ("CORSI_TEST_MODEL", "model_name"),
         ):
             monkeypatch.setenv(name, llm[key])
-        value = recipe(tmp_path, attempts=2)
+        value = recipe(tmp_path, attempts=1)
         (tmp_path / "seed/components.yaml").write_text("prompt:\n- prompts/**\n", encoding="utf-8")
         value["worker"]["client"] = dict(
             module="corsi.adapters.workers.client",

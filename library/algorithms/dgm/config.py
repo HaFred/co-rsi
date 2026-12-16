@@ -12,7 +12,6 @@ def normalize_config(config):
     result = fields(
         config,
         dict(
-            max_generation=10,
             selfimprove_size=2,
             selfimprove_workers=2,
             choose_method="score_child_prop",
@@ -28,13 +27,12 @@ def normalize_config(config):
             meta_entry_prob=0.25,
             post_improve_diagnose=False,
             diagnose_max_attempts=3,
-            seed=42,
+            seed=None,
             max_evidence_chars=30000,
             max_val_candidates=5,
         ),
     )
     for key in (
-        "max_generation",
         "selfimprove_size",
         "selfimprove_workers",
         "small_eval_size",
@@ -44,7 +42,10 @@ def normalize_config(config):
         "max_val_candidates",
     ):
         integer(result[key], key, 1)
-    integer(result["seed"], "seed")
+    if result["seed"] is not None:
+        integer(result["seed"], "seed")
+    else:
+        result.pop("seed", None)
     if result["choose_method"] not in CHOOSE_METHODS:
         raise ConfigurationError("choose_method", f"Expected one of {', '.join(CHOOSE_METHODS)}")
     if result["update_archive"] not in ARCHIVE_METHODS:

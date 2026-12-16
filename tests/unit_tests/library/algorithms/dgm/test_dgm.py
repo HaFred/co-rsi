@@ -26,7 +26,7 @@ def test_normalize_config_defaults_and_validation():
     cfg = normalize_config({})
     assert cfg["choose_method"] == "score_child_prop"
     assert cfg["update_archive"] == "keep_all"
-    assert cfg["max_generation"] == 10
+    assert "max_generation" not in cfg
     assert cfg["selfimprove_size"] == 2
 
     with pytest.raises(ConfigurationError, match="choose_method"):
@@ -54,8 +54,10 @@ def test_prepare_requires_train_and_val_splits():
         SimpleNamespace(task_id="t1", split="train"),
         SimpleNamespace(task_id="v1", split="val"),
     ]
-    cfg, _, _ = prepare({"max_generation": 3}, tasks=both)
-    assert cfg["max_generation"] == 3
+    cfg, _, _ = prepare({"selfimprove_size": 3}, tasks=both)
+    assert cfg["selfimprove_size"] == 3
+    with pytest.raises(ConfigurationError):
+        normalize_config({"max_generation": 3})
 
 
 def test_staged_task_subsets():

@@ -20,8 +20,8 @@ def _expect(path, actual, expected):
         raise ValueError(f"{path}: expected {expected!r}, got {actual!r}")
 
 
-def validate(directory, identity, *, legacy_record_format=None):
-    """Validate the current format, or an explicitly supported historical read."""
+def validate(directory, identity):
+    """Validate the current run format."""
     marker = directory / FORMAT_FILE
     if marker.exists() or marker.is_symlink():
         try:
@@ -31,9 +31,7 @@ def validate(directory, identity, *, legacy_record_format=None):
         if not isinstance(data, dict):
             raise ValueError(f"{FORMAT_FILE}: expected an object, got {type(data).__name__}")
         _expect(f"{FORMAT_FILE}.schema_version", data.get("schema_version"), 1)
-        record_format = data.get("record_format")
-        if legacy_record_format is None or record_format != legacy_record_format:
-            _expect(f"{FORMAT_FILE}.record_format", record_format, RECORD_FORMAT)
+        _expect(f"{FORMAT_FILE}.record_format", data.get("record_format"), RECORD_FORMAT)
         release = data.get("framework_version")
         if not isinstance(release, str) or not release:
             raise ValueError(f"{FORMAT_FILE}.framework_version: expected a version string, got {release!r}")
@@ -42,7 +40,6 @@ def validate(directory, identity, *, legacy_record_format=None):
     config = identity.get("config") if isinstance(identity, dict) else None
     if not isinstance(config, dict):
         raise ValueError(f"recipe:identity.config: expected a Recipe mapping, got {config!r}")
-    _expect("recipe:identity.config.schema_version", config.get("schema_version"), 1)
     if not isinstance(config.get("orchestrator"), dict):
         actual = type(config.get("orchestrator")).__name__
         raise ValueError(f"recipe:identity.config.orchestrator: expected a mapping, got {actual}")

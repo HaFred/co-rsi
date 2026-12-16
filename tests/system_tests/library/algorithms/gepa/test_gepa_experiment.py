@@ -199,27 +199,19 @@ def test_gepa_frozen_transfer_from_recorded_versions(tmp_path, monkeypatch, offl
             monkeypatch.setenv(key, value)
         transfer = tmp_path / "transfer.yaml"
         transfer_config = yaml.safe_load(config.read_text())
-        transfer_config.update(
-            mode="transfer",
-            training=None,
-            transfer_from=str(root / "run"),
-            transfer_resources=["prompt"],
-            transfer_method="ace",
-        )
-        transfer_config["loop"]["max_attempts"] = 0
+        transfer_config.pop("scope", None)
+        transfer_config.pop("worker", None)
         transfer_config["orchestrator"] = dict(use="evaluation", config={}, operators={})
-        transfer.write_text(yaml.safe_dump(transfer_config))
-        with pytest.raises(ValueError, match="Transfer source method differs"):
-            execute(
-                tmp_path / "mismatched-transfer",
-                config=transfer,
-                offline=True,
-                evaluate_only=True,
-            )
-        transfer_config["transfer_method"] = "gepa"
+        transfer_config["loop"]["max_attempts"] = 0
         transfer.write_text(yaml.safe_dump(transfer_config))
 
-        migrated, code = execute(tmp_path / "transfer", config=transfer, offline=True, evaluate_only=True)
+        migrated, code = execute(
+            tmp_path / "transfer",
+            config=transfer,
+            offline=True,
+            evaluate_only=True,
+            transfer={"from": str(root / "run"), "resources": ["prompt"]},
+        )
         assert (
             code == 0
             and migrated["metrics"]["correct"] == 1
@@ -229,20 +221,23 @@ def test_gepa_frozen_transfer_from_recorded_versions(tmp_path, monkeypatch, offl
         assert migrated_report["attempts"] == []
         assert [e["split"] for e in migrated_report["evaluations"]] == ["test"]
         recorded_transfer = json.loads((tmp_path / "transfer/input/transfer-provenance.json").read_bytes())
-        assert recorded_transfer["source_method"] == "gepa"
+        assert "source_method" not in recorded_transfer
         assert recorded_transfer["root_id"] == initial.snapshot_id
         assert recorded_transfer["selected_version"] == selected.snapshot_id
-        from tests.unit_tests.run.experiment_configurations import entry
-
-        composed = entry(benchmark="searchqa", method="gepa", mode="transfer", dataset="sampled")
-        composed["transfer_from"] = str(root / "run")
-        composed["transfer_resources"] = ["prompt"]
-        composed["overrides"] = dict(
-            benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))),
-            agent=dict(target=dict(max_turns=1, max_tokens=256)),
-        )
         selected = tmp_path / "composed-transfer.yaml"
-        write_single_config(selected, composed)
+        write_single_config(
+            selected,
+            configuration(
+                benchmark="searchqa",
+                method="gepa",
+                mode="baseline",
+                dataset="sampled",
+                overrides=dict(
+                    benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))),
+                    agent=dict(target=dict(max_turns=1, max_tokens=256)),
+                ),
+            ),
+        )
         output = tmp_path / "composed-transfer"
         from corsi.run import experiment_run
 
@@ -252,28 +247,32 @@ def test_gepa_frozen_transfer_from_recorded_versions(tmp_path, monkeypatch, offl
         with monkeypatch.context() as stopped:
             stopped.setattr(experiment_run, "_prepare", interrupt_prepare)
             with pytest.raises(InterruptedError, match="before transfer preparation"):
-                execute(output, config=selected, offline=True, evaluate_only=True)
+                execute(
+                    output,
+                    config=selected,
+                    offline=True,
+                    evaluate_only=True,
+                    transfer={"from": str(root / "run"), "resources": ["prompt"]},
+                )
         receipt = output / "reports/experiment.json"
         before_receipt = receipt.read_bytes()
-        assert json.loads(before_receipt)["experiment"]["schema_version"] == 3
+        parsed_receipt = json.loads(before_receipt)
+        loaded_experiment = parsed_receipt["experiment"]
+        assert "schema_version" not in loaded_experiment["config"]
+        assert "transfer" not in loaded_experiment["config"]
+        assert parsed_receipt["transfer"] == {
+            "from": str((root / "run").resolve()),
+            "resources": ["prompt"],
+        }
+        assert loaded_experiment["config"]["target"]["kind"] == "agent"
         assert not (output / "input/recipe.yaml").exists()
-        calls_before = len(requests)
-        source_yaml = root / "reports/experiment.yaml"
-        source_receipt = root / "reports/experiment.json"
-        original_yaml, original_receipt = source_yaml.read_bytes(), source_receipt.read_bytes()
-        changed = json.loads(original_receipt)
-        frozen = changed["experiment"]
-        frozen["config"]["evolution"]["strategy"] = "ace"
-        canonical = json.dumps(frozen["config"], sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
-        frozen["sha256"] = hashlib.sha256(canonical).hexdigest()
+        tampered = dict(parsed_receipt, transfer={"from": str((root / "run").resolve()), "resources": ["skill"]})
         try:
-            source_yaml.write_text(yaml.safe_dump(frozen["config"]))
-            source_receipt.write_text(json.dumps(changed))
-            with pytest.raises(ValueError, match="archived Recipe method disagree"):
+            receipt.write_text(json.dumps(tampered))
+            with pytest.raises(ValueError, match="Frozen experiment operation changed"):
                 execute(output, resume=True, offline=True, evaluate_only=True)
         finally:
-            source_yaml.write_bytes(original_yaml)
-            source_receipt.write_bytes(original_receipt)
+            receipt.write_bytes(before_receipt)
         assert receipt.read_bytes() == before_receipt
         assert not (output / "input/recipe.yaml").exists()
         assert len(requests) == calls_before

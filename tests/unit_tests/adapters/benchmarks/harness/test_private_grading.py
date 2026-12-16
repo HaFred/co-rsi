@@ -63,7 +63,7 @@ class FormalAgentComponents(unittest.TestCase):
 
     def benchmark(self):
         scene = PROJECT / "tests/fixtures/harness/tasks"
-        config = ReferenceAnswerBenchmark.resolve_config(dict(train="train.jsonl", gate="val.jsonl"), base_dir=scene)
+        config = ReferenceAnswerBenchmark.resolve_config(dict(train="train.jsonl", val="val.jsonl"), base_dir=scene)
         prepared = ReferenceAnswerBenchmark.prepare(config, ArtifactSink(self.root))
         context = ScoringContext(prepared, config, directory=self.root, run_id="run", root_id="root")
         return prepared, ReferenceAnswerBenchmark.create(prepared, context)
@@ -108,7 +108,7 @@ class FormalAgentComponents(unittest.TestCase):
         first, second = self.root / "train.jsonl", self.root / "val.jsonl"
         first.write_text(json.dumps(row))
         second.write_text(json.dumps(dict(row, task_id="two", group="two")))
-        config = ReferenceAnswerBenchmark.resolve_config(dict(train=str(first), gate=str(second)), base_dir=self.root)
+        config = ReferenceAnswerBenchmark.resolve_config(dict(train=str(first), val=str(second)), base_dir=self.root)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             ReferenceAnswerBenchmark.prepare(config, ArtifactSink(self.root))
 

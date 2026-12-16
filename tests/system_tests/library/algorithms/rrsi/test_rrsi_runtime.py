@@ -22,7 +22,7 @@ pytestmark = pytest.mark.replay_e2e
 def test_cli_yaml_init_run_audit_and_report(tmp_path):
     from corsi.cli import main
 
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     path = tmp_path / "recipe.yaml"
     path.write_text(yaml.safe_dump(value))
     directory = tmp_path / "run"
@@ -48,7 +48,7 @@ def test_cli_yaml_init_run_audit_and_report(tmp_path):
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_critic_failure_happens_before_candidate_val(tmp_path):
-    resolved = normalize_recipe(recipe(tmp_path, attempts=2, fail_critic=True), base_dir=tmp_path)
+    resolved = normalize_recipe(recipe(tmp_path, attempts=1, fail_critic=True), base_dir=tmp_path)
 
     def stop_after_failure(label):
         if label == "rrsi:candidate:saved":
@@ -77,7 +77,7 @@ def test_critic_failure_happens_before_candidate_val(tmp_path):
 def test_unknown_worker_usage_rejects_candidates_without_budget_stop(tmp_path):
     from corsi.substrate.metering.llm_meter import UsageRecorder
 
-    resolved = normalize_recipe(recipe(tmp_path, attempts=2, incomplete=True), base_dir=tmp_path)
+    resolved = normalize_recipe(recipe(tmp_path, attempts=1, incomplete=True), base_dir=tmp_path)
     with create_run(resolved, run_dir=tmp_path / "run") as run:
         result = run.run()
         assert result["search"]["completed_rounds"] == 1
@@ -106,7 +106,7 @@ def test_unknown_worker_usage_rejects_candidates_without_budget_stop(tmp_path):
     ids=["budget-before-final-grade", "budget-after-final-grade"],
 )
 def test_calibration_reuses_only_unchanged_baseline_and_does_not_call_worker(tmp_path, token_limit, complete):
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     value["orchestrator"]["config"].update(noise_band=None, calibration_repeats=3)
     value["evaluation"]["benchmark"].update(module=__name__, name="MeteredCalibrationBenchmark")
     value["loop"]["budget"]["token_limit"] = token_limit
@@ -137,7 +137,7 @@ def test_calibration_reuses_only_unchanged_baseline_and_does_not_call_worker(tmp
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_saved_calibration_supplies_first_plan_without_regrading(tmp_path, monkeypatch):
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     value["orchestrator"]["config"].update(noise_band=None, calibration_repeats=2)
     value["target"]["adapter"].update(module=__name__, name="VaryingCalibrationTarget")
     directory = tmp_path / "run"
@@ -330,7 +330,7 @@ def test_zero_cost_candidate_does_not_poison_following_rounds(tmp_path):
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_rrsi_with_observable_binary_keeps_resource_and_delivers_text_proposals(tmp_path):
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     resource = b"\xff\xfe\x00binary reference"
     (tmp_path / "seed/reference.bin").write_bytes(resource)
     value["scope"]["readonly"] = ["reference.bin"]

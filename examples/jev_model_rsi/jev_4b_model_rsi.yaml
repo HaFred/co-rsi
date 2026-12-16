@@ -5,13 +5,13 @@
 #           微调或合并模型权重，冲击 HarnessJevBench / DataJevBench 公开榜单。
 # ==============================================================================
 
-schema_version: 1
 name: corsi-jev-4b-model-evolution
 
 # ------------------------------------------------------------------------------
 # 1. 被测模型与批处理推理适配器 (Target)
 # ------------------------------------------------------------------------------
 target:
+  kind: workspace
   source: ./workspace_seed_jev_4b
   include:
     - model/checkpoint_ref.json
@@ -49,7 +49,7 @@ worker:
     config:
       model: deepseek-v4
       client_provider: OpenAI
-      api_base_env: CORSI_WORKER_BASE_URL
+      api_base: https://api.example.invalid/v1
       api_key_env: CORSI_WORKER_API_KEY
       timeout: 600
       max_tokens: 32768
@@ -94,12 +94,13 @@ orchestrator:
     select:
       use: pareto_selector
       config:
-        objectives:
-          - { metric: hard_accuracy, direction: maximize }
-          - { metric: soft_tv_distance, direction: minimize }
+        cost_metric: latency_ms
     rollout:
       use: cached_failure_sampler
-      config: {}
+      config:
+        sample_size: 128
+        exploration_fraction: 0.25
+        success_threshold: 1.0
     diagnose:
       use: jev_slice_diagnoser
       config:

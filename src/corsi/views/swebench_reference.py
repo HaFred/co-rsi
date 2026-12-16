@@ -10,8 +10,6 @@ from corsi.substrate.storage._archive_storage import artifact_digest, read_regul
 from corsi.views.reporting import committed_runtime, open_committed_archive, read_report
 from corsi.views.swebench_trace import git_patch_reference, scored_execution, scored_trace
 
-_LEGACY_RECORD_FORMAT = "recipe-v1-orchestrator"
-
 
 def _read_verified(root, ref):
     data = read_regular(root, ref["path"])
@@ -28,16 +26,15 @@ def _patch_digest(root, item, trace):
     return sha256(trace["model_patch"].encode("utf-8")).hexdigest()
 
 
-def _read_evaluation(run, evaluation_id, *, historical=False):
+def _read_evaluation(run, evaluation_id):
     from corsi.run.run_format import validate
 
     root = Path(run).resolve(strict=True) / "run"
-    legacy = _LEGACY_RECORD_FORMAT if historical else None
-    archive = open_committed_archive(root, legacy_record_format=legacy)
+    archive = open_committed_archive(root)
     identity = committed_runtime(archive, "recipe:identity")
     if not isinstance(identity, dict) or identity.get("run_id") != archive.run_id:
         raise ValueError("SWE-bench evaluation has no matching committed Recipe identity")
-    validate(root, identity, legacy_record_format=legacy)
+    validate(root, identity)
     record = archive.evaluation(evaluation_id)
     if record is None:
         raise ValueError("No committed SWE-bench evaluation: " + evaluation_id)
@@ -85,7 +82,7 @@ def _freeze_reference_events(events):
 
 def read_reference(run, expected_tasks, *, allow_subset=False):
     """Verify every DSH score and executable trace against the official run archive."""
-    root, archive, report = _read_evaluation(run, "frozen-test", historical=allow_subset)
+    root, archive, report = _read_evaluation(run, "frozen-test")
     conditions = report["conditions"]
     content_ids = dict(conditions["tasks"])
     expected_tasks = set(expected_tasks)
@@ -129,7 +126,7 @@ def read_reference(run, expected_tasks, *, allow_subset=False):
 
 def read_historical_parent(run, expected_tasks):
     """Verify the initial JiuwenSwarm parent's scored Train traces for diagnosis."""
-    root, archive, report = _read_evaluation(run, "attempt-0:train", historical=True)
+    root, archive, report = _read_evaluation(run, "attempt-0:train")
     committed_root = committed_runtime(archive, "recipe:root") or {}
     content_ids = dict(report["conditions"]["tasks"])
     expected_tasks = set(expected_tasks)

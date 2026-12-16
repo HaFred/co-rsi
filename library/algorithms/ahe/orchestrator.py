@@ -246,7 +246,12 @@ class AHEOrchestrator:
             versions = list(state.get("comparison_versions", dict.fromkeys((root, current))))
         target = sign * config["target_score"]
         reason = "target_score" if sign * report["metrics"][metric] >= target else "max_steps"
-        for step in runtime.rounds("ahe", start, limit=config["max_steps"]) if reason == "max_steps" else ():
+        rounds_iter = (
+            runtime.rounds("ahe", start, limit="run")
+            if reason == "max_steps"
+            else ()
+        )
+        for step in rounds_iter:
             stop = runtime.stop_reason()
             if stop:
                 reason = stop
@@ -312,3 +317,22 @@ Orchestrator = AHEOrchestrator
 
 configurable_operators = ("rollout", "diagnose", "optimize", "filter")
 fixed_operators = {"gate": {"use": "ahe_attribution_gate"}}
+
+
+def derive_operator_defaults(scope, operators):
+    if not isinstance(operators, dict):
+        return
+    binding = operators.get("optimize")
+    if not isinstance(binding, dict):
+        return
+    if binding.get("use") in ("ahe_agentic_mutator", "ahe_liteagent_mutator") or (
+        binding.get("module"),
+        binding.get("name"),
+    ) in {
+        ("library.algorithms.ahe.operators.optimize.ahe_agentic_mutator", "AHEAgenticMutator"),
+        ("library.algorithms.ahe.operators.optimize.ahe_liteagent_mutator", "AHELiteAgentMutator"),
+    }:
+        cfg = dict(binding.get("config") or {})
+        if "optimization_object" not in cfg:
+            cfg["optimization_object"] = {"kind": "harness"}
+            operators["optimize"] = dict(binding, config=cfg)

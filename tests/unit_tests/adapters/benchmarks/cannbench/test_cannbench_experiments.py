@@ -144,7 +144,7 @@ def test_microprobe_preserves_parent_and_reuses_without_call_quota(tmp_path, mon
             dataset_root=str(dataset),
             operators=["level1/exp"],
             train=1,
-            gate=1,
+            val=1,
             mode="official",
             eval=dict(command="bash scripts/run_evaluation.sh", device="6", timeout=30),
             profiling=dict(max_calls=3),

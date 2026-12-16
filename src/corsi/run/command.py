@@ -1,5 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Select the experiment preparation flow or the direct Recipe flow."""
+"""Select the Agent Experiment preparation flow or the direct Workspace flow."""
+
+import yaml
 
 from corsi.kernel.recipe import RecipeError
 
@@ -8,10 +10,66 @@ class RunInputError(ValueError):
     """The CLI arguments and the requested run layout do not match."""
 
 
+def parse_transfer_resources(raw_resources):
+    items = [raw_resources] if isinstance(raw_resources, str) else list(raw_resources)
+    categories = []
+    for item in items:
+        for part in str(item).split(","):
+            cleaned = part.strip()
+            if cleaned:
+                categories.append(cleaned)
+    return categories
+
+
+def _transfer_request(args):
+    from_run = getattr(args, "from_run", None)
+    raw_resources = getattr(args, "resources", None)
+    if raw_resources is not None and from_run is None:
+        raise RunInputError("--resources requires --from-run")
+    if from_run is None:
+        return None
+    if getattr(args, "config", None) is None:
+        raise RunInputError("--from-run requires --config")
+    if getattr(args, "resume", False):
+        raise RunInputError("--from-run and --resume cannot be combined")
+    if getattr(args, "snapshot", None) is not None:
+        raise RunInputError("--from-run cannot be combined with --snapshot")
+    resources = None
+    if raw_resources is not None:
+        resources = parse_transfer_resources(raw_resources)
+        if not resources:
+            raise RunInputError("--resources requires at least one category")
+    return {"from": str(from_run), "resources": resources}
+
+
+def _execute_experiment(directory, args, *, config, cancelled, transfer=None):
+    from corsi.run.experiment_run import execute as experiment
+
+    try:
+        return experiment(
+            directory,
+            config=config,
+            resume=args.resume,
+            dataset_cache=args.dataset_cache,
+            offline=args.offline,
+            prepare_only=args.command == "prepare",
+            audit_final=getattr(args, "audit_final", False),
+            evaluate_only=True if args.command == "evaluate" else None,
+            local_broker=True,
+            cancelled=cancelled,
+            transfer=transfer,
+        )
+    except ValueError as exc:
+        raise RunInputError(str(exc)) from exc
+
+
 def execute(args, cancelled):
     directory = args.output
     config = args.config
+    recipe_arg = getattr(args, "recipe", None)
+    input_path = config if config is not None else recipe_arg
     managed = (directory / "reports/experiment.json").is_file()
+    transfer = _transfer_request(args)
     if args.command == "evaluate" and args.snapshot is not None:
         if managed:
             from corsi.reports.publication import owner
@@ -19,39 +77,44 @@ def execute(args, cancelled):
             with owner(directory, ".experiment.lock"):
                 return _recipe(args, directory / "run", cancelled, experiment_root=directory)
         return _recipe(args, directory, cancelled)
-    if args.resume and managed and getattr(args, "recipe", None) is not None:
+    if args.resume and managed and recipe_arg is not None:
         raise RunInputError("Managed experiments resume from their frozen configuration without --recipe")
-    if config is not None or (args.resume and managed):
-        from corsi.run.experiment_run import execute as experiment
+    if args.resume and managed:
+        return _execute_experiment(directory, args, config=config, cancelled=cancelled)
+    if input_path is not None:
+        from corsi.run.config import ConfigLoadError, detect_config_kind_from_path
 
         try:
-            return experiment(
-                directory,
-                config=config,
-                resume=args.resume,
-                dataset_cache=args.dataset_cache,
-                offline=args.offline,
-                prepare_only=args.command == "prepare",
-                audit_final=getattr(args, "audit_final", False),
-                evaluate_only=True if args.command == "evaluate" else None,
-                local_broker=True,
-                cancelled=cancelled,
-            )
-        except ValueError as exc:
-            raise RunInputError(str(exc)) from exc
+            kind = detect_config_kind_from_path(input_path)
+        except (ConfigLoadError, OSError, yaml.YAMLError, ValueError) as exc:
+            if config is None and recipe_arg is not None:
+                return _recipe(args, directory, cancelled, recipe_path=recipe_arg)
+            if isinstance(exc, ConfigLoadError):
+                raise RunInputError(str(exc)) from exc
+            if isinstance(exc, yaml.YAMLError):
+                reason = getattr(exc, "problem", None) or "Invalid configuration YAML"
+                raise RunInputError(reason) from exc
+            return _execute_experiment(directory, args, config=input_path, cancelled=cancelled, transfer=transfer)
+        if kind == "agent":
+            return _execute_experiment(directory, args, config=input_path, cancelled=cancelled, transfer=transfer)
+        if transfer is not None:
+            raise RunInputError("--from-run requires an Agent configuration")
+        if args.command == "evaluate":
+            raise RunInputError("Baseline evaluation requires an Agent configuration or --snapshot")
+        return _recipe(args, directory, cancelled, recipe_path=input_path)
     if args.command == "evaluate":
         raise RunInputError("Baseline evaluation requires a managed experiment or --config")
     return _recipe(args, directory, cancelled)
 
 
-def _recipe(args, directory, cancelled, *, experiment_root=None):
+def _recipe(args, directory, cancelled, *, experiment_root=None, recipe_path=None):
     from functools import partial
 
     from corsi.kernel.recipe import load_recipe
     from corsi.run.broker_environment import connection
     from corsi.run.run_format import create_run, resume_run
 
-    recipe_path = getattr(args, "recipe", None)
+    recipe_path = getattr(args, "recipe", None) if recipe_path is None else recipe_path
     recipe = None
     if recipe_path is not None:
         try:
@@ -79,6 +142,14 @@ def _recipe(args, directory, cancelled, *, experiment_root=None):
 
     from corsi.run.command_logging import capture_runtime_output
     from corsi.run.terminal_progress import Progress
+
+    if recipe is not None and not args.resume and recipe.warnings:
+        from corsi.substrate.configuration import format_warning
+        from corsi.substrate.telemetry.runtime_logging import progress_logger
+
+        warning_log = progress_logger(__name__, sys.stderr)
+        for item in recipe.warnings:
+            warning_log.warning("%s", format_warning(item))
 
     with ExitStack() as stack:
         # Assembly requires a pristine directory. Its own runtime log owns

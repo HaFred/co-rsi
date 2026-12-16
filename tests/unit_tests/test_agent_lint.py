@@ -369,12 +369,14 @@ def test_stop_reports_new_ruff_codecheck_rules(project):
         "        _nested()\n"
         "    except ValueError:\n"
         "        raise\n"
+        "    print(obj)\n"
     )
     test_file = project / "tests/test_demo.py"
     test_file.parent.mkdir(parents=True)
     test_file.write_text(
         "def test_ok(obj, format: str) -> None:\n"
         "    assert obj._secret == 1\n"
+        "    print(obj)\n"
         "    def _badName() -> None:\n"
         "        for _ in range(1):\n"
         "            try:\n"
@@ -396,6 +398,7 @@ def test_stop_reports_new_ruff_codecheck_rules(project):
         "try-except-pass",
         "private-member-access",
         "useless-try-except",
+        "print",
     ):
         assert slug in reason
     assert "tests/test_demo.py" not in reason
@@ -486,3 +489,102 @@ def test_stop_reports_ast_codecheck_rules_and_diff_scoped_plr6301(project):
     assert "src/legacy.py:32: G.FMT.04" in reason
     assert "src/legacy.py:34:" not in reason and "src/legacy.py:35:" not in reason
     assert "src/legacy.py:19:" not in reason and "src/legacy.py:21:" not in reason
+
+
+def test_stop_reports_nam_01_const_var_03_and_base_diff(project):
+    stop = CODEX.make_stop(False)
+    target = project / "src/scope_demo.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "import json\n"
+        "legacy_const = json.__name__\n\n\n"
+        "def legacy_fn() -> str:\n"
+        "    import json\n"
+        "    return json.__name__\n"
+    )
+    subprocess.run([git_executable(), "-C", project, "add", "src/scope_demo.py"], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add scope baseline",
+        ],
+        check=True,
+    )
+    target.write_text(
+        target.read_text()
+        + "\nGOOD_FLAG = True\n"
+        "factory = object()\n"
+        "bad_flag = True\n"
+        "suppressed_flag = False  # noqa: G.NAM.01\n\n\n"
+        "def new_fn(json: str) -> None:\n"
+        "    legacy_const = json\n"
+        "    _ = legacy_const\n\n\n"
+        "def allow_global() -> None:\n"
+        "    global legacy_const\n"
+        "    legacy_const = 'updated'\n\n\n"
+        "def suppressed_shadow() -> object:\n"
+        "    import json  # noqa: G.VAR.03\n"
+        "    return json\n"
+    )
+    reason = CODEX.notify(project, stop)["reason"]
+    assert "src/scope_demo.py:11: G.NAM.01" in reason
+    assert "src/scope_demo.py:15: G.VAR.03" in reason
+    assert "src/scope_demo.py:16: G.VAR.03" in reason
+    for ignored in (
+        "src/scope_demo.py:2: G.",
+        "src/scope_demo.py:6: G.",
+        "src/scope_demo.py:9: G.",
+        "src/scope_demo.py:10: G.",
+        "src/scope_demo.py:12: G.",
+        "src/scope_demo.py:22: G.",
+        "src/scope_demo.py:26: G.",
+    ):
+        assert ignored not in reason
+
+    subprocess.run([git_executable(), "-C", project, "add", "src/scope_demo.py"], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add violations",
+        ],
+        check=True,
+    )
+    base_result = subprocess.run(
+        [
+            sys.executable,
+            project / "scripts/agent_lint/python_rules.py",
+            "--changed-lines",
+            "--base",
+            "HEAD~1",
+            "src/scope_demo.py",
+        ],
+        cwd=project,
+        capture_output=True,
+        text=True,
+    )
+    assert base_result.returncode == 1
+    assert "src/scope_demo.py:11: G.NAM.01" in base_result.stdout
+    assert "src/scope_demo.py:15: G.VAR.03" in base_result.stdout
+    assert "src/scope_demo.py:16: G.VAR.03" in base_result.stdout
+    assert "src/scope_demo.py:2:" not in base_result.stdout
+    assert "src/scope_demo.py:6:" not in base_result.stdout

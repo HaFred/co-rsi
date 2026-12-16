@@ -11,7 +11,7 @@ from adapters.benchmarks.swebench.official import EVALUATOR_VERSION
 from corsi.contracts.models import FileState
 from corsi.kernel.state.journal import Journal
 from corsi.reports.swebench_evolution_summary import audit_evolution, compare, verify_resume
-from corsi.run.run_format import FORMAT_FILE, validate
+from corsi.run.run_format import FORMAT_FILE, RECORD_FORMAT, validate
 from corsi.run.swebench_reference import broker_readiness, child_config
 from corsi.substrate.evaluation.evaluator import operator_feedback
 from corsi.substrate.sandbox.client import BrokerClient
@@ -159,16 +159,19 @@ def _archived_reference(directory, *, evaluation_id, split, backend, named_patch
         dict(
             run_id=archive.run_id,
             implementations={},
-            config=dict(schema_version=1, orchestrator={}),
+            config=dict(orchestrator={}, loop=dict(budget=dict(currency="USD", cost_basis="estimate"))),
         ),
     )
     journal.put("recipe:root", dict(root_id=snapshot_id))
-    journal.put("recipe:benchmark", dict(schema_version=1))
+    journal.put(
+        "recipe:benchmark",
+        dict(schema_version=2, conditions=dict(metrics={}), tasks=[dict(split=split)]),
+    )
     archive.write_json_artifact(
         FORMAT_FILE,
         dict(
             schema_version=1,
-            record_format="recipe-v1-orchestrator",
+            record_format=RECORD_FORMAT,
             framework_version="0.0.1",
         ),
     )
@@ -276,10 +279,9 @@ def test_reference_is_read_only_and_requires_committed_evidence(
     assert item["evidence"]["patch_sha256"] == sha256(b"fixed patch").hexdigest()
     assert item["evidence"]["grade"] == grade
     assert item["evidence"]["resolved"] == 1
-    with pytest.raises(ValueError, match="record_format"):
-        read_evaluation(tmp_path, evaluation_id)
-    with pytest.raises(ValueError, match="record_format"):
-        validate(run, None)
+    _, _, eval_report = read_evaluation(tmp_path, evaluation_id)
+    assert eval_report["evaluation_id"] == evaluation_id
+    validate(run, None)
     assert {path.relative_to(run): path.read_bytes() for path in run.rglob("*") if path.is_file()} == before
 
     if named_patch:
@@ -328,7 +330,7 @@ def test_scored_pair_uses_only_final_successful_calls():
 
 
 def test_reference_preflight_checks_the_dsh_broker(monkeypatch, tmp_path):
-    config = yaml.safe_load((PROJECT / "experiments/swebench/jiuwenswarm-trace-comparison-smoke.yaml").read_text())
+    config = yaml.safe_load((PROJECT / "examples/swebench/jiuwenswarm-trace-comparison-smoke.yaml").read_text())
     config["trace_reference"].update(
         broker_url_env="CORSI_DSH_BROKER_URL",
         broker_secret_file_env="CORSI_DSH_BROKER_SECRET_FILE",
@@ -366,15 +368,17 @@ def test_reference_preflight_checks_the_dsh_broker(monkeypatch, tmp_path):
 
 
 def test_reference_uses_its_own_gateway_and_inherits_workspace_cache(monkeypatch):
-    config = yaml.safe_load((PROJECT / "experiments/swebench/jiuwenswarm-dsh-ahe-smoke.yaml").read_text())
+    config = yaml.safe_load((PROJECT / "examples/swebench/jiuwenswarm-dsh-ahe-smoke.yaml").read_text())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://host.docker.internal:8080/anthropic")
     monkeypatch.setenv("MODEL_NAME", "fixture")
     monkeypatch.setenv("CORSI_BROKER_URL", "http://primary.invalid")
     assert broker_readiness(config)[0]["status"] == "pass"
     child = child_config(config)
-    assert child["broker"] == {"max_calls": 24}
-    assert child["artifact_stores"] == {
-        "CORSI_SWEBENCH_WORKSPACE_ARTIFACTS": {"dataset_cache": "workspaces"},
+    assert child["broker"] == {
+        "max_calls": 24,
+        "artifact_stores": {
+            "CORSI_SWEBENCH_WORKSPACE_ARTIFACTS": {"dataset_cache": "workspaces"},
+        },
     }
-    assert child["agent"]["target"]["api_key_env"] == "ANTHROPIC_API_KEY"
+    assert child["target"]["runtime"]["api_key_env"] == "ANTHROPIC_API_KEY"

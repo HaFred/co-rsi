@@ -1,4 +1,7 @@
 # Merge into a complete Recipe with a Worker, Scope and binary Train scoring.
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: hgm
   config:

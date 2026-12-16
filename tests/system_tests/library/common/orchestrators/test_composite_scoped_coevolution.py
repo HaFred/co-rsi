@@ -37,7 +37,6 @@ def _seed_workspace(root: Path) -> Path:
 def _base_recipe_dict(root: Path, composite_cfg: dict, *, max_attempts: int = 6) -> dict:
     _seed_workspace(root)
     return dict(
-        schema_version=1,
         name="composite-scoped-m1-test",
         target=dict(
             source="./workspace_seed",

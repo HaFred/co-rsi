@@ -17,8 +17,6 @@ import os
 import sys
 from pathlib import Path
 
-from corsi.compatibility import renamed_keywords
-
 OBJECTIVE_TEMPLATE = """只修改 brief.md：它是 cannforge 启动时附加给算子 agent 的环境与依赖说明。
 目标是用 CANNBench 官方评测证明 {operator} 这类昇腾算子的正确性与综合分可以在同一预算内提高。
 保留全部已验证的连接、同步、构建、评测命令；不要写入密码、API key 或 token；
@@ -47,7 +45,6 @@ def _operators(operator_hint):
     return operators
 
 
-@renamed_keywords(gate="val", sealed="test")
 def build_recipe(
     dataset_root,
     seed_dir,
@@ -110,7 +107,6 @@ def build_recipe(
         model["client"].pop("retry_safe", None)
         stage_timeout = max(stage_timeout, model["client"]["config"]["timeout"] + 60)
     config = dict(
-        schema_version=1,
         name="cannbench-operator",
         target=dict(
             source=str(seed_dir),

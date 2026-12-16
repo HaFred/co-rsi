@@ -6,9 +6,7 @@ import os
 import re
 
 import pytest
-import yaml
 
-from corsi.run.experiment import _bind_evolution
 from corsi.run.experiment_run import execute
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore
 from tests.support.benchmarks.reference_answer import ReferenceAnswerBenchmark
@@ -122,12 +120,11 @@ def test_native_task_reads_selected_prompt_skill_and_config(tmp_path, monkeypatc
         dataset="sampled",
         overrides=common,
     )
-    config["orchestrator"]["config"].update(max_steps=1, use_debugger=True, debugger_max_tasks=1)
-    config["agent"]["worker"].update(edit_max_turns=10, edit_timeout=120)
-    _bind_evolution(config, {})
+    config["orchestrator"]["config"].update(use_debugger=True, debugger_max_tasks=1)
+    config["loop"]["max_attempts"] = 1
+    config["worker"].update(edit_max_turns=10, edit_timeout=120)
     path = tmp_path / "source.yaml"
-    path.write_text(yaml.safe_dump(config))
-    write_single_config(path, yaml.safe_load(path.read_text()))
+    write_single_config(path, config)
     root = tmp_path / "source"
     calls = []
     workers = []

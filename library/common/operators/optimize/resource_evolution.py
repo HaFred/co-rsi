@@ -43,7 +43,7 @@ class BoundedPatchOptimize(OptimizeOperator):
                 objective="Improve general task solving using Train evidence; never hardcode answers.",
             ),
         )
-        validate_evolution_resources(dict(policy, editable_components=["prompt", "skill"], readonly_components=[]))
+        validate_evolution_resources(dict(policy, editable=["prompt", "skill"], readonly=[]))
         integer(policy["edit_budget"], "edit_budget", 1)
         integer(policy["max_evidence_chars"], "max_evidence_chars", 1)
         text(policy["objective"], "objective")

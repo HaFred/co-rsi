@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from corsi.adapters.workers.container import CandidateWorkerError
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.evaluation.evaluator import operator_feedback
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from corsi.substrate.sandbox.sandbox_hook import SandboxHookError
@@ -18,6 +19,7 @@ _AGENT_FAILURES = FAILURES + (CandidateWorkerError,)
 __all__ = ["Orchestrator", "normalize_config", "prepare"]
 configurable_operators = ("diagnose", "optimize", "filter")
 fixed_operators = {}
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _primary_score(runtime, report):
@@ -176,7 +178,7 @@ def _select_parent_with_hook(runtime, archive, config, *, gen, selection_method,
     if hook_snap is not None:
         payload = dict(
             gen_id=gen + 1,
-            seed=config["seed"] + gen * 997,
+            seed=runtime_seed(runtime, config) + gen * 997,
             score_split=config["parent_score_split"],
             archive=[
                 dict(
@@ -363,8 +365,6 @@ class Orchestrator:
         reason = "max_generation"
 
         for gen in runtime.rounds("hyperagents", start):
-            if gen >= config["max_generation"]:
-                break
             plan_key = f"hyperagents:gen:{gen}:plan"
             if runtime.stop_reason() and runtime.load_record(plan_key) is None:
                 reason = runtime.stop_reason()
@@ -381,7 +381,7 @@ class Orchestrator:
             by_id = {node["snapshot_id"]: node for node in archive}
             plan = runtime.load_record(plan_key)
             if plan is None:
-                rng = random.Random(config["seed"] + gen * 997)
+                rng = random.Random(runtime_seed(runtime, config) + gen * 997)
                 parent_id, selection_fallback, selection_fallback_reason = _select_parent_with_hook(
                     runtime,
                     archive,
@@ -390,10 +390,11 @@ class Orchestrator:
                     selection_method=selection_method,
                     rng=rng,
                 )
+                total_gens = runtime_max_attempts(runtime) or 0
                 plan_data = dict(
                     attempt=f"attempt-{gen}",
                     parent_id=parent_id,
-                    iterations_left=max(0, config["max_generation"] - (gen + 1)),
+                    iterations_left=max(0, total_gens - (gen + 1)),
                     selection_fallback=selection_fallback,
                 )
                 if selection_fallback_reason is not None:

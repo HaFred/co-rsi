@@ -16,7 +16,7 @@ def test_gepa_attempt_records_duplicate_without_evaluating_candidate(tmp_path):
     from tests.support.gepa_window import make_gepa_config
 
     config = make_gepa_config(tmp_path)
-    config["orchestrator"]["config"]["max_iterations"] = 1
+    config["loop"]["max_attempts"] = 1
     config["worker"]["client"]["name"] = "DuplicateModel"
     directory = tmp_path / "run"
     recipe = normalize_recipe(config, base_dir=tmp_path)

@@ -1,13 +1,15 @@
+scope_limit:
+  editable:
+  - skill
+  readonly: []
 orchestrator:
   use: evo_harness
   config:
     mode: offline
     num_epochs: 1
     batch_size: 16
-    max_steps: null
     eval_steps: 1
     shuffle: true
-    seed: 42
     success_threshold: 0.0
     max_skills_per_topic: 5
     max_general_skills: 5
@@ -36,3 +38,4 @@ loop:
   max_attempts: 8
   stage_timeout: 3600
   max_retries: 0
+  run_seed: 42

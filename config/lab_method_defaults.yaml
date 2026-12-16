@@ -1,56 +1,54 @@
 gepa:
-  evolution:
-    strategy: gepa
-    editable_components:
+  scope:
+    editable:
     - prompt
-    readonly_components: []
+    readonly: []
     modules:
       instruction:
       - prompts/system.md
   orchestrator:
+    use: population
     config:
       num_epochs: 1
       reflection_minibatch_size: 3
 ace:
-  evolution:
-    strategy: ace
-    editable_components:
+  scope:
+    editable:
     - prompt
-    readonly_components: []
+    readonly: []
     modules:
       instruction:
       - prompts/system.md
   orchestrator:
+    use: ace
     config:
       mode: offline
       num_epochs: 1
       batch_size: 8
       eval_steps: 1
 opro:
-  evolution:
-    strategy: opro
-    editable_components:
+  scope:
+    editable:
     - prompt
-    readonly_components: []
+    readonly: []
     modules:
       instruction:
       - prompts/system.md
   loop:
     max_attempts: 4
   orchestrator:
+    use: opro
     config:
       candidate_count: 4
 ahe:
-  evolution:
-    strategy: ahe
-    editable_components:
+  scope:
+    editable:
     - prompt
     - skill
     - tool
     - code
     - config
-    readonly_components: []
-    edit_budget: 6
+    readonly: []
     modules:
       instructions:
       - prompts/system.md
@@ -61,7 +59,9 @@ ahe:
       - runtime/agent.py
       resource_selection:
       - agent.yaml
+  loop:
+    max_attempts: 4
   orchestrator:
+    use: ahe
     config:
-      max_steps: 4
       debugger_max_tasks: 8

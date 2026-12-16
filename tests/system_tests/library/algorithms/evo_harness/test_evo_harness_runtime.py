@@ -21,7 +21,7 @@ def requests(tmp_path):
 
 
 def test_evo_harness_offline_compiles_two_level_skills_and_selects_best(recipe_config, tmp_path):
-    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_steps=2, write_skill_tree=True)
+    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_attempts=2, write_skill_tree=True)
     directory = tmp_path / "run"
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=directory) as run:
         result = run.run()
@@ -44,7 +44,7 @@ def test_evo_harness_offline_compiles_two_level_skills_and_selects_best(recipe_c
 
 
 def test_evo_harness_online_mode_tracks_stream_score_without_val(recipe_config, tmp_path):
-    config = recipe(recipe_config, tmp_path, mode="online", batch_size=2, max_steps=2)
+    config = recipe(recipe_config, tmp_path, mode="online", batch_size=2, max_attempts=2)
     directory = tmp_path / "run"
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=directory) as run:
         result = run.run()
@@ -58,7 +58,9 @@ def test_evo_harness_online_mode_tracks_stream_score_without_val(recipe_config, 
 
 def test_evo_harness_ablations_no_propose_and_topic_only(recipe_config, tmp_path):
     # No Propose (general curator only from failure summaries)
-    cfg_no_propose = recipe(recipe_config, tmp_path / "np", mode="offline", batch_size=2, max_steps=1, do_propose=False)
+    cfg_no_propose = recipe(
+        recipe_config, tmp_path / "np", mode="offline", batch_size=2, max_attempts=1, do_propose=False
+    )
     dir_np = tmp_path / "run_np"
     with create_run(normalize_recipe(cfg_no_propose, base_dir=tmp_path / "np"), run_dir=dir_np) as run:
         selected = run.run()["selected_version"]
@@ -69,7 +71,7 @@ def test_evo_harness_ablations_no_propose_and_topic_only(recipe_config, tmp_path
 
     # Topic Only (disable general skills)
     cfg_topic = recipe(
-        recipe_config, tmp_path / "to", mode="offline", batch_size=2, max_steps=1, enable_general_skills=False
+        recipe_config, tmp_path / "to", mode="offline", batch_size=2, max_attempts=1, enable_general_skills=False
     )
     dir_to = tmp_path / "run_to"
     with create_run(normalize_recipe(cfg_topic, base_dir=tmp_path / "to"), run_dir=dir_to) as run:
@@ -81,7 +83,7 @@ def test_evo_harness_ablations_no_propose_and_topic_only(recipe_config, tmp_path
 
 
 def test_evo_harness_no_change_advances_cleanly(recipe_config, tmp_path):
-    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_steps=1, enable_general_skills=False)
+    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_attempts=1, enable_general_skills=False)
     config["worker"]["client"]["name"] = "NoChangeModel"
     directory = tmp_path / "run"
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=directory) as run:
@@ -92,7 +94,7 @@ def test_evo_harness_no_change_advances_cleanly(recipe_config, tmp_path):
 
 
 def test_evo_harness_resume_reuses_completed_calls_and_evaluations(recipe_config, tmp_path, monkeypatch):
-    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_steps=2)
+    config = recipe(recipe_config, tmp_path, mode="offline", batch_size=2, max_attempts=2)
     directory = tmp_path / "run"
     with create_run(normalize_recipe(config, base_dir=tmp_path), run_dir=directory) as run:
         original = run._kernel.checkpoint

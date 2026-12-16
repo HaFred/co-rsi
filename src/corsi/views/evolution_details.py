@@ -28,9 +28,7 @@ def details(directory, report):
         value = json.loads(read_regular(root, f"evaluations/{token}/0.json"))
         if value["run_id"] != report["run_id"] or value["evaluation_id"] != evaluation_id:
             raise ValueError("Usage evaluation identity mismatch")
-        from corsi.compatibility import SPLITS
-
-        roles[evaluation_id] = SPLITS.get(value["split"], value["split"])
+        roles[evaluation_id] = value["split"]
     group_names = ("worker_diagnose", "worker_optimize", "worker_filter", "train", "val", "test", "unclassified")
     groups = {name: [] for name in group_names}
     for fact in facts:

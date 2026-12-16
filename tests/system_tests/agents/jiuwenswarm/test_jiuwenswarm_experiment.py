@@ -167,7 +167,7 @@ def test_public_baseline_keeps_context_private_grading_report_and_resume(
         encoding="utf-8",
     )
     document = yaml.safe_load(config.read_text())
-    dataset = document["benchmark"]["config"]
+    dataset = document["evaluation"]["benchmark"]["config"]
     if dataset.get("source") == "local":
         for split, supplied in dataset["splits"].items():
             path = tmp_path / f"{split}.jsonl"
@@ -209,7 +209,10 @@ def test_public_baseline_keeps_context_private_grading_report_and_resume(
         assert all(len(members) == 1 for members in rows.values())
         recipe = yaml.safe_load((root / "input/recipe.yaml").read_text(encoding="utf-8"))
         binding = recipe["evaluation"]["benchmark"]
-        assert binding["use"] == name and binding.get("variant") == document["benchmark"].get("variant")
+        assert (
+            binding["use"] == name
+            and binding.get("variant") == document["evaluation"]["benchmark"].get("variant")
+        )
         resolved = resolve_reference(binding)
         assert resolved["module"] == f"adapters.benchmarks.{name}.benchmark"
         assert (

@@ -27,6 +27,7 @@ from typing import Any
 
 from corsi.contracts.models import DiagnosisReport, DiagnosticFinding
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_seed
 from corsi.orchestration.runtime import CallResult
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.algorithms.arbor.config import normalize_config, prepare, validate_loop
@@ -36,6 +37,7 @@ from library.algorithms.arbor.prompt_templates import EXECUTOR_GUIDANCE_TEMPLATE
 
 __all__ = ["ArborOrchestrator", "Orchestrator", "normalize_config", "prepare", "validate_loop"]
 configurable_operators = ("diagnose", "optimize", "filter")
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _start_control(runtime, attempt: str, *, parent: str) -> None:
@@ -903,7 +905,7 @@ class ArborOrchestrator:
                     smoke_tasks = _select_smoke_tasks(
                         train_tasks,
                         config["smoke_eval_size"],
-                        config["seed"] + round_idx * 997,
+                        runtime_seed(runtime, config) + round_idx * 997,
                     )
                     smoke_results = _evaluate_train_batch(
                         runtime, passed_filter, max_workers, suffix="smoke", task_ids=smoke_tasks

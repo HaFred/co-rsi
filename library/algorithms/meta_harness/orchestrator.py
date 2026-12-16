@@ -5,6 +5,7 @@ import random
 from dataclasses import replace
 
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.algorithms.meta_harness.config import normalize_config, prepare, validate_loop
 from library.algorithms.meta_harness.experience_fs import (
@@ -21,6 +22,7 @@ from library.algorithms.meta_harness.pareto import (
 __all__ = ["Orchestrator", "normalize_config", "prepare", "validate_loop"]
 configurable_operators = ("diagnose", "optimize", "filter")
 fixed_operators = {}
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _run_parallel_jobs(runtime, jobs, max_workers, submitter):
@@ -146,10 +148,11 @@ def _run_iteration_slots(runtime, config, iteration, archive, experience_payload
         parent_report = runtime.evaluation_report(parent_entry["train_eval_id"])
         runtime.start(attempt, parent=parent_id)
         ctx = runtime.context(attempt, baseline=parent_report)
+        raw_max = getattr(runtime, "max_attempts", 0)
         slot_inputs = dict(
             experience=experience_payload,
             iteration=iteration,
-            max_iterations=config["max_iterations"],
+            max_iterations=raw_max if isinstance(raw_max, int) else 0,
             slot_index=item["slot"],
             candidates_per_iteration=k,
             recent_axes=recent_axes,
@@ -341,7 +344,10 @@ def _run_iteration_slots(runtime, config, iteration, archive, experience_payload
     ready_for_full = []
     smoke_size = config["smoke_eval_size"]
     if smoke_size > 0 and filtered:
-        smoke_tasks = _select_smoke_tasks(train_tasks, smoke_size, config["seed"] + iteration * 131)
+        run_seed = (getattr(runtime, "config", None) or {}).get("run_seed", 0)
+        smoke_tasks = _select_smoke_tasks(
+            train_tasks, smoke_size, config.get("seed", run_seed) + iteration * 131
+        )
         smoke_reports = _evaluate_batch(
             runtime, filtered, max_workers, suffix="smoke", task_ids=smoke_tasks
         )
@@ -636,7 +642,8 @@ class MetaHarnessOrchestrator:
         completed_iterations = start
         stop_reason = None
 
-        for iteration in range(start + 1, config["max_iterations"] + 1):
+        max_iters = runtime_max_attempts(runtime) or 0
+        for iteration in range(start + 1, max_iters + 1):
             if runtime.stop_reason():
                 stop_reason = runtime.stop_reason()
                 break
@@ -655,7 +662,7 @@ class MetaHarnessOrchestrator:
                 pareto_mode=config["pareto_mode"],
                 info_mode=config["proposer_info_mode"],
             )
-            rng = random.Random(config["seed"] + iteration * 997)
+            rng = random.Random(runtime_seed(runtime, config) + iteration * 997)
 
             try:
                 outcomes = _run_iteration_slots(

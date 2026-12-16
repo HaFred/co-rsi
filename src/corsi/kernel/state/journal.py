@@ -17,8 +17,6 @@ class Journal:
         self.events = for_archive(archive)
 
     def get(self, key):
-        from corsi.compatibility import record as canonical
-
         record = self.archive.get(f"runtime:{key}")
         if record is None:
             token = hashlib.sha256(key.encode()).hexdigest()
@@ -41,9 +39,9 @@ class Journal:
             artifact = record["event"]["artifacts"][0]
             value = json.loads(read_regular(self.archive.directory, artifact["path"]))
         if key == "run":
-            return runtime_identity(canonical(value))
+            return runtime_identity(value)
         if key == "recipe:identity":
-            return recipe_identity(canonical(value))
+            return recipe_identity(value)
         if key.startswith("call:") and key.endswith(":identity"):
             discard_digest(value.get("implementation"))
         return value

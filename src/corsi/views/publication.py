@@ -44,6 +44,28 @@ def clean(value):
     return redact_text(value, secrets_from()) if isinstance(value, str) else value
 
 
+def benchmark_ref(config):
+    """Return benchmark configuration mapping for canonical or historical archived records."""
+    return (config.get("evaluation") or {}).get("benchmark") or config.get("benchmark") or {}
+
+
+def transfer_source(meta):
+    """Return transfer source path from managed experiment metadata."""
+    return ((meta or {}).get("transfer") or {}).get("from")
+
+
+def has_transfer(meta):
+    """Return True if managed experiment metadata records a frozen transfer."""
+    return bool((meta or {}).get("transfer"))
+
+
+def target_ref(config):
+    """Return target metadata dict for canonical or historical archived records."""
+    if "target" in config:
+        return config["target"] or {}
+    return {k: v for k, v in (config.get("agent") or {}).items() if k != "worker"}
+
+
 def publish(root, relative, value):
     path = checked_path(root, relative, create_parents=True)
     if path.exists() and path.stat().st_nlink != 1:
@@ -70,10 +92,6 @@ def metadata(root, *, canonical=True):
     value = json.loads(read_regular(root, "reports/experiment.json"))
     if value.get("layout") != LAYOUT or value.get("schema_version") != 1:
         raise ValueError("Not a managed experiment directory")
-    from corsi.compatibility import experiment
-
-    if canonical and "config" in value.get("experiment", {}):
-        value["experiment"]["config"] = experiment(value["experiment"]["config"])
     return value
 
 
@@ -192,9 +210,7 @@ def _pool(root, benchmark):
     if not path.exists():
         return []
     try:
-        from corsi.compatibility import dataset_manifest
-
-        manifest = dataset_manifest(json.loads(read_regular(root, "input/dataset/manifest.json")))
+        manifest = json.loads(read_regular(root, "input/dataset/manifest.json"))
     except (OSError, ValueError):
         return ["| 题池说明 | 输入清单无法读取；已归档评测事实仍以 run/ 为准 |"]
     if not isinstance(manifest, dict):
@@ -236,7 +252,11 @@ def _render(root, meta, report, error):
     metrics = sorted({k for e in evaluations for k in (e.get("metrics") or {})})
     final = _final(report, config)
     evolution, detail_error = None, None
-    if report and (config.get("evolution") or config.get("transfer_resources")):
+    transfer = meta.get("transfer")
+    has_evolved_scope = bool(
+        config.get("scope") or config.get("evolution") or (transfer or {}).get("resources")
+    )
+    if report and has_evolved_scope:
         from corsi.views.evolution_details import details
 
         try:
@@ -296,7 +316,9 @@ def _render(root, meta, report, error):
     from corsi.views.metrics import declaration
     from corsi.views.reading import changes, overview, transfer_changes
 
-    has_changes = bool(config.get("transfer_from") or config["loop"]["max_attempts"] or attempts)
+    has_transfer_cfg = has_transfer(meta)
+    has_changes = bool(has_transfer_cfg or config["loop"]["max_attempts"] or attempts)
+    benchmark_cfg = benchmark_ref(config)
     usage_context = None
     if report:
         from corsi.views.usage import interpretation
@@ -311,16 +333,17 @@ def _render(root, meta, report, error):
         evolution,
         recent,
         failure=failure,
-        pool=_pool(root, config["benchmark"]),
+        pool=_pool(root, benchmark_cfg),
         has_changes=has_changes,
         usage_context=usage_context,
         composition=meta["experiment"].get("composition"),
+        transfer=transfer,
     )
     if detail_error:
         entry += "\n分项用量或资源差异暂不可读取：" + md(detail_error) + "\n"
     change_text = (
-        transfer_changes(root, config)
-        if config.get("transfer_from")
+        transfer_changes(root, transfer=transfer)
+        if has_transfer_cfg
         else changes(root, report, attempts)
         if has_changes
         else None

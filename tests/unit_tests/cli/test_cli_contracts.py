@@ -36,7 +36,7 @@ def test_plan_is_model_free_and_legacy_prepare_is_removed(tmp_path):
         code = main(["agent", "plan", "--config", str(path), "--format", "json"])
     assert code == 0, stderr.getvalue()
     result = json.loads(stdout.getvalue())
-    assert result["model_calls"] == 0 and result["config"]["benchmark"]["use"] == "searchqa"
+    assert result["model_calls"] == 0 and result["config"]["evaluation"]["benchmark"]["use"] == "searchqa"
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         code = main(
             [

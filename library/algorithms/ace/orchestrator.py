@@ -7,12 +7,30 @@ from statistics import mean
 
 from corsi.contracts.models import ArtifactRef, OperatorContext, TrainTask
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_max_attempts, runtime_seed
 from corsi.substrate.metering.llm_meter import BudgetExhausted
+from library.common.operators._shared.optimization_object import derive_instruction_defaults
 
 from .config import normalize_ace as normalize_config
-from .config import prepare
+from .config import prepare, validate_scope
 
-__all__ = ["Orchestrator", "normalize_config", "prepare"]
+__all__ = ["Orchestrator", "normalize_config", "prepare", "validate_scope"]
+RETIRES_ORCHESTRATOR_SEED = True
+
+
+def derive_operator_defaults(scope, operators):
+    derive_instruction_defaults(
+        scope,
+        operators,
+        diagnose_names=(
+            {"ace_playbook_reflector"},
+            {("library.algorithms.ace.operators.diagnose.ace_playbook_reflector", "ACEPlaybookReflector")},
+        ),
+        optimize_names=(
+            {"ace_playbook_updater"},
+            {("library.algorithms.ace.operators.optimize.ace_playbook_updater", "ACEPlaybookUpdater")},
+        ),
+    )
 
 
 def _update(runtime, attempt, parent, diagnosis, reflection, rollout, ctx, phase):
@@ -72,9 +90,10 @@ def _step(runtime, config, step, current):
     if saved is not None:
         return saved["current_version"], saved["original_scores"]
     tally_attempt = f"attempt-{step}-tally"
+    seed = runtime_seed(runtime, config)
     ctx = OperatorContext(
         call_id=tally_attempt,
-        config=dict(step=step, seed=config["seed"] + step, ace=json.dumps(config, sort_keys=True)),
+        config=dict(step=step, seed=seed + step, ace=json.dumps(dict(config, seed=seed), sort_keys=True)),
     )
     ops = runtime.operators
     tasks = tuple(TrainTask(t.task_id, json.dumps(t.public_input)) for t in runtime.tasks if t.split == "train")
@@ -182,8 +201,9 @@ class ACEOrchestrator:
             )
         inherited_scores = list(streamed)
         steps = config["num_epochs"] * ((count + config["batch_size"] - 1) // config["batch_size"])
-        if config["max_steps"] is not None:
-            steps = min(steps, config["max_steps"])
+        cap = runtime_max_attempts(runtime)
+        if cap is not None:
+            steps = min(steps, cap)
         reason = "stream_finished"
         end = start
         for step in runtime.rounds("ace", start, limit=steps):

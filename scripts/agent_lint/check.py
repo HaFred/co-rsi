@@ -430,6 +430,174 @@ def example_diagnostics(root):
     return issues
 
 
+def resource_manifest_diagnostics(root):
+    import yaml
+
+    from corsi.agents.components import CATEGORIES
+
+    issues = []
+    agents_dir = root / "src/corsi/agents"
+    for manifest in sorted(agents_dir.rglob("resources.yaml")):
+        rel = manifest.relative_to(root).as_posix()
+        try:
+            doc = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+            if not isinstance(doc, dict) or not doc:
+                raise ValueError("需要非空 YAML 映射")
+            for harness_name, categories in doc.items():
+                if not isinstance(categories, dict):
+                    raise ValueError(f"{harness_name} 需要类别映射")
+                unknown = sorted(set(categories) - CATEGORIES)
+                if unknown:
+                    allowed = ", ".join(sorted(CATEGORIES))
+                    unknown_text = ", ".join(unknown)
+                    issues.append(
+                        f"{rel} RESOURCE_CATEGORY {harness_name} 含未登记类别：{unknown_text}（允许：{allowed}）"
+                    )
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            issues.append(f"{rel} RESOURCE_CATEGORY {exc}")
+    return issues
+
+
+def algorithm_recipe_diagnostics(root):
+    import yaml
+
+    from corsi.orchestration.scope_limit import validate_scope_limit_declaration
+
+    issues = []
+    algo_dir = root / "library/algorithms"
+    for recipe in sorted(algo_dir.glob("*/recipe.yaml")):
+        rel = recipe.relative_to(root).as_posix()
+        try:
+            doc = yaml.safe_load(recipe.read_text(encoding="utf-8"))
+            if not isinstance(doc, dict) or "scope_limit" not in doc:
+                raise ValueError("缺少顶层 scope_limit 声明")
+            validate_scope_limit_declaration(doc["scope_limit"], source=rel)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            issues.append(f"{rel} ALGORITHM_SCOPE_LIMIT {exc}")
+    return issues
+
+
+def _runnable_example_configs(root):
+    import yaml
+
+    paths = set()
+    catalog = root / "config/official_cases.json"
+    if catalog.is_file():
+        try:
+            entries = json.loads(catalog.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entries = {}
+        for filename in (entries.get("configurations") or {}).values():
+            if isinstance(filename, str):
+                candidate = (root / filename).resolve()
+                if candidate.is_file():
+                    paths.add(candidate)
+        for filename in (entries.get("artifacts") or {}).values():
+            if isinstance(filename, str):
+                artifact = (root / filename).resolve()
+                if artifact.is_file():
+                    try:
+                        doc = yaml.safe_load(artifact.read_text(encoding="utf-8"))
+                    except (OSError, yaml.YAMLError):
+                        doc = None
+                    if isinstance(doc, dict) and "runner" not in doc:
+                        recipe = (artifact.parent / doc.get("recipe", "recipe.yaml")).resolve()
+                        if recipe.is_file():
+                            paths.add(recipe)
+    examples_root = root / "examples"
+    excluded_dirs = {"config", "seed"}
+    for candidate in sorted(examples_root.rglob("*.y*ml")):
+        if not candidate.is_file() or candidate.suffix.lower() not in (".yaml", ".yml"):
+            continue
+        if candidate.name == "rsi-lab-artifact.yaml" or candidate.name.endswith(".example.yaml"):
+            continue
+        rel_parts = candidate.relative_to(examples_root).parts[:-1]
+        if any(part in excluded_dirs or part.startswith("workspace_seed") for part in rel_parts):
+            continue
+        paths.add(candidate.resolve())
+    return sorted(paths)
+
+
+_REMOVED_TOP_LEVEL_KEYS = (
+    "schema_version",
+    "agent",
+    "training",
+    "mode",
+    "system_prompt",
+    "evolution",
+    "benchmark",
+    "extends",
+    "artifact_stores",
+    "transfer_from",
+    "transfer_resources",
+    "transfer_method",
+)
+
+
+def example_config_semantic_diagnostics(root):
+    import yaml
+
+    from corsi.agents.jiuwenswarm import source as jws_source
+    from corsi.agents.jiuwenswarm.source import build
+    from corsi.run.config import load_config
+    from corsi.substrate.configuration import format_warning
+
+    issues = []
+    orig_load, orig_base = jws_source.load_environment, build.baseline_files
+
+    def _offline_load_env(path):
+        if Path(path).exists():
+            return orig_load(path)
+        return {"files_sha256": "lint-fixture"}
+
+    def _offline_baseline_files(*args):
+        if args and Path(args[0]).exists():
+            return orig_base(*args)
+        return {path: {} for path in jws_source.declared_behavior_sources()}
+
+    jws_source.load_environment = _offline_load_env
+    build.baseline_files = _offline_baseline_files
+    try:
+        for path in _runnable_example_configs(root):
+            rel = path.relative_to(root).as_posix()
+            try:
+                raw_mapping = yaml.safe_load(path.read_text(encoding="utf-8"))
+                if isinstance(raw_mapping, dict):
+                    forbidden = [key for key in _REMOVED_TOP_LEVEL_KEYS if key in raw_mapping]
+                    if forbidden:
+                        issues.append(
+                            f"{rel} EXAMPLE_CONFIG_SEMANTIC Removed top-level keys must not appear: "
+                            f"{', '.join(forbidden)}"
+                        )
+                        continue
+                loaded = load_config(path, components=False)
+                for warning in loaded.warnings:
+                    issues.append(f"{rel} EXAMPLE_CONFIG_SEMANTIC {format_warning(warning)}")
+            except Exception as exc:
+                issues.append(f"{rel} EXAMPLE_CONFIG_SEMANTIC {exc}")
+    finally:
+        jws_source.load_environment = orig_load
+        build.baseline_files = orig_base
+    return issues
+
+
+def retired_directory_diagnostics(root):
+    issues = []
+    retired = root / "experiments"
+    tracked = set()
+    if (root / ".git").exists():
+        tracked = git_paths(root, "ls-files", "--cached", "--", "experiments") - git_paths(
+            root, "ls-files", "--deleted", "--", "experiments"
+        )
+    has_files = retired.is_file() or (retired.is_dir() and any(retired.rglob("*")))
+    if has_files or tracked:
+        issues.append(
+            "experiments/ RETIRED_DIRECTORY 顶层 experiments/ 已退役，"
+            "公开配方请置于 examples/，研究记录置于 docs/research/"
+        )
+    return issues
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("paths", nargs="*", type=Path)
@@ -439,7 +607,11 @@ if __name__ == "__main__":
     issues.extend(reference_diagnostics(ROOT, target_paths))
     issues.extend(instruction_diagnostics(ROOT))
     issues.extend(example_diagnostics(ROOT))
+    issues.extend(example_config_semantic_diagnostics(ROOT))
     issues.extend(layer_diagnostics(ROOT))
+    issues.extend(resource_manifest_diagnostics(ROOT))
+    issues.extend(algorithm_recipe_diagnostics(ROOT))
+    issues.extend(retired_directory_diagnostics(ROOT))
     logging.basicConfig(stream=sys.stdout, format="%(message)s")
     for issue in issues:
         logging.error("%s", issue)

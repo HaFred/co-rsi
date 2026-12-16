@@ -163,7 +163,7 @@ def test_rrsi_gate_domain_limits_remain_binding_with_advanced_diagnosis(tmp_path
 @pytest.mark.usefixtures("local_component_checks")
 def test_invalid_native_diagnosis_never_reaches_mutation_or_gate(tmp_path):
     value = mixed_recipe(tmp_path, diagnosis_fault="incomplete")
-    value["loop"]["max_attempts"] = 2
+    value["loop"]["max_attempts"] = 1
     with create_run(normalize_recipe(value, base_dir=tmp_path), run_dir=tmp_path / "run") as run:
         result = run.run()
         assert result["selected_version"] == run.root_id

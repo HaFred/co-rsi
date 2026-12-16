@@ -16,11 +16,7 @@ def configure(recipe_config, *, attempts, splits):
 class SplitBenchmark(Benchmark):
     @classmethod
     def resolve_config(cls, config, *, base_dir):
-        from corsi.compatibility import SPLITS
-
-        value = fields(config, dict(splits=["test"]))
-        value["splits"] = [SPLITS.get(split, split) for split in value["splits"]]
-        return value
+        return fields(config, dict(splits=["test"]))
 
     @classmethod
     def prepare(cls, config, context):

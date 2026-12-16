@@ -114,10 +114,10 @@ def test_source_experiment_plans_public_target_with_managed_build_identity(
 
     root, identity, _ = source_environment
     config = load_experiment("builtin:hello_world/codex.yaml")["config"]
-    config["agent"]["backend"] = "codex-source"
-    config["system_prompt"] = "Configured Codex source prompt"
-    config["agent"].pop("components", None)
-    config["agent"]["target"]["source_environment"] = str(root)
+    config["target"]["backend"] = "codex-source"
+    config["target"]["system_prompt"] = "Configured Codex source prompt"
+    config["target"].pop("components", None)
+    config["target"]["runtime"]["source_environment"] = str(root)
     path = tmp_path / "experiment.yaml"
     path.write_text(yaml.safe_dump(config))
     plan = plan_experiment(path, tmp_path / "evaluation")
@@ -128,14 +128,14 @@ def test_source_experiment_plans_public_target_with_managed_build_identity(
     monkeypatch.setenv("MODEL_NAME", "codex-test")
     prepare_experiment(path, prepared, offline=True)
     assert (prepared / "source" / "codex" / CORE_FILE).read_bytes() == b"base"
-    assert (prepared / "source/AGENTS.md").read_text().strip() == config["system_prompt"]
+    assert (prepared / "source/AGENTS.md").read_text().strip() == config["target"]["system_prompt"]
 
     frozen = plan["resolved"]
     archived = f"project/{CORE_FILE}"
-    frozen["config"]["agent"]["components"] = {"code": [archived]}
+    frozen["config"]["target"]["components"] = {"code": [archived]}
     restored = plan_experiment(path, tmp_path / "restore", frozen=frozen)
     assert restored["profile"]["components"] == {"code": [f"codex/{CORE_FILE}"]}
-    assert frozen["config"]["agent"]["components"] == {"code": [archived]}
+    assert frozen["config"]["target"]["components"] == {"code": [archived]}
 
 
 def test_uncertain_cleanup_retains_build_and_blocks_next_build(source_environment, monkeypatch):

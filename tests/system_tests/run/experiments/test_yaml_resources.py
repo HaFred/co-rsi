@@ -156,24 +156,24 @@ def test_public_yaml_runner_selects_multiresource_candidate_and_transfers(tmp_pa
                 ),
             )
 
+    from corsi.run.experiment import _merge, load_experiment
+
     config = tmp_path / "experiment.yaml"
-    write_single_config(
-        config,
-        dict(
-            extends=str(PROJECT / "tests/fixtures/evolution/resources.yaml"),
-            benchmark=dict(counts=dict(train=1, val=1, test=1)),
-            evolution=dict(modules={}),
-            agent=dict(
-                target=dict(
-                    container_image=os.environ["CORSI_TASK_IMAGE"],
-                    max_tokens=256,
-                    max_turns=3,
-                    timeout=40,
-                ),
-                worker=dict(execution="process", container_image=None, max_tokens=32768),
-            ),
+    base = load_experiment(PROJECT / "tests/fixtures/evolution/resources.yaml")["config"]
+    override = dict(
+        evaluation=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
+        scope=dict(modules={}),
+        target=dict(
+            runtime=dict(
+                container_image=os.environ["CORSI_TASK_IMAGE"],
+                max_tokens=256,
+                max_turns=3,
+                timeout=40,
+            )
         ),
+        worker=dict(execution="process", container_image=None, max_tokens=32768),
     )
+    write_single_config(config, _merge(base, override))
     root = tmp_path / "experiment"
     with provider(host="0.0.0.0", transform=reply) as (llm, requests):
         for name, value in dict(
@@ -217,13 +217,15 @@ def test_public_yaml_runner_selects_multiresource_candidate_and_transfers(tmp_pa
                 selected_resources(root / "run", subset)
 
         transfer = load_experiment(config)["config"]
-        transfer.pop("evolution")
+        transfer.pop("scope", None)
+        transfer.pop("worker", None)
         transfer.update(
-            mode="transfer",
-            transfer_from=str(root / "run"),
-            transfer_resources=requested,
+            transfer={
+                "from": str(root / "run"),
+                "resources": requested,
+                "method": transfer["orchestrator"]["use"],
+            },
             orchestrator=dict(use="evaluation", config={}, operators={}),
-            training=None,
         )
         transfer["loop"]["max_attempts"] = 0
         transfer_path = tmp_path / "transfer.yaml"

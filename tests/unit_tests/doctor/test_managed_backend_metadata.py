@@ -48,17 +48,17 @@ def test_plan_and_doctor_read_the_selected_runtime_metadata(
 
     monkeypatch.setattr("corsi.agents.jiuwenswarm.environment.load_environment", load)
     monkeypatch.setattr("corsi.agents.jiuwenswarm.environment.check_environment", forbidden)
-    agent = dict(environment=str(target_root)) if target_backend == "jiuwenswarm" else {}
+    target = dict(environment=str(target_root)) if target_backend == "jiuwenswarm" else {}
     path = write_config(
         tmp_path / "env.yaml",
         harness=target_backend,
         dataset="sampled",
-        overrides=dict(agent=agent),
+        overrides=dict(target=target),
     )
     if separate:
         config = yaml.safe_load(path.read_text())
-        worker_options = configuration(harness=worker_backend, dataset="sampled")["agent"]["worker"]
-        config["agent"]["worker"] = dict(worker_options, backend=worker_backend, environment=str(worker_root))
+        worker_options = configuration(harness=worker_backend, dataset="sampled")["worker"]
+        config["worker"] = dict(worker_options, backend=worker_backend, environment=str(worker_root))
         path.write_text(yaml.safe_dump(config))
     recipe = plan_experiment(path, tmp_path / "planned")["recipe"]
     expected_reads = ([target_root] if target_backend == "jiuwenswarm" and not separate else []) + (

@@ -10,7 +10,6 @@ def normalize_ahe(config):
     result = fields(
         config,
         dict(
-            max_steps=10,
             target_score=1.0,
             use_debugger=True,
             debugger_max_tasks=90,
@@ -18,7 +17,7 @@ def normalize_ahe(config):
             select_on_validation=False,
         ),
     )
-    for key in ("max_steps", "debugger_max_tasks", "max_evidence_chars"):
+    for key in ("debugger_max_tasks", "max_evidence_chars"):
         integer(result[key], key, 1)
     if not isinstance(result["use_debugger"], bool):
         raise ConfigurationError("use_debugger", "Expected a boolean")

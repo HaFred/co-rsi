@@ -1,6 +1,6 @@
-schema_version: 1
 name: kitchen-selfplay-baseline
 target:
+  kind: workspace
   source: seeds/self-play
   context: ../../adapters/benchmarks/games/kitchen/context
   exclude: ["**/__pycache__/**", "**/*.pyc"]

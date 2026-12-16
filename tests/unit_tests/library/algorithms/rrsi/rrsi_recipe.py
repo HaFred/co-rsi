@@ -178,7 +178,7 @@ class Worker:
         )
 
 
-def recipe(tmp_path, *, attempts=4, **worker_options):
+def recipe(tmp_path, *, attempts=2, **worker_options):
     from tests.support.recipe import make_config
 
     result = make_config(tmp_path)

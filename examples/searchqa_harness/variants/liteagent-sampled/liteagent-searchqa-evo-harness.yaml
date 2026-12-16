@@ -1,20 +1,13 @@
-schema_version: 3
 name: searchqa-evo-harness
-benchmark:
-  use: searchqa
-  variant: skillopt-hard-f1
-  config:
-    source: skillopt2000
-    train_reference_feedback: true
-    seed: 42
-    counts:
-      train: 32
-      val: 16
-      test: 32
-agent:
+target:
+  kind: agent
   backend: liteagent
   resources: benchmark-evolution
-  target:
+  system_prompt: |-
+    You are a careful assistant solving the user's task. Use the supplied question,
+    context, skills, and any tools provided for this run. Check your work and follow
+    the requested output format. Return a clear, concise final answer.
+  runtime:
     max_tokens: 16384
     max_retry_tokens: null
     failure_policy: score
@@ -31,28 +24,29 @@ agent:
     model_only_network: true
     trusted_model_gateway: true
     upstream_stream: true
-  worker:
-    max_tokens: 32768
-    max_turns: 1
-    timeout: 600
-    api_key_env: OPENAI_API_KEY
-    base_url_env: OPENAI_BASE_URL
-    model_env: WORKER_MODEL_NAME
-    max_retry_tokens: null
-    reasoning_effort: high
-    model_api: chat_completions
-    llm_max_retries: 1
-    upstream_stream: true
+worker:
+  max_tokens: 32768
+  max_turns: 1
+  timeout: 600
+  api_key_env: OPENAI_API_KEY
+  base_url_env: OPENAI_BASE_URL
+  model_env: WORKER_MODEL_NAME
+  max_retry_tokens: null
+  reasoning_effort: high
+  model_api: chat_completions
+  llm_max_retries: 1
+  upstream_stream: true
+scope:
+  editable:
+  - skill
 orchestrator:
   use: evo_harness
   config:
     mode: offline
     num_epochs: 2
     batch_size: 8
-    max_steps: 8
     eval_steps: 4
     shuffle: true
-    seed: 42
     success_threshold: 0.0
     max_skills_per_topic: 5
     max_general_skills: 5
@@ -75,22 +69,6 @@ orchestrator:
       use: resource_guard
       config:
         required_entries: {}
-evolution:
-  edit_budget: 4
-  max_evidence_chars: 30000
-  objective: Improve reusable task solving by compiling execution experience into two-level skills.
-  modules: {}
-  strategy: evo_harness
-  editable_components:
-  - skill
-  readonly_components: []
-training: null
-system_prompt: 'You are a careful assistant solving the user''s task. Use the supplied
-  question,
-
-  context, skills, and any tools provided for this run. Check your work and follow
-
-  the requested output format. Return a clear, concise final answer.'
 loop:
   run_seed: 42
   max_attempts: 8
@@ -101,6 +79,17 @@ loop:
     token_limit: null
     cost_limit: null
 evaluation:
+  benchmark:
+    use: searchqa
+    variant: skillopt-hard-f1
+    config:
+      source: skillopt2000
+      train_reference_feedback: true
+      seed: 42
+      counts:
+        train: 32
+        val: 16
+        test: 32
   repetitions: 1
   execution_timeout: 420
   grading_timeout: 10

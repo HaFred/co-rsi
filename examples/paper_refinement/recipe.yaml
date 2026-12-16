@@ -1,6 +1,6 @@
-schema_version: 1
 name: paper-artifact-refinement
 target:
+  kind: workspace
   source: seed
   include:
   - main.tex
@@ -27,15 +27,15 @@ worker:
       max_tokens: 32000
   provider: custom
   model_name: configured-model
-surface:
+scope:
   editable:
   - main.tex
   - sections/*.tex
-  observable:
+  readonly:
   - evidence/**
   - refs.bib
   - context/**
-  protected: []
+  no_access: []
 orchestrator:
   use: default
   config: {}

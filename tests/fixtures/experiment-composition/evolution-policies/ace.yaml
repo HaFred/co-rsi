@@ -9,7 +9,6 @@ orchestrator:
     mode: offline
     num_epochs: 1
     batch_size: 1
-    max_steps: null
     edit_budget: 4
     eval_steps: 100
     max_reflection_rounds: 3

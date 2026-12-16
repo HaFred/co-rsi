@@ -14,12 +14,11 @@ def test_searchqa_full_pool_method_defaults(method):
     config = load_experiment(
         ROOT / f"liteagent-searchqa-{method}-full.yaml"
     )["config"]
-    assert config["benchmark"]["config"]["counts"] == dict(train="all", val="all", test="all")
+    assert config["evaluation"]["benchmark"]["config"]["counts"] == dict(train="all", val="all", test="all")
     assert config["loop"]["max_attempts"] == 3
     assert config["loop"]["budget"]["token_limit"] is None
+    assert "search" not in config["scope"]
     if method == "opro":
-        assert "search" not in config["evolution"]
         return
-    assert "search" not in config["evolution"]
     algorithm = config["orchestrator"]["config"]
-    assert algorithm["max_iterations" if method == "gepa" else "max_steps"] == 3
+    assert "max_iterations" not in algorithm and "max_steps" not in algorithm

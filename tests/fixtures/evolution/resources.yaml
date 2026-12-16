@@ -1,32 +1,117 @@
-# Regression fixture for a supported alternative strategy; not a user experiment.
-extends: joint.yaml
 name: searchqa-yaml-resources-smoke
-agent:
+target:
+  kind: agent
+  backend: liteagent
+  resources: benchmark-evolution
   components_file: ../experiment-composition/liteagent-components.yaml
-  target:
+  system_prompt: 'You are a careful assistant solving the user''s task. Use the supplied
+    question,
+
+    context, skills, and any tools provided for this run. Check your work and follow
+
+    the requested output format. Return a clear, concise final answer.'
+  runtime:
+    max_tokens: 16384
+    max_retry_tokens: null
+    failure_policy: score
+    max_turns: 10
+    timeout: 300
+    api_key_env: OPENAI_API_KEY
+    base_url_env: OPENAI_BASE_URL
+    model_env: MODEL_NAME
+    model_api: chat_completions
+    reasoning_effort: high
+    llm_max_retries: 1
+    container_image: corsi-corsi:latest
+    enable_file_tools: true
+    model_only_network: true
     trusted_model_gateway: true
-benchmark:
-  config:
-    counts: {train: 2, val: 2, test: 4}
-loop:
-  budget: {token_limit: null, cost_limit: null}
-evolution:
-  strategy: bounded_patch
-  editable_components: [prompt, skill, tool, config, code]
-  readonly_components: []
-  edit_budget: 6
-  max_evidence_chars: 30000
-  # Concrete files narrow this experiment; omit modules to permit the complete
-  # selected component paths, including creation of new tools/rails/skills.
+worker:
+  max_tokens: 32768
+  max_turns: 1
+  timeout: 600
+  api_key_env: OPENAI_API_KEY
+  base_url_env: OPENAI_BASE_URL
+  model_env: WORKER_MODEL_NAME
+  execution: process
+  max_retry_tokens: null
+  reasoning_effort: high
+  model_api: chat_completions
+  llm_max_retries: 1
+scope:
+  editable:
+  - prompt
+  - skill
+  - tool
+  - config
+  - code
+  readonly: []
   modules:
-    instructions: [prompts/system.md, skills/main/SKILL.md]
-    tool_use: [tools/shell.py]
-    agent_loop: [runtime/agent.py]
-    resource_selection: [agent.yaml]
-  objective: >-
-    Improve reusable supplied-context question answering from Train evidence.
-    You may revise prompts, skills, the shell implementation and definition,
-    resource selections in agent.yaml, and the Agent loop. Preserve tool and
-    run-result interfaces. Do not hardcode answers, disable tools, or replace
-    the model client, model connections, usage accounting, or execution budgets.
-    Prefer the smallest justified edit; not every resource needs to change.
+    instructions:
+    - prompts/system.md
+    - skills/main/SKILL.md
+    tool_use:
+    - tools/shell.py
+    agent_loop:
+    - runtime/agent.py
+    resource_selection:
+    - agent.yaml
+orchestrator:
+  use: default
+  config:
+    edit_budget: 6
+    max_evidence_chars: 30000
+    objective: Improve reusable supplied-context question answering from Train evidence.
+      You may revise prompts, skills, the shell implementation and definition, resource
+      selections in agent.yaml, and the Agent loop. Preserve tool and run-result interfaces.
+      Do not hardcode answers, disable tools, or replace the model client, model connections,
+      usage accounting, or execution budgets. Prefer the smallest justified edit;
+      not every resource needs to change.
+  operators:
+    select:
+      use: greedy_best
+    rollout:
+      use: full_or_random_sampler
+      config:
+        sample_size: 8
+    gate:
+      module: library.common.operators.gate.agent_gate
+      name: AgentGate
+      config:
+        require_strict_improvement: true
+        minimum_retention: 1.0
+        maximum_token_ratio: 2.0
+    diagnose:
+      use: raw_passthrough
+    optimize:
+      module: library.common.operators.optimize.resource_evolution
+      name: BoundedPatchOptimize
+    filter:
+      use: resource_guard
+loop:
+  max_attempts: 1
+  run_seed: 42
+  stage_timeout: 900
+  max_retries: 0
+  total_timeout: 3600
+  budget:
+    token_limit: null
+    cost_limit: null
+evaluation:
+  benchmark:
+    use: searchqa
+    variant: skillopt-hard-f1
+    config:
+      source: skillopt2000
+      seed: 42
+      counts:
+        train: 2
+        val: 2
+        test: 4
+  repetitions: 1
+  execution_timeout: 420
+  grading_timeout: 10
+  recovery:
+    max_retries: 0
+    initial_delay: 1
+    max_delay: 10

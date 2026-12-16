@@ -1,8 +1,8 @@
-schema_version: 1
 name: cannbench-operator
 # Target 在容器里运行 cannforge 并执行官方测评，Benchmark 校验和接纳评分回执。
 # 路径都按“容器内的挂载点”写；宿主机路径见 README。
 target:
+  kind: workspace
   source: ./seed
   include:
   - brief.md

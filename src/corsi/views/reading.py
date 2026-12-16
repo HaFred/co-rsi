@@ -5,9 +5,10 @@ import difflib
 import json
 import re
 
+from corsi.run.native_methods import METHODS
 from corsi.run.native_methods import completed as completed_search
 from corsi.views.metrics import formatted_scores
-from corsi.views.publication import _number, clean, md
+from corsi.views.publication import _number, benchmark_ref, clean, md, target_ref
 
 STATUS = {
     "promoted": "接受，成为当前版本",
@@ -67,17 +68,31 @@ def decision_reason(reason):
     return md(reason)
 
 
-def condition(config):
-    if config.get("transfer_from"):
+def _method_name(config):
+    from corsi.run.config import infer_strategy
+
+    return infer_strategy(config.get("orchestrator")) or (config.get("evolution") or {}).get("strategy")
+
+
+def _benchmark_ref(config):
+    return benchmark_ref(config)
+
+
+def _transfer_source(transfer):
+    return (transfer or {}).get("from")
+
+
+def condition(config, *, transfer=None):
+    if _transfer_source(transfer):
         return "冻结迁移"
     if config["loop"]["max_attempts"] == 0:
         return "基线（未演进）"
-    method = (config.get("evolution") or {}).get("strategy")
-    return method.upper() + " 演进" if method in ("gepa", "ace", "opro", "ahe", "dgm", "hyperagents") else "组件演进"
+    method = _method_name(config)
+    return method.upper() + " 演进" if method in METHODS else "组件演进"
 
 
 def benchmark_name(config):
-    binding = config.get("benchmark") or {}
+    binding = _benchmark_ref(config)
     name = binding.get("use") or binding.get("name") or "Benchmark"
     variant = binding.get("variant")
     return f"{name} / {variant}" if variant else name
@@ -124,6 +139,7 @@ def overview(
     has_changes=True,
     usage_context=None,
     composition=None,
+    transfer=None,
 ):
     usage = facts.get("usage", {})
     billing = usage_context if usage_context is not None else usage
@@ -150,13 +166,14 @@ def overview(
         "<!-- corsi:experiment-summary:v1 -->",
         f"# {md(config['name'])}",
         "",
-        f"**{condition(config)} · {md(benchmark_name(config))} · {state}**",
+        f"**{condition(config, transfer=transfer)} · {md(benchmark_name(config))} · {state}**",
         "",
         "## 最终成绩",
         "",
         f"**{score(final) if final else '暂无完整最终成绩（不记为零分）'}**",
         "",
     ]
+    benchmark_cfg = (_benchmark_ref(config).get("config") or {})
     if composition:
         modes = {"baseline": "初始基线", "evolution": "演进", "transfer": "冻结迁移"}
         data = {
@@ -164,20 +181,22 @@ def overview(
             "local": "用户提供的切分",
             "local_manifest": "用户提供的固定清单",
             "swebench_lite_v1": "SWE-bench Lite 固定实例",
-        }.get((config["benchmark"].get("config") or {}).get("source"), "数据由 Benchmark 准备")
+        }.get(benchmark_cfg.get("source"), "数据由 Benchmark 准备")
         lines += [
             f"实验选择：{modes.get(composition.get('mode'), md(composition.get('mode')))}；"
             f"方法 {md(composition.get('method_id'))}；{data}。",
             "",
         ]
-    backend = (config.get("agent") or {}).get("backend")
+    target_cfg = target_ref(config)
+    backend = target_cfg.get("backend")
+    worker_cfg = config.get("worker") if "target" in config else (config.get("agent") or {}).get("worker")
     if backend:
         target = f"答题 Harness：{md(backend)}"
         if evolving:
             from corsi.run.harness import effective_worker
 
             operators = config.get("orchestrator", {}).get("operators")
-            selected_worker = effective_worker(backend, config["agent"].get("worker"), operators=operators)
+            selected_worker = effective_worker(backend, worker_cfg, operators=operators)
             worker = "LLM" if selected_worker.get("kind") == "llm" else selected_worker["backend"]
             optimize = (operators or {}).get("optimize", {})
             if optimize.get("name") == "AHEAgenticMutator" or optimize.get("use") == "ahe_agentic_mutator":
@@ -198,14 +217,22 @@ def overview(
         lines += ["本次调用已失败，不能当作仍在正常运行；已保存的部分记录继续保留。", ""]
     if failure:
         lines += ["**失败原因：" + md(failure) + "**", ""]
-    if config.get("transfer_from"):
+    transfer_from = _transfer_source(transfer)
+    if transfer_from:
         lines += [
-            "冻结来源：`" + md(config["transfer_from"]) + "`。迁入资源即本次根版本，目标没有继续演进。",
+            "冻结来源：`" + md(transfer_from) + "`。迁入资源即本次根版本，目标没有继续演进。",
             "",
         ]
     elif evolving:
-        if config.get("training") and isinstance(counts["train"], int) and counts["train"] > 0:
-            training = config["training"]
+        rollout = (config.get("orchestrator") or {}).get("operators", {}).get("rollout") or {}
+        epoch_batch = (
+            (rollout.get("module"), rollout.get("name"))
+            == ("library.common.operators.rollout.epoch_batch", "EpochBatchSampler")
+        )
+        training = rollout.get("config") if epoch_batch else config.get("training")
+        has_epoch_cfg = isinstance(training, dict) and "batch_size" in training and "num_epochs" in training
+        has_train_counts = isinstance(counts["train"], int) and counts["train"] > 0
+        if has_epoch_cfg and has_train_counts:
             batches = (counts["train"] + training["batch_size"] - 1) // training["batch_size"]
             expected = batches * training["num_epochs"]
             completed = set()
@@ -228,9 +255,9 @@ def overview(
                 "",
             ]
         promoted = sum(a["status"] == "promoted" for a in attempts)
-        method = (config.get("evolution") or {}).get("strategy")
-        if method in ("gepa", "ace", "opro", "ahe", "dgm", "hyperagents"):
-            legacy = config["evolution"].get("search", {})
+        method = _method_name(config)
+        if method in METHODS:
+            legacy = (config.get("evolution") or {}).get("search", {})
             options = config.get("orchestrator", {}).get("config") or legacy
             lines += [
                 f"算法：{method.upper()}；实际记录 {len(attempts)} 次候选操作。",
@@ -392,16 +419,17 @@ def console(result):
         return "操作已结束；报告：" + str(result.get("readme", result.get("directory", "—")))
 
 
-def transfer_changes(root, config):
+def transfer_changes(root, config=None, *, transfer=None):
     import os
     from pathlib import Path
     from urllib.parse import quote
 
-    source = Path(config["transfer_from"]).parent
+    transfer_from = _transfer_source(transfer)
+    source = Path(transfer_from).parent
     lines = [
         "# 冻结迁移资源",
         "",
-        "来源：`" + md(config["transfer_from"]) + "`。",
+        "来源：`" + md(transfer_from) + "`。",
         "",
         "迁入资源构成本次根版本；目标没有继续演进。目标根版本没有修改，不代表源版本未曾演进。",
         "",

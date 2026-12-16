@@ -22,7 +22,6 @@ import yaml
 
 from adapters.targets.cannbench import client as client
 from corsi.adapters.shared.project_bundle import digest
-from corsi.compatibility import renamed_keywords
 from corsi.contracts.benchmark import AdapterError, Task, metric, prepared_benchmark
 from corsi.substrate.configuration import ConfigurationError, fields, integer, number, text
 from corsi.substrate.storage._archive_storage import read_regular
@@ -87,7 +86,6 @@ def dataset_revision(records):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-@renamed_keywords(gate="val", sealed="test")
 def partition(records, *, train, val, test, seed):
     """Seeded, disjoint split; the Validation set stays fixed for the whole run."""
     total = train + val + test
@@ -131,11 +129,9 @@ class CannBench:
 
     @classmethod
     def resolve_config(cls, config, *, base_dir):
-        from corsi.compatibility import SPLITS, aliases
-
-        config = aliases(config, SPLITS)
         if not isinstance(config, dict):
             raise ConfigurationError("config", "Expected a mapping")
+        config = dict(config)
         variant = config.get("variant")
         if variant not in ("operator-split", "fixed-operator"):
             raise ConfigurationError("variant", "Expected operator-split or fixed-operator")

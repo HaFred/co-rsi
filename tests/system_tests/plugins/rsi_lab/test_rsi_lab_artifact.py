@@ -38,7 +38,6 @@ def test_artifact_recipe_runs_and_exports(artifact_api, tmp_path, paper):
     if subprocess.run([docker, "image", "inspect", TEST_IMAGE], capture_output=True).returncode:
         pytest.skip("Requires the local RSI Lab artifact runtime image")
     runtime = tmp_path / "runtime"
-    (runtime / "experiments").mkdir(parents=True)
     for folder in ("src", "library", "tests", "config"):
         shutil.copytree(PROJECT / folder, runtime / folder, ignore=shutil.ignore_patterns("__pycache__"))
     scenario = "paper" if paper else "solver"

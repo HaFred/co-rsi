@@ -10,55 +10,15 @@ from tests.unit_tests.run.experiment_profiles import write_experiment_profile
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("case", ["valid", "other_prompt", "empty", "rejected_source"])
-def test_prompt_transfer_reuses_validated_export_without_reopening_archive(tmp_path, monkeypatch, case):
-    from corsi.contracts.models import FileState
-    from corsi.run import experiment, resource_transfer
-
-    calls = []
-    directory = tmp_path / "source-without-a-second-reader"
-
-    def selected(source, requested):
-        calls.append((source, requested))
-        if case == "rejected_source":
-            raise ValueError("Source validation rejected")
-        root = {"prompts/system.md": FileState(b"initial"), "prompts/other.md": FileState(b"fixed")}
-        files = dict(root, **{"prompts/system.md": FileState(b" \n" if case == "empty" else b"selected")})
-        if case == "other_prompt":
-            files["prompts/other.md"] = FileState(b"changed")
-        return dict(source_run_id="source-run", selected_version="selected-id"), files, root
-
-    monkeypatch.setattr(resource_transfer, "selected_resources", selected)
-    if case == "valid":
-        provenance, prompt = experiment._transfer_prompt(directory)
-        assert prompt == "selected"
-        assert provenance["source_run_id"] == "source-run" and provenance["selected_version"] == "selected-id"
-        assert provenance["source_run"] == str(directory)
-        import hashlib
-
-        assert provenance["prompt_sha256"] == hashlib.sha256(b"selected").hexdigest()
-        assert provenance["scope"] == "prompts/system.md only; target runtime/tools remain fixed"
-    elif case == "rejected_source":
-        with pytest.raises(ValueError, match="Source validation rejected"):
-            experiment._transfer_prompt(directory)
-    else:
-        with pytest.raises(
-            ExperimentError,
-            match="Legacy transfer" if case == "other_prompt" else "Source Prompt is empty",
-        ):
-            experiment._transfer_prompt(directory)
-    assert calls == [(directory, ["prompt"])]
-
-
 @pytest.mark.parametrize(
     ("section", "field", "value", "reason"),
     [
         ((), "name", "duplicate", "YAML mapping keys must be unique strings"),
-        (("agent",), "api_key", "fixture", "Use credential environment references"),
+        (("target",), "api_key", "fixture", "Use credential environment references"),
         (("loop", "budget"), "tokens", 4, r"budget\.tokens=4"),
-        (("benchmark",), "variant", "unknown", "requires a variant from"),
-        (("benchmark",), "scoring", "text_em_f1", "requires either use/variant or module/name"),
-        (("agent", "target"), "max_tokens", True, "max_tokens: Invalid integer or range"),
+        (("evaluation", "benchmark"), "variant", "unknown", "requires a variant from"),
+        (("evaluation", "benchmark"), "scoring", "text_em_f1", "requires either use/variant or module/name"),
+        (("target", "runtime"), "max_tokens", True, "max_tokens: Invalid integer or range"),
         ((), "typo_field", 4, r"experiment\.typo_field=4"),
         (
             ("orchestrator", "operators", "gate"),
@@ -84,7 +44,7 @@ def test_invalid_yaml_is_rejected_before_data_or_models(tmp_path, section, field
         gate.clear()
         gate["use"] = "simple_hillclimb_gate"
         path.write_text(yaml.safe_dump(document))
-    assert load_experiment(path)["config"]["schema_version"] == 3
+    assert load_experiment(path)["config"]["target"]["kind"] == "agent"
     if value == "duplicate":
         path.write_text(path.read_text() + "name: duplicate\n")
     else:

@@ -12,7 +12,6 @@
 | Recipe、注册、候选与执行器 | [kernel/](unit_tests/kernel) |
 | 编排运行时的调用、状态与证据 | [orchestration/](unit_tests/orchestration) |
 | 快照、Scope、计量、归档、日志与沙箱 | [substrate/](unit_tests/substrate) |
-| 历史配置、记录格式和旧运行恢复 | [compatibility/](unit_tests/compatibility) |
 | 数据准备与评分 | [adapters/benchmarks/](unit_tests/adapters/benchmarks) |
 | 候选执行 | [adapters/targets/](unit_tests/adapters/targets) |
 | Worker 派发、回收与工作区写回 | [adapters/workers/](unit_tests/adapters/workers) |

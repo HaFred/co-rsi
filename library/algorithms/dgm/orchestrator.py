@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from corsi.adapters.workers.container import CandidateWorkerError
 from corsi.kernel.batching import FAILURES
+from corsi.orchestration.context import runtime_seed
 from corsi.substrate.evaluation.evaluator import operator_feedback
 from corsi.substrate.metering.llm_meter import BudgetExhausted
 from library.algorithms.dgm.config import normalize_config, prepare, staged_task_subsets, validate_loop
@@ -31,6 +32,7 @@ def _is_candidate_worker_error(exc):
 __all__ = ["Orchestrator", "normalize_config", "prepare", "validate_loop"]
 configurable_operators = ("diagnose", "optimize", "filter")
 fixed_operators = {}
+RETIRES_ORCHESTRATOR_SEED = True
 
 
 def _primary_score(runtime, report):
@@ -583,8 +585,6 @@ class Orchestrator:
         reason = "max_generation"
 
         for gen in runtime.rounds("dgm", start):
-            if gen >= config["max_generation"]:
-                break
             plan_key = f"dgm:gen:{gen}:plan"
             if runtime.stop_reason() and runtime.load_record(plan_key) is None:
                 reason = runtime.stop_reason()
@@ -599,7 +599,7 @@ class Orchestrator:
             by_id = {node["snapshot_id"]: node for node in archive}
             plan = runtime.load_record(plan_key)
             if plan is None:
-                rng = random.Random(config["seed"] + gen * 997)
+                rng = random.Random(runtime_seed(runtime, config) + gen * 997)
                 selected_ids = choose_parents(
                     archive,
                     config["selfimprove_size"],

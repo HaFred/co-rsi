@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """Load and bind an orchestration implementation through its entry contract."""
 
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from importlib import import_module
@@ -9,6 +10,25 @@ from types import MappingProxyType
 from corsi.substrate.configuration import ConfigurationError
 
 from .context import OrchestrationContext
+
+
+def reconcile_orchestrator_config(use, entry, raw_options, *, frozen=False):
+    """Normalize orchestrator config and enforce retired seed keys for non-frozen runs."""
+    try:
+        options = entry.normalize_config(raw_options)
+    except ConfigurationError as exc:
+        raise ConfigurationError(
+            "orchestrator.config" + ("." + exc.path if exc.path else ""),
+            exc.reason,
+        ) from None
+    if not frozen:
+        retires_seed = getattr(entry, "RETIRES_ORCHESTRATOR_SEED", False)
+        if retires_seed and isinstance(raw_options, Mapping) and "seed" in raw_options:
+            raise ConfigurationError(
+                "orchestrator.config.seed",
+                "Use loop.run_seed instead of orchestrator.config.seed",
+            )
+    return options
 
 
 def load(use):

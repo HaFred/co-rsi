@@ -1,4 +1,8 @@
 # Merge into a Recipe whose Target consumes every editable text in Scope.
+scope_limit:
+  editable:
+  - prompt
+  readonly: []
 orchestrator:
   use: opro
   config:

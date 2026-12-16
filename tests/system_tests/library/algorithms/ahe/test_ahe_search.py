@@ -40,7 +40,8 @@ class FirstEditSaved(Exception):
 def ahe_recipe(config, tmp_path, editor_source):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
-    config["orchestrator"]["config"].update(max_steps=3, target_score=1, use_debugger=False)
+    config["orchestrator"]["config"].update(target_score=1, use_debugger=False)
+    config["loop"]["max_attempts"] = 3
     config["target"]["adapter"] = dict(module=__name__, name="RecoveryTarget")
     config["evaluation"]["benchmark"]["module"] = "tests.system_tests.library.algorithms.ahe.two_train_tasks"
     editor = tmp_path / "edit.py"
@@ -444,8 +445,9 @@ def test_ahe_selects_committed_candidate_on_validation(
     overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
     config["orchestrator"]["config"].update(
-        max_steps=1, target_score=target_score, use_debugger=False, select_on_validation=True
+        target_score=target_score, use_debugger=False, select_on_validation=True
     )
+    config["loop"]["max_attempts"] = 1
     config["target"]["adapter"] = dict(module=__name__, name="ValidationTarget")
     config["evaluation"]["benchmark"].update(module=__name__, name="Benchmark" if maximize else "MinimizeBenchmark")
     manifest = dict(
@@ -488,7 +490,8 @@ def test_ahe_selects_committed_candidate_on_validation(
 def test_ahe_rejects_manifest_mismatch_before_candidate_train(recipe_config, tmp_path, changes, source_guard):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text())
     recipe_config["orchestrator"] = orchestrator = overlay["orchestrator"]
-    orchestrator["config"].update(max_steps=1, target_score=2.0, use_debugger=False)
+    orchestrator["config"].update(target_score=2.0, use_debugger=False)
+    recipe_config["loop"]["max_attempts"] = 1
     orchestrator["operators"]["filter"] = (
         dict(
             module="library.domains.swebench.operators.filter.jiuwenswarm_source_prompt_guard",
@@ -534,11 +537,11 @@ def test_ahe_recovers_final_candidate_validation_before_selecting(recipe_config,
     overlay = yaml.safe_load((PROJECT / "library/algorithms/ahe/recipe.yaml").read_text())
     recipe_config["orchestrator"] = orchestrator = overlay["orchestrator"]
     orchestrator["config"].update(
-        max_steps=2,
         target_score=2.0,
         use_debugger=False,
         select_on_validation=True,
     )
+    recipe_config["loop"]["max_attempts"] = 2
     recipe_config["target"]["adapter"] = dict(module=__name__, name="RecoveryValidationTarget")
     recipe_config["evaluation"]["benchmark"].update(module=__name__, name="RecoveryValidationBenchmark")
     manifest = dict(

@@ -52,7 +52,7 @@ def reference_scores(directory, checkout, config):
     from corsi.adapters.benchmarks.registration import registration
 
     worker = Path(__file__).resolve().with_name("reference_scores.py")
-    benchmark = config["benchmark"]
+    benchmark = (config.get("evaluation") or {}).get("benchmark") or config["benchmark"]
     name = benchmark["use"]
     dataset = registration(name, benchmark.get("variant")).dataset_provider()
     protocol = getattr(dataset, "scoring", None)
@@ -74,18 +74,25 @@ def reference_scores(directory, checkout, config):
 
 
 def verify(baseline, candidate, *, source_run=None, require_complete=False, flashrsi=None):
+    from corsi.reports.publication import metadata
+    from corsi.run.resource_transfer import resolve_source_run
+
     baseline, candidate = Path(baseline).resolve(), Path(candidate).resolve()
     configs, a, b = check_inputs(baseline, candidate)
     left, right = configs
+    right_meta = metadata(candidate) if (candidate / "reports/experiment.json").is_file() else {}
+    right_transfer = right_meta.get("transfer")
     provenance = None
     if source_run is None:
         require(
-            not right.get("transfer_from"),
+            not right_transfer,
             "Transfer requires explicit --source-run for provenance verification",
         )
         require(a == b, "Initial paired resources differ")
     else:
-        provenance, initial, _ = transfer_inputs(candidate, right, source_run=source_run)
+        provenance, initial, _ = transfer_inputs(
+            candidate, right, source_run=source_run, transfer=right_transfer
+        )
         require(a == initial, "Baseline differs from source initial resources")
     reports = [final_report(p, require_complete or flashrsi is not None) for p in (baseline, candidate)]
     from corsi.run.native_methods import completed
@@ -101,7 +108,7 @@ def verify(baseline, candidate, *, source_run=None, require_complete=False, flas
     if comparison_ready:
         experiments = list(zip((baseline, candidate), reports, strict=True))
         if source_run is not None:
-            experiments.append((Path(source_run), read_report(source_run)))
+            experiments.append((resolve_source_run(source_run), read_report(resolve_source_run(source_run))))
         model_proof = check_actual_models(experiments)
     summaries = []
     for directory, config, report in zip((baseline, candidate), configs, reports, strict=True):
@@ -157,7 +164,7 @@ def verify(baseline, candidate, *, source_run=None, require_complete=False, flas
         changed_input_files=sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k)),
         source_selected_version=provenance["selected_version"] if provenance else None,
         source_selected_initial=provenance["selected_version"] == provenance["root_id"] if provenance else None,
-        source_historical_usage=read_report(source_run)["usage"] if provenance else None,
+        source_historical_usage=read_report(resolve_source_run(source_run))["usage"] if provenance else None,
         experiments=summaries,
         stable_gain_demonstrated=False,
     )

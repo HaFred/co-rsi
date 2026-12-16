@@ -6,7 +6,6 @@ import math
 from dataclasses import asdict, dataclass, replace
 from functools import partial
 
-from corsi.compatibility import renamed_keywords
 from corsi.contracts.models import ArtifactRef
 from corsi.contracts.validation import InvalidEvaluationResult, InvalidOperatorOutput
 from corsi.kernel.execution.supervisor import ExecutionFailed, decode, encode
@@ -85,8 +84,6 @@ def _restore_failure(saved):
 
 
 def _check_submission_key(kernel, key):
-    if not kernel.runtime_schema_version:
-        raise ValueError("Asynchronous submissions require a current run schema")
     if not isinstance(key, str) or not key or key.startswith("runtime:"):
         raise ValueError("Expected a nonempty logical submission key")
 
@@ -262,7 +259,7 @@ class OrchestrationRuntime:
         self._kernel.journal.put(f"call:{key}:identity", identity)
         self._kernel.journal.put(f"call:{key}:attempt", dict(attempt_id=attempt))
         terminal_key = f"call:{key}:terminal"
-        terminal = self._kernel.journal.get(terminal_key) if self._kernel.runtime_schema_version else None
+        terminal = self._kernel.journal.get(terminal_key)
         if terminal is not None:
             self._record_call(operator, attempt, key, terminal)
             self._kernel.journal.event(
@@ -319,15 +316,13 @@ class OrchestrationRuntime:
                 )
             if isinstance(exc, ExecutionFailed):
                 error["result"] = encode(exc.result)
-            if self._kernel.runtime_schema_version:
-                terminal = self._kernel.journal.put(terminal_key, dict(status="failed", error=error))
-                self._record_call(operator, attempt, key, terminal)
+            terminal = self._kernel.journal.put(terminal_key, dict(status="failed", error=error))
+            self._record_call(operator, attempt, key, terminal)
             raise
         self._kernel.checkpoint("call:completed")
-        if self._kernel.runtime_schema_version:
-            terminal = self._kernel.journal.put(terminal_key, dict(status="completed", value=encode(value)))
-            self._record_call(operator, attempt, key, terminal)
-            self._kernel.checkpoint("call:committed")
+        terminal = self._kernel.journal.put(terminal_key, dict(status="completed", value=encode(value)))
+        self._record_call(operator, attempt, key, terminal)
+        self._kernel.checkpoint("call:committed")
         return value
 
     def _bind_inputs(self, stage, item, key):
@@ -404,11 +399,9 @@ class OrchestrationRuntime:
             raise ValueError("Batch call keys must be unique")
         if not isinstance(operator, BoundOperator):
             raise TypeError("Expected a bound operator")
-        if not self._kernel.runtime_schema_version and (batch_key is not None or max_concurrency not in (None, 1)):
-            raise ValueError("Legacy run uses the original serial map format")
         if max_concurrency is not None and (type(max_concurrency) is not int or max_concurrency < 1):
             raise ValueError("max_concurrency must be a positive integer")
-        if batch_key is None and self._kernel.runtime_schema_version:
+        if batch_key is None:
             import hashlib
 
             batch_key = "map:" + hashlib.sha256(json.dumps(keys).encode()).hexdigest()
@@ -439,16 +432,15 @@ class OrchestrationRuntime:
         results = self._kernel.coordinator.run_calls(
             factories, limit=max_concurrency, contexts=[_call_context(self._kernel, key) for key in keys]
         )
-        if self._kernel.runtime_schema_version:
-            value = dict(
-                keys=list(keys),
-                statuses=["failed" if item.failed else "completed" for item in results],
-            )
-            previous = self._kernel.journal.get(f"batch:{batch_key}:result")
-            if previous is None:
-                self._kernel.journal.put(f"batch:{batch_key}:result", value)
-            elif any(previous.get(k) != v for k, v in value.items()):
-                raise ValueError("Batch result identity conflict")
+        value = dict(
+            keys=list(keys),
+            statuses=["failed" if item.failed else "completed" for item in results],
+        )
+        previous = self._kernel.journal.get(f"batch:{batch_key}:result")
+        if previous is None:
+            self._kernel.journal.put(f"batch:{batch_key}:result", value)
+        elif any(previous.get(k) != v for k, v in value.items()):
+            raise ValueError("Batch result identity conflict")
         return results
 
     def _result_steps(self, operator, item, key, *, adapt_inputs=None, cooperative=False):
@@ -500,6 +492,10 @@ class OrchestrationRuntime:
     @property
     def max_attempts(self):
         return self._kernel.config["max_attempts"]
+
+    @property
+    def run_seed(self) -> int:
+        return int(self._kernel.config.get("run_seed", 0))
 
     def begin_round(self, method, index):
         """Fix this entire round's component revisions before stop checks or dispatch."""
@@ -1074,7 +1070,6 @@ class OrchestrationRuntime:
             **fields,
         )
 
-    @renamed_keywords(parent_gate_evaluation="parent_val_evaluation")
     def record_experience(self, event, *, parent_val_evaluation=None, respect_run_stop=False):
         if self._kernel.experience is not None:
             from corsi.kernel.state.experience import project, record_terminal
@@ -1722,6 +1717,10 @@ class ScopedRuntime:
         if self._global_remaining is None:
             return self._stage_max_attempts
         return min(self._stage_max_attempts, max(0, self._global_remaining))
+
+    @property
+    def run_seed(self) -> int:
+        return int(self.config.get("run_seed", 0))
 
     def rounds(self, method, start=0, *, divisor=1, limit="run"):
         # Each sub-orchestrator owns its local iteration budget.

@@ -43,7 +43,7 @@ def test_public_agent_target_uses_codex_candidates_and_rejects_invalid_resources
     )
 
     monkeypatch.setenv("MODEL_NAME", "fixture-codex")
-    config = load_experiment("builtin:hello_world/codex.yaml")["config"]["agent"]["target"]
+    config = load_experiment("builtin:hello_world/codex.yaml")["config"]["target"]["runtime"]
     target = AgentTarget(tmp_path / "run", "codex-snapshots", dict(config, backend="codex"))
     store = SnapshotStore(tmp_path / "run", FileRules(lambda _: True, "codex-test"))
     source = materialize_benchmark(tmp_path / "seed")

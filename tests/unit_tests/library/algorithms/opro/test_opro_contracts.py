@@ -2,7 +2,6 @@
 """Consolidated OPRO history projection, optimization validation, and recipe policy tests."""
 
 import json
-from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -11,13 +10,12 @@ from corsi.contracts.interfaces import DiagnoseContext, OptimizeContext
 from corsi.contracts.models import DiagnosisReport, ScopeView
 from corsi.contracts.validation import InvalidOperatorOutput
 from corsi.kernel.state.history import HistoryService
-from corsi.run.experiment import load_legacy_experiment as load_experiment
+from corsi.run.experiment import load_experiment
 from library.algorithms.opro.operators.diagnose.opro_history_diagnoser import OPROHistoryDiagnoser
 from library.algorithms.opro.operators.optimize.opro_text import OPROTextOptimizer
-from tests.unit_tests.run.experiment_configurations import write_config as _write_config
+from tests.unit_tests.run.experiment_configurations import write_config
 
 pytestmark = pytest.mark.unit
-write_config = partial(_write_config, legacy=True)
 
 
 def test_opro_history_never_dispatches_other_queries(monkeypatch):
@@ -131,8 +129,8 @@ def test_opro_full_search_uses_official_rounds_and_per_call_deadlines(tmp_path):
     )["config"]
     opro = load_experiment(write_config(tmp_path / "opro.yaml", benchmark=benchmark, method="opro"))["config"]
     assert opro["loop"]["total_timeout"] is None
-    assert opro["agent"]["target"] == baseline["agent"]["target"]
-    assert opro["benchmark"] == baseline["benchmark"]
+    assert opro["target"] == baseline["target"]
+    assert opro["evaluation"]["benchmark"] == baseline["evaluation"]["benchmark"]
     assert opro["evaluation"]["repetitions"] == baseline["evaluation"]["repetitions"]
     assert opro["loop"]["max_attempts"] == 5
     assert opro["orchestrator"]["config"]["candidate_count"] == 4

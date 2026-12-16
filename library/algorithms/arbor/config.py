@@ -48,7 +48,7 @@ def normalize_config(config: dict) -> dict:
             convergence_warn_after=3,
             convergence_force_after=5,
             convergence_stop_after=8,
-            seed=42,
+            seed=None,
             max_evidence_chars=24000,
             max_traces_per_candidate=12,
             max_trace_chars=3000,
@@ -87,7 +87,8 @@ def normalize_config(config: dict) -> dict:
     if result["convergence_force_after"] > result["convergence_stop_after"]:
         raise ValueError("convergence_force_after cannot exceed convergence_stop_after")
 
-    integer(result["seed"], "seed", 0)
+    if result["seed"] is not None:
+        integer(result["seed"], "seed", 0)
     integer(result["max_evidence_chars"], "max_evidence_chars", 500)
     integer(result["max_traces_per_candidate"], "max_traces_per_candidate", 1)
     integer(result["max_trace_chars"], "max_trace_chars", 200)

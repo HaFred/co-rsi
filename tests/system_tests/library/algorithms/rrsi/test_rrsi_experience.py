@@ -14,7 +14,7 @@ pytestmark = pytest.mark.replay_e2e
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_expired_run_records_facts_without_starting_experience_model(tmp_path):
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     value["experience"] = dict(
         operator=dict(use="model_summary"),
         model=dict(

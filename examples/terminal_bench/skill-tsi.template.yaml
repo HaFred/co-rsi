@@ -1,6 +1,6 @@
-schema_version: 1
 name: terminal-bench-2-skill-tsi
 target:
+  kind: workspace
   source: ./seed
   include: [skills/**]
   adapter:

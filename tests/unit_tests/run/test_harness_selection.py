@@ -20,25 +20,31 @@ def test_experiment_uses_selected_manifest_and_independent_worker(tmp_path):
     path = write_experiment_profile(tmp_path / "experiment.yaml", "searchqa-pilot")
     value = yaml.safe_load(path.read_text())
     value.update(
-        agent=dict(
+        target=dict(
+            kind="agent",
             backend="jiuwenswarm",
             resources="resources",
             environment="runtime",
-            target=dict(prompt_profile="qa_skill_v1"),
             components={"skill": ["skills/*/SKILL.md"], "prompt": ["prompts/system.md"]},
-            worker=dict(backend="liteagent", max_turns=1),
+            system_prompt=value["target"]["system_prompt"],
+            runtime=dict(prompt_profile="qa_skill_v1"),
         ),
-        evolution=dict(strategy="bounded_patch", editable_components=["skill"], readonly_components=["prompt"]),
+        worker=dict(backend="liteagent", max_turns=1),
+        scope=dict(editable=["skill"], readonly=["prompt"]),
+    )
+    value["orchestrator"]["operators"].update(
+        diagnose=dict(use="raw_passthrough"),
+        optimize=dict(module="library.common.operators.optimize.resource_evolution", name="BoundedPatchOptimize"),
     )
     path.write_text(yaml.safe_dump(value))
     config = load_experiment(path)["config"]
-    agent = config["agent"]
+    target = config["target"]
     profile = dict(
         config,
-        target=agent["target"],
-        worker=agent["worker"],
-        resources=agent["resources"],
-        components=agent["components"],
+        runtime=target["runtime"],
+        worker=config["worker"],
+        resources=target["resources"],
+        components=target["components"],
     )
     selected = harness("jiuwenswarm")
     native = dict(source_dir=str(tmp_path), python_executable=sys.executable)
@@ -56,15 +62,15 @@ def test_experiment_uses_selected_manifest_and_independent_worker(tmp_path):
     assert scope(recipe).resolve("skills/strict_output/run.py") == "hidden"
     assert scope(recipe).resolve("skills/nested/strict_output/SKILL.md") == "hidden"
     assert scope(recipe).resolve("prompts/system.md") == "readonly"
-    value["agent"]["components"] = {"prompt": ["agent.yaml"], "skill": ["skills/*/SKILL.md"]}
+    value["target"]["components"] = {"prompt": ["agent.yaml"], "skill": ["skills/*/SKILL.md"]}
     path.write_text(yaml.safe_dump(value))
     with pytest.raises(ValueError, match=r"agent.yaml"):
         load_experiment(path)
-    value["agent"]["components"] = {"skill": ["skills/*/SKILL.md"], "prompt": ["prompts/system.md"]}
-    value["evolution"]["modules"] = {"one": ["skills/strict_output/SKILL.md"]}
+    value["target"]["components"] = {"skill": ["skills/*/SKILL.md"], "prompt": ["prompts/system.md"]}
+    value["scope"]["modules"] = {"one": ["skills/strict_output/SKILL.md"]}
     path.write_text(yaml.safe_dump(value))
     config = load_experiment(path)["config"]
-    profile["evolution"] = config["evolution"]
+    profile["scope"] = config["scope"]
     narrowed = scope(_recipe("jiuwenswarm", selected, native, profile, {}))
     assert narrowed.resolve("skills/strict_output/SKILL.md") == "editable"
     assert narrowed.resolve("skills/another/SKILL.md") == "hidden"
@@ -102,12 +108,12 @@ def test_experiment_plan_checks_paths_within_registered_category(tmp_path, monke
     value = _merge(
         template,
         dict(
-            agent=dict(
+            target=dict(
                 resources="resources",
-                target=dict(prompt_profile="qa_skill_v1", allowed_tools=["read_file"]),
+                runtime=dict(prompt_profile="qa_skill_v1", allowed_tools=["read_file"]),
                 components={category: [resource]},
             ),
-            evolution=dict(editable_components=[category], readonly_components=[], modules={}),
+            scope=dict(editable=[category], readonly=[], modules={}),
         ),
     )
     config.write_text(yaml.safe_dump(value))
@@ -125,12 +131,12 @@ def test_builtin_hello_world_uses_the_public_jiuwenswarm_contract():
     from corsi.run.experiment_scope import query_experiment_scope
 
     config = load_experiment("builtin:hello_world/jiuwenswarm.yaml")["config"]
-    assert config["agent"]["backend"] == "jiuwenswarm"
-    assert config["system_prompt"].strip()
-    assert config["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
+    assert config["target"]["backend"] == "jiuwenswarm"
+    assert config["target"]["system_prompt"].strip()
+    assert config["evaluation"]["benchmark"]["config"]["counts"] == dict(train=0, val=0, test=1)
     result = query_experiment_scope(
         config,
-        {"ahe": {"evolution": {"strategy": "ahe"}}},
+        {"ahe": {"orchestrator": {"use": "ahe"}}},
         method="ahe",
     )
     assert result["selection"]["kind"] == "frozen"

@@ -100,7 +100,7 @@ def test_frozen_transfer_groups_with_audited_source_initial_resources(tmp_path, 
         return dict(report, selected_version=report["root_id"])
 
     monkeypatch.setattr(verify_experiment_pair, "read_report", read_transfer)
-    result = verify_experiment_pair.verify(baseline, candidate, source_run=right["transfer_from"])
+    result = verify_experiment_pair.verify(baseline, candidate, source_run=tmp_path / "source/run")
     assert result["passed"] and result["mode"] == "frozen_transfer"
     assert result["model_calls"] == 0
     assert result["source_selected_version"] == provenance["selected_version"]

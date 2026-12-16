@@ -383,7 +383,7 @@ def test_searchqa_arbor_example_yaml_loads_cleanly():
     experiment = load_experiment(path)
     config = experiment.get("config", experiment)
     assert config["orchestrator"]["use"] == "arbor"
-    assert config["evolution"]["strategy"] == "arbor"
+    assert config["scope"]["editable"] == ["prompt"]
     assert config["orchestrator"]["config"]["max_workers"] == 2
     assert config["loop"]["scheduling"]["quotas"]["search"]["frontier"] == 2
     assert config["loop"]["scheduling"]["quotas"]["compute"]["slots"] == 2

@@ -21,7 +21,7 @@ class GEPAMinibatchSampler(FullOrRandomSampler):
     def plan_rollout(self, parent, train_tasks, cached_results, ctx):
         config = json.loads(ctx.config["population"])
         size = min(config["reflection_minibatch_size"], len(train_tasks))
-        rng, counts = random.Random(config["seed"]), Counter()
+        rng, counts = random.Random(config.get("seed", ctx.config.get("seed", 0))), Counter()
         target, step = ctx.config.get("component_step", ctx.config["step"]), 0
         while True:
             indices = list(range(len(train_tasks)))

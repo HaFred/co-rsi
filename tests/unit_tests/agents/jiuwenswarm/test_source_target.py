@@ -19,7 +19,7 @@ HOTPOT_AHE = "examples/searchqa_harness/variants/jiuwenswarm-sampled/jiuwenswarm
 def _local_hotpotqa(tmp_path, value):
     root = tmp_path / "hotpotqa"
     root.mkdir()
-    for split, count in value["benchmark"]["config"]["counts"].items():
+    for split, count in value["evaluation"]["benchmark"]["config"]["counts"].items():
         rows = [
             dict(
                 id=f"{split}-{i}",
@@ -42,38 +42,37 @@ def fixed_layout_experiment(tmp_path, monkeypatch):
     monkeypatch.setattr(source, "load_environment", lambda _: dict(files_sha256="baseline"))
     counts = dict(train=2, val=1, test=1)
     value = dict(
-        schema_version=3,
         name="fixed-layout-ahe",
-        benchmark=dict(
-            use="hotpotqa",
-            config=dict(
-                source="local",
-                seed=42,
-                counts=counts,
-                splits={split: f"hotpotqa/{split}.jsonl" for split in counts},
-            ),
-        ),
-        agent=dict(
+        target=dict(
+            kind="agent",
             backend="jiuwenswarm-source",
-            target=dict(
+            system_prompt="",
+            runtime=dict(
                 source_layout=source.BEHAVIOR_LAYOUT,
                 source_environment=str(tmp_path),
                 container_image="fixture:jiuwen",
                 model_only_network=True,
                 trusted_model_gateway=True,
             ),
-            worker=dict(execution="process", max_turns=1),
         ),
-        loop=dict(max_attempts=2, max_retries=0, run_seed=42),
-        evaluation=dict(repetitions=1),
+        worker=dict(execution="process", max_turns=1),
+        scope=dict(
+            editable=["code", "prompt", "skill"],
+            readonly=[],
+            modules=dict(
+                process_cli=[CORE_FILE, IO_FILE],
+                instructions=["prompts/system.md"],
+                skills=["skills/**"],
+            ),
+        ),
         orchestrator=dict(
             use="ahe",
-            config=dict(max_steps=2),
+            config=dict(),
             operators=dict(
                 rollout=dict(
                     module="library.common.operators.rollout.epoch_batch",
                     name="EpochBatchSampler",
-                    config=dict(batch_size=2, num_epochs=2, seed=42),
+                    config=dict(batch_size=2, num_epochs=2),
                 ),
                 diagnose=dict(use="ahe_debugger"),
                 optimize=dict(
@@ -86,16 +85,18 @@ def fixed_layout_experiment(tmp_path, monkeypatch):
                 filter=dict(use="ahe_manifest_filter"),
             ),
         ),
-        system_prompt="",
-        evolution=dict(
-            strategy="ahe",
-            editable_components=["code", "prompt", "skill"],
-            readonly_components=[],
-            modules=dict(
-                process_cli=[CORE_FILE, IO_FILE],
-                instructions=["prompts/system.md"],
-                skills=["skills/**"],
+        loop=dict(max_attempts=2, max_retries=0, run_seed=42),
+        evaluation=dict(
+            benchmark=dict(
+                use="hotpotqa",
+                config=dict(
+                    source="local",
+                    seed=42,
+                    counts=counts,
+                    splits={split: f"hotpotqa/{split}.jsonl" for split in counts},
+                ),
             ),
+            repetitions=1,
         ),
     )
     _local_hotpotqa(tmp_path, value)
@@ -370,14 +371,14 @@ def test_fixed_layout_ahe_compiles_combined_editable_scope(tmp_path, fixed_layou
     from corsi.substrate.storage.scope_guard import ScopeGuard
 
     value = fixed_layout_experiment
-    assert "resources" not in value["agent"]
+    assert "resources" not in value["target"]
     path = tmp_path / "ahe.yaml"
     path.write_text(yaml.safe_dump(value))
     plan = plan_experiment(path, tmp_path / "prepared")
     frozen_target = plan["recipe"]["target"]["adapter"]["config"]
     assert frozen_target["source_resources"] == "joint"
     assert frozen_target["prompt_profile"] == "qa_skill_v1"
-    assert "resources" not in plan["resolved"]["config"]["agent"]
+    assert "resources" not in plan["resolved"]["config"]["target"]
     scope = plan["recipe"]["scope"]
     guard = ScopeGuard(ScopeSpec(scope["editable"], scope["readonly"], scope["no_access"]))
     for resource in (CORE_FILE, IO_FILE, "prompts/system.md", "skills/new_skill/SKILL.md"):
@@ -395,9 +396,10 @@ def test_fixed_layout_ahe_compiles_combined_editable_scope(tmp_path, fixed_layou
     from corsi.adapters.shared.harness_options import normalize_native
 
     next_value = deepcopy(plan["resolved"]["config"])
-    next_value["evolution"].update(
-        modules={"process_cli": [CORE_FILE, IO_FILE]}, editable_components=["code"], readonly_components=[]
+    next_value["scope"].update(
+        modules={"process_cli": [CORE_FILE, IO_FILE]}, editable=["code"], readonly=[]
     )
+    next_value["orchestrator"]["operators"]["filter"].get("config", {}).pop("required_entries", None)
     path.write_text(yaml.safe_dump(next_value))
     next_plan = plan_experiment(path, tmp_path / "next")
     next_target = next_plan["recipe"]["target"]["adapter"]["config"]
@@ -413,8 +415,11 @@ def test_fixed_layout_ahe_compiles_combined_editable_scope(tmp_path, fixed_layou
 
     rollout = plan["recipe"]["orchestrator"]["operators"]["rollout"]["config"]
     sampler = EpochBatchSampler(**rollout)
-    tasks = [SimpleNamespace(task_id=str(index)) for index in range(value["benchmark"]["config"]["counts"]["train"])]
-    for step in range(value["orchestrator"]["config"]["max_steps"]):
+    tasks = [
+        SimpleNamespace(task_id=str(index))
+        for index in range(value["evaluation"]["benchmark"]["config"]["counts"]["train"])
+    ]
+    for step in range(value["loop"]["max_attempts"]):
         sampled = sampler.plan_rollout(
             None,
             tasks,
@@ -436,7 +441,7 @@ def test_behavior_layout_freezes_sources_and_modules_only_change_write_scope(
     value = fixed_layout_experiment
     paths = source.declared_behavior_sources()
     behavior_file = paths[2]
-    value["evolution"]["modules"]["behavior"] = [behavior_file]
+    value["scope"]["modules"]["behavior"] = [behavior_file]
     config = tmp_path / "behavior.yaml"
     config.write_text(yaml.safe_dump(value))
     recipe = plan_experiment(config, tmp_path / "first")["recipe"]
@@ -445,14 +450,14 @@ def test_behavior_layout_freezes_sources_and_modules_only_change_write_scope(
     assert behavior_file in recipe["scope"]["editable"]
     assert set(paths[3:]) <= set(recipe["scope"]["readonly"])
 
-    del value["evolution"]["modules"]["behavior"]
+    del value["scope"]["modules"]["behavior"]
     config.write_text(yaml.safe_dump(value))
     narrower = plan_experiment(config, tmp_path / "second")["recipe"]
     assert narrower["target"]["adapter"]["config"] == frozen
     assert behavior_file in narrower["scope"]["readonly"]
     assert behavior_file not in narrower["scope"]["editable"]
     future_file = "sources/jiuwenswarm/jiuwenswarm/extra_behavior.py"
-    value["evolution"]["modules"]["outside"] = [future_file]
+    value["scope"]["modules"]["outside"] = [future_file]
     config.write_text(yaml.safe_dump(value))
     with pytest.raises(ExperimentError, match="outside editable components"):
         plan_experiment(config, tmp_path / "outside")
@@ -469,7 +474,7 @@ def test_explicit_source_only_profile_does_not_silently_switch(tmp_path, fixed_l
     from corsi.run.experiment import ExperimentError, plan_experiment
 
     value = fixed_layout_experiment
-    value["agent"].update(resources="text")
+    value["target"].update(resources="text")
     path = tmp_path / "explicit.yaml"
     path.write_text(yaml.safe_dump(value))
     with pytest.raises((ExperimentError, ValueError)):
@@ -668,24 +673,24 @@ def test_swebench_source_uses_ahe(source_environment, arm, diagnose, scale):
     from tests.support.paths import PROJECT
 
     root, _ = source_environment
-    path = PROJECT / f"experiments/swebench/jiuwenswarm-{arm}-{scale}.yaml"
+    path = PROJECT / f"examples/swebench/jiuwenswarm-{arm}-{scale}.yaml"
     original = yaml.safe_load(path.read_bytes())
-    original["agent"]["target"]["source_environment"] = str(root)
+    original["target"]["runtime"]["source_environment"] = str(root)
     resolved = load_experiment(path, content=yaml.safe_dump(original).encode())
     source = resolved["config"]
     if scale == "formal":
-        comparison = PROJECT / "experiments/swebench/jiuwenswarm-trace-comparison.yaml"
-        fixed = yaml.safe_load(comparison.read_bytes())["benchmark"]
-        assert source["benchmark"] == fixed
+        comparison = PROJECT / "examples/swebench/jiuwenswarm-trace-comparison.yaml"
+        fixed = yaml.safe_load(comparison.read_bytes())["evaluation"]["benchmark"]
+        assert source["evaluation"]["benchmark"] == fixed
         assert source["orchestrator"]["operators"]["rollout"]["config"]["batch_size"] == 24
     ahe = yaml.safe_load(
         (PROJECT / HOTPOT_AHE).read_bytes()
     )
-    identity = source["agent"]["target"]["source_build_identity"]
-    assert identity["source_layout"]["name"] == ahe["agent"]["target"]["source_layout"]
-    assert source["evolution"]["modules"] == {
+    identity = source["target"]["runtime"]["source_build_identity"]
+    assert identity["source_layout"]["name"] == ahe["target"]["runtime"]["source_layout"]
+    assert source["scope"]["modules"] == {
         name: paths
-        for name, paths in ahe["evolution"]["modules"].items()
+        for name, paths in ahe["scope"]["modules"].items()
         if all(path.startswith("sources/") for path in paths)
     }
     frozen = root / "frozen.yaml"
@@ -731,7 +736,7 @@ def test_subtree_experiment_and_artifact_roundtrip(source_environment):
         (PROJECT / HOTPOT_AHE).read_bytes()
     )
     _local_hotpotqa(root, experiment)
-    experiment["agent"]["target"]["source_environment"] = str(root)
+    experiment["target"]["runtime"]["source_environment"] = str(root)
     path.write_text(yaml.safe_dump(experiment))
     recipe = plan_experiment(path, root / "prepare")["recipe"]
     target = recipe["target"]["adapter"]["config"]
@@ -750,7 +755,7 @@ def test_subtree_experiment_and_artifact_roundtrip(source_environment):
     with pytest.raises(ValueError, match="paths differ from the source baseline"):
         normalize_native(altered, root)
 
-    experiment["evolution"]["modules"]["prompt_construction"] = [created]
+    experiment["scope"]["modules"]["prompt_construction"] = [created]
     path.write_text(yaml.safe_dump(experiment))
     narrower = plan_experiment(path, root / "narrower")["recipe"]
     scope = narrower["scope"]
@@ -759,7 +764,7 @@ def test_subtree_experiment_and_artifact_roundtrip(source_environment):
     assert narrowed.resolve(initial) == "readonly"
     assert narrower["target"]["adapter"]["config"]["source_build_identity"] == identity
 
-    experiment["evolution"]["modules"]["disallowed"] = [excluded]
+    experiment["scope"]["modules"]["disallowed"] = [excluded]
     path.write_text(yaml.safe_dump(experiment))
     with pytest.raises(ExperimentError, match="exceed"):
         plan_experiment(path, root / "disallowed")

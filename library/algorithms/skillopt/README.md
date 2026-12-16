@@ -43,7 +43,7 @@ corsi report --output local_runs/searchqa/skillopt --format json
 | `edit_budget` / `min_edit_budget` | 4 / 2 | 初始/最低编辑预算；未指定最低值时不超过初始值 |
 | `lr_scheduler` | cosine | constant、linear、cosine、autonomous（沿用上游999上限） |
 | `seed` / `success_threshold` | 42 / 0 | 随机种子；正常评分且主指标严格超过阈值才算成功 |
-| `max_steps` | null | 快速批次上限，同时受 loop.max_attempts 限制 |
+| `loop.max_attempts` | null | 快速批次上限（统一通过 `loop.max_attempts` 控制） |
 | `use_slow_update` / `use_meta_skill` | true / true | 独立控制 Target 慢指导与优化者元经验 |
 | `slow_update_gate_with_selection` | false | 慢指导是否先过严格 Validation |
 | `slow_update_samples` | 20 | 跨 epoch 配对训练题数 |

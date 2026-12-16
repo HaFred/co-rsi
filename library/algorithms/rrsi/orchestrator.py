@@ -232,8 +232,8 @@ class RRSIOrchestrator:
     @staticmethod
     def recover(ctx):
         runtime = ctx.runtime
-        config = normalize_search(dict(ctx.config), runtime.max_attempts)
-        for index in range(runtime.max_attempts // config["candidates_per_round"]):
+        normalize_search(dict(ctx.config), runtime.max_attempts)
+        for index in range(runtime.max_attempts):
             decision = runtime.load_record(f"rrsi:round-{index}:decision")
             if decision is not None:
                 _record_experience(runtime, decision)
@@ -327,9 +327,9 @@ def run_rrsi(runtime, root, baseline, config):
         runtime.record("rrsi:calibration", calibration)
     delta = calibration["delta"]
     count = config["candidates_per_round"]
-    rounds = runtime.max_attempts // count
-    for t in runtime.rounds("rrsi", start, divisor=count):
-        rounds = runtime.max_attempts // count
+    rounds = runtime.max_attempts
+    for t in runtime.rounds("rrsi", start):
+        rounds = runtime.max_attempts
         decision_key = f"rrsi:round-{t}:decision"
         saved = runtime.load_record(decision_key)
         if saved is None:

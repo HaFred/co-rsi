@@ -18,9 +18,11 @@ SKILL = "skills/main.md"
 def recipe(config, tmp_path, **options):
     overlay = yaml.safe_load((PROJECT / "library/algorithms/skillopt/recipe.yaml").read_text())
     config["orchestrator"] = overlay["orchestrator"]
-    config["orchestrator"]["config"].update({"num_epochs": 3, "batch_size": 1,
-                                            "slow_update_gate_with_selection": True, **options})
-    config["loop"].update(max_attempts=3, max_retries=0)
+    max_steps = options.pop("max_steps", 3)
+    config["orchestrator"]["config"].update(
+        {"num_epochs": 3, "batch_size": 1, "slow_update_gate_with_selection": True, **options}
+    )
+    config["loop"].update(max_attempts=max_steps, max_retries=0)
     seed = tmp_path / "seed" / SKILL
     seed.parent.mkdir(parents=True)
     seed.write_text("Initial\n", encoding="utf-8")

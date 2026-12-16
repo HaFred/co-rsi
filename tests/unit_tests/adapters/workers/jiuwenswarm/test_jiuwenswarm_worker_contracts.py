@@ -98,10 +98,10 @@ def test_worker_settles_gateway_before_overwriting_native_receipt(monkeypatch, c
 @pytest.mark.parametrize("kind", ["llm"])
 def test_jiuwen_worker_rejects_the_other_harness_type_selector(tmp_path, kind):
     path = tmp_path / "invalid.yaml"
-    message = r"agent\.worker\.type.*retired FlashRSI Worker"
+    message = r"(?:agent\.)?worker\.type.*retired FlashRSI Worker"
     write_config(path, mode="evolution", harness="jiuwenswarm", dataset="sampled")
     config = yaml.safe_load(path.read_text())
-    config["agent"]["worker"]["type"] = kind
+    config["worker"]["type"] = kind
     path.write_text(yaml.safe_dump(config))
     with pytest.raises(ValueError, match=message):
         load_experiment(path)

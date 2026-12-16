@@ -673,7 +673,6 @@ def test_agent_client_and_recipe_candidate_snapshot_validation(tmp_path):
     (seed / "prompts").mkdir()
     (seed / "prompts" / "system.md").write_text("hi\n", encoding="utf-8")
     base_recipe = {
-        "schema_version": 1,
         "name": "self-ref-check",
         "target": {
             "source": "seed",
@@ -783,19 +782,19 @@ def test_agent_client_and_recipe_candidate_snapshot_validation(tmp_path):
     selected_worker = worker_selection(
         {
             "backend": "liteagent",
-            "target": {"container_image": "corsi-corsi:latest"},
-            "worker": {
-                "max_tokens": 1024,
-                "max_turns": 2,
-                "timeout": 60,
-                "api_key_env": "OPENAI_API_KEY",
-                "base_url_env": "OPENAI_BASE_URL",
-                "model_env": "MODEL_NAME",
-                "source": "candidate_snapshot",
-                "worker_entry": "coding_agent.py",
-            },
+            "runtime": {"container_image": "corsi-corsi:latest"},
         },
         {},
+        worker={
+            "max_tokens": 1024,
+            "max_turns": 2,
+            "timeout": 60,
+            "api_key_env": "OPENAI_API_KEY",
+            "base_url_env": "OPENAI_BASE_URL",
+            "model_env": "MODEL_NAME",
+            "source": "candidate_snapshot",
+            "worker_entry": "coding_agent.py",
+        },
     )
     normalized_exp_worker = AgentClient.normalize_config(selected_worker, base_dir=tmp_path)
     assert normalized_exp_worker["source"] == "candidate_snapshot"

@@ -70,15 +70,15 @@ def test_scan_reads_official_names_and_revision_tracks_specs(dataset):
 
 def test_partition_is_seeded_disjoint_and_keeps_gate(dataset):
     records = scan_operators(dataset)
-    train, gate, test = partition(records, train=1, gate=1, test=1, seed=7)
-    picked = [record["task_id"] for record in train + gate + test]
+    train, val, test = partition(records, train=1, val=1, test=1, seed=7)
+    picked = [record["task_id"] for record in train + val + test]
     assert len(picked) == len(set(picked)) == 3
-    again = partition(records, train=1, gate=1, test=1, seed=7)
-    assert [record["task_id"] for record in again[1]] == [record["task_id"] for record in gate]
+    again = partition(records, train=1, val=1, test=1, seed=7)
+    assert [record["task_id"] for record in again[1]] == [record["task_id"] for record in val]
     with pytest.raises(ConfigurationError):
-        partition(records, train=1, gate=0, test=0, seed=0)
+        partition(records, train=1, val=0, test=0, seed=0)
     with pytest.raises(ConfigurationError):
-        partition(records, train=2, gate=2, test=2, seed=0)
+        partition(records, train=2, val=2, test=2, seed=0)
 
 
 def test_config_validation_rejects_unknown_and_incomplete_values(dataset):
@@ -87,7 +87,7 @@ def test_config_validation_rejects_unknown_and_incomplete_values(dataset):
     with pytest.raises(ConfigurationError):
         CannBench.resolve_config({"variant": "operator-split"}, base_dir=None)
     with pytest.raises(ConfigurationError):
-        CannBench.resolve_config({"variant": "operator-split", "dataset_root": "relative", "gate": 1}, base_dir=None)
+        CannBench.resolve_config({"variant": "operator-split", "dataset_root": "relative", "val": 1}, base_dir=None)
     with pytest.raises(ConfigurationError):
         CannBench.resolve_config(
             {"variant": "operator-split", "dataset_root": str(dataset), "val": 0},
@@ -149,7 +149,7 @@ def test_prepare_declares_conditions_and_split_tasks(dataset):
             "dataset_root": str(dataset),
             "levels": [1],
             "train": 1,
-            "gate": 1,
+            "val": 1,
             "test": 0,
             "seed": 3,
             "eval": {"command": "evaluate {project}", "timeout": 45},
@@ -267,7 +267,7 @@ def prepared_pair(dataset, tmp_path, eval_config=None):
             "variant": "operator-split",
             "dataset_root": str(dataset),
             "levels": [1],
-            "gate": 1,
+            "val": 1,
             "eval": eval_config if eval_config is not None else {
                 "command": "evaluate {project} {reports}",
             },

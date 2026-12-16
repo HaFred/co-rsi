@@ -116,34 +116,21 @@ def test_container_dispatch_and_broker_share_operation_budgets(monkeypatch):
         asyncio.run(disabled.invoke(operation="edit", instruction="Example"))
 
 
-@pytest.mark.parametrize(
-    "module, name",
-    [
-        ("corsi.adapters.native_agent_client", "NativeAgentClient"),
-    ],
-)
-def test_jiuwen_worker_reference_uses_same_default_container(tmp_path, monkeypatch, module, name):
+def test_jiuwen_worker_reference_uses_same_default_container(tmp_path, monkeypatch):
     from corsi.adapters.workers.container import ContainerWorker
-    from corsi.compatibility import recipe
     from corsi.kernel.recipe import ComponentCheck
     from corsi.run.broker_environment import requirements
     from corsi.substrate.metering.external_usage import UsageStats
 
-    raw = dict(
-        worker=dict(
-            client=dict(
-                module=module,
-                name=name,
-                config=dict(
-                    backend="jiuwenswarm",
-                    max_turns=3,
-                ),
-            )
-        )
+    reference = dict(
+        module=AgentClient.__module__,
+        name="AgentClient",
+        config=dict(
+            backend="jiuwenswarm",
+            max_turns=3,
+        ),
     )
-    normalized = recipe(raw)
-    reference = normalized["worker"]["client"]
-    assert (reference["module"], reference["name"]) == (AgentClient.__module__, "AgentClient")
+    normalized = dict(worker=dict(client=reference))
     config = ComponentCheck().check(reference, "client", tmp_path)["config"]
     assert config["worker_execution"] == "broker"
     assert config["container_image"] == "corsi-jiuwenswarm:latest"
@@ -172,37 +159,6 @@ def test_jiuwen_worker_reference_uses_same_default_container(tmp_path, monkeypat
     )
     assert dispatched == ["edit"]
     assert result["files"] == {"prompt.md": b"after"}
-
-
-@pytest.mark.parametrize(
-    "module, name, overrides, expected",
-    [
-        (
-            "corsi.adapters.workers.native.container",
-            "ContainerAHEWorkerClient",
-            dict(edit_max_turns=9, edit_timeout=321),
-            (9, 321),
-        ),
-    ],
-)
-def test_legacy_ahe_reference_uses_shared_edit_budgets(tmp_path, module, name, overrides, expected):
-    from corsi.adapters.shared.worker_options import operation_config
-    from corsi.compatibility import recipe
-    from corsi.kernel.recipe import ComponentCheck
-
-    reference = dict(
-        module=module,
-        name=name,
-        config=dict(container_image="worker:test", max_turns=1, timeout=90, **overrides),
-    )
-    client = recipe(dict(worker=dict(client=reference)))["worker"]["client"]
-    assert (client["module"], client["name"]) == (AgentClient.__module__, AgentClient.__name__)
-    config = ComponentCheck().check(client, "client", tmp_path)["config"]
-    assert config["container_image"] == "worker:test"
-    assert operation_config(config, "ask")["max_turns"] == 1
-    assert operation_config(config, "ask")["timeout"] == 90
-    edit = operation_config(config, "edit")
-    assert (edit["max_turns"], edit["timeout"]) == expected
 
 
 @pytest.mark.parametrize("limit", [None, "workspace"])

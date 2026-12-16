@@ -19,7 +19,7 @@ class FailingRollout(ACETaskStreamSampler):
 @pytest.mark.usefixtures("local_component_checks")
 def test_first_ace_rollout_failure_preserves_parent_in_run_view(recipe_config, tmp_path):
     config = ace_recipe(recipe_config, tmp_path, "online")
-    config["orchestrator"]["config"]["max_steps"] = 1
+    config["loop"]["max_attempts"] = 1
     config["orchestrator"]["operators"]["rollout"] = dict(
         module=__name__,
         name="FailingRollout",

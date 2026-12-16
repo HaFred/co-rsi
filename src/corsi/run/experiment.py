@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Strict YAML experiment composition, compiled into the existing Recipe."""
+"""Canonical Agent Experiment YAML loader, validator, planner, and preparer."""
 
 import hashlib
 import json
@@ -14,7 +14,6 @@ from corsi.adapters.benchmarks.binding import (
     experiment_binding,
     experiment_entry,
     experiment_name,
-    resolve_input_paths,
     resolve_reference,
     resolve_type,
     verify_dataset_inputs,
@@ -23,7 +22,20 @@ from corsi.adapters.shared.harness_options import normalize_native
 from corsi.agents.registry import harness, load_managed_environment
 from corsi.run.profiles import profile_path
 from corsi.substrate.configuration import integer, number
-from corsi.substrate.yaml_config import load_configuration
+
+TOP_LEVEL_KEYS = (
+    "name",
+    "target",
+    "worker",
+    "scope",
+    "orchestrator",
+    "loop",
+    "evaluation",
+    "broker",
+    "trace_reference",
+)
+TARGET_KEYS = ("kind", "backend", "environment", "resources", "components", "system_prompt", "runtime")
+EPOCH_BATCH_SAMPLER = ("library.common.operators.rollout.epoch_batch", "EpochBatchSampler")
 
 
 class ExperimentError(ValueError):
@@ -35,19 +47,16 @@ class MissingManagedEnvironment(ExperimentError):
 
 
 def _merge(base, override, path=()):
-    if path in (("evolution", "modules"), ("agent", "components")):
+    if path in (("scope", "modules"), ("target", "components")):
         return deepcopy(override)
     both_mappings = isinstance(base, dict) and isinstance(override, dict)
-    if both_mappings and path == ("benchmark",):
+    if both_mappings and path == ("evaluation", "benchmark"):
         identity_keys = {"use", "module", "name", "variant"}
         if any(override[key] != base.get(key) for key in identity_keys & override.keys()):
             identity = {}
             if set(override) & identity_keys == {"variant"}:
                 identity["use"] = base.get("use")
             return dict(identity, **deepcopy(override))
-    if both_mappings and path == ("evolution",):
-        if "strategy" in override and override["strategy"] != base.get("strategy"):
-            return deepcopy(override)
     if both_mappings and path == ("orchestrator", "operators", "optimize", "config", "agent"):
         if "backend" in override and override["backend"] != base.get("backend"):
             return deepcopy(override)
@@ -70,122 +79,6 @@ def _config_path(value):
         return profile_path(value.removeprefix("builtin:"))
     except (ValueError, OSError) as exc:
         raise ExperimentError(str(exc)) from exc
-
-
-def _bind_evolution(result, explicit):
-    """Bind one complete policy; legacy extends still calls this at each layer."""
-    if "evolution" not in result or (result.get("loop") or {}).get("max_attempts") == 0:
-        return
-    from corsi.run.evolution import bindings
-    from corsi.run.evolution_policy import normalize
-    from corsi.run.harness import effective_resource_profile, resource_declaration
-
-    try:
-        agent = result.get("agent", {})
-        declarations = resource_declaration(
-            harness(agent.get("backend")),
-            agent.get("components"),
-            profile=effective_resource_profile(agent, result.get("evolution")),
-            target=agent.get("target"),
-        )
-        result["evolution"] = normalize(result["evolution"], declarations)
-        from corsi.run.native_methods import METHODS
-
-        if result["evolution"]["strategy"] in METHODS:
-            return
-        expected = bindings(result["evolution"], declarations)
-        for stage, binding in expected.items():
-            if stage in explicit and explicit[stage] != binding:
-                raise ValueError("evolution conflicts with explicit " + stage + " binding")
-        result.setdefault("orchestrator", {}).setdefault("operators", {}).update(expected)
-    except ValueError as exc:
-        raise ExperimentError(str(exc)) from exc
-
-
-def _read(path, active, sources, *, content=None):
-    try:
-        path = _config_path(path).resolve(strict=content is None)
-    except OSError as exc:
-        raise ExperimentError("Experiment configuration file is missing or unreadable") from exc
-    if path in active or len(active) >= 16:
-        raise ExperimentError("Experiment extends cycle or depth limit")
-    raw = path.read_bytes() if content is None else content
-    if len(raw) > 1024 * 1024:
-        raise ExperimentError("Experiment YAML exceeds size limit")
-    try:
-        value = load_configuration(raw)
-        json.dumps(value, allow_nan=False)
-    except (yaml.YAMLError, TypeError, ValueError, RecursionError) as exc:
-        raise ExperimentError(f"Invalid experiment YAML: {path.name}") from exc
-    if not isinstance(value, dict):
-        raise ExperimentError("Experiment must be a mapping")
-    from corsi.compatibility import experiment as canonical_experiment
-
-    value = canonical_experiment(value)
-    parent = value.pop("extends", None)
-    inherited = {}
-    if parent is not None:
-        if not isinstance(parent, str) or not parent.strip():
-            raise ExperimentError("extends must name one YAML file")
-        reference = parent if parent.startswith("builtin:") else path.parent / parent
-        inherited = _read(reference, active + (path,), sources)
-    sources.append(dict(path=str(path), sha256=hashlib.sha256(raw).hexdigest()))
-    from corsi.run.native_methods import METHODS
-
-    previous = (inherited.get("evolution") or {}).get("strategy")
-    selected = (value.get("evolution") or {}).get("strategy", previous)
-    if selected in METHODS and selected != previous:
-        inherited.pop("orchestrator", None)
-        inherited.pop("recipe", None)
-    if "recipe" in value:
-        reference = value["recipe"]
-        if not isinstance(reference, str) or not reference.strip():
-            raise ExperimentError("recipe must name a method Recipe YAML")
-        value["recipe"] = str((path.parent / reference).resolve())
-    result = _merge(inherited, value)
-    agent_value = value.get("agent", {})
-    if isinstance(agent_value, dict) and "components_file" in agent_value:
-        from corsi.agents.components import read_component_file
-
-        if "components" in agent_value or not isinstance(agent_value["components_file"], str):
-            raise ExperimentError("Use components_file OR frozen components mapping")
-        declaration = path.parent / agent_value["components_file"]
-        if content is not None and not path.parent.exists():
-            declaration = Path(os.path.normpath(declaration))
-        declaration = declaration.resolve(strict=True)
-        try:
-            declarations, raw_components = read_component_file(declaration)
-        except (ValueError, yaml.YAMLError) as exc:
-            raise ExperimentError(str(exc)) from exc
-        result["agent"].pop("components_file", None)
-        result["agent"]["components"] = declarations
-        sources.append(dict(path=str(declaration), sha256=hashlib.sha256(raw_components).hexdigest()))
-    if value.get("schema_version") != 3:
-        _bind_evolution(result, value.get("orchestrator", {}).get("operators", {}))
-    # Each file's own paths are resolved where declared, before inheritance.
-    if value.get("transfer_from") is not None:
-        if not isinstance(value["transfer_from"], str) or not value["transfer_from"].strip():
-            raise ExperimentError("transfer_from must name a completed source run")
-        result["transfer_from"] = str((path.parent / value["transfer_from"]).resolve())
-    agent = value.get("agent", {})
-    if isinstance(agent, dict) and agent.get("environment") is not None:
-        if not isinstance(agent["environment"], str) or not agent["environment"].strip():
-            raise ExperimentError("agent.environment must be a path")
-        result["agent"]["environment"] = str((path.parent / agent["environment"]).resolve())
-    worker = agent.get("worker", {}) if isinstance(agent, dict) else {}
-    if isinstance(worker, dict) and worker.get("environment") is not None:
-        if not isinstance(worker["environment"], str) or not worker["environment"].strip():
-            raise ExperimentError("agent.worker.environment must be a path")
-        result["agent"]["worker"]["environment"] = str((path.parent / worker["environment"]).resolve())
-    budget = value.get("loop", {}).get("budget", {}) if isinstance(value.get("loop", {}), dict) else {}
-    if isinstance(budget, dict) and budget.get("price_file") is not None:
-        if not isinstance(budget["price_file"], str):
-            raise ExperimentError("budget.price_file must be a path")
-        result["loop"]["budget"]["price_file"] = str((path.parent / budget["price_file"]).resolve())
-    benchmark = result.get("benchmark")
-    if isinstance(benchmark, dict):
-        resolve_input_paths(benchmark, path.parent)
-    return result
 
 
 def _keys(value, allowed, label):
@@ -226,74 +119,38 @@ def _no_secrets(value):
             _no_secrets(item)
 
 
-def load_legacy_experiment(path, *, content=None):
-    """Read a legacy configuration graph for explicit migration."""
-    from corsi.run.experiment_composition import compose_experiment, read_document
-
-    owner = _config_path(path)
-    document = read_document(owner, check_secrets=False, content=content)
-    authored = document[1]
-    if authored.get("schema_version") == 3:
-        return load_experiment(path, content=content)
-    if authored.get("schema_version") == 2:
-        return compose_experiment(owner, document=document)
-    sources = []
-    value = _read(path, (), sources, content=content)
-    if "extends" in authored and "schema_version" not in authored and value.get("schema_version") == 3:
-        value["schema_version"] = 1
-    return _validate_config(value, owner, sources)
-
-
 def load_experiment(path, *, content=None):
-    """Load an author-owned, complete Experiment from one YAML document."""
+    """Load an author-owned, complete Agent Experiment from one canonical YAML document."""
+    from corsi.run.config import ConfigLoadError, detect_config_kind
     from corsi.run.experiment_composition import _paths, read_document
 
     owner, value, source = read_document(_config_path(path), content=content, limit_kib=256)
-    if type(value.get("schema_version")) is not int or value["schema_version"] != 3:
-        raise ExperimentError(f"schema_version: expected 3, got {value.get('schema_version')!r}")
+    try:
+        kind = detect_config_kind(value)
+    except ConfigLoadError as exc:
+        raise ExperimentError(str(exc)) from exc
+    if kind != "agent":
+        raise ExperimentError(f"target.kind: expected 'agent', got {kind!r}")
+    if isinstance(value, dict) and "schema_version" in value:
+        raise ExperimentError(
+            "schema_version: schema_version is managed internally by run-format.json "
+            "and must be omitted from user configs"
+        )
+    _keys(value, TOP_LEVEL_KEYS, "experiment")
     _keys(
-        value,
-        (
-            "schema_version",
-            "name",
-            "mode",
-            "agent",
-            "benchmark",
-            "loop",
-            "evaluation",
-            "orchestrator",
-            "system_prompt",
-            "transfer_from",
-            "transfer_resources",
-            "transfer_method",
-            "evolution",
-            "training",
-            "trace_reference",
-            "artifact_stores",
-            "broker",
-        ),
-        "experiment",
+        value.get("target"),
+        ("kind", "backend", "environment", "resources", "components", "components_file", "system_prompt", "runtime"),
+        "target",
     )
-    if isinstance(value.get("agent"), dict):
-        _keys(value["agent"], ("backend", "environment", "resources", "target", "worker", "components"), "agent")
-    policy = value.get("evolution")
-    if policy is not None:
-        if not isinstance(policy, dict):
-            raise ExperimentError(f"evolution: expected a mapping or null, got {policy!r}")
-        from corsi.run.evolution_policy import allowed_fields
-
-        try:
-            allowed = allowed_fields(policy.get("strategy"))
-        except ValueError as exc:
-            raise ExperimentError(f"evolution.strategy: {exc}, got {policy.get('strategy')!r}") from exc
-        _keys(policy, allowed, "evolution")
-    from corsi.run.experiment_composition import _reference
-
+    if value.get("scope") is not None:
+        _keys(value["scope"], ("editable", "readonly", "no_access", "modules"), "scope")
+    if value.get("broker") is not None:
+        _keys(value["broker"], ("max_calls", "artifact_stores"), "broker")
+    if value.get("worker") is not None and not isinstance(value["worker"], dict):
+        raise ExperimentError(f"worker: expected a mapping, got {value['worker']!r}")
     try:
         sources = [source]
         value = _paths(value, owner, sources)
-        if value.get("transfer_from") is not None:
-            value["transfer_from"] = str(_reference(value["transfer_from"], owner))
         return _validate_config(value, owner, sources)
     except ExperimentError:
         raise
@@ -337,7 +194,7 @@ def _require_active_data_source(benchmark):
     if benchmark.get("source") in ("flashrsi_fixed_v1", "flashrsi_prepared_v1"):
         raise ExperimentError(
             "Historical QA data source retired. Use the original CO-RSI version for the "
-            "old experiment, or prepare your own files with benchmark.config.source: local."
+            "old experiment, or prepare your own files with evaluation.benchmark.config.source: local."
         )
 
 
@@ -357,283 +214,57 @@ def _benchmark_config(reference, base_dir):
     return entry, config
 
 
-def _validate_config(value, path, sources):
-    from corsi.compatibility import experiment as canonical_experiment
-
-    value = canonical_experiment(value)
-    _no_secrets(value)
-    _keys(
-        value,
-        (
-            "schema_version",
-            "name",
-            "mode",
-            "agent",
-            "benchmark",
-            "loop",
-            "evaluation",
-            "orchestrator",
-            "system_prompt",
-            "transfer_from",
-            "transfer_resources",
-            "transfer_method",
-            "evolution",
-            "training",
-            "recipe",
-            "trace_reference",
-            "artifact_stores",
-            "broker",
-        ),
-        "experiment",
-    )
-    version = value.get("schema_version")
-    if type(version) is not int or version not in (1, 3):
-        raise ExperimentError("Unsupported experiment schema_version")
-    single_file = version == 3
-    if not isinstance(value.get("name"), str) or not value["name"].strip():
-        raise ExperimentError("Experiment name is required")
-    if "artifact_stores" in value:
-        from corsi.run.broker_environment import validate_artifact_stores
-
-        validate_artifact_stores(value["artifact_stores"])
-    if "broker" in value:
-        _keys(value["broker"], ("max_calls",), "broker")
-        if "max_calls" in value["broker"]:
-            integer(value["broker"]["max_calls"], "broker.max_calls", 1)
-    agent, benchmark_ref = value.get("agent"), value.get("benchmark")
-    _keys(agent, ("backend", "environment", "resources", "target", "worker", "components"), "agent")
-    orchestrator = value.get("orchestrator")
-    selected = harness(agent.get("backend"))
-    if agent["backend"] == "codex":
-        from corsi.agents.codex import LEGACY_ERROR
-
-        components = agent.get("components")
-        if isinstance(components, dict) and any(
-            isinstance(paths, list)
-            and any(isinstance(resource, str) and resource.startswith("python_core/") for resource in paths)
-            for paths in components.values()
-        ):
-            raise ExperimentError(LEGACY_ERROR)
-    entry, benchmark = _benchmark_config(benchmark_ref, Path(path).resolve().parent)
-    provider = entry.dataset_provider() if entry is not None else None
-    task_kind = entry.task_kind if entry is not None else None
-    if task_kind is None:
-        task_kind = getattr(resolve_type(experiment_binding(benchmark_ref)), "task_kind", None)
-    from corsi.run.harness import effective_resource_profile, resource_declaration
-
-    try:
-        resource_profile = effective_resource_profile(agent, value.get("evolution"))
-    except ValueError as error:
-        raise ExperimentError(str(error)) from error
-
-    if resource_profile not in selected.resource_profiles:
-        raise ExperimentError("Unknown harness resource profile")
-    if agent["backend"] == "jiuwenswarm-source":
-        from corsi.agents.jiuwenswarm.source import validate_experiment_profile
-
-        validate_experiment_profile(resource_profile, task_kind, value.get("evolution"))
-    try:
-        declarations = resource_declaration(
-            selected, agent.get("components"), profile=resource_profile, target=agent.get("target")
-        )
-    except ValueError as error:
-        raise ExperimentError(str(error)) from error
-    if agent["backend"] == "jiuwenswarm":
-        from corsi.agents.jiuwenswarm import validate_experiment_profile
-
-        agent["components"] = declarations
-        validate_experiment_profile(resource_profile, task_kind, agent.get("target", {}))
-    elif "components" in agent:
-        if resource_profile not in selected.evolution_profiles:
-            raise ExperimentError("Custom components require the isolated liteagent evolution profile")
-        agent["components"] = declarations
-    evaluation_only = (value.get("loop") or {}).get("max_attempts") == 0
+def _validate_epoch_batch_rollout(value, counts):
+    flow = value.get("orchestrator", {})
+    operators = flow.get("operators") or {}
+    rollout = operators.get("rollout")
+    if not isinstance(rollout, dict):
+        return
+    if (rollout.get("module"), rollout.get("name")) != EPOCH_BATCH_SAMPLER:
+        return
     from corsi.adapters.benchmarks.pinned_data import full_pool
 
-    counts = benchmark.get("counts", dict(train=0, val=0, test=0))
-    policy = value.get("evolution")
-    strategy = policy.get("strategy") if isinstance(policy, dict) else None
-    validate_splits = getattr(provider, "validate_run_splits", None)
-    train_only_search = (
-        validate_splits(
-            benchmark,
-            evaluation_only=evaluation_only,
-            strategy=strategy,
-        )
-        if validate_splits is not None
-        else False
-    )
-    if not full_pool(counts):
-        valid_counts = isinstance(counts, dict) and set(counts) == {"train", "val", "test"}
-        if not valid_counts or any(type(count) is not int or count < 0 for count in counts.values()):
-            raise ExperimentError("Benchmark counts must be three nonnegative integers or all for every split")
-    method_operators = None
-    if single_file:
-        from corsi.orchestration.assembly import configurable_bindings, load
-        from corsi.run.native_methods import METHOD_FLOWS, uses_method_flow
-        from corsi.substrate.configuration import ConfigurationError
-
-        _keys(orchestrator, ("use", "config", "operators"), "orchestrator")
-        use = orchestrator.get("use")
-        strategy = (value.get("evolution") or {}).get("strategy")
-        if evaluation_only != (use == "evaluation"):
-            raise ExperimentError("orchestrator.use: evaluation requires loop.max_attempts=0")
-        if not evaluation_only and strategy in METHOD_FLOWS and not uses_method_flow(strategy, orchestrator):
-            raise ExperimentError("orchestrator.use: conflicts with evolution.strategy")
-        if (evaluation_only or strategy in METHOD_FLOWS) and value.get("training") is not None:
-            raise ExperimentError("training: expected null for this orchestrator")
-        configurable_bindings(use, orchestrator.get("operators"))
-        options = orchestrator.get("config", {})
-        try:
-            orchestrator["config"] = load(use).normalize_config(options)
-        except ConfigurationError as exc:
-            suffix = "." + exc.path if exc.path else ""
-            raise ExperimentError(f"orchestrator.config{suffix}: {exc.reason}") from exc
-    else:
-        from corsi.run.native_methods import configure
-
-        if evaluation_only:
-            value.pop("recipe", None)
-            value["orchestrator"] = dict(use="evaluation", config={}, operators={})
-            value["training"] = None
-            for field in ("candidate_train", "stage_overrides"):
-                value["loop"].pop(field, None)
-        else:
-            method_operators = configure(value, sources=sources)
-    if not counts["train"] or (not train_only_search and not counts["val"]):
-        if value.get("loop", {}).get("max_attempts") != 0 or value.get("training") is not None:
-            raise ExperimentError("Evaluation-only datasets require zero evolution and training: null")
-    if value.get("training") is not None:
-        if full_pool(counts):
-            raise ExperimentError("Epoch scheduling requires explicit sample counts")
-        training = value["training"]
-        _keys(training, ("num_epochs", "batch_size"), "training")
-        for key in ("num_epochs", "batch_size"):
-            integer(training.get(key), "training." + key, 1)
-        attempts = training["num_epochs"] * ((counts["train"] + training["batch_size"] - 1) // training["batch_size"])
-        loop = value.get("loop")
-        if not isinstance(loop, dict):
-            raise ExperimentError("Training requires loop configuration")
-        if loop.get("max_attempts") is not None and (
-            type(loop["max_attempts"]) is not int or loop["max_attempts"] not in (0, attempts)
-        ):
-            raise ExperimentError(
-                "loop.max_attempts must match complete training epochs, or be 0 for baseline/transfer"
-            )
-        if loop.get("max_attempts") is None:
-            loop["max_attempts"] = attempts
-        flow = value.get("orchestrator", {})
-        from corsi.orchestration.assembly import operator_slots
-
-        stages, _ = operator_slots(flow.get("use", "default"))
-        _keys(flow.get("operators"), stages, "operators")
-        rollout = value["orchestrator"]["operators"].get("rollout", {})
-        _validate_operator_binding("rollout", rollout, partial=not single_file)
-        if single_file and (rollout.get("module"), rollout.get("name")) != (
-            "library.common.operators.rollout.epoch_batch",
-            "EpochBatchSampler",
-        ):
-            raise ExperimentError("orchestrator.operators.rollout: training requires EpochBatchSampler")
-        if "config" in rollout:
-            _keys(
-                rollout["config"],
-                ("batch_size", "num_epochs", "seed"),
-                "epoch rollout config; use training instead of sample_size",
-            )
-            expected = dict(training, seed=benchmark.get("seed", 0))
-            if any(expected[key] != val for key, val in rollout["config"].items()):
-                raise ExperimentError("Rollout parameters must match training and benchmark.seed")
-        value["orchestrator"]["operators"]["rollout"] = dict(
-            module="library.common.operators.rollout.epoch_batch",
-            name="EpochBatchSampler",
-            config=dict(training, seed=benchmark.get("seed", 0)),
-            **({"metering": rollout["metering"]} if "metering" in rollout else {}),
-        )
-    if agent.get("resources") in ("benchmark-initial", "benchmark-evolution"):
-        loop, target = value.get("loop"), agent.get("target")
-        image_error = "Native initial baseline requires zero evolution and an isolated task image"
-        if not isinstance(loop, dict) or not isinstance(target, dict) or not target.get("container_image"):
-            raise ExperimentError(image_error)
-        if agent["resources"] == "benchmark-initial" and loop.get("max_attempts") != 0:
-            raise ExperimentError(image_error)
-        if target.get("enable_file_tools") is not True or target.get("model_only_network") is not True:
-            raise ExperimentError("Native supplied-context baseline requires file tools and model-only network")
-    if value.get("evolution") is not None and not evaluation_only:
-        from corsi.run.evolution import compile_policy
-        from corsi.substrate.configuration import ConfigurationError
-
-        try:
-            _, operators = compile_policy(
-                value,
-                selected.no_access,
-                declarations,
-                instruction_file=selected.instruction_file,
-                evolution_paths=selected.evolution_paths,
-                backend=agent["backend"],
-                method_operators=method_operators,
-                explicit_bindings=single_file,
-            )
-        except ConfigurationError as exc:
-            if exc.path.startswith("orchestrator."):
-                raise
-            raise ExperimentError(f"evolution.{exc.path}: {exc.reason}") from exc
-        from corsi.run.harness import validate_evolution_profile
-
-        try:
-            validate_evolution_profile(agent, value["evolution"], operators=operators)
-        except ValueError as exc:
-            raise ExperimentError(str(exc)) from exc
-        if method_operators is not None:
-            value["orchestrator"]["operators"] = operators
-    elif agent["backend"] == "jiuwenswarm" and value.get("loop", {}).get("max_attempts") != 0:
-        raise ExperimentError("JiuwenSwarm nonzero attempts require an explicit evolution policy")
-    if (value.get("loop") or {}).get("max_attempts") == 0:
-        agent.setdefault("worker", {})
-    if (
-        agent.get("resources") == "benchmark-evolution"
-        and value["loop"].get("max_attempts") != 0
-        and not value.get("evolution")
+    if full_pool(counts):
+        raise ExperimentError("Epoch scheduling requires explicit sample counts")
+    config = rollout.get("config") or {}
+    _keys(config, ("batch_size", "num_epochs", "seed"), "orchestrator.operators.rollout.config")
+    for key in ("num_epochs", "batch_size"):
+        integer(config.get(key), f"orchestrator.operators.rollout.config.{key}", 1)
+    attempts = config["num_epochs"] * ((counts["train"] + config["batch_size"] - 1) // config["batch_size"])
+    loop = value.get("loop")
+    if not isinstance(loop, dict):
+        raise ExperimentError("Epoch scheduling requires loop configuration")
+    if loop.get("max_attempts") is not None and (
+        type(loop["max_attempts"]) is not int or loop["max_attempts"] not in (0, attempts)
     ):
-        raise ExperimentError("Evolution profile requires an explicit evolution policy or frozen transfer")
-    if "transfer_resources" in value:
-        from corsi.agents.components import component_names
+        raise ExperimentError("loop.max_attempts must match complete training epochs, or be 0 for baseline/transfer")
+    if loop.get("max_attempts") is None:
+        loop["max_attempts"] = attempts
 
-        try:
-            component_names(value["transfer_resources"], "transfer_resources", declarations=declarations)
-        except ValueError as exc:
-            raise ExperimentError(str(exc)) from exc
-        if not value.get("transfer_from"):
-            raise ExperimentError("transfer_resources requires transfer_from")
-    if "transfer_method" in value:
-        from corsi.run.experiment_composition import METHOD_STRATEGIES
 
-        method = value["transfer_method"]
-        if "transfer_resources" not in value or not isinstance(method, str) or method not in METHOD_STRATEGIES:
-            raise ExperimentError("transfer_method requires transfer_resources and a registered evolution method")
-    if task_kind not in selected.task_kinds:
-        raise ExperimentError("Harness does not support this benchmark task kind")
-    # Native normalizers reject typos, unsupported options and credential values.
+def _validate_roles(value, target, resource_profile, selected, evaluation_only, base_dir, *, task_kind=None):
     from corsi.adapters.workers.client import AgentClient
     from corsi.run.harness import worker_selection
 
     roles = {}
     worker_options = None
+    runtime = target["runtime"]
     for role in ("target",) if evaluation_only else ("target", "worker"):
-        if not isinstance(agent.get(role), dict):
-            raise ExperimentError("target/worker must be option mappings")
-        config = dict(agent[role])
-        if "worker_execution" in config:
-            raise ExperimentError("Use agent.worker.execution; worker_execution is a frozen Recipe field")
-        base_dir = Path(path).resolve().parent
         if role == "target":
-            if "backend" in config or "environment" in config:
-                raise ExperimentError("Set Target backend and environment in agent")
+            if "worker_execution" in runtime:
+                raise ExperimentError("Use worker.execution; worker_execution is a frozen Recipe field")
+            if "backend" in runtime or "environment" in runtime:
+                raise ExperimentError("Set Target backend and environment in target")
+            config = dict(runtime)
             if task_kind == "repository_patch" and not config.get("container_image"):
                 raise ExperimentError("Repository patch execution requires a Broker Task image")
-            backend = agent["backend"]
-            environment = agent.get("environment")
+            backend = target["backend"]
+            environment = target.get("environment")
         else:
-            worker_options = worker_selection(agent, value["orchestrator"]["operators"])
+            raw_worker = value.get("worker") or {}
+            if "worker_execution" in raw_worker:
+                raise ExperimentError("Use worker.execution; worker_execution is a frozen Recipe field")
+            worker_options = worker_selection(target, value["orchestrator"]["operators"], worker=raw_worker)
             config = dict(worker_options)
             backend = config.pop("backend")
             environment = config.pop("environment", None)
@@ -644,22 +275,21 @@ def _validate_config(value, path, sources):
                 config.pop("container_image", None)
             if environment is not None and not harness(backend).external:
                 raise ExperimentError("Bundled Worker uses the main environment")
-            if environment is None and backend == agent["backend"]:
-                environment = agent.get("environment")
-        if role == "worker":
+            if environment is None and backend == target["backend"]:
+                environment = target.get("environment")
             execution = config.pop("execution", None)
             if backend == "jiuwenswarm":
                 config["worker_execution"] = execution
         config["backend"] = backend
         if role == "target" and backend == "jiuwenswarm-source":
-            explicit = agent.get("resources")
+            explicit = target.get("resources")
             previous = config.pop("source_resources", None)
             if explicit is not None and previous not in (None, resource_profile):
                 raise ExperimentError("JiuwenSwarm source resource profile differs from Target configuration")
             if explicit is None and previous == "joint" and resource_profile == "text":
                 for key in ("source_resources", "prompt_profile", "prompt_profile_identity"):
                     config.pop(key, None)
-                    agent[role].pop(key, None)
+                    runtime.pop(key, None)
             if resource_profile != "text":
                 config["source_resources"] = resource_profile
         if harness(backend).external and not (
@@ -683,12 +313,12 @@ def _validate_config(value, path, sources):
             if "ask" not in normalized["operations"]:
                 raise ExperimentError("Experiment evolution requires a Worker with ask enabled")
             worker_options["operations"] = normalized["operations"]
-        role_options = agent["target"] if role == "target" else worker_options
+        role_options = runtime if role == "target" else worker_options
         if "runtime_identity" in normalized:
             role_options["runtime_identity"] = deepcopy(normalized["runtime_identity"])
         if "source_build_identity" in normalized:
             for key in ("source_environment", "source_build_identity"):
-                agent[role][key] = deepcopy(normalized[key])
+                role_options[key] = deepcopy(normalized[key])
         if role == "target" and backend == "jiuwenswarm-source" and resource_profile != "text":
             for key in ("source_resources", "prompt_profile", "prompt_profile_identity"):
                 if key in normalized:
@@ -714,18 +344,196 @@ def _validate_config(value, path, sources):
                 if role_info["execution"] == "container":
                     role_info["operations"][operation].setdefault("max_calls", budget.get("max_turns"))
         else:
-            budget = {key: normalized[key] for key in budget_fields if key in normalized}
-            role_info["budget"] = budget
+            role_info["budget"] = {key: normalized[key] for key in budget_fields if key in normalized}
         roles[role] = role_info
         if (
             role == "target"
             and backend == "jiuwenswarm"
             and config.get("prompt_profile") in ("qa_text_v1", "qa_skill_v1")
         ):
-            # Freeze the trusted implementation before composition and preparation,
-            # rather than first discovering its identity during Target execution.
-            agent[role]["prompt_profile_identity"] = deepcopy(normalized["prompt_profile_identity"])
-    if not selected.external and agent.get("environment") is not None:
+            runtime["prompt_profile_identity"] = deepcopy(normalized["prompt_profile_identity"])
+    return roles, worker_options
+
+
+def _validate_config(value, path, sources):
+    from corsi.run.config import infer_strategy
+
+    value = deepcopy(value)
+    _no_secrets(value)
+    _keys(value, TOP_LEVEL_KEYS, "experiment")
+    if not isinstance(value.get("name"), str) or not value["name"].strip():
+        raise ExperimentError("Experiment name is required")
+    if "broker" in value and value["broker"] is not None:
+        broker = value["broker"]
+        _keys(broker, ("max_calls", "artifact_stores"), "broker")
+        if "max_calls" in broker:
+            integer(broker["max_calls"], "broker.max_calls", 1)
+        if "artifact_stores" in broker:
+            from corsi.run.broker_environment import validate_artifact_stores
+
+            validate_artifact_stores(broker["artifact_stores"])
+    target = value.get("target")
+    _keys(target, TARGET_KEYS, "target")
+    if target.get("kind") != "agent":
+        raise ExperimentError(f"target.kind: expected 'agent', got {target.get('kind')!r}")
+    runtime = target.setdefault("runtime", {})
+    if not isinstance(runtime, dict):
+        raise ExperimentError(f"target.runtime: expected a mapping, got {runtime!r}")
+    evaluation = value.get("evaluation")
+    _keys(
+        evaluation,
+        ("benchmark", "repetitions", "execution_timeout", "grading_timeout", "total_timeout", "recovery"),
+        "evaluation",
+    )
+    if not isinstance(evaluation.get("benchmark"), dict):
+        raise ExperimentError("evaluation.benchmark is required")
+    benchmark_ref = evaluation["benchmark"]
+    if "orchestrator" not in value:
+        value["orchestrator"] = {"use": "evaluation", "config": {}, "operators": {}}
+    orchestrator = value.get("orchestrator")
+    if isinstance(orchestrator, dict) and orchestrator.get("use") == "evaluation":
+        orchestrator.setdefault("config", {})
+        orchestrator.setdefault("operators", {})
+        if "loop" not in value:
+            value["loop"] = {}
+        if isinstance(value.get("loop"), dict):
+            value["loop"].setdefault("max_attempts", 0)
+            value["loop"].setdefault("run_seed", 42)
+            value["loop"].setdefault("max_retries", 0)
+            value["loop"].setdefault("budget", {})
+        evaluation.setdefault("repetitions", 1)
+    selected = harness(target.get("backend"))
+    if target["backend"] == "codex":
+        from corsi.agents.codex import LEGACY_ERROR
+
+        components = target.get("components")
+        if isinstance(components, dict) and any(
+            isinstance(paths, list)
+            and any(isinstance(resource, str) and resource.startswith("python_core/") for resource in paths)
+            for paths in components.values()
+        ):
+            raise ExperimentError(LEGACY_ERROR)
+    base_dir = Path(path).resolve().parent
+    entry, benchmark = _benchmark_config(benchmark_ref, base_dir)
+    provider = entry.dataset_provider() if entry is not None else None
+    task_kind = entry.task_kind if entry is not None else None
+    if task_kind is None:
+        task_kind = getattr(resolve_type(experiment_binding(benchmark_ref)), "task_kind", None)
+    from corsi.run.harness import effective_resource_profile, resource_declaration
+
+    scope = value.get("scope")
+    if scope is not None and not isinstance(scope, dict):
+        raise ExperimentError(f"scope: expected a mapping, got {scope!r}")
+    try:
+        resource_profile = effective_resource_profile(target, scope)
+    except ValueError as error:
+        raise ExperimentError(str(error)) from error
+    if resource_profile not in selected.resource_profiles:
+        raise ExperimentError("Unknown harness resource profile")
+    if not isinstance(orchestrator, dict):
+        raise ExperimentError("orchestrator must be a mapping")
+    _keys(orchestrator, ("use", "config", "operators"), "orchestrator")
+    strategy = infer_strategy(orchestrator)
+    if target["backend"] == "jiuwenswarm-source":
+        from corsi.agents.jiuwenswarm.source import validate_experiment_profile
+
+        validate_experiment_profile(resource_profile, task_kind, scope, strategy=strategy)
+    try:
+        declarations = resource_declaration(
+            selected, target.get("components"), profile=resource_profile, runtime=runtime
+        )
+    except ValueError as error:
+        raise ExperimentError(str(error)) from error
+    if target["backend"] == "jiuwenswarm":
+        from corsi.agents.jiuwenswarm import validate_experiment_profile
+
+        target["components"] = declarations
+        validate_experiment_profile(resource_profile, task_kind, runtime)
+    elif "components" in target:
+        if resource_profile not in selected.evolution_profiles:
+            raise ExperimentError("Custom components require the isolated liteagent evolution profile")
+        target["components"] = declarations
+    evaluation_only = (value.get("loop") or {}).get("max_attempts") == 0
+    from corsi.adapters.benchmarks.pinned_data import full_pool
+
+    counts = benchmark.get("counts", dict(train=0, val=0, test=0))
+    validate_splits = getattr(provider, "validate_run_splits", None)
+    train_only_search = (
+        validate_splits(benchmark, evaluation_only=evaluation_only, strategy=strategy)
+        if validate_splits is not None
+        else False
+    )
+    if not full_pool(counts):
+        valid_counts = isinstance(counts, dict) and set(counts) == {"train", "val", "test"}
+        if not valid_counts or any(type(count) is not int or count < 0 for count in counts.values()):
+            raise ExperimentError("Benchmark counts must be three nonnegative integers or all for every split")
+    from corsi.orchestration.assembly import configurable_bindings, load, reconcile_orchestrator_config
+    from corsi.substrate.configuration import ConfigurationError, dedupe_warnings
+
+    warnings_list = []
+    use = orchestrator.get("use")
+    if evaluation_only != (use == "evaluation"):
+        raise ExperimentError("orchestrator.use: evaluation requires loop.max_attempts=0")
+    orch_entry = load(use)
+    configurable_bindings(use, orchestrator.get("operators"))
+    try:
+        orchestrator["config"] = reconcile_orchestrator_config(
+            use, orch_entry, orchestrator.get("config", {}), frozen=False
+        )
+    except ConfigurationError as exc:
+        raise ExperimentError(f"{exc.path}: {exc.reason}") from exc
+    if not counts["train"] or (not train_only_search and not counts["val"]):
+        if not evaluation_only:
+            raise ExperimentError("Evaluation-only datasets require zero evolution (loop.max_attempts=0)")
+    if not evaluation_only:
+        _validate_epoch_batch_rollout(value, counts)
+    if target.get("resources") in ("benchmark-initial", "benchmark-evolution"):
+        loop = value.get("loop")
+        image_error = "Native initial baseline requires zero evolution and an isolated task image"
+        if not isinstance(loop, dict) or not runtime.get("container_image"):
+            raise ExperimentError(image_error)
+        if target["resources"] == "benchmark-initial" and loop.get("max_attempts") != 0:
+            raise ExperimentError(image_error)
+        if runtime.get("enable_file_tools") is not True or runtime.get("model_only_network") is not True:
+            raise ExperimentError("Native supplied-context baseline requires file tools and model-only network")
+    if scope is not None and not evaluation_only:
+        from corsi.run.evolution import compile_policy
+        from corsi.run.harness import validate_evolution_profile
+
+        try:
+            _, operators = compile_policy(
+                value,
+                selected.no_access,
+                declarations,
+                instruction_file=selected.instruction_file,
+                evolution_paths=selected.evolution_paths,
+                backend=target["backend"],
+                warnings=warnings_list,
+            )
+        except ConfigurationError as exc:
+            if exc.path.startswith(("orchestrator.", "scope.")):
+                raise ExperimentError(f"{exc.path}: {exc.reason}") from exc
+            raise ExperimentError(f"scope.{exc.path}: {exc.reason}") from exc
+        try:
+            validate_evolution_profile(target, value.get("worker"), scope, strategy=strategy, operators=operators)
+        except ValueError as exc:
+            raise ExperimentError(str(exc)) from exc
+    elif target["backend"] == "jiuwenswarm" and (value.get("loop") or {}).get("max_attempts") != 0:
+        raise ExperimentError("JiuwenSwarm nonzero attempts require an explicit scope policy")
+    if (
+        target.get("resources") == "benchmark-evolution"
+        and (value.get("loop") or {}).get("max_attempts") != 0
+        and not scope
+    ):
+        raise ExperimentError("Evolution profile requires an explicit scope policy or --from-run transfer")
+    if task_kind not in selected.task_kinds:
+        raise ExperimentError("Harness does not support this benchmark task kind")
+    roles, worker_options = _validate_roles(
+        value, target, resource_profile, selected, evaluation_only, base_dir, task_kind=task_kind
+    )
+    if evaluation_only and "worker" not in value:
+        value["worker"] = {}
+    if not selected.external and target.get("environment") is not None:
         raise ExperimentError("Bundled harness uses the main environment")
     _keys(
         value.get("loop"),
@@ -742,57 +550,32 @@ def _validate_config(value, path, sources):
         ),
         "loop",
     )
-    _keys(
-        value.get("evaluation"),
-        ("repetitions", "execution_timeout", "grading_timeout", "total_timeout", "recovery"),
-        "evaluation",
-    )
-    from corsi.orchestration.assembly import configurable_bindings
-
-    flow = value.get("orchestrator", {})
-    try:
-        configurable_bindings(flow.get("use", "default"), flow.get("operators"))
-    except ValueError as exc:
-        raise ExperimentError(str(exc)) from exc
     _normalize_run_options(value)
     loop = value["loop"]
-    for stage, binding in value["orchestrator"]["operators"].items():
+    for stage, binding in (orchestrator.get("operators") or {}).items():
         _validate_operator_binding(stage, binding)
     from corsi.run.swebench_reference import validate as validate_trace_reference
 
     validate_trace_reference(value)
-    if not isinstance(value.get("system_prompt"), str) or (
-        not selected.preserve_instruction and not value["system_prompt"].strip()
-    ):
-        raise ExperimentError("A neutral system_prompt is required")
-    if agent["backend"] == "jiuwenswarm-source":
+    prompt = target.get("system_prompt")
+    if prompt is None:
+        if not selected.preserve_instruction:
+            raise ExperimentError("A neutral target.system_prompt is required")
+    elif not isinstance(prompt, str) or (not selected.preserve_instruction and not prompt.strip()):
+        raise ExperimentError("A neutral target.system_prompt is required")
+    if target["backend"] == "jiuwenswarm-source":
         from corsi.agents.jiuwenswarm.source import validate_experiment_instruction
 
-        validate_experiment_instruction(resource_profile, value["system_prompt"])
-    if "mode" in value:
-        from corsi.run.experiment_composition import MODES
-
-        mode = value["mode"]
-        mode_error = "Experiment mode differs from its execution configuration"
-        if not isinstance(mode, str) or mode not in MODES:
-            raise ExperimentError(mode_error)
-        if (mode == "transfer") != bool(value.get("transfer_from")):
-            raise ExperimentError(mode_error)
-        if (mode == "evolution") != (loop["max_attempts"] > 0):
-            raise ExperimentError(mode_error)
-        if mode != "evolution" and value.get("training") is not None:
-            raise ExperimentError(mode_error)
-    if value.get("transfer_from") is not None and loop["max_attempts"] != 0:
-        raise ExperimentError("Frozen transfer requires loop.max_attempts=0")
+        validate_experiment_instruction(resource_profile, prompt or "")
     if worker_options is not None:
-        agent["worker"] = worker_options
+        value["worker"] = worker_options
     encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
     return dict(
-        schema_version=version,
         config=value,
         sha256=hashlib.sha256(encoded).hexdigest(),
         sources=sources,
         roles=roles,
+        warnings=dedupe_warnings(warnings_list),
     )
 
 
@@ -805,12 +588,9 @@ def effective_experiment_config(config, operation):
     if operation != "evaluate" or config["loop"]["max_attempts"] == 0:
         return config
     effective = deepcopy(config)
-    effective.pop("evolution", None)
+    effective.pop("scope", None)
     effective.pop("trace_reference", None)
-    if "mode" in effective:
-        effective["mode"] = "baseline"
-    effective["agent"]["worker"] = {}
-    effective["training"] = None
+    effective["worker"] = {}
     effective["orchestrator"] = dict(use="evaluation", config={}, operators={})
     effective["loop"]["max_attempts"] = 0
     for field in ("candidate_train", "stage_overrides"):
@@ -818,31 +598,44 @@ def effective_experiment_config(config, operation):
     return effective
 
 
-def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled=lambda: False):
+def plan_experiment(
+    path,
+    destination,
+    *,
+    frozen=None,
+    operation=None,
+    transfer=None,
+    cancelled=lambda: False,
+):
     """Compile future inputs by inspecting the selected Benchmark without creating directories."""
     resolved = load_experiment(path) if frozen is None else frozen
     path = _config_path(path)
-    from corsi.compatibility import experiment as canonical_experiment
     from corsi.run.experiment_composition import validate_action
 
     if operation is not None:
         validate_action(resolved, operation)
-    config = effective_experiment_config(canonical_experiment(resolved["config"]), operation)
-    agent, benchmark = config["agent"], config["benchmark"]
+    if transfer is not None:
+        if not isinstance(transfer, dict) or not isinstance(transfer.get("from"), str) or not transfer["from"].strip():
+            raise ExperimentError("Frozen transfer requires a source run path")
+        if resolved["config"]["loop"]["max_attempts"] != 0:
+            raise ExperimentError("Frozen transfer requires an evaluation configuration (loop.max_attempts=0)")
+    config = effective_experiment_config(deepcopy(resolved["config"]), operation)
+    target = config["target"]
+    runtime = target.setdefault("runtime", {})
+    benchmark = config["evaluation"]["benchmark"]
     if frozen is not None:
         from corsi.agents.project_source import SOURCE_BACKENDS, current_source_path
 
-        backend = agent["backend"]
-        if backend in SOURCE_BACKENDS and "source_layout" not in agent["target"].get("source_build_identity", {}):
-            components = agent.get("components") or {}
+        backend = target["backend"]
+        if backend in SOURCE_BACKENDS and "source_layout" not in runtime.get("source_build_identity", {}):
+            components = target.get("components") or {}
             if "code" in components:
-                paths = components["code"]
-                components["code"] = [current_source_path(path, backend) for path in paths]
-            modules = (config.get("evolution") or {}).get("modules") or {}
+                components["code"] = [current_source_path(item, backend) for item in components["code"]]
+            modules = (config.get("scope") or {}).get("modules") or {}
             for name, paths in modules.items():
-                modules[name] = [current_source_path(path, backend) for path in paths]
+                modules[name] = [current_source_path(item, backend) for item in paths]
     _require_active_data_source(benchmark["config"])
-    selected = harness(agent["backend"])
+    selected = harness(target["backend"])
     native = {}
     from corsi.run.harness import (
         ACE_REFLECTION_GRADER,
@@ -856,33 +649,30 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
 
     worker_options = None
     if config["orchestrator"]["use"] != "evaluation":
-        worker_options = worker_selection(agent, config["orchestrator"]["operators"])
-    if selected.external and not container_only_target(config, worker_options):
+        worker_options = worker_selection(target, config["orchestrator"]["operators"], worker=config.get("worker"))
+    if selected.external and not container_only_target(config, worker_options, has_transfer=transfer is not None):
         try:
-            managed = load_managed_environment(agent["backend"], agent["environment"])
+            managed = load_managed_environment(target["backend"], target["environment"])
         except FileNotFoundError as exc:
             raise MissingManagedEnvironment(
-                f"Prepare the {agent['backend']} environment at {agent['environment']} "
-                f"with corsi agent setup --backend {agent['backend']} --directory PATH"
+                f"Prepare the {target['backend']} environment at {target['environment']} "
+                f"with corsi agent setup --backend {target['backend']} --directory PATH"
             ) from exc
         native = {key: managed[key] for key in ("source_dir", "python_executable")}
-        native["environment"] = agent["environment"]
+        native["environment"] = target["environment"]
 
-    transfer = None
-    resource_transfer = config.get("transfer_from") and "transfer_resources" in config
+    transfer_meta = None
+    resource_transfer = transfer is not None
+    transferred = root_files = None
     if resource_transfer:
         from corsi.run.resource_transfer import rebase_source_export, selected_resources
 
-        expected = (
-            resolved["composition"]["method_id"] if resolved["schema_version"] == 2 else config.get("transfer_method")
+        transfer_meta, transferred, root_files = selected_resources(
+            transfer["from"], transfer.get("resources")
         )
-        method_check = {"expected_method": expected} if expected is not None else {}
-        transfer, transferred, root_files = selected_resources(
-            config["transfer_from"], config["transfer_resources"], **method_check
-        )
-        source_target = transfer["target_adapter"]
+        source_target = transfer_meta["target_adapter"]
         target_config = normalize_native(
-            target_configuration(agent["backend"], native, agent["target"]),
+            target_configuration(target["backend"], native, runtime),
             Path(path).resolve().parent,
         )
         if source_target["config"] != target_config:
@@ -893,31 +683,29 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
 
         allowed = resource_declaration(
             selected,
-            agent.get("components"),
-            profile=effective_resource_profile(agent, config.get("evolution")),
-            target=agent.get("target"),
+            target.get("components"),
+            profile=effective_resource_profile(target, config.get("scope")),
+            runtime=runtime,
         )
         transferred, root_files, removed = rebase_source_export(
             transferred,
             root_files,
-            transfer.get("removed", ()),
-            agent["backend"],
+            transfer_meta.get("removed", ()),
+            target["backend"],
         )
+        effective_resources = transfer_meta["resources"]
         if any(
-            component_for(path, allowed) not in config["transfer_resources"] for path in set(transferred) | set(removed)
+            component_for(item, allowed) not in effective_resources for item in set(transferred) | set(removed)
         ):
             raise ExperimentError("Transferred file is outside the destination resource declaration")
-        prompt = config["system_prompt"]
-    elif config.get("transfer_from"):
-        transfer, prompt = _transfer_prompt(config["transfer_from"])
+        prompt = target.get("system_prompt")
     else:
-        prompt = config["system_prompt"]
+        prompt = target.get("system_prompt")
     provider = dataset_provider(benchmark)
     planner = getattr(provider, "plan_dataset", None)
     name = experiment_name(benchmark)
-    sources = resolved["sources"]
-    dataset_source = resolved.get("composition", {}).get("references", {}).get("dataset")
-    source = dataset_source or (sources[0] if sources else {"path": path})
+    sources = resolved.get("sources") or []
+    source = sources[0] if sources else {"path": path}
     dataset_plan = (
         planner(
             deepcopy(benchmark["config"]),
@@ -941,28 +729,29 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
     grading = dict(benchmark=experiment_binding(benchmark))
     if dataset_plan is not None and "recipe_config" in dataset_plan:
         grading["benchmark"] = dict(grading["benchmark"], config=dataset_plan["recipe_config"])
+    evaluation_options = {key: val for key, val in config["evaluation"].items() if key != "benchmark"}
     profile = dict(
-        explicit_bindings=config["schema_version"] == 3,
         benchmark=benchmark,
         dataset_plan=dataset_plan,
         grading=grading,
-        target=agent["target"],
+        runtime=runtime,
         worker=deepcopy(worker_options) if worker_options is not None else {},
         loop=config["loop"],
-        evaluation=config["evaluation"],
+        evaluation=evaluation_options,
         operators=config["orchestrator"]["operators"],
         orchestrator=config["orchestrator"],
         system_prompt=prompt,
-        resources=effective_resource_profile(agent, config.get("evolution")),
-        evolution=config.get("evolution"),
-        components=agent.get("components"),
+        resources=effective_resource_profile(target, config.get("scope")),
+        scope=config.get("scope"),
+        components=target.get("components"),
     )
     recipe = _recipe(
-        agent["backend"],
+        target["backend"],
         selected,
         native,
         profile,
         grading,
+        staged_files=None,
     )
     recipe["name"] = config["name"]
     generated = [
@@ -992,6 +781,8 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
                 path=str(Path(destination).resolve() / resource_path),
             )
         )
+    from corsi.substrate.configuration import dedupe_warnings
+
     return dict(
         resolved=resolved,
         profile=profile,
@@ -999,11 +790,12 @@ def plan_experiment(path, destination, *, frozen=None, operation=None, cancelled
         data_plan=definition,
         generated_resources=generated,
         base_dir=str(Path(destination).resolve()),
-        transfer=transfer,
+        transfer=transfer_meta,
         resource_transfer=resource_transfer,
         prompt=prompt,
         transferred=transferred if resource_transfer else None,
         root_files=root_files if resource_transfer else None,
+        warnings=dedupe_warnings(resolved.get("warnings", ())),
     )
 
 
@@ -1017,12 +809,19 @@ def validate_experiment(
     cancelled=lambda: False,
     frozen=None,
     operation=None,
+    transfer=None,
 ):
     from corsi.doctor import PreflightError, environment_checks, failed
     from corsi.kernel.recipe import normalize_recipe
+    from corsi.substrate.configuration import dedupe_warnings
 
-    plan = plan_experiment(path, destination, frozen=frozen, operation=operation, cancelled=cancelled)
-    resolved = normalize_recipe(plan["recipe"], base_dir=plan["base_dir"], cancelled=cancelled)
+    plan = plan_experiment(
+        path, destination, frozen=frozen, operation=operation, transfer=transfer, cancelled=cancelled
+    )
+    resolved = normalize_recipe(
+        plan["recipe"], base_dir=plan["base_dir"], cancelled=cancelled, frozen=frozen is not None
+    )
+    plan["warnings"] = dedupe_warnings([*plan.get("warnings", ()), *resolved.warnings])
     checks = environment_checks(
         resolved.config,
         run_dir=run_dir,
@@ -1045,7 +844,9 @@ def validate_experiment(
     return plan
 
 
-def prepare_experiment(path, destination, *, dataset_cache=None, offline=False, cancelled=lambda: False):
+def prepare_experiment(
+    path, destination, *, dataset_cache=None, offline=False, transfer=None, cancelled=lambda: False
+):
     plan = validate_experiment(
         path,
         destination,
@@ -1053,6 +854,7 @@ def prepare_experiment(path, destination, *, dataset_cache=None, offline=False, 
         offline=offline,
         cancelled=cancelled,
         operation="prepare",
+        transfer=transfer,
     )
     return prepare_validated_experiment(
         plan, destination, dataset_cache=dataset_cache, offline=offline, cancelled=cancelled
@@ -1066,29 +868,26 @@ def prepare_validated_experiment(plan, destination, *, dataset_cache=None, offli
     from the planned destination and may contain partial files on failure.
     The caller owns publication and cleanup.
     """
-    from corsi.compatibility import experiment as canonical_experiment
     from corsi.run.harness import container_only_target, prepare_profile
 
-    config = canonical_experiment(plan["resolved"]["config"])
+    config = deepcopy(plan["resolved"]["config"])
     resolved, profile = plan["resolved"], plan["profile"]
-    agent = config["agent"]
-    transfer, resource_transfer, prompt = (
-        plan["transfer"],
-        plan["resource_transfer"],
-        plan["prompt"],
-    )
+    target = config["target"]
+    transfer_meta, resource_transfer = plan["transfer"], plan["resource_transfer"]
     transferred, root_files = plan["transferred"], plan["root_files"]
     recipe_path = prepare_profile(
         destination,
-        backend=agent["backend"],
+        backend=target["backend"],
         source_dir=None,
         python_executable=None,
-        environment=agent.get("environment"),
+        environment=target.get("environment"),
         dataset_cache=dataset_cache,
         offline=offline,
         cancelled=cancelled,
         profile=profile,
-        container_only=container_only_target(config),
+        container_only=container_only_target(
+            config, worker=config.get("worker"), has_transfer=transfer_meta is not None
+        ),
     )
     from corsi.doctor import PreflightError, failed, input_resource_checks
 
@@ -1098,9 +897,11 @@ def prepare_validated_experiment(plan, destination, *, dataset_cache=None, offli
     planned_root = Path(plan["base_dir"])
     actual_root = Path(destination).resolve()
 
-    def prepared_path(value):
-        path = Path(value)
-        return str(actual_root / path.relative_to(planned_root)) if path.is_relative_to(planned_root) else str(path)
+    def prepared_path(item):
+        current = Path(item)
+        if current.is_relative_to(planned_root):
+            return str(actual_root / current.relative_to(planned_root))
+        return str(current)
 
     actual_config["target"]["source"] = prepared_path(actual_config["target"]["source"])
     for items in (resources or {}).values():
@@ -1114,14 +915,13 @@ def prepare_validated_experiment(plan, destination, *, dataset_cache=None, offli
     if recipe != plan["recipe"]:
         raise ExperimentError("Prepared Recipe differs from the validated memory plan")
     recipe_path.write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")
-    if transfer is not None:
-        if resource_transfer:
-            from corsi.run.resource_transfer import install_resources
+    if transfer_meta is not None:
+        from corsi.run.resource_transfer import install_resources
 
-            install_resources(recipe_path.parent / "source", transferred, root_files, config["transfer_resources"])
-        else:
-            (recipe_path.parent / "source/prompts/system.md").write_bytes(prompt.encode("utf-8"))
-        (recipe_path.parent / "transfer-provenance.json").write_text(json.dumps(transfer, indent=2), encoding="utf-8")
+        install_resources(recipe_path.parent / "source", transferred, root_files, transfer_meta["resources"])
+        (recipe_path.parent / "transfer-provenance.json").write_text(
+            json.dumps(transfer_meta, indent=2), encoding="utf-8"
+        )
     (recipe_path.parent / "resolved-experiment.yaml").write_text(
         yaml.safe_dump(resolved["config"], sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
@@ -1129,16 +929,13 @@ def prepare_validated_experiment(plan, destination, *, dataset_cache=None, offli
         json.dumps(resolved, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     if resource_transfer and _target_reference(prepared.config["target"]["adapter"]) != _target_reference(
-        transfer["target_adapter"]
+        transfer_meta["target_adapter"]
     ):
         raise ExperimentError("Frozen transfer requires the original Target adapter")
     return recipe_path
 
 
 def _target_reference(reference):
-    from corsi.compatibility import reference as canonical
-
-    reference = canonical(reference)
     pair = reference["module"], reference["name"]
     if pair in {
         ("corsi.adapters.targets.harness.legacy", "SnapshotHarness"),
@@ -1146,27 +943,3 @@ def _target_reference(reference):
     }:
         return "corsi.adapters.targets.local", "LocalTarget"
     return pair
-
-
-def _transfer_prompt(directory):
-    from corsi.run.resource_transfer import selected_resources
-
-    source, selected, root = selected_resources(directory, ["prompt"])
-    if any(
-        path != "prompts/system.md" and selected.get(path) != root.get(path)
-        for path in set(selected) | {path for path in root if path.startswith("prompts/")}
-    ):
-        raise ExperimentError(
-            "Legacy transfer copies system Prompt only; use transfer_resources for other evolved Prompt files"
-        )
-    prompt = selected["prompts/system.md"].content
-    text = prompt.decode("utf-8")
-    if not text.strip():
-        raise ExperimentError("Source Prompt is empty")
-    return dict(
-        source_run_id=source["source_run_id"],
-        selected_version=source["selected_version"],
-        prompt_sha256=hashlib.sha256(prompt).hexdigest(),
-        source_run=str(directory),
-        scope="prompts/system.md only; target runtime/tools remain fixed",
-    ), text

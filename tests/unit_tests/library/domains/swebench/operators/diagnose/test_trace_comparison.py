@@ -54,13 +54,13 @@ def test_scored_zero_is_kept_and_facility_failure_is_excluded():
 
 
 def test_public_comparison_and_control_share_the_frozen_dataset():
-    root = PROJECT / "experiments/swebench"
+    root = PROJECT / "examples/swebench"
     control = load_experiment(root / "jiuwenswarm-component.yaml")["config"]
     paired = load_experiment(root / "jiuwenswarm-trace-comparison.yaml")["config"]
     reference = child_config(paired)
-    assert paired["benchmark"]["config"]["counts"] == {"train": 24, "val": 12, "test": 24}
-    roles = paired["benchmark"]["config"]["instances"]
-    assert reference["benchmark"]["config"]["instances"] == {
+    assert paired["evaluation"]["benchmark"]["config"]["counts"] == {"train": 24, "val": 12, "test": 24}
+    roles = paired["evaluation"]["benchmark"]["config"]["instances"]
+    assert reference["evaluation"]["benchmark"]["config"]["instances"] == {
         "train": [],
         "val": [],
         "test": roles["train"],
@@ -126,34 +126,34 @@ def test_duplicate_historical_trace_fails_identity_validation_before_reading_con
     )
     with pytest.raises(ValueError, match="Historical JiuwenSwarm Train identity differs"):
         TraceComparisonDiagnose(
-            policy=dict(strategy="component_rca", editable_components=["instruction"], readonly_components=[]),
-            declarations=dict(instruction=["prompts/system.md"]),
+            policy=dict(strategy="component_rca", editable=["prompt"], readonly=[]),
+            declarations=dict(prompt=["prompts/system.md"]),
             reference=reference,
         )
 
 
 def test_source_requires_paired_ahe_and_retains_archive_mode():
-    root = PROJECT / "experiments/swebench"
+    root = PROJECT / "examples/swebench"
     legacy = load_experiment(root / "jiuwenswarm-trace-comparison.yaml")["config"]
-    legacy["agent"]["backend"] = "jiuwenswarm-source"
+    legacy["target"]["backend"] = "jiuwenswarm-source"
     with pytest.raises(ValueError, match="SwebenchAHEDebugger"):
         validate(legacy)
     config = yaml.safe_load((root / "jiuwenswarm-dsh-ahe-formal.yaml").read_bytes())
     validate(config)
     assert (
-        child_config(config)["benchmark"]["config"]["instances"]["test"]
-        == (config["benchmark"]["config"]["instances"]["train"])
+        child_config(config)["evaluation"]["benchmark"]["config"]["instances"]["test"]
+        == (config["evaluation"]["benchmark"]["config"]["instances"]["train"])
     )
     config["trace_reference"] = {"archive_env": "CORSI_SWEBENCH_PAIRED_ARCHIVE"}
     validate(config)
-    config["agent"]["backend"] = "jiuwenswarm"
+    config["target"]["backend"] = "jiuwenswarm"
     with pytest.raises(ValueError, match="requires the JiuwenSwarm source Target"):
         validate(config)
 
 
 @pytest.mark.parametrize("scale", ["smoke", "formal"])
 def test_ahe_control_and_paired_arms_use_the_same_conditions(scale):
-    directory = PROJECT / "experiments/swebench"
+    directory = PROJECT / "examples/swebench"
     paired = yaml.safe_load((directory / f"jiuwenswarm-dsh-ahe-{scale}.yaml").read_bytes())
     control = yaml.safe_load((directory / f"jiuwenswarm-ahe-control-{scale}.yaml").read_bytes())
     validate(paired)
@@ -164,5 +164,5 @@ def test_ahe_control_and_paired_arms_use_the_same_conditions(scale):
         config.pop("name")
         flow = config["orchestrator"]
         assert flow["operators"].pop("diagnose")["name"] == name
-        assert flow["operators"]["rollout"]["config"]["num_epochs"] == flow["config"]["max_steps"]
+        assert flow["operators"]["rollout"]["config"]["num_epochs"] == config["loop"]["max_attempts"]
     assert paired == control

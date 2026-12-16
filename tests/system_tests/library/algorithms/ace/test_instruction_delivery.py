@@ -12,7 +12,7 @@ from corsi.agents.registry import HARNESSES
 from corsi.run.experiment_run import execute
 from tests.support.liteagent_http import provider
 from tests.support.liteagent_search import offline_scene as offline_scene
-from tests.unit_tests.run.experiment_configurations import configuration, write_single_config
+from tests.unit_tests.run.experiment_configurations import configuration
 
 pytestmark = pytest.mark.replay_e2e
 
@@ -74,16 +74,7 @@ def test_resume_delivers_selected_alternate_instruction_to_test(tmp_path, monkey
             )
         )
     )
-    # Use an explicit template while migrating, then remove it and move
-    # the authored document to a directory containing just that YAML.
-    from importlib.resources import files
-
-    template_path = tmp_path / "ace-template.yaml"
-    template_path.write_bytes(files("library").joinpath("algorithms/ace/recipe.yaml").read_bytes())
-    document = yaml.safe_load(config.read_text())
-    document["recipe"] = template_path.name
-    write_single_config(config, document)
-    template_path.unlink()
+    # Standalone authored YAML directory remains self-contained without an explicit template file.
     standalone = tmp_path / "standalone"
     standalone.mkdir()
     config = config.rename(standalone / config.name)

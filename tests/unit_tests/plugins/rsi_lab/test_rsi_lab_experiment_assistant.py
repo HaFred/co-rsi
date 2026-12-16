@@ -19,18 +19,19 @@ def lab(tmp_path, monkeypatch):
     root = repo
     (root / "src/corsi").mkdir(parents=True)
     (root / "library").mkdir()
-    experiment = root / "experiments/searchqa/pilot.yaml"
+    experiment = root / "examples/swebench/pilot.yaml"
     experiment.parent.mkdir(parents=True)
     experiment.write_text(
         yaml.safe_dump(
             {
-                "schema_version": 1,
                 "name": "searchqa-pilot",
-                "agent": {"backend": "liteagent"},
-                "benchmark": {
-                    "use": "searchqa",
-                    "variant": "skillopt-hard-f1",
-                    "config": {"counts": {"train": 8, "val": 4, "test": 4}},
+                "target": {"kind": "agent", "backend": "liteagent"},
+                "evaluation": {
+                    "benchmark": {
+                        "use": "searchqa",
+                        "variant": "skillopt-hard-f1",
+                        "config": {"counts": {"train": 8, "val": 4, "test": 4}},
+                    }
                 },
                 "loop": {"max_attempts": 3, "budget": {"token_limit": 10000}},
             }
@@ -44,10 +45,9 @@ def lab(tmp_path, monkeypatch):
     (paper / "recipe.yaml").write_text(
         yaml.safe_dump(
             {
-                "schema_version": 1,
                 "name": "paper",
-                "target": {"source": ".", "include": ["draft.tex"]},
-                "surface": {"editable": ["draft.tex"]},
+                "target": {"kind": "workspace", "source": ".", "include": ["draft.tex"]},
+                "scope": {"editable": ["draft.tex"]},
                 "loop": {"max_attempts": 3},
             }
         ),
@@ -81,7 +81,7 @@ def lab(tmp_path, monkeypatch):
             workspace = directory / "workspace"
             assert (workspace / ".agents/skills/corsi-experiment/SKILL.md").is_file()
             data = json.loads((workspace / "catalog.json").read_text(encoding="utf-8"))
-            assert {"experiments/searchqa/pilot.yaml", "artifact:paper"} == {row["path"] for row in data["templates"]}
+            assert {"examples/swebench/pilot.yaml", "artifact:paper"} == {row["path"] for row in data["templates"]}
             text = (directory / "request.txt").read_text(encoding="utf-8")
             if previous is None:
                 assert action == "run" and "测试请求" in text
@@ -123,7 +123,7 @@ def lab(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "base,target", [("experiments/searchqa/pilot.yaml", "harness"), ("artifact:paper", "artifact")]
+    "base,target", [("examples/swebench/pilot.yaml", "harness"), ("artifact:paper", "artifact")]
 )
 def test_only_a_reviewed_assistant_plan_can_launch(lab, base, target):
     root, launches, request, agent_returns = lab
@@ -134,7 +134,7 @@ def test_only_a_reviewed_assistant_plan_can_launch(lab, base, target):
     assert reviewed["summary"]["token_limit"] == 25000
     assert "max_attempts: 1" in reviewed["preview"]
     assert not launches
-    assert not list((root / "experiments").glob("rsi-lab/*.yaml"))
+    assert not list((root / "examples/swebench").glob("rsi-lab-*.yaml"))
     assert not request("POST", action="start", id=reviewed["id"])["success"]
     started = request("POST", action="start", id=reviewed["id"], confirm=True)
     assert started["status"] == "started", started
@@ -147,8 +147,8 @@ def test_only_a_reviewed_assistant_plan_can_launch(lab, base, target):
 
 def test_changes_to_the_template_require_a_new_review(lab):
     root, launches, request, agent_returns = lab
-    reviewed = agent_returns({"base": "experiments/searchqa/pilot.yaml", "max_attempts": 1})
-    experiment = root / "experiments/searchqa/pilot.yaml"
+    reviewed = agent_returns({"base": "examples/swebench/pilot.yaml", "max_attempts": 1})
+    experiment = root / "examples/swebench/pilot.yaml"
     config = yaml.safe_load(experiment.read_text(encoding="utf-8"))
     config["loop"]["budget"]["token_limit"] = 20000
     experiment.write_text(yaml.safe_dump(config), encoding="utf-8")
@@ -159,9 +159,9 @@ def test_changes_to_the_template_require_a_new_review(lab):
 
 def test_feedback_reuses_the_native_task_and_invalidates_the_old_review(lab):
     _, launches, request, agent_returns = lab
-    original = agent_returns({"base": "experiments/searchqa/pilot.yaml", "max_attempts": 1})
+    original = agent_returns({"base": "examples/swebench/pilot.yaml", "max_attempts": 1})
     assert original["can_revise"]
-    revised = agent_returns({"base": "experiments/searchqa/pilot.yaml", "max_attempts": 2}, original)
+    revised = agent_returns({"base": "examples/swebench/pilot.yaml", "max_attempts": 2}, original)
     assert revised["id"] == original["id"]
     assert revised["revision"] == 2
     assert revised["summary"]["max_attempts"] == 2

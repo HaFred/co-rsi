@@ -66,6 +66,7 @@ def test_population_attempt_decisions(perfect, guard, gate):
 def test_population_budget_only_blocks_new_rounds():
     started, scored, expected_rounds = False, 4, 0
     rt = scripted_runtime()
+    rt.max_attempts = 10
     rt.tasks = [SimpleNamespace(split="train", task_id="train", public_input={}), SimpleNamespace(split="val")]
     rt.config = {"evaluation_options": {}, "primary_metric": "score"}
     rt.started.side_effect = lambda attempt: started and attempt == "attempt-0"
@@ -121,6 +122,7 @@ def test_population_diagnosis_child_failure_never_dispatches_optimize(tmp_path):
     kernel, root = make_kernel(tmp_path)
     actual = OrchestrationRuntime(kernel)
     rt = scripted_runtime()
+    rt.max_attempts = 10
     rt.start.side_effect = actual.start
     rt.register_parent.side_effect = actual.register_parent
     rt.terminal.side_effect = actual.terminal
@@ -147,7 +149,8 @@ def test_population_diagnosis_child_failure_never_dispatches_optimize(tmp_path):
         return call(operator, **kwargs)
 
     rt.call.side_effect = dispatch
-    config = normalize_population(dict(max_iterations=1, skip_perfect_score=False))
+    rt.max_attempts = 1
+    config = normalize_population(dict(skip_perfect_score=False))
     PopulationOrchestrator().run(SimpleNamespace(runtime=rt, root=root.snapshot_id, config=config))
 
     assert [call.args[0] for call in rt.call.call_args_list] == ["select", "rollout", "diagnose"]
@@ -165,6 +168,7 @@ def test_population_propagates_stop_from_filter_without_rejection_or_gate():
     from corsi.substrate.metering.llm_meter import BudgetExhausted
 
     rt = scripted_runtime()
+    rt.max_attempts = 10
     rt.tasks = [SimpleNamespace(split="train", task_id="train", public_input={}), SimpleNamespace(split="val")]
     rt.config = {"evaluation_options": {}, "primary_metric": "score"}
     rt.terminal.return_value = None
@@ -207,6 +211,7 @@ def test_population_keeps_specialists_and_promotes_only_at_end():
     from library.algorithms.gepa.operators.select.gepa_pareto_selector import GEPAParetoSelector
 
     rt = scripted_runtime()
+    rt.max_attempts = 10
     rt.tasks = [
         SimpleNamespace(split="train", task_id="train", public_input={"input": "question"}),
         SimpleNamespace(split="val"),

@@ -16,7 +16,7 @@ def test_codex_filter_only_requires_visible_resources(tmp_path):
     assert "python_core/loop.py" not in required  # Full validation belongs to candidate_check.
     assert required["AGENTS.md"] is True
     assert required["config.toml"] is True
-    assert binding["name"] == "ResourceGuard"
+    assert binding.get("name") == "ResourceGuard" or binding.get("use") == "resource_guard"
     assert binding["config"]["backend"] == "codex"
 
 
@@ -32,7 +32,7 @@ def test_direct_recipe_binds_generic_resource_filter_to_target(tmp_path):
     )
     recipe = plan["recipe"]
     recipe["orchestrator"]["operators"]["filter"] = dict(
-        module="corsi.adapters.operators.resource_guard",
+        module="library.common.operators.filter.resource_guard",
         name="ResourceGuard",
         config={"backend": "liteagent"},
     )

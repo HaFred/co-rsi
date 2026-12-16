@@ -1,66 +1,61 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Validate the editable resources and method settings for Harness evolution."""
+"""Validate Agent scope boundaries and algorithm scope limits."""
 
-from corsi.agents.components import validate_evolution_resources
-from corsi.run.native_methods import METHODS
+from corsi.agents.components import evolution_categories, rules, validate_evolution_resources
+from corsi.orchestration.scope_limit import allows_open_scope, validate_scope_limit
+from corsi.run.native_methods import METHOD_FLOWS, METHODS
 from corsi.substrate.configuration import fields, integer, text
 
-_REQUIRED = ("strategy", "editable_components", "readonly_components")
 
-
-def _defaults(strategy):
+def normalize_scope(scope, *, strategy, declarations=None, orchestrator=None):
+    """Validate canonical scope plus algorithm scope_limit and synthesize operator policy."""
+    if not isinstance(scope, dict):
+        raise ValueError("scope must be a mapping")
     if not isinstance(strategy, str):
         raise ValueError("Unsupported evolution strategy")
-    common = dict(edit_budget=4, max_evidence_chars=30000)
-    if strategy in ("bounded_patch", "component_rca"):
-        defaults = dict(
-            common,
-            objective="Improve general task solving using Train evidence; never hardcode answers.",
-            modules={},
-        )
-    else:
-        if strategy not in METHODS:
-            raise ValueError("Unsupported evolution strategy")
-        defaults = dict(
-            common,
-            objective="Improve reusable task solving using Train evidence.",
-            modules={},
-        )
-    return defaults
-
-
-def allowed_fields(strategy):
-    return (*_REQUIRED, *_defaults(strategy))
-
-
-def normalize(config, declarations=None):
-    from corsi.compatibility import aliases
-
-    config = aliases(config, {"observable_components": "readonly_components"})
-    if not isinstance(config, dict):
-        raise ValueError("evolution must be a mapping")
-    strategy = config.get("strategy")
-    result = fields(config, _defaults(strategy), _REQUIRED)
-    editable, readonly = validate_evolution_resources(
-        result, declarations, allow_subtrees=strategy in ("ahe", "dgm", "hyperagents", "meta_harness", "arbor")
-    )
-    if strategy not in ("ahe", "dgm", "hyperagents", "meta_harness", "arbor") or result["edit_budget"] is not None:
-        integer(result["edit_budget"], "edit_budget", 1)
-    integer(result["max_evidence_chars"], "max_evidence_chars", 1)
-    text(result["objective"], "objective")
+    result = fields(scope, dict(readonly=[], no_access=[], modules={}), ("editable",))
+    declared = rules(declarations)
+    open_scope = strategy in METHOD_FLOWS and allows_open_scope(METHOD_FLOWS[strategy])
+    editable, readonly = validate_evolution_resources(result, declared, allow_subtrees=open_scope)
+    result["editable"] = editable
+    result["readonly"] = readonly
     if strategy in METHODS:
-        modules = result["modules"]
-        paths = {p for values in modules.values() for p in values}
-        if strategy in ("skillopt", "evo_harness"):
-            label = "SkillOpt" if strategy == "skillopt" else "Evo-Harness"
-            if editable != ["skill"] or readonly:
-                raise ValueError(f"{label} can observe and edit only skill")
-            if paths and any(not path.startswith("skills/") for path in paths):
-                raise ValueError(f"{label} modules must be Skill paths")
-        elif strategy not in ("ahe", "dgm", "hyperagents", "meta_harness", "arbor"):
-            if editable != ["prompt"] or len(paths) != 1:
-                raise ValueError("Instruction methods require one prompt file")
-        if strategy in ("ahe", "dgm", "hyperagents", "meta_harness", "arbor"):
-            if not paths:
-                raise ValueError(f"{strategy.upper()} requires explicit editable module files")
-    return result
+        ed_cats = evolution_categories(editable, declared)
+        ro_cats = evolution_categories(readonly, declared)
+        validate_scope_limit(
+            METHOD_FLOWS[strategy],
+            {"editable": editable, "readonly": readonly},
+            declarations=declared,
+            editable_categories=ed_cats,
+            readonly_categories=ro_cats,
+        )
+    flow_cfg = (orchestrator or {}).get("config", {}) if isinstance(orchestrator, dict) else {}
+    opt_cfg = (
+        ((orchestrator or {}).get("operators") or {}).get("optimize", {}).get("config", {})
+        if isinstance(orchestrator, dict)
+        else {}
+    )
+    default_objective = (
+        "Improve general task solving using Train evidence; never hardcode answers."
+        if strategy in ("bounded_patch", "component_rca")
+        else "Improve reusable task solving using Train evidence."
+    )
+    raw_edit_budget = flow_cfg.get("edit_budget")
+    if raw_edit_budget is None and "edit_budget" not in flow_cfg:
+        edit_budget = None if open_scope else 4
+    else:
+        edit_budget = raw_edit_budget
+    if not open_scope or edit_budget is not None:
+        integer(edit_budget, "edit_budget", 1)
+    raw_max_evidence = flow_cfg.get("max_evidence_chars")
+    max_evidence_chars = 30000 if raw_max_evidence is None else raw_max_evidence
+    integer(max_evidence_chars, "max_evidence_chars", 1)
+    objective = flow_cfg.get("objective") or opt_cfg.get("objective") or default_objective
+    text(objective, "objective")
+    return dict(
+        result,
+        strategy=strategy,
+        edit_budget=edit_budget,
+        max_evidence_chars=max_evidence_chars,
+        objective=objective,
+    )

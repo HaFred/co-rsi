@@ -18,7 +18,7 @@ def test_rrsi_example_resolves_current_base_without_data_or_model_calls():
     assert value["orchestrator"]["config"]["candidates_per_round"] == 2
     assert value["orchestrator"]["operators"]["optimize"]["use"] == "rrsi_patch"
     assert value["orchestrator"]["operators"]["filter"]["use"] == "rrsi_critic"
-    assert value["benchmark"]["config"]["counts"] == dict(train=40, val=40, test=100)
+    assert value["evaluation"]["benchmark"]["config"]["counts"] == dict(train=40, val=40, test=100)
 
 
 def test_rrsi_rejects_a_legacy_second_controller_before_component_dispatch(tmp_path):

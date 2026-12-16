@@ -71,7 +71,7 @@ def test_brief_recipe_passes_official_verifier_configuration(tmp_path):
         grading_mode="official",
         levels=[1],
         train=0,
-        gate=1,
+        val=1,
         eval_command="bash scripts/run_evaluation.sh --source-dir {project} "
         "--task-dir {task_dir} --operator {operator} --device-id {device} "
         "--reports-dir {reports}",

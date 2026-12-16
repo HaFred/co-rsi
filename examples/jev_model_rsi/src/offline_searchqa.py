@@ -22,9 +22,6 @@ class OfflineSearchQABenchmark(SearchQA):
 
     @classmethod
     def resolve_config(cls, config, *, base_dir):
-        from corsi.compatibility import SPLITS, aliases
-
-        config = aliases(config, SPLITS)
         result = fields(config, {"test": None}, required=("train", "val"))
         for split in ("train", "val", "test"):
             value = result[split]

@@ -12,7 +12,6 @@ from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Literal, TypeAlias
 
-from corsi.compatibility import keyword_aliases
 from corsi.contracts.evaluation import EvalReport as EvalReport
 from corsi.contracts.evaluation import EvaluationConditions as EvaluationConditions
 from corsi.contracts.evaluation import TaskEvalResult as TaskEvalResult
@@ -39,7 +38,6 @@ class AttemptStatus(StrEnum):
     FAILED = "failed"
 
 
-@keyword_aliases(gate_score="val_score")
 @dataclass(frozen=True)
 class VersionSummary:
     """An eligible version reference, with no files or Test results."""
@@ -76,7 +74,6 @@ def screened_versions(history):
     return tuple(versions)
 
 
-@keyword_aliases(observable_globs="readonly_globs", protected_globs="no_access_globs")
 @dataclass(frozen=True)
 class ScopeSpec:
     editable_globs: tuple[str, ...]

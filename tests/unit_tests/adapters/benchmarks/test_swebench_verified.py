@@ -150,10 +150,10 @@ def test_verified_source_binds_through_experiment_planner(tmp_path):
     from corsi.run.experiment import plan_experiment
 
     project = Path(__file__).resolve().parents[4]
-    baseline = project / "experiments/swebench/dsh-baseline.yaml"
+    baseline = project / "examples/swebench/dsh-baseline.yaml"
     config = yaml.safe_load(baseline.read_text(encoding="utf-8"))
     config["name"] = "verified-plan-check"
-    config["benchmark"]["config"] = {
+    config["evaluation"]["benchmark"]["config"] = {
         "source": "swebench_verified_v1",
         "seed": 42,
         "counts": {"train": 0, "val": 0, "test": 1},

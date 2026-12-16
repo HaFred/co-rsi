@@ -106,7 +106,7 @@ def test_pair_rejects_incompatible_or_unfinished_inputs(pair, mutation):
         if mutation == "model":
             value["experiment"]["config"]["agent"]["target"]["max_tokens"] = 1
         else:
-            value["experiment"]["config"]["transfer_from"] = "/missing/source"
+            value["transfer"] = {"from": "/missing/source", "resources": ["prompt"]}
         path.write_text(json.dumps(value))
     with pytest.raises(ValueError):
         verify(a, b, require_complete=mutation == "incomplete")

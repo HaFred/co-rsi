@@ -70,7 +70,7 @@ print('<MANIFEST>'+json.dumps(dict(failure_evidence=['train-0'],root_cause='inst
                     modules=dict(instruction=["prompts/system.md"]),
                 ),
                 orchestrator=dict(
-                    config=dict(max_steps=1, use_debugger=False),
+                    config=dict(use_debugger=False),
                     operators=dict(
                         optimize=dict(
                             use="ahe_agentic_mutator",
@@ -250,7 +250,7 @@ def test_builtin_ahe_edits_resources_with_metered_tool_calls_and_resume(tmp_path
                         ),
                     ),
                     loop=dict(max_attempts=1),
-                    orchestrator=dict(config=dict(max_steps=1, use_debugger=False)),
+                    orchestrator=dict(config=dict(use_debugger=False)),
                 ),
             )
         )
@@ -293,8 +293,12 @@ def test_builtin_ahe_edits_resources_with_metered_tool_calls_and_resume(tmp_path
         restored, code = execute(root, resume=True, audit_final=True)
         assert code == 0 and restored["metrics"] == result["metrics"] and len(requests) == count
         frozen = json.loads((root / "reports/experiment.json").read_bytes())["experiment"]["config"]
-        frozen.update(mode="transfer", transfer_from=str(root / "run"), transfer_resources=categories)
-        frozen["orchestrator"] = dict(use="evaluation", config={}, operators={})
+        frozen.pop("scope", None)
+        frozen.pop("worker", None)
+        frozen.update(
+            transfer={"from": str(root / "run"), "resources": categories, "method": frozen["orchestrator"]["use"]},
+            orchestrator=dict(use="evaluation", config={}, operators={}),
+        )
         frozen["loop"]["max_attempts"] = 0
         path = tmp_path / "rail-transfer.yaml"
         write_single_config(path, frozen)

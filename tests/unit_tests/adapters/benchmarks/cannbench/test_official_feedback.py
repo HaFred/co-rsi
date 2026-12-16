@@ -140,7 +140,7 @@ def test_official_product_grade_projects_cases_and_compile_failure(tmp_path, mon
             dataset_root=str(dataset),
             operators=["level1/exp"],
             train=1,
-            gate=1,
+            val=1,
             mode="official",
             eval=dict(command="evaluate {project} {reports}", timeout=30),
         ),

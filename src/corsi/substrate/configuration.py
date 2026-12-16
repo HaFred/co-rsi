@@ -11,6 +11,37 @@ class ConfigurationError(ValueError):
         super().__init__(f"{path}: {reason}")
 
 
+def config_warning(path: str, reason: str) -> dict[str, str]:
+    """Create a structured non-blocking configuration warning."""
+    return {"level": "warn", "path": path, "reason": reason}
+
+
+def format_warning(item, *, include_level: bool = True) -> str:
+    """Format a structured configuration warning for user-facing stderr and reports."""
+    prefix = f"{item['path']}: " if item.get("path") else ""
+    body = f"{prefix}{item['reason']}"
+    return f"[WARN] {body}" if include_level else body
+
+
+def dedupe_warnings(items) -> list[dict[str, str]]:
+    """Deduplicate structured warnings while preserving order."""
+    seen: set[tuple[str, str, str]] = set()
+    result: list[dict[str, str]] = []
+    for item in items or ():
+        if not isinstance(item, dict):
+            continue
+        entry = {
+            "level": str(item.get("level") or "warn"),
+            "path": str(item.get("path") or ""),
+            "reason": str(item.get("reason") or ""),
+        }
+        key = (entry["level"], entry["path"], entry["reason"])
+        if entry["reason"] and key not in seen:
+            seen.add(key)
+            result.append(entry)
+    return result
+
+
 def fields(value, defaults, required=()):
     if not isinstance(value, dict) or any(not isinstance(k, str) for k in value):
         raise ConfigurationError("", "Expected a string-keyed mapping")

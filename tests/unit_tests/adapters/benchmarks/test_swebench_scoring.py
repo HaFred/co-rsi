@@ -290,8 +290,8 @@ def test_experiment_uses_exact_manifest_and_rejects_changed_digest(tmp_path):
     manifest = tmp_path / "dataset.json"
     original = b'[{"split":"test","instance":{}}]'
     manifest.write_bytes(original)
-    recipe = yaml.safe_load((PROJECT / "experiments/swebench/jiuwenswarm-baseline-smoke.yaml").read_bytes())
-    recipe["benchmark"] = {
+    recipe = yaml.safe_load((PROJECT / "examples/swebench/jiuwenswarm-baseline-smoke.yaml").read_bytes())
+    recipe["evaluation"]["benchmark"] = {
         "use": "swebench",
         "config": {
             "source": "local_manifest",

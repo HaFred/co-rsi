@@ -142,7 +142,7 @@ def make_kernel(directory, *, use="population"):
             runtime=dict(directory=str(archive.directory), run_id="run", root_id=root.snapshot_id),
         ),
         tasks,
-        surface=ScopeSpec(("main.py",)),
+        scope=ScopeSpec(("main.py",)),
         implementation_id="gepa-audit-budget-v1",
         primary_metric="score",
         max_attempts=34,

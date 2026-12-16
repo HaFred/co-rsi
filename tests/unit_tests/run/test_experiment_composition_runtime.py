@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from corsi.run import experiment_run
-from corsi.run.resource_transfer import source_method
+from corsi.run.experiment import ExperimentError, load_experiment
 from tests.unit_tests.run.experiment_configurations import write_config
 
 
@@ -46,68 +46,23 @@ def test_frozen_v3_rejects_tampering_before_resume(tmp_path, location):
     assert not (tmp_path / "input").exists()
 
 
-@pytest.mark.parametrize("mode", ["transfer"])
-def test_v3_action_conflict_is_rejected_before_output_creation(tmp_path, mode):
+def test_transfer_action_and_yaml_conflict_rejected_before_output_creation(tmp_path):
     authored = write_config(tmp_path / "experiment.yaml", mode="baseline")
     config = yaml.safe_load(authored.read_text())
-    config["mode"] = mode
-    if mode == "transfer":
-        source = tmp_path / "source"
-        source.mkdir()
-        config.update(transfer_from=str(source), transfer_resources=["prompt"])
-    authored.write_text(yaml.safe_dump(config))
+    source = tmp_path / "source"
+    source.mkdir()
     output = tmp_path / "not-created"
-    with pytest.raises(ValueError, match="requires corsi evaluate"):
-        experiment_run.execute(output, config=authored, offline=True, evaluate_only=False)
+    with pytest.raises(ValueError, match="--from-run requires corsi evaluate or corsi prepare"):
+        experiment_run.execute(
+            output,
+            config=authored,
+            offline=True,
+            evaluate_only=False,
+            transfer={"from": str(source), "resources": ["prompt"]},
+        )
     assert not output.exists()
 
-
-def recipe(method, *, loop=True):
-    use = dict(
-        gepa="population",
-        ace="ace",
-        opro="benchmark_opro",
-        ahe="benchmark_ahe",
-        component="default",
-    )[method]
-    if method == "component":
-        mutate = dict(
-            module="corsi.adapters.operators.component_evolution",
-            name="ComponentOptimize",
-            config=dict(policy=dict(strategy="component_rca")),
-        )
-    else:
-        mutate = dict(
-            module="corsi.adapters.operators.native_methods",
-            name="LiteAgentHarnessOptimize" if method == "ahe" else "MethodOptimize",
-            config={} if method == "ahe" else dict(method=method),
-        )
-    return dict(
-        orchestrator=dict(use=use, operators=dict(optimize=mutate)),
-        loop=dict(max_attempts=1 if loop else 0),
-    )
-
-
-def source_metadata(root, method):
-    config = dict(
-        schema_version=3,
-        mode="evolution",
-        evolution=dict(strategy="component_rca" if method == "component" else method),
-        loop=dict(max_attempts=1),
-    )
-    managed(root, frozen(config))
-    return root / "run"
-
-
-@pytest.mark.parametrize("method", ["gepa", "component"])
-def test_source_method_cross_checks_frozen_strategy_and_archived_wiring(tmp_path, method):
-    run = source_metadata(tmp_path / "arbitrary-name", method)
-    assert source_method(run, recipe(method), expected=method) == method
-
-
-def test_transfer_method_cannot_be_inferred_from_directory_or_requested_name(tmp_path):
-    run = source_metadata(tmp_path / "ace", "opro")
-    with pytest.raises(ValueError, match="differs from the selected method"):
-        source_method(run, recipe("opro"), expected="ace")
-    with pytest.raises(ValueError, match="disagree"):
-        source_method(run, recipe("ace"), expected="ace")
+    bad = tmp_path / "bad_transfer.yaml"
+    bad.write_text(yaml.safe_dump(dict(config, transfer={"from": str(source), "resources": ["prompt"]})))
+    with pytest.raises(ExperimentError, match="Unknown|expected fields"):
+        load_experiment(bad)

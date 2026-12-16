@@ -123,7 +123,7 @@ def test_swebench_dsh_policy_uses_anthropic_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "messages-key")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://provider.invalid/anthropic")
     monkeypatch.setenv("MODEL_NAME", "synthetic-model")
-    parent = yaml.safe_load((PROJECT / "experiments/swebench/jiuwenswarm-trace-comparison-smoke.yaml").read_bytes())
+    parent = yaml.safe_load((PROJECT / "examples/swebench/jiuwenswarm-trace-comparison-smoke.yaml").read_bytes())
     child = tmp_path / "reference.yaml"
     child.write_text(yaml.safe_dump(child_config(parent)))
     plan = plan_experiment(child, tmp_path / "input")

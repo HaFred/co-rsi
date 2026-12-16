@@ -22,5 +22,6 @@ class ACETaskStreamSampler(FullOrRandomSampler):
         epoch, index = divmod(ctx.config.get("component_step", ctx.config["step"]), batches)
         tasks = list(train_tasks)
         if config["mode"] == "offline":
-            random.Random(config["seed"] + epoch).shuffle(tasks)
+            seed = config.get("seed", ctx.config.get("seed", 0))
+            random.Random(seed + epoch).shuffle(tasks)
         return RolloutPlan(tuple(t.task_id for t in tasks[index * size:(index + 1) * size]))

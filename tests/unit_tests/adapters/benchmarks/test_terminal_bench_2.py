@@ -10,7 +10,7 @@ from corsi.adapters.benchmarks.registration import registration
 from corsi.contracts.benchmark import AdapterError, Task
 from corsi.substrate.preparation import PreparationContext, ScoringContext
 from corsi.substrate.storage.snapshot_store import FileRules, FileState, SnapshotStore, build_snapshot
-from experiments.terminal_bench import harbor_bridge
+from examples.terminal_bench import harbor_bridge
 
 REVISION = "a" * 40
 

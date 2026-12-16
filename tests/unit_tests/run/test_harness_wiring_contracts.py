@@ -10,8 +10,7 @@ import yaml
 
 from corsi.adapters.shared.harness_options import native_llm, normalize_native
 from corsi.agents.jiuwenswarm.runner import prompt_profile_identity
-from corsi.run.experiment import ExperimentError
-from corsi.run.experiment import load_legacy_experiment as load_legacy_experiment
+from corsi.run.experiment import ExperimentError, _merge, load_experiment
 from tests.support.paths import PROJECT
 
 
@@ -29,14 +28,14 @@ def test_public_experiment_freezes_profile_before_recipe_preparation(tmp_path, m
     write_single_config(path, yaml.safe_load(path.read_text()))
     resolved = load_experiment(path)
     expected = prompt_profile_identity("qa_skill_v1")
-    assert resolved["config"]["agent"]["target"]["prompt_profile_identity"] == expected
+    assert resolved["config"]["target"]["runtime"]["prompt_profile_identity"] == expected
     verify_frozen(resolved, resolved["config"])
     monkeypatch.setattr(
         "corsi.agents.jiuwenswarm.environment.load_environment",
         lambda _: dict(backend="jiuwenswarm", source_dir=str(tmp_path), python_executable=sys.executable),
     )
     plan = plan_experiment(path, tmp_path / "prepared")
-    assert plan["profile"]["target"]["prompt_profile_identity"] == expected
+    assert plan["profile"]["runtime"]["prompt_profile_identity"] == expected
     assert plan["recipe"]["target"]["adapter"]["config"]["prompt_profile_identity"] == expected
     assert not (tmp_path / "prepared").exists()
 
@@ -113,8 +112,8 @@ def test_config_reaches_native_model_and_preserves_default_profile(monkeypatch):
     ).items():
         monkeypatch.setenv(key, value)
     for name in ("aime", "searchqa"):
-        config = load_legacy_experiment(PROJECT / f"tests/fixtures/liteagent-isolated-baseline/{name}.yaml")["config"]
-        target = normalize_native(dict(config["agent"]["target"], backend="liteagent"), PROJECT)
+        config = load_experiment(PROJECT / f"tests/fixtures/liteagent-isolated-baseline/{name}.yaml")["config"]
+        target = normalize_native(dict(config["target"]["runtime"], backend="liteagent"), PROJECT)
         llm = native_llm(target)
         assert llm["reasoning_effort"] == "high" and llm["llm_max_retries"] == 1
         assert llm["max_tokens"] == 16384 and llm["model_name"] == "deepseek-v4-flash"
@@ -124,17 +123,14 @@ def test_config_reaches_native_model_and_preserves_default_profile(monkeypatch):
 
 
 def test_native_profile_requires_isolation_and_cannot_evolve(tmp_path):
+    base = yaml.safe_load((PROJECT / "tests/fixtures/liteagent-isolated-baseline/aime.yaml").read_text())
     for override in (
         dict(loop=dict(max_attempts=1)),
-        dict(agent=dict(target=dict(container_image=""))),
-        dict(agent=dict(target=dict(enable_file_tools=False))),
-        dict(agent=dict(target=dict(model_only_network=False))),
+        dict(target=dict(runtime=dict(container_image=""))),
+        dict(target=dict(runtime=dict(enable_file_tools=False))),
+        dict(target=dict(runtime=dict(model_only_network=False))),
     ):
         path = tmp_path / "bad.yaml"
-        path.write_text(
-            yaml.safe_dump(
-                dict(extends=str(PROJECT / "tests/fixtures/liteagent-isolated-baseline/aime.yaml"), **override)
-            )
-        )
+        path.write_text(yaml.safe_dump(_merge(base, override)))
         with pytest.raises((ValueError, ExperimentError)):
-            load_legacy_experiment(path)
+            load_experiment(path)

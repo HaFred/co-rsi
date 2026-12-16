@@ -94,8 +94,8 @@ corsi report --output local_runs/searchqa/evo_harness --format json
 | --- | --- | --- |
 | `mode` | `offline` | `offline`（Train 演进 + Val 选 `best`）或 `online`（Train 流式更新，交付 `current` 并记录 `online_score`） |
 | `num_epochs` / `batch_size` | `1` / `16` | 遍历 Train 的轮数与每批任务数（论文 Appendix F 默认 `batch_size=16`） |
-| `max_steps` / `eval_steps` | `null` / `1` | 最大 batch 步数上限与 `offline` 模式每隔多少步做一次 Validation |
-| `shuffle` / `seed` | `true` / `42` | 是否按 `seed + epoch * 1000` 洗牌 Train 序列（论文默认 `seed=42`） |
+| `eval_steps` | `1` | `offline` 模式每隔多少步做一次 Validation（总步数上限由 `loop.max_attempts` 控制） |
+| `shuffle` | `true` | 是否按 `loop.run_seed + epoch * 1000` 洗牌 Train 序列（默认 `run_seed=42`） |
 | `success_threshold` | `0.0` | 正常评分且主指标严格大于该阈值视为 PASS |
 | `max_skills_per_topic` / `max_general_skills` | `5` / `5` | 每个 topic 与通用技能库的硬容量上限（论文 Appendix F 默认均为 5） |
 | `min_general_failures` | `2` | 触发 General Curator 所需的单批最少失败任务数 |

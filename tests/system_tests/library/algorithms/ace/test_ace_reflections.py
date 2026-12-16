@@ -37,7 +37,7 @@ def test_offline_ace_tallies_committed_reflection_and_reopens_without_calls(reci
     config["worker"]["client"] = dict(module="tests.support.instruction_playbook_worker", name="OfflineModel")
     config["orchestrator"] = fragment["orchestrator"]
     config["loop"].update(fragment["loop"], max_attempts=1)
-    config["orchestrator"]["config"].update(max_reflection_rounds=1, max_steps=1)
+    config["orchestrator"]["config"].update(max_reflection_rounds=1)
     recipe = normalize_recipe(config, base_dir=tmp_path)
     directory = tmp_path / "run"
     model_log = tmp_path / "model.jsonl"
@@ -148,7 +148,8 @@ def test_online_ace_retries_train_with_committed_legacy_reflection(recipe_config
     directory = tmp_path / "run"
     config = ace_recipe(recipe_config, tmp_path, "online")
     config["worker"]["client"]["config"] = {"log": str(directory / "model.jsonl")}
-    config["orchestrator"]["config"].update(max_steps=1, max_reflection_rounds=2)
+    config["loop"]["max_attempts"] = 1
+    config["orchestrator"]["config"].update(max_reflection_rounds=2)
     recipe = normalize_recipe(config, base_dir=tmp_path)
 
     with monkeypatch.context() as legacy:

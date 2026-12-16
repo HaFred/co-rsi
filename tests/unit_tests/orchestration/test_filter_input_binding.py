@@ -50,18 +50,27 @@ def test_managed_artifact_checks_the_exact_committed_source(tmp_path, scenario, 
         yield from ()
         return validate(args[0].inputs)
 
+    def put_fact(key, value):
+        records.setdefault(f"runtime:{key}", {"event": {"artifacts": []}})
+        return facts.setdefault(key, value)
+
     operators = {"filter": {}, "gate": {}}
     runtime = OrchestrationRuntime(
         SimpleNamespace(
-            journal=SimpleNamespace(get=facts.get, put=facts.setdefault, key=lambda key: key),
-            archive=SimpleNamespace(get=records.get, directory=tmp_path, run_id="test-run"),
+            journal=SimpleNamespace(
+                get=facts.get,
+                put=put_fact,
+                key=lambda key: key,
+                event=lambda *a, **kw: None,
+            ),
+            archive=SimpleNamespace(get=records.get, append=lambda *a, **kw: None, directory=tmp_path, run_id="test-run"),
             config={"max_retries": 0, "operators": operators},
             model=None,
             operators=operators,
             events=None,
             coordinator=Coordinator(None),
             operator_steps=operator_steps,
-            runtime_schema_version=0,
+            runtime_schema_version=1,
             stop_reason=lambda: None,
             checkpoint=lambda _: None,
         )

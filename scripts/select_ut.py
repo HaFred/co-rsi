@@ -33,7 +33,7 @@ DOC_FILES = {
     "src/corsi/agents/CLAUDE.md",
     "tests/README.md",
 }
-CODE_ROOTS = ("src/corsi/", "library/", "adapters/", "examples/", "experiments/", "plugins/", "apps/")
+CODE_ROOTS = ("src/corsi/", "library/", "adapters/", "examples/", "plugins/", "apps/")
 PYTEST = ("-m", "pytest", "-v", "-n", "2", "--dist=worksteal")
 RULE_FAILURE = 7
 

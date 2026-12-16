@@ -158,7 +158,7 @@ def test_resume_round_projection_preserves_winners_and_gate_experience(tmp_path)
 
 @pytest.mark.usefixtures("direct_evaluation")
 def test_model_summary_is_not_recalled_after_committed_experience_recovery(tmp_path):
-    value = recipe(tmp_path, attempts=2)
+    value = recipe(tmp_path, attempts=1)
     value["experience"] = dict(
         operator=dict(use="model_summary"),
         model=dict(

@@ -395,7 +395,8 @@ def _candidate_changes(core, staged, baseline, relative, slug):
     config, _ = core.load_mapping(staged / relative)
     if not core.is_flat_experiment(config):
         config = core.resolve_experiment(staged, relative)["config"]
-    if (config.get("benchmark") or {}).get("module") != f"adapters.benchmarks.{slug}.benchmark":
+    benchmark = (config.get("evaluation") or {}).get("benchmark") or config.get("benchmark") or {}
+    if benchmark.get("module") != f"adapters.benchmarks.{slug}.benchmark":
         raise ValueError("生成的 Experiment 没有引用新场景 ID")
     return {path: after[path] for path in changed}
 

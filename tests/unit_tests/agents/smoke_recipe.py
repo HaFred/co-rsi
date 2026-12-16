@@ -46,7 +46,7 @@ def prepare(
     legacy = yaml.safe_load((scene / ("co-rsi." + backend + ".yaml")).read_text(encoding="utf-8"))
     target = {key: legacy["runtime"][key] for key in ("max_tokens", "max_turns", "timeout")}
     profile = dict(
-        target=target,
+        runtime=target,
         worker=legacy["worker_runtime"],
         loop=dict(
             max_attempts=1,

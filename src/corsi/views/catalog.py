@@ -29,12 +29,14 @@ from corsi.views.publication import (
     _state,
     clean,
     execution_config,
+    has_transfer,
     md,
     metadata,
     owner,
     publish,
     root_path,
     summarize,
+    target_ref,
 )
 from corsi.views.reading import benchmark_counts, benchmark_name, condition, score
 
@@ -91,7 +93,8 @@ def check_archived_root(root, report):
 def compare(baseline, candidate, reports):
     try:
         paths = (baseline, candidate)
-        configs = [execution_config(metadata(path)) for path in paths]
+        metas = {path: metadata(path) for path in paths}
+        configs = [execution_config(metas[path]) for path in paths]
         a, b = readers = tuple(reports[path] for path in paths)
         require(a is not None and b is not None, "实验尚未产生可读取运行记录")
         finals = [_final(report, config) for report, config in zip(readers, configs, strict=True)]
@@ -100,8 +103,8 @@ def compare(baseline, candidate, reports):
             baseline, candidate, reports=reports, finals=dict(zip(paths, finals, strict=True))
         )
         source = None
-        if configs[1].get("transfer_from"):
-            _, initial, source = transfer_inputs(candidate, configs[1])
+        if has_transfer(metas[candidate]):
+            _, initial, source = transfer_inputs(candidate, configs[1], transfer=metas[candidate].get("transfer"))
             require(left == initial, "Baseline differs from source initial resources")
         else:
             require(left == right, "初始资源内容或可执行权限不一致")
@@ -179,20 +182,19 @@ def _entry(path):
     return path / "README.md"
 
 
-def pair_condition(path, config, report, *, frozen=None, include_runtime=True):
+def pair_condition(path, config, report, *, frozen=None, include_runtime=True, transfer=None):
     """Group by frozen Task conditions and resources, never by a YAML filename."""
-    from corsi.compatibility import experiment as canonical_experiment
-
-    config = canonical_experiment(config)
-    agent = {k: v for k, v in config["agent"].items() if k != "worker"}
+    target = target_ref(config)
     inputs = dict(
-        agent=agent,
+        target=target,
         evaluation=config["evaluation"],
-        target=prepared_target(path),
-        system_prompt=config.get("system_prompt"),
+        prepared_target=prepared_target(path),
+        system_prompt=target.get("system_prompt", config.get("system_prompt")),
         seed=config["loop"].get("run_seed"),
     )
-    initial = transfer_inputs(path, config)[1] if config.get("transfer_from") else tree(path / "input/source")
+    if transfer is None and (path / "reports/experiment.json").is_file():
+        transfer = metadata(path).get("transfer")
+    initial = transfer_inputs(path, config, transfer=transfer)[1] if transfer else tree(path / "input/source")
     resources = [
         (name, hashlib.sha256(data).hexdigest(), executable) for name, (data, executable) in sorted(initial.items())
     ]
@@ -227,7 +229,10 @@ def _page(root, records, unmanaged, development):
     reports = {}
     condition_errors = {}
     frozen_benchmarks = {}
+    metas = {}
     for path, config, report, error in records:
+        meta = metadata(path) if (path / "reports/experiment.json").is_file() else {}
+        metas[path] = meta
         counts = benchmark_counts(report)
         final = _final(report, config)
         usage = (report or {}).get("usage", {})
@@ -243,14 +248,16 @@ def _page(root, records, unmanaged, development):
             state += f"；最近 {md(recent['stage'])}：{md(recent['outcome'])}"
         lines += [
             f"| [{md(config['name'])}]({_link(root, _entry(path))}) "
-            f"| {condition(config)} · {md(benchmark_name(config))} "
+            f"| {condition(config, transfer=meta.get('transfer'))} · {md(benchmark_name(config))} "
             f"{counts['train']}/{counts['val']}/{counts['test']} | {state} | {result} | "
             f"{_number(usage.get('known_calls'))}／{_number(usage.get('known_tokens'))} |"
         ]
         cohort = path.parent.parent if path.parent.name == "experiments" else path.parent
         try:
             frozen = benchmark_condition(path, report)
-            conditions = pair_condition(path, config, report, frozen=frozen, include_runtime=False)
+            conditions = pair_condition(
+                path, config, report, frozen=frozen, include_runtime=False, transfer=meta.get("transfer")
+            )
             frozen_benchmarks[path] = frozen
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
             conditions = "unreadable:" + str(path)
@@ -262,9 +269,9 @@ def _page(root, records, unmanaged, development):
     lines += ["", "## 基线与演进对比", ""]
     proofs = []
     for values in groups.values():
-        baseline = [p for p, c in values if c["loop"]["max_attempts"] == 0 and not c.get("transfer_from")]
+        baseline = [p for p, c in values if c["loop"]["max_attempts"] == 0 and not has_transfer(metas.get(p))]
         for path, config in values:
-            if config["loop"]["max_attempts"] == 0 and not config.get("transfer_from"):
+            if config["loop"]["max_attempts"] == 0 and not has_transfer(metas.get(path)):
                 continue
             label = config["name"]
             matching = []

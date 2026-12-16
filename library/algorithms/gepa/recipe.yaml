@@ -1,5 +1,9 @@
 # Replace orchestrator and merge loop into a complete Recipe.
 # Validation provides the admission and Pareto selection scores.
+scope_limit:
+  editable:
+  - prompt
+  readonly: []
 orchestrator:
   use: population
   config:
@@ -10,7 +14,6 @@ orchestrator:
     acceptance_criterion: strict_improvement
     candidate_selection_strategy: pareto
     max_evidence_chars: 24000
-    seed: 42
     use_merge: false
   operators:
     select:
@@ -19,25 +22,14 @@ orchestrator:
       use: gepa_minibatch_sampler
     diagnose:
       use: gepa_reflection
-      config:
-        components:
-          instruction:
-          - prompts/system.md
-        optimization_object:
-          kind: instruction
-          paths:
-          - prompts/system.md
     optimize:
       use: gepa_instruction
       config:
         objective: Improve reusable instructions using the parent's training reflection
-        optimization_object:
-          kind: instruction
-          paths:
-          - prompts/system.md
     filter:
       use: gepa_minibatch_guard
     gate:
       use: population_admission_gate
 loop:
+  max_attempts: 100
   run_seed: 42

@@ -25,7 +25,7 @@ from library.algorithms.meta_harness.prompt_templates import slot_focus_hint
 
 def test_config_validation_and_prepare():
     cfg = normalize_config({})
-    assert cfg["max_iterations"] == 10
+    assert "max_iterations" not in cfg
     assert cfg["candidates_per_iteration"] == 2
     assert cfg["pareto_mode"] == "accuracy_cost"
     assert cfg["proposer_info_mode"] == "full"

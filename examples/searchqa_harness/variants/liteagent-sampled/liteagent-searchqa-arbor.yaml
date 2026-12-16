@@ -1,19 +1,13 @@
-schema_version: 3
 name: searchqa-arbor
-benchmark:
-  use: searchqa
-  variant: skillopt-hard-f1
-  config:
-    source: skillopt2000
-    seed: 42
-    counts:
-      train: 32
-      val: 16
-      test: 32
-agent:
+target:
+  kind: agent
   backend: liteagent
   resources: benchmark-evolution
-  target:
+  system_prompt: |-
+    You are a careful assistant solving the user's task. Use the supplied question,
+    context, skills, and any tools provided for this run. Check your work and follow
+    the requested output format. Return a clear, concise final answer.
+  runtime:
     max_tokens: 16384
     max_retry_tokens: null
     failure_policy: score
@@ -30,18 +24,24 @@ agent:
     model_only_network: true
     trusted_model_gateway: true
     upstream_stream: true
-  worker:
-    max_tokens: 32768
-    max_turns: 1
-    timeout: 600
-    api_key_env: OPENAI_API_KEY
-    base_url_env: OPENAI_BASE_URL
-    model_env: WORKER_MODEL_NAME
-    max_retry_tokens: null
-    reasoning_effort: high
-    model_api: chat_completions
-    llm_max_retries: 1
-    upstream_stream: true
+worker:
+  max_tokens: 32768
+  max_turns: 1
+  timeout: 600
+  api_key_env: OPENAI_API_KEY
+  base_url_env: OPENAI_BASE_URL
+  model_env: WORKER_MODEL_NAME
+  max_retry_tokens: null
+  reasoning_effort: high
+  model_api: chat_completions
+  llm_max_retries: 1
+  upstream_stream: true
+scope:
+  editable:
+  - prompt
+  modules:
+    instruction:
+    - prompts/system.md
 orchestrator:
   use: arbor
   config:
@@ -66,7 +66,6 @@ orchestrator:
     convergence_warn_after: 3
     convergence_force_after: 5
     convergence_stop_after: 8
-    seed: 42
     max_evidence_chars: 24000
     max_traces_per_candidate: 12
     max_trace_chars: 3000
@@ -82,22 +81,6 @@ orchestrator:
       config:
         required_entries:
           prompts/system.md: true
-evolution:
-  edit_budget: 4
-  max_evidence_chars: 30000
-  objective: Improve reusable task solving via Arbor Hypothesis-Tree Refinement on Train evidence.
-  modules:
-    instruction:
-      - prompts/system.md
-  strategy: arbor
-  editable_components:
-    - prompt
-  readonly_components: []
-training: null
-system_prompt: |-
-  You are a careful assistant solving the user's task. Use the supplied question,
-  context, skills, and any tools provided for this run. Check your work and follow
-  the requested output format. Return a clear, concise final answer.
 loop:
   run_seed: 42
   max_attempts: 10
@@ -114,6 +97,16 @@ loop:
     token_limit: null
     cost_limit: null
 evaluation:
+  benchmark:
+    use: searchqa
+    variant: skillopt-hard-f1
+    config:
+      source: skillopt2000
+      seed: 42
+      counts:
+        train: 32
+        val: 16
+        test: 32
   repetitions: 1
   execution_timeout: 420
   grading_timeout: 30

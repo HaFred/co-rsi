@@ -53,7 +53,6 @@ def test_group_uses_frozen_opponents_and_resumes_native_roles(tmp_path):
         return dict(module=__name__, name=name)
 
     config = dict(
-        schema_version=1,
         name="group-offline",
         target=dict(source=str(seed), include=["agents/**", "context/**"], adapter=ref("Target")),
         scope=dict(editable=["agents/**"], readonly=["context/**"]),

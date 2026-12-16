@@ -14,10 +14,13 @@ class EpochBatchSampler(RolloutOperator):
 
     @classmethod
     def normalize_config(cls, config, *, base_dir):
-        result = fields(config, {}, ("batch_size", "num_epochs", "seed"))
+        result = fields(config, {"seed": None}, ("batch_size", "num_epochs"))
         integer(result["batch_size"], "batch_size", 1)
         integer(result["num_epochs"], "num_epochs", 1)
-        integer(result["seed"], "seed")
+        if result["seed"] is not None:
+            integer(result["seed"], "seed")
+        else:
+            result.pop("seed", None)
         return result
 
     def __init__(self, **config):
@@ -38,5 +41,6 @@ class EpochBatchSampler(RolloutOperator):
         extended = type(revised_limit) is int and revised_limit > self.config["num_epochs"] * batches
         if epoch >= self.config["num_epochs"] and not extended:
             raise ValueError("Attempt exceeds configured training epochs")
-        random.Random(self.config["seed"] + epoch).shuffle(ids)
+        seed = self.config.get("seed", ctx.config.get("seed", 0))
+        random.Random(seed + epoch).shuffle(ids)
         return RolloutPlan(tuple(ids[batch * size:(batch + 1) * size]))

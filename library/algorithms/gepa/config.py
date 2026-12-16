@@ -10,22 +10,24 @@ def normalize_population(config):
         dict(
             max_metric_calls=None,
             num_epochs=None,
-            max_iterations=None,
             reflection_minibatch_size=3,
             skip_perfect_score=True,
             acceptance_criterion="strict_improvement",
             candidate_selection_strategy="pareto",
             max_evidence_chars=24000,
-            seed=42,
+            seed=None,
             use_merge=False,
         ),
     )
-    for key in ("max_metric_calls", "num_epochs", "max_iterations"):
+    for key in ("max_metric_calls", "num_epochs"):
         if result[key] is not None:
             integer(result[key], key, 1)
     for key in ("reflection_minibatch_size", "max_evidence_chars"):
         integer(result[key], key, 1)
-    integer(result["seed"], "seed")
+    if result["seed"] is not None:
+        integer(result["seed"], "seed")
+    else:
+        result.pop("seed", None)
     for key in ("skip_perfect_score", "use_merge"):
         if not isinstance(result[key], bool):
             raise ConfigurationError(key, "Expected a boolean")
@@ -35,8 +37,6 @@ def normalize_population(config):
         raise ConfigurationError("acceptance_criterion", "Unknown screening criterion")
     if result["candidate_selection_strategy"] not in ("pareto", "current_best"):
         raise ConfigurationError("candidate_selection_strategy", "Unknown parent policy")
-    if "max_iterations" not in config:
-        result.pop("max_iterations")
     return result
 
 
@@ -47,9 +47,7 @@ def budget(config, train_size, dev_size, repetitions=1):
     cost = (2 * size + dev_size) * repetitions
     baseline = dev_size * repetitions
     epoch_batches = (train_size + size - train_size % size) // size
-    epoch_limit = None if config["num_epochs"] is None else config["num_epochs"] * epoch_batches
-    caps = [cap for cap in (epoch_limit, config.get("max_iterations")) if cap is not None]
-    iterations = min(caps) if caps else None
+    iterations = None if config["num_epochs"] is None else config["num_epochs"] * epoch_batches
     limit = config["max_metric_calls"]
     if limit is None:
         limit = max(100, baseline + (iterations if iterations is not None else 10) * cost)

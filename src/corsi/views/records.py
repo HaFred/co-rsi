@@ -19,38 +19,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-SPLIT_ALIASES = {"gate": "val", "sealed": "test"}
-
-
-def canonical_names(value):
-    """Adapt the standalone management view; never rewrite source records."""
-    if isinstance(value, list):
-        return [canonical_names(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    opaque = {"public_input", "output", "source", "raw", "raw_usage", "files"}
-    if "module" in value:
-        opaque.add("config")
-    result = {key: item if key in opaque else canonical_names(item) for key, item in value.items()}
-
-    def rename(mapping, aliases):
-        for old, new in aliases.items():
-            if old in mapping:
-                if new in mapping:
-                    raise ValueError(f"Conflicting old and new names: {old}, {new}")
-                mapping[new] = mapping.pop(old)
-        return mapping
-
-    for field in ("split", "purpose"):
-        if isinstance(result.get(field), str):
-            result[field] = SPLIT_ALIASES.get(result[field], result[field])
-    if isinstance(result.get("counts"), dict):
-        result["counts"] = rename(result["counts"], SPLIT_ALIASES)
-    result = rename(result, {"surface": "scope"})
-    if isinstance(result.get("scope"), dict):
-        result["scope"] = rename(result["scope"], {"observable": "readonly", "protected": "no_access"})
-    return result
-
 
 def artifact(run_dir: Path, reference: dict) -> Any:
     relative = Path(reference["path"])
@@ -60,7 +28,7 @@ def artifact(run_dir: Path, reference: dict) -> Any:
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != reference["sha256"]:
         raise ValueError(f"Artifact digest mismatch: {relative}")
-    return canonical_names(json.loads(data))
+    return json.loads(data)
 
 
 def decode_event(line: str | bytes, *, stream: str = "archive") -> dict[str, Any]:
@@ -148,7 +116,7 @@ def page(run_dir: Path, *, stream="archive", cursor=None, limit=200, call_id=Non
                     scanned += 1
                     end = dict(run_id=run_id, stream=stream, file=path.name, offset=handle.tell())
                     try:
-                        event = canonical_names(decode_event(line, stream=stream))
+                        event = decode_event(line, stream=stream)
                         event_run_id, identity = _event_identity(event)
                     except ValueError:
                         gap = True
@@ -1293,7 +1261,7 @@ def _committed_progress(root, run_id, identity, references):
                 evaluation_id=identity,
                 attempt_id=report.get("attempt_id"),
                 snapshot_id=report.get("snapshot_id"),
-                split=SPLIT_ALIASES.get(report["split"], report["split"]),
+                split=report["split"],
                 started_at=report["started_at"],
                 **counts.totals(),
                 **metrics,
@@ -1336,7 +1304,7 @@ def _evaluation_progress(directory, run_id, paths):
             break
         if counts.add(fact["item"]):
             updates.append((modified, counts.snapshot()))
-    split = SPLIT_ALIASES.get(plan["split"], plan["split"])
+    split = plan["split"]
     return dict(
         evaluation_id=identity,
         split=split,

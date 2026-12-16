@@ -23,7 +23,6 @@ def normalize_config(config):
     result = fields(
         config,
         dict(
-            max_iterations=10,
             candidates_per_iteration=2,
             max_workers=1,
             parent_selection="best_frontier",
@@ -36,7 +35,7 @@ def normalize_config(config):
             anti_parameter_tuning=True,
             anti_overfitting=True,
             diagnose_max_attempts=3,
-            seed=42,
+            seed=None,
             max_evidence_chars=30000,
             max_traces_per_candidate=16,
             max_trace_chars=4000,
@@ -44,13 +43,15 @@ def normalize_config(config):
             val_selection_rule="best_score",
         ),
     )
-    integer(result["max_iterations"], "max_iterations", 1)
     integer(result["candidates_per_iteration"], "candidates_per_iteration", 1)
     integer(result["max_workers"], "max_workers", 1)
     integer(result["smoke_eval_size"], "smoke_eval_size", 0)
     integer(result["smoke_min_non_empty"], "smoke_min_non_empty", 0)
     integer(result["diagnose_max_attempts"], "diagnose_max_attempts", 1)
-    integer(result["seed"], "seed", 0)
+    if result["seed"] is not None:
+        integer(result["seed"], "seed", 0)
+    else:
+        result.pop("seed", None)
     integer(result["max_evidence_chars"], "max_evidence_chars", 500)
     integer(result["max_traces_per_candidate"], "max_traces_per_candidate", 1)
     integer(result["max_trace_chars"], "max_trace_chars", 200)

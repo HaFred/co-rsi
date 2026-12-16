@@ -107,8 +107,8 @@ def test_component_diagnose_compact_trace_and_m_to_h_pruning_directive(tmp_path:
             "compact_trace_evidence": True,
             "no_jev_baseline_path": str(baseline_file),
             "modules": {"instructions": ["prompts/system.md"]},
-            "editable_components": ["prompt"],
-            "readonly_components": ["tool"],
+            "editable": ["prompt"],
+            "readonly": ["tool"],
         },
         declarations={"prompt": ["prompts/**"], "tool": ["tools/**"]},
     )

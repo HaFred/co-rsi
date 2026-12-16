@@ -26,7 +26,7 @@ def test_single_operator_suite_semantics_are_explicit(tmp_path):
             dataset_root=str(dataset),
             operators=["level1/exp"],
             train=1,
-            gate=1,
+            val=1,
             mode="official",
             eval=dict(command="evaluate", timeout=60),
         ),

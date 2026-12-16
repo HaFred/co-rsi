@@ -23,9 +23,9 @@ def test_claude_source_is_rejected_before_preparation(tmp_path, monkeypatch, cap
     if entry != "setup":
         config = load_experiment("builtin:hello_world/claude.yaml")["config"]
         if entry == "prepare":
-            config["agent"]["backend"] = "claude-source"
+            config["target"]["backend"] = "claude-source"
         else:
-            config["agent"]["target"]["source_environment"] = str(tmp_path / "source")
+            config["target"]["runtime"]["source_environment"] = str(tmp_path / "source")
         path = tmp_path / "experiment.yaml"
         path.write_text(yaml.safe_dump(config))
         args = ["prepare", "--config", str(path), "--output", str(destination)]

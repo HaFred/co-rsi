@@ -392,9 +392,11 @@ from corsi.run.harness import resource_declaration
 from corsi.run.experiment_composition import read_document, _limits
 
 config = read_document(Path(sys.argv[1]))[1]
-agent = config["agent"]
-agent["components"] = resource_declaration(harness(agent["backend"]), profile=agent["resources"])
-config.update(json.load(sys.stdin))
+payload = json.load(sys.stdin)
+config["name"] = payload["name"]
+config["evaluation"]["benchmark"] = payload["benchmark"]
+target = config["target"]
+target["components"] = resource_declaration(harness(target["backend"]), profile=target["resources"])
 _limits(config)
 print(json.dumps(config))
 """

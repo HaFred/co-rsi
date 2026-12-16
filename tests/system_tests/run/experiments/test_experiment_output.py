@@ -29,11 +29,10 @@ def synthetic_config(tmp_path, monkeypatch):
     template = load_experiment("builtin:searchqa/searchqa.yaml")["config"]
     template.update(
         name="readable-native-test",
-        training=None,
         orchestrator=dict(use="evaluation", config={}, operators={}),
     )
     template["loop"]["max_attempts"] = 0
-    template["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=1)
+    template["evaluation"]["benchmark"]["config"]["counts"] = dict(train=2, val=2, test=1)
     config.write_text(yaml.safe_dump(template))
 
     # Replace only data preparation with the repository's existing synthetic

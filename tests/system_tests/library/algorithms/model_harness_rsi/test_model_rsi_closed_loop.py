@@ -167,7 +167,6 @@ def _prepare_model_recipe(root: Path) -> Path:
     )
 
     recipe_dict = dict(
-        schema_version=1,
         name="jev-closed-loop-e2e",
         target=dict(
             source="./workspace_seed",

@@ -65,7 +65,7 @@ corsi report --output local_runs/searchqa/dgm --format json
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `max_generation` | `10` | 最大演化代数 |
+| `loop.max_attempts` | `10`（模板推荐） | 最大演化代数（统一通过 `loop.max_attempts` 控制） |
 | `selfimprove_size` | `2` | 每代采样的父本/分支数 |
 | `selfimprove_workers` | `2` | 同代多分支并发 Worker 数（需 `loop.scheduling` 满足配额） |
 | `choose_method` | `score_child_prop` | 父本采样方式：`score_child_prop` / `score_prop` / `best` / `random` / `no_darwin` |

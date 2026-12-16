@@ -352,8 +352,8 @@ def load_mapping(path: Path) -> tuple[dict[str, Any], str]:
     module = _yaml_module()
     if module is not None:
         loaded = module.safe_load(text)
-        return records.canonical_names(loaded if isinstance(loaded, dict) else {}), "yaml"
-    return records.canonical_names(parse_simple_yaml(text)), "simple"
+        return (loaded if isinstance(loaded, dict) else {}), "yaml"
+    return parse_simple_yaml(text), "simple"
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -396,12 +396,17 @@ def _relative_to(base: Path, path: Path) -> str:
 
 def _rebase_experiment_paths(data: dict[str, Any], origin: Path, destination: Path) -> None:
     agent = data.get("agent")
+    target = data.get("target")
+    agent_target = target if isinstance(target, dict) and target.get("kind") == "agent" else None
     loop = data.get("loop")
     budget = loop.get("budget") if isinstance(loop, dict) else None
-    worker = agent.get("worker") if isinstance(agent, dict) else None
+    worker = data.get("worker")
+    if worker is None and isinstance(agent, dict):
+        worker = agent.get("worker")
     for mapping, keys in (
-        (data, ("transfer_from", "recipe")),
+        (data, ("recipe",)),
         (agent, ("environment", "components_file")),
+        (agent_target, ("environment", "components_file")),
         (worker, ("environment",)),
         (budget, ("price_file",)),
     ):
@@ -423,7 +428,7 @@ def _selectable_configs(root: Path):
             visited.add(path)
             yield path
     for directory, pattern in (
-        (root / "experiments", "*/*.yaml"),
+        (root / "examples/swebench", "*.yaml"),
         (root / "examples/searchqa_harness/variants", "*/*.yaml"),
         (root / WORKSPACE_CONFIGS, "generated/*.yaml"),
         (root / WORKSPACE_CONFIGS, "imports/*.yaml"),
@@ -436,7 +441,7 @@ def _selectable_configs(root: Path):
 
 
 def _within_config_area(root: Path, path: Path) -> bool:
-    scopes = ("examples", WORKSPACE_CONFIGS, "experiments", "src/corsi/agents")
+    scopes = ("examples", WORKSPACE_CONFIGS, "src/corsi/agents")
     return any(path.is_relative_to(root / scope) for scope in scopes)
 
 
@@ -460,10 +465,6 @@ def _config_path(root: Path, identifier: str) -> Path:
         path = _builtin_config(root, identifier.removeprefix("builtin:"))
     else:
         path = (root / identifier).resolve()
-        if not path.is_file() and not _within_config_area(root, path):
-            relative = (root / "experiments" / identifier).resolve()
-            if relative.is_relative_to(root / "experiments") and relative.is_file():
-                path = relative
         if not _within_config_area(root, path) and (
             identifier in _official_cases(root)["configurations"]
             or identifier in _official_cases(root).get("configuration_aliases", {})
@@ -478,7 +479,13 @@ def _config_path(root: Path, identifier: str) -> Path:
 
 
 def _is_flat_experiment(data):
-    return data.get("schema_version") in (1, 3) and "benchmark" in data and "extends" not in data
+    if "extends" in data:
+        return False
+    evaluation = data.get("evaluation")
+    if not (isinstance(evaluation, dict) and isinstance(evaluation.get("benchmark"), dict)):
+        return False
+    target = data.get("target")
+    return isinstance(target, dict) and target.get("kind") == "agent"
 
 
 is_flat_experiment = _is_flat_experiment
@@ -534,18 +541,21 @@ def resolve_experiment(
 
 def _resolved_config(parent: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
     merged = _merge(parent, child)
-    child_agent = child.get("agent")
-    if isinstance(child_agent, dict) and isinstance(merged.get("agent"), dict):
-        for primary, alternate in (
-            ("components", "components_file"),
-            ("components_file", "components"),
-        ):
-            if primary in child_agent:
-                merged["agent"][primary] = child_agent[primary]
-                if alternate not in child_agent:
-                    merged["agent"].pop(alternate, None)
+    for role_key in ("target", "agent"):
+        child_role = child.get(role_key)
+        if isinstance(child_role, dict) and isinstance(merged.get(role_key), dict):
+            for primary, alternate in (
+                ("components", "components_file"),
+                ("components_file", "components"),
+            ):
+                if primary in child_role:
+                    merged[role_key][primary] = child_role[primary]
+                    if alternate not in child_role:
+                        merged[role_key].pop(alternate, None)
+    if isinstance(child.get("scope"), dict) and "modules" in child["scope"]:
+        merged.setdefault("scope", {})["modules"] = child["scope"]["modules"]
     if isinstance(child.get("evolution"), dict) and "modules" in child["evolution"]:
-        merged["evolution"]["modules"] = child["evolution"]["modules"]
+        merged.setdefault("evolution", {})["modules"] = child["evolution"]["modules"]
     parent_policy = parent.get("evolution") or {}
     child_policy = child.get("evolution") or {}
     both_policies = isinstance(parent_policy, dict) and isinstance(child_policy, dict)
@@ -579,8 +589,31 @@ def _experiment_method(config: dict[str, Any]) -> str | None:
         return "artifact_group"
     method = config.get("method") or (config.get("evolution") or {}).get("strategy")
     if method is None:
-        use = (config.get("orchestrator") or {}).get("use")
-        method = {"population": "gepa", "ace": "ace", "ahe": "ahe"}.get(use)
+        use = flow.get("use")
+        method = {
+            "population": "gepa",
+            "ace": "ace",
+            "ahe": "ahe",
+            "opro": "opro",
+            "skillopt": "skillopt",
+            "dgm": "dgm",
+            "hyperagents": "hyperagents",
+            "meta_harness": "meta_harness",
+        }.get(use)
+        if method is None and use == "default":
+            ops = _operator_bindings(config)
+            diagnose = _describe_operator(ops.get("diagnose")) or ""
+            optimize = _describe_operator(ops.get("optimize")) or ""
+            markers = (
+                "component_rca",
+                "ComponentDiagnose",
+                "ComponentOptimize",
+                "TraceComparisonDiagnose",
+                "PairedComponentRCA",
+            )
+            is_comp_rca = any(marker in desc for desc in (diagnose, optimize) for marker in markers)
+            if is_comp_rca:
+                method = "component_rca"
     if method == "component_rca":
         return "component"
     return method if isinstance(method, str) and method in METHOD_DESCRIPTIONS else None
@@ -611,7 +644,8 @@ def _method_defaults(root):
 
 
 def _scope_request(root, config, policies, *, method="", expand=False, editable_paths=None):
-    agent = config.get("agent") or {}
+    target = config.get("target")
+    agent = config.get("agent") or (target if isinstance(target, dict) and target.get("kind") == "agent" else {})
     if not isinstance(agent, dict):
         raise LabError("SCOPE_DECLARATION", "实验 agent 必须是配置映射")
     declaration = agent.get("components_file")
@@ -692,20 +726,14 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
                 data, _ = load_mapping(path)
             except LabError:
                 continue
-            if data.get("schema_version") in (2, 3) or _is_flat_experiment(data):
+            if _is_flat_experiment(data):
                 compose_paths.append(path.resolve())
     composed = _composed_templates(root, compose_paths)
     for path in paths:
         rel = _relative_to(root, path)
         row: dict[str, Any] = {
             "path": rel,
-            "origin": (
-                "example"
-                if path.is_relative_to(root / "examples")
-                else "profile"
-                if path.is_relative_to(root / "experiments")
-                else "workspace"
-            ),
+            "origin": ("example" if path.is_relative_to(root / "examples") else "workspace"),
             "name": path.stem,
             "benchmark": None,
             "scoring": None,
@@ -724,11 +752,11 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
             rows.append(row)
             continue
         config = resolved["config"]
-        benchmark = config.get("benchmark")
+        benchmark = (config.get("evaluation") or {}).get("benchmark")
         if not isinstance(benchmark, dict) or not (benchmark.get("use") or benchmark.get("name")):
             if path == root / PAPER_TEMPLATE:
                 loop = config["loop"]
-                scope = config.get("scope") or config["surface"]
+                scope = config["scope"]
                 rows.append(
                     {
                         **row,
@@ -746,7 +774,8 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
             continue
         loop = config.get("loop") if isinstance(config.get("loop"), dict) else {}
         budget = loop.get("budget") if isinstance(loop.get("budget"), dict) else {}
-        agent = config.get("agent") if isinstance(config.get("agent"), dict) else {}
+        raw_target = config.get("target")
+        agent = raw_target if isinstance(raw_target, dict) and raw_target.get("kind") == "agent" else {}
         operators = _operator_bindings(config)
         if query_enabled:
             try:
@@ -754,13 +783,20 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
                 pending.append(row)
             except LabError as error:
                 row["scope_error"] = error.message
+        has_scope_or_evo = bool(config.get("scope"))
+        exec_mode = (resolved.get("composition") or config).get("mode")
+        if exec_mode is None:
+            if loop.get("max_attempts") == 0 or (config.get("orchestrator") or {}).get("use") == "evaluation":
+                exec_mode = "baseline"
+            else:
+                exec_mode = "evolution"
         row.update(
             {
                 "name": config.get("name") or path.stem,
                 "composed": "composition" in resolved,
                 "official_variant": path.is_relative_to(root / "examples/searchqa_harness/variants"),
-                "research_group": path.relative_to(root / "experiments").parts[0]
-                if path.is_relative_to(root / "experiments")
+                "research_group": path.relative_to(root / "examples").parts[0]
+                if path.is_relative_to(root / "examples/swebench")
                 else None,
                 "benchmark": benchmark.get("use") or benchmark.get("name"),
                 "optimization_objects": ["harness"],
@@ -776,11 +812,11 @@ def list_experiments(root: Path) -> list[dict[str, Any]]:
                 "backend": agent.get("backend"),
                 "runtime_image": HARNESS_IMAGES.get(agent.get("backend")),
                 "locked_operator_stages": ["diagnose", "optimize"]
-                if jiuwen_methods and agent.get("backend") == "jiuwenswarm" and config.get("evolution")
+                if jiuwen_methods and agent.get("backend") == "jiuwenswarm" and has_scope_or_evo
                 else [],
                 "operators": {stage: _describe_operator(operators.get(stage)) for stage in STAGES},
                 "method": _experiment_method(config),
-                "execution_mode": (resolved.get("composition") or config).get("mode"),
+                "execution_mode": exec_mode,
                 "extends": resolved["chain"][:-1],
                 "parser": resolved["parser"],
             }
@@ -1242,7 +1278,7 @@ def _artifact_recipe(
     *,
     operator_root: Path | None = None,
 ) -> dict[str, Any]:
-    recipe = records.canonical_names(_parse_experiment_yaml(path.read_text(encoding="utf-8")))
+    recipe = _parse_experiment_yaml(path.read_text(encoding="utf-8"))
     _reject_yaml_credentials(recipe)
     target, source_key = _artifact_field(recipe, "target.source")
     source = (path.parent / target[source_key]).resolve()
@@ -1906,6 +1942,7 @@ print(json.dumps({key: operator_slots(use)[1] for key, use in json.load(sys.stdi
                 id=key,
                 label=key.upper(),
                 description=METHOD_DESCRIPTIONS[key],
+                scope_limit=preset.get("scope_limit"),
                 operators={stage: _describe_operator(binding) for stage, binding in bindings.items()},
                 fixed_operator_stages=list(fixed_by_method.get(key, {})),
             )
@@ -2830,9 +2867,9 @@ def write_managed_json(path: Path, payload: Any) -> None:
 
 
 def read_managed_json(path: Path) -> Any:
-    """Read JSON state with canonical names or return None if unreadable."""
+    """Read JSON state or return None if unreadable."""
     try:
-        return records.canonical_names(json.loads(path.read_text(encoding="utf-8")))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -4584,15 +4621,6 @@ def import_experiment_template(root: Path, payload: dict[str, Any]) -> dict[str,
     config = _parse_experiment_yaml(content, root=root)
     _reject_yaml_credentials(config)
     imports = _workspace_config_dir(root, "imports")
-    if config.get("schema_version") == 2:
-        for role in ("harness", "dataset", "method"):
-            reference = config.get(role)
-            if (
-                not isinstance(reference, str)
-                or Path(reference).is_absolute()
-                or not _within_config_area(root, (imports / reference).resolve())
-            ):
-                raise LabError("YAML_PARENT", f"{role} 须使用平台配置目录内的相对路径")
     rendered = content
     stem = re.sub(r"[^a-z0-9_-]+", "-", Path(filename).stem.lower()).strip("-_")[:45] or "template"
     target = imports / f"{stem}-{hashlib.sha256(rendered.encode()).hexdigest()[:12]}.yaml"
@@ -4604,7 +4632,7 @@ def import_experiment_template(root: Path, payload: dict[str, Any]) -> dict[str,
         stream.write(rendered)
     try:
         resolved = resolve_experiment(root, draft.relative_to(root).as_posix())["config"]
-        benchmark = resolved.get("benchmark")
+        benchmark = (resolved.get("evaluation") or {}).get("benchmark") or resolved.get("benchmark")
         name = (benchmark.get("use") or benchmark.get("name")) if isinstance(benchmark, dict) else None
         if not isinstance(name, str) or not name.strip():
             raise LabError("TEMPLATE_SCHEMA", "模板须具有有效的 Benchmark 引用")
@@ -4686,7 +4714,8 @@ from corsi.run.experiment import load_experiment
 from corsi.run.experiment_scope import query_experiment_scope
 
 try:
-    value = load_experiment(sys.argv[1], content=json.load(sys.stdin).encode("utf-8"))["config"]
+    loaded = load_experiment(sys.argv[1], content=json.load(sys.stdin).encode("utf-8"))
+    value = loaded["config"]
     selection = query_experiment_scope(value, {})["selection"]
     scope = selection["scope"]
 except Exception as error:
@@ -4694,7 +4723,8 @@ except Exception as error:
 else:
     effective = {key: selection[key] for key in ("operators", "fixed_operator_stages"\
 , "orchestrator_use", "orchestrator_config")}
-    print(json.dumps({"ok": True, "surface": scope, "effective": effective}, ensure_ascii=True))
+    payload = {"ok": True, "surface": scope, "effective": effective, "warnings": loaded.get("warnings", [])}
+    print(json.dumps(payload, ensure_ascii=True))
 """
 
 
@@ -4742,6 +4772,7 @@ def _check_yaml_schema(root: Path, path: Path, *, content=None, details=False) -
         return dict(
             surface=response.get("surface", {}),
             effective=_public_selection(response.get("effective", {})),
+            warnings=response.get("warnings", []),
         )
     return response.get("surface") or {}
 
@@ -4931,10 +4962,6 @@ def _create_paper_experiment(root, payload):
 
 def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """Save a new experiment YAML in the user's run workspace."""
-    try:
-        payload = records.canonical_names(payload)
-    except ValueError as exc:
-        raise LabError("NAME_CONFLICT", str(exc)) from None
     action = payload.get("action")
     if payload.get("optimization_object") == "artifact" or str(payload.get("base", "")).startswith(ARTIFACT_PREFIX):
         if payload.get("base") == PAPER_TEMPLATE.as_posix():
@@ -4974,7 +5001,7 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         raise LabError("SCOPE_NOT_SUPPORTED", "所选方法的编辑范围由模板固定")
     explicit_attempts = payload.get("training_mode") == "attempts"
     full = payload.get("counts_mode") == "full"
-    benchmark = inherited.get("benchmark") or {}
+    benchmark = (inherited.get("evaluation") or {}).get("benchmark") or {}
     if full and (
         benchmark.get("use") not in FULL_POOL_BENCHMARKS or (benchmark.get("config") or {}).get("source") == "local"
     ):
@@ -4985,9 +5012,10 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         if full or _int_or_none(counts.get(split)) is not None
     ]
     if count_items:
-        lines.append("benchmark:")
-        lines.append("  config:")
-        lines.append(f"    counts: {{{', '.join(count_items)}}}")
+        lines.append("evaluation:")
+        lines.append("  benchmark:")
+        lines.append("    config:")
+        lines.append(f"      counts: {{{', '.join(count_items)}}}")
     loop_lines: list[str] = []
     concurrency = {}
     for key in ("max_operator_calls", "max_active_workers"):
@@ -5029,8 +5057,6 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     cli_backend = agent_backend in ("codex", "workswarm")
     inherited_operators = _operator_bindings(inherited)
     native_layout = (root / "src" / "corsi" / "run" / "native_methods.py").is_file()
-    if inherited.get("training") and explicit_attempts and not method:
-        lines.append("training: null")
     target = target_dir / f"{name}.yaml"
     selection = None
     if unified_scope and (method or max_attempts != 0):
@@ -5041,7 +5067,6 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
                 selection["reason"],
             )
     if method:
-        requested_attempts = max_attempts
         if not unified_scope:
             raise LabError("SCOPE_QUERY", "当前 CO-RSI 项目未提供实验范围查询")
         if max_attempts is None:
@@ -5050,21 +5075,24 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             raise LabError("METHOD_ATTEMPTS", "方法模板需要至少 1 次尝试")
         policy = selection["policy"]
         algorithm = dict(selection["orchestrator_config"])
-        if method == "gepa" and requested_attempts is not None:
-            algorithm["max_iterations"] = requested_attempts
         fixed = selection["fixed_operator_stages"]
         configured = {stage: binding for stage, binding in selection["operators"].items() if stage not in fixed}
         for stage, choice in operators.items():
             if choice not in (None, "", "inherit"):
                 configured[stage] = {"use": choice}
         flow = dict(use=selection["orchestrator_use"], config=algorithm, operators=configured)
-        lines.extend(_yaml_config_lines({"orchestrator": flow, "training": None, "evolution": policy}, 0))
+        lines.extend(_yaml_config_lines({"orchestrator": flow, "scope": policy}, 0))
     if not method:
         bindings = {
             stage: {"use": operators[stage]} for stage in STAGES if operators.get(stage) not in (None, "", "inherit")
         }
-        backend = (inherited.get("agent") or {}).get("backend")
-        has_native_strategy = backend == "jiuwenswarm" and inherited.get("evolution")
+        raw_inherited_target = inherited.get("target")
+        if isinstance(raw_inherited_target, dict) and raw_inherited_target.get("kind") == "agent":
+            inherited_target = raw_inherited_target
+        else:
+            inherited_target = inherited.get("agent") or {}
+        backend = inherited_target.get("backend")
+        has_native_strategy = backend == "jiuwenswarm" and bool(inherited.get("scope") or inherited.get("evolution"))
         method_file = root / "src/corsi/run/jiuwenswarm_methods.py"
         if has_native_strategy and method_file.is_file() and bindings.keys() & {"diagnose", "optimize"}:
             raise LabError("OPERATOR_LOCKED", "该 JiuwenSwarm 模板的诊断和优化由演进策略绑定")
@@ -5073,7 +5101,7 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             bindings.setdefault("rollout", {"use": "full_or_random_sampler"})
         effective_operators = {**inherited_operators, **bindings}
         if (inherited.get("orchestrator") or {}).get("use") != "population" and _has_gepa(effective_operators):
-            if (inherited.get("benchmark") or {}).get("use") == "searchqa":
+            if benchmark.get("use") == "searchqa":
                 preset = _operator_bindings(load_mapping(root / "library" / "algorithms" / "gepa" / "recipe.yaml")[0])
                 for stage, binding in preset.items():
                     selected = _describe_operator(bindings.get(stage))
@@ -5115,17 +5143,19 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             expanded["orchestrator"] = overrides.get("orchestrator", {})
             expanded.pop("recipe", None)
             if "worker" in selection:
-                expanded["agent"]["worker"] = selection["worker"]
+                expanded_target = expanded.get("target")
+                if isinstance(expanded_target, dict) and expanded_target.get("kind") == "agent":
+                    expanded["worker"] = selection["worker"]
+                else:
+                    expanded.setdefault("agent", {})["worker"] = selection["worker"]
         default_attempts = max_attempts is None and not method
-        if parent.get("training") and count_items and default_attempts:
+        parent_rollout = _describe_operator(_operator_bindings(parent).get("rollout")) or ""
+        uses_epoch = bool(parent.get("training") or parent_rollout.endswith(".EpochBatchSampler"))
+        if uses_epoch and count_items and default_attempts:
             expanded["loop"]["max_attempts"] = None
-        if parent.get("mode") in ("evolution", "baseline") and max_attempts is not None:
-            expanded["mode"] = "evolution" if max_attempts else "baseline"
-            if not max_attempts:
-                expanded["training"] = None
         if unified_scope and expanded["loop"]["max_attempts"] == 0:
             expanded["orchestrator"] = dict(use="evaluation", config={}, operators={})
-            expanded["training"] = None
+            expanded.pop("scope", None)
             expanded["loop"].pop("stage_overrides", None)
             expanded["loop"].pop("candidate_train", None)
         _reject_yaml_credentials(expanded)
@@ -5133,7 +5163,7 @@ def create_experiment(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         checked = (
             _check_yaml_schema(root, target, content=content, details=True)
             if unified_scope
-            else dict(surface={}, effective={})
+            else dict(surface={}, effective={}, warnings=[])
         )
         surface = checked["surface"]
         if selection is not None and surface != selection["scope"]:
@@ -5235,7 +5265,6 @@ def build_pipeline(
         "adapters",
         "config",
         "examples",
-        "experiments",
         "pyproject.toml",
         WORKSPACE_CONFIGS.as_posix(),
     ):
@@ -5273,7 +5302,7 @@ def build_pipeline(
     stage_source = (
         "runtime=$(mktemp -d /tmp/rsi-lab.XXXXXX); "
         'cp -R /opt/corsi/src /opt/corsi/library /opt/corsi/adapters "$runtime/"; '
-        "for p in config examples experiments pyproject.toml; do "
+        "for p in config examples pyproject.toml; do "
         'if test -e "/opt/corsi/$p"; then ln -s "/opt/corsi/$p" "$runtime/"; fi; done; '
         "if test -d /opt/corsi/local_runs/.rsi_lab/configs; then "
         'mkdir -p "$runtime/local_runs/.rsi_lab"; '
@@ -5564,28 +5593,34 @@ def _start_run(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             resolved = resolve_experiment(root, experiment_rel)
         if not _experiment_method(resolved["config"]):
             _validate_gepa(_operator_bindings(resolved["config"]))
-        agent_config = resolved["config"].get("agent") or {}
-        target = agent_config.get("target") or {}
-        worker = agent_config.get("worker") or {}
+        cfg = resolved["config"]
+        if isinstance(cfg.get("target"), dict) and cfg["target"].get("kind") == "agent":
+            target_cfg = cfg["target"]
+            runtime_cfg = target_cfg.get("runtime") or {}
+            worker_cfg = cfg.get("worker") or {}
+            backend = target_cfg.get("backend")
+        else:
+            agent_config = cfg.get("agent") or {}
+            runtime_cfg = agent_config.get("target") or {}
+            worker_cfg = agent_config.get("worker") or {}
+            backend = agent_config.get("backend")
         broker_project = (
             "corsi-lab-" + hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:12]
-            if target.get("container_image") or worker.get("container_image")
+            if runtime_cfg.get("container_image") or worker_cfg.get("container_image")
             else None
         )
-        backend = (resolved["config"].get("agent") or {}).get("backend")
         harness_image = HARNESS_IMAGES.get(backend)
         previous = old_job if "prepare" not in steps else None
         if previous:
             evaluate_only = bool(previous.get("evaluate_only"))
-        elif (resolved.get("composition") or resolved["config"]).get("mode") in (
+        elif (resolved.get("composition") or cfg).get("mode") in (
             "baseline",
-            "transfer",
-        ):
+        ) or (cfg.get("loop") or {}).get("max_attempts") == 0:
             evaluate_only = True
-        elif (resolved["config"].get("orchestrator") or {}).get("use") == "evaluation":
+        elif (cfg.get("orchestrator") or {}).get("use") == "evaluation":
             evaluate_only = True
         elif _has_scope_query(root) and _uses_managed_experiments(root, run_root):
-            evaluate_only = bool(framework_json(root, _FROZEN_EVALUATION, payload=resolved["config"]))
+            evaluate_only = bool(framework_json(root, _FROZEN_EVALUATION, payload=cfg))
         image = (
             str(payload.get("image") or "").strip()
             or harness_image
@@ -5603,7 +5638,7 @@ def _start_run(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             steps,
             broker_project=broker_project,
             evaluate_only=evaluate_only,
-            transfer_from=resolved["config"].get("transfer_from"),
+            transfer_from=None,
         )
     if not commands:
         raise LabError("STEP_NOT_SUPPORTED", "新版 Experiment Runner 在 run 阶段完成初始化")
@@ -5726,7 +5761,7 @@ def _paper_events(run_dir: Path) -> list[dict[str, Any]]:
         try:
             event = records.decode_event(line)
             if event.get("kind") in ("snapshot_recorded", "evaluation_recorded", "stage_result"):
-                events.append(records.canonical_names(event))
+                events.append(event)
         except ValueError:
             # A malformed row must not hide the other snapshots in the archive.
             continue

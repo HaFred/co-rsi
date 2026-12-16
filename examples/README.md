@@ -7,6 +7,7 @@
 | [SearchQA Harness](searchqa_harness/README.md) | 选择 LiteAgent 或 JiuwenSwarm，在同组题池上比较初始与演进版本。 |
 | [AIME Harness](aime_harness/README.md) | 用 LiteAgent 或 JiuwenSwarm 优化数学解题，再评估选中版本。 |
 | [Hello World 自检](hello_world/README.md) | 用同一道 Test 题检查 Codex、DSH、Pi、Claude Code 或 JiuwenSwarm。 |
+| [SWE-bench 双轨迹演进](swebench/README.md) | 用官方补丁评分器评估和演进 JiuwenSwarm 与 DSH 基线及双轨迹配方。 |
 | [LiteAgent 与 JEV 联合演进](jev_model_rsi/README.md#liteagent-与-jev-联合演进) | 交替演进 LiteAgent 和 CPU JEV，核对三轮准入及最终 Test。 |
 | [论文修订](paper_refinement/README.md) | 修订 LaTeX 论文，查看编译检查、裁判结果和选中版本 |
 | [CANNBench 生成指令优化](cannbench/README.md) | 演进 cannforge 的 brief，按算子切分评估生成工程的表现。 |
@@ -17,7 +18,7 @@
 | [坦克竞技场](tank_arena/README.md) | 运行本地对战并查看回放。 |
 | [六人狼人杀](werewolf_arena/README.md) | 运行多 Harness 对局与优化。 |
 
-[研究文档](../docs/research/README.md)说明如何选择可比较的案例配置及核对结果。通过 wheel 使用内置 benchmark 时，配置选择和单文件 YAML 示例见 [SearchQA 案例](searchqa_harness/README.md)。
+[研究文档](../docs/research/README.md)说明如何选择可比较的案例配置及核对结果。所有官方案例均通过 `corsi run/prepare/doctor --config <yaml>` 统一运行，无需声明 `schema_version`，并以 `target.kind`（`agent` 或 `workspace`）区分演化对象；通过 wheel 使用内置 benchmark 时，配置选择和单文件 YAML 示例见 [SearchQA 案例](searchqa_harness/README.md)。
 
 ## 维护案例
 

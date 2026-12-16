@@ -11,8 +11,8 @@
 需要人工指定成员时，添加 `instances: {train: [...], val: [...], test: [...]}`；三组列表的长度须分别等于 `counts`，各组 ID 不能重复，未知 ID 会在数据准备时失败。数据源摘要、成员划分、seed、评分器版本和模型设置应一起记录。配方只允许优化 `skills/repository_repair/SKILL.md`。
 
 ```sh
-uv run corsi doctor --experiment experiments/swebench/jiuwenswarm-verified-skill-smoke.yaml --components
-uv run corsi run --config experiments/swebench/jiuwenswarm-verified-skill-smoke.yaml \
+uv run corsi doctor --config examples/swebench/jiuwenswarm-verified-skill-smoke.yaml --components
+uv run corsi run --config examples/swebench/jiuwenswarm-verified-skill-smoke.yaml \
   --output local_runs/swebench/verified-skill-smoke --audit-final
 ```
 

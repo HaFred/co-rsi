@@ -1,8 +1,10 @@
 # Merge into a complete Recipe with Scope, Train/Validation and a Worker.
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: dgm
   config:
-    max_generation: 10
     selfimprove_size: 2
     selfimprove_workers: 2
     choose_method: score_child_prop
@@ -18,7 +20,6 @@ orchestrator:
     meta_entry_prob: 0.25
     post_improve_diagnose: false
     diagnose_max_attempts: 3
-    seed: 42
     max_evidence_chars: 30000
     max_val_candidates: 5
   operators:
@@ -33,5 +34,5 @@ orchestrator:
       config:
         required_entries: {}
 loop:
-  max_attempts: 20
+  max_attempts: 10
   run_seed: 42

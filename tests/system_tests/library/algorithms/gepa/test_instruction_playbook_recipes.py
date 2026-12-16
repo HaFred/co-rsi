@@ -28,7 +28,6 @@ def test_gepa_instruction_recipe_applies_edit_and_admits_candidate(recipe_config
     config["worker"]["client"] = dict(module="tests.support.instruction_playbook_worker", name="OfflineModel")
     config["orchestrator"] = fragment["orchestrator"]
     config["loop"].update(fragment["loop"], max_attempts=1)
-    config["orchestrator"]["config"]["max_iterations"] = 1
     recipe = normalize_recipe(config, base_dir=tmp_path)
     directory = tmp_path / "run"
     model_log = tmp_path / "model.jsonl"

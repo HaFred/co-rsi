@@ -65,7 +65,7 @@ corsi report --output local_runs/searchqa/hyperagents --format json
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `max_generation` | `10` | 最大演化代数 |
+| `loop.max_attempts` | `10`（模板推荐） | 最大演化代数（统一通过 `loop.max_attempts` 控制） |
 | `parent_selection` | `score_child_prop` | 父本采样方式：`score_child_prop` / `score_prop` / `best` / `random` / `latest` |
 | `parent_score_split` | `val` | 父本采样使用的汇总标量分切分：`val`（对齐官方 `select_parent`）或 `train`（仅终态跑 Val） |
 | `child_penalty_mode` | `exp_cubic` | 后代惩罚公式：`exp_cubic`（官方代码 `exp(-(n/8)^3)`）或 `inverse`（论文 `1/(1+n)`） |

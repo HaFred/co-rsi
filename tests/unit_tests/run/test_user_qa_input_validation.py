@@ -14,8 +14,8 @@ from tests.unit_tests.run.user_qa_fixtures import configure_provider, make_confi
 def test_retired_experiment_reports_migration_before_creating_output(tmp_path, source):
     config = make_config(tmp_path, "musique", "musique_answer_em_f1", {})
     value = yaml.safe_load(config.read_text())
-    value["benchmark"]["config"]["source"] = source
-    value["benchmark"]["config"].pop("splits")
+    value["evaluation"]["benchmark"]["config"]["source"] = source
+    value["evaluation"]["benchmark"]["config"].pop("splits")
     config.write_text(yaml.safe_dump(value))
     output = tmp_path / "output"
     result = cli("prepare", "--config", config, "--output", output, "--offline", code=2)

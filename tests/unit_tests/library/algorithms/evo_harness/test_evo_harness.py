@@ -34,7 +34,7 @@ def test_normalize_config_defaults_and_validation():
     assert cfg["max_general_skills"] == 5
     assert cfg["feedback_level"] == "standard"
     assert cfg["skill_layout"] == "flat"
-    assert cfg["seed"] == 42
+    assert cfg["seed"] is None
 
     with pytest.raises(ConfigurationError, match="mode"):
         normalize_config({"mode": "invalid"})
@@ -225,7 +225,7 @@ def test_searchqa_evo_harness_example_loads_cleanly():
     experiment = load_experiment(path)
     config = experiment.get("config", experiment)
     assert config["orchestrator"]["use"] == "evo_harness"
-    assert config["evolution"]["strategy"] == "evo_harness"
+    assert config["scope"]["editable"] == ["skill"]
     assert config["orchestrator"]["config"]["mode"] == "offline"
 
 
@@ -260,7 +260,7 @@ class _FakeModel:
 
 
 class _FakeRuntime:
-    def __init__(self, *, root_files, tasks, model, fail_at_checkpoint=None):
+    def __init__(self, *, root_files, tasks, model, fail_at_checkpoint=None, max_attempts=None):
         self.config = {"primary_metric": "score"}
         self.tasks = tasks
         self.snapshots = {"snap-0": dict(root_files)}
@@ -271,6 +271,7 @@ class _FakeRuntime:
         self.attempts = {}
         self.current_version = "snap-0"
         self.fail_at_checkpoint = fail_at_checkpoint
+        self.max_attempts = max_attempts
         self._counter = 0
 
         from library.algorithms.evo_harness.operators.diagnose.evo_harness_reflection import EvoHarnessReflector
@@ -501,10 +502,8 @@ def test_orchestrator_offline_online_ablations_and_resume():
 
     # 3. No Propose ablation (do_propose=False -> general skills only)
     model_np = _FakeModel(_canned_evo_reply)
-    rt_np = _FakeRuntime(root_files=root_files, tasks=tasks, model=model_np)
-    cfg_np = normalize_config(
-        {"mode": "offline", "batch_size": 2, "max_steps": 1, "shuffle": False, "do_propose": False}
-    )
+    rt_np = _FakeRuntime(root_files=root_files, tasks=tasks, model=model_np, max_attempts=1)
+    cfg_np = normalize_config({"mode": "offline", "batch_size": 2, "shuffle": False, "do_propose": False})
     res_np = EvoHarnessOrchestrator.run(SimpleNamespace(runtime=rt_np, config=cfg_np, root="snap-0"))
     np_files = rt_np.snapshots[res_np["selected_version"]]
     assert "skills/general--verify-before-submit/SKILL.md" in np_files

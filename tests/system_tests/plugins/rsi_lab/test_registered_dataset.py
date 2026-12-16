@@ -103,8 +103,9 @@ def test_dataset_import_packages_explicit_benchmark_and_grades(lab, monkeypatch)
     assert plan["status"] == "planned"
     baseline = workspace / relative
     flat = json.loads(baseline.read_text())
-    assert flat["schema_version"] == 3 and flat["mode"] == "baseline"
-    assert flat["benchmark"]["module"] == "adapters.benchmarks.fixture_sums.benchmark"
+    assert "schema_version" not in flat and flat["target"]["kind"] == "agent"
+    assert flat["orchestrator"]["use"] == "evaluation" and flat["loop"]["max_attempts"] == 0
+    assert flat["evaluation"]["benchmark"]["module"] == "adapters.benchmarks.fixture_sums.benchmark"
     assert (workspace / "adapters/benchmarks/registry.py").read_bytes() == (
         project / "adapters/benchmarks/registry.py"
     ).read_bytes()
@@ -126,7 +127,7 @@ from corsi.run.experiment import load_experiment
 from corsi.substrate.preparation import PreparationContext, ScoringContext
 
 root = Path(sys.argv[1])
-config = load_experiment(Path(sys.argv[2]) / "baseline.yaml")["config"]["benchmark"]
+config = load_experiment(Path(sys.argv[2]) / "baseline.yaml")["config"]["evaluation"]["benchmark"]
 cls = resolve_type(config)
 options = config["config"]
 prepared = cls.prepare(options, PreparationContext(root, "grading", "fixture", None))

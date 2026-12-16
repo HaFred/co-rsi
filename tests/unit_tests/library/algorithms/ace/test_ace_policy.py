@@ -154,7 +154,8 @@ def test_ace_stream_transfers_reflection_to_updates_and_selects():
         if mode == "offline"
         else retry_reports
     )
-    config = normalize_ace({"mode": mode, "eval_steps": 1, "max_steps": 2})
+    runtime.max_attempts = 2
+    config = normalize_ace({"mode": mode, "eval_steps": 1})
     orchestrator.ACEOrchestrator().run(SimpleNamespace(runtime=runtime, root=root, config=config))
 
     ops = runtime.operators
@@ -269,7 +270,8 @@ def test_first_rollout_failure_is_recorded_before_stream_continues():
         {"snapshot_id": None},
         {"snapshot_id": None},
     ]
-    config = normalize_ace({"mode": "online", "max_steps": 2})
+    runtime.max_attempts = 2
+    config = normalize_ace({"mode": "online"})
     orchestrator.ACEOrchestrator().run(SimpleNamespace(runtime=runtime, root="root", config=config))
 
     relevant = [entry for entry in runtime.method_calls if entry[0] in ("start", "fail", "record")]

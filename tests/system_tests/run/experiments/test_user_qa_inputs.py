@@ -143,24 +143,26 @@ def test_opro_uses_local_train_and_test_without_validation(tmp_path, monkeypatch
         ]
         for split in ("train", "test")
     }
+    from tests.unit_tests.run.experiment_profiles import write_experiment_profile
+
+    base_path = tmp_path / "_base.yaml"
+    base_worker = yaml.safe_load(write_experiment_profile(base_path, "searchqa").read_text())["worker"]
+    base_path.unlink()
+    base_worker.update(execution="process", max_turns=1)
+    base_worker.pop("container_image", None)
     path = make_config(tmp_path, "nq", "text_em_f1", rows)
     config = yaml.safe_load(path.read_text())
-    config["mode"] = "evolution"
-    config["agent"]["resources"] = "benchmark-evolution"
-    config["agent"]["target"].update(
+    config["target"]["resources"] = "benchmark-evolution"
+    config["target"]["runtime"].update(
         container_image="corsi-corsi:latest",
         enable_file_tools=True,
         model_only_network=True,
     )
-    config["agent"]["worker"].update(execution="process", container_image=None, max_turns=1)
-    config["evolution"] = dict(
-        strategy="opro",
-        objective="Improve the reusable answer format.",
-        edit_budget=1,
-        max_evidence_chars=12000,
-        modules={"instruction": ["prompts/system.md"]},
-        editable_components=["prompt"],
-        readonly_components=[],
+    config["worker"] = base_worker
+    config["scope"] = dict(
+        modules={"prompt": ["prompts/system.md"]},
+        editable=["prompt"],
+        readonly=[],
     )
     config["orchestrator"] = method_recipe("opro")["orchestrator"]
     config["orchestrator"]["config"]["candidate_count"] = 1

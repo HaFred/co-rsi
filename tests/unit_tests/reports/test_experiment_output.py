@@ -238,7 +238,7 @@ def test_frozen_evaluation_publishes_resource_origin(directory, report, monkeypa
     source.mkdir(parents=True)
     (source.parent / "changes.md").write_text("# Source changes")
     meta = output.metadata(directory)
-    meta["experiment"]["config"]["transfer_from"] = str(source)
+    meta["transfer"] = {"from": str(source), "resources": ["prompt"]}
     output.publish(directory, "reports/experiment.json", json.dumps(meta))
     output.publish(directory, "input/transfer-provenance.json", json.dumps(dict(selected_version="child")))
 

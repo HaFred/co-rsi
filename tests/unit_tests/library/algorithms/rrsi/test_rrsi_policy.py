@@ -124,7 +124,7 @@ def test_round_context_and_final_incumbent_use_only_completed_round_results(monk
     reject_all = False
     runtime = Mock()
     runtime.config = {"primary_metric": "score"}
-    runtime.max_attempts = 4
+    runtime.max_attempts = 2
     runtime.import_round.return_value = (0, None)
     runtime.rounds.return_value = (0, 1)
     runtime.stop_reason.return_value = None
@@ -199,7 +199,7 @@ def test_round_context_and_final_incumbent_use_only_completed_round_results(monk
 
     reason, versions, selected = runtime.finish_selected.call_args.args
     search = runtime.finish_selected.call_args.kwargs["search"]
-    runtime.rounds.assert_called_once_with("rrsi", 0, divisor=2)
+    runtime.rounds.assert_called_once_with("rrsi", 0)
     assert reason == "attempt_limit" and search["completed_rounds"] == 2
     if reject_all:
         assert list(terminals) == [f"attempt-{index}" for index in range(4)]
@@ -260,7 +260,7 @@ def test_two_failed_diagnoses_stop_at_attempt_limit():
     from library.algorithms.rrsi.orchestrator import RRSIOrchestrator
 
     class RecordingRuntime:
-        max_attempts = 2
+        max_attempts = 1
         config = {"primary_metric": "score"}
         operators = SimpleNamespace(
             select="select",
@@ -287,8 +287,8 @@ def test_two_failed_diagnoses_stop_at_attempt_limit():
             assert method == "rrsi"
             return 0, None
 
-        def rounds(self, method, start, *, divisor):
-            assert (method, start, divisor) == ("rrsi", 0, 2)
+        def rounds(self, method, start):
+            assert (method, start) == ("rrsi", 0)
             return (0,)
 
         def load_record(self, key):

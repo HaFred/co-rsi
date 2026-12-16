@@ -1,15 +1,10 @@
-schema_version: 3
 name: jiuwenswarm-hello-world
-mode: baseline
-benchmark:
-  use: hello_world
-  config:
-    seed: 42
-    counts: {test: 1}
-agent:
+target:
+  kind: agent
   backend: jiuwenswarm
   environment: /opt/corsi-backends/jiuwenswarm
-  target:
+  system_prompt: Follow the user's requested output format exactly.
+  runtime:
     container_image: corsi-jiuwenswarm:latest
     max_tokens: 1024
     reasoning_effort: high
@@ -22,8 +17,6 @@ agent:
 orchestrator:
   use: evaluation
   operators: {}
-training: null
-system_prompt: Follow the user's requested output format exactly.
 loop:
   max_attempts: 0
   run_seed: 42
@@ -31,6 +24,12 @@ loop:
   max_retries: 0
   budget: {}
 evaluation:
+  benchmark:
+    use: hello_world
+    config:
+      seed: 42
+      counts:
+        test: 1
   repetitions: 1
   execution_timeout: 150
   grading_timeout: 10

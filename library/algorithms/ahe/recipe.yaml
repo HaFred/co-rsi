@@ -1,9 +1,11 @@
 # Merge into a full Recipe; Scope declares the harness, Agent edits real files.
-# FlashRSI 0ce41eb: implementation defaults (example overrides max_steps to 3).
+# FlashRSI 0ce41eb: implementation defaults (round limit controlled via loop.max_attempts).
+scope_limit:
+  editable: any
+  readonly: any
 orchestrator:
   use: ahe
   config:
-    max_steps: 10
     target_score: 1.0
     use_debugger: true
     debugger_max_tasks: 90
@@ -25,4 +27,5 @@ orchestrator:
     filter:
       use: ahe_manifest_filter
 loop:
+  max_attempts: 10
   stage_timeout: 1320

@@ -1,19 +1,20 @@
-schema_version: 3
 name: codex-searchqa-smoke
-mode: evolution
-benchmark:
-  use: searchqa
-  variant: skillopt-hard-f1
-  config:
-    source: skillopt2000
-    seed: 42
-    counts:
-      train: 2
-      val: 1
-      test: 1
-agent:
+target:
+  kind: agent
   backend: codex
-  target:
+  resources: text
+  components:
+    prompt:
+    - AGENTS.md
+    skill:
+    - skills/**
+    plugin:
+    - plugins/**
+    - .agents/plugins/marketplace.json
+    config:
+    - config.toml
+  system_prompt: ''
+  runtime:
     max_tokens: 16384
     max_retry_tokens: null
     failure_policy: score
@@ -29,37 +30,45 @@ agent:
     model_only_network: true
     trusted_model_gateway: true
     upstream_stream: true
-  worker:
-    max_tokens: 16384
-    max_retry_tokens: null
-    failure_policy: score
-    timeout: 300
-    api_key_env: OPENAI_API_KEY
-    base_url_env: OPENAI_BASE_URL
-    model_env: MODEL_NAME
-    max_calls: 8
-    allow_web_search: false
-    model_api: responses
-    reasoning_effort: high
-    container_image: corsi-codex:0.172.0
-    model_only_network: true
-    trusted_model_gateway: true
-    upstream_stream: true
-    backend: codex
-  resources: text
-  components: &id001
-    prompt:
+worker:
+  max_tokens: 16384
+  max_retry_tokens: null
+  failure_policy: score
+  timeout: 300
+  api_key_env: OPENAI_API_KEY
+  base_url_env: OPENAI_BASE_URL
+  model_env: MODEL_NAME
+  max_calls: 8
+  allow_web_search: false
+  model_api: responses
+  reasoning_effort: high
+  container_image: corsi-codex:0.172.0
+  model_only_network: true
+  trusted_model_gateway: true
+  upstream_stream: true
+  backend: codex
+scope:
+  editable:
+  - prompt
+  - skill
+  - plugin
+  - config
+  readonly: []
+  modules:
+    instructions:
     - AGENTS.md
-    skill:
-    - skills/**
-    plugin:
-    - plugins/**
+    plugins:
     - .agents/plugins/marketplace.json
     config:
     - config.toml
 orchestrator:
   use: default
-  config: {}
+  config:
+    edit_budget: 6
+    max_evidence_chars: 120000
+    objective: Improve reusable supplied-context question answering using Train evidence.
+      Preserve model connections, accounting, budgets and native tool interfaces.
+      Do not memorize task answers. Prefer small localized changes.
   operators:
     select:
       use: greedy_best
@@ -69,14 +78,6 @@ orchestrator:
       config:
         num_epochs: 1
         batch_size: 2
-        seed: 42
-    filter:
-      module: library.common.operators.filter.resource_guard
-      name: ResourceGuard
-      config:
-        required_entries:
-          AGENTS.md: true
-          config.toml: true
     gate:
       module: library.common.operators.gate.agent_gate
       name: AgentGate
@@ -87,65 +88,15 @@ orchestrator:
     diagnose:
       module: library.common.operators.diagnose.component_rca
       name: ComponentDiagnose
-      config:
-        policy:
-          edit_budget: 6
-          max_evidence_chars: 120000
-          objective: Improve reusable supplied-context question answering using Train
-            evidence. Preserve model connections, accounting, budgets and native tool
-            interfaces. Do not memorize task answers. Prefer small localized changes.
-          modules: &id002
-            instructions:
-            - AGENTS.md
-            plugins:
-            - .agents/plugins/marketplace.json
-            config:
-            - config.toml
-          strategy: component_rca
-          editable_components:
-          - prompt
-          - skill
-          - plugin
-          - config
-          readonly_components: []
-        declarations: *id001
     optimize:
       module: library.common.operators.optimize.component_rca
       name: ComponentOptimize
+    filter:
+      use: resource_guard
       config:
-        policy:
-          edit_budget: 6
-          max_evidence_chars: 120000
-          objective: Improve reusable supplied-context question answering using Train
-            evidence. Preserve model connections, accounting, budgets and native tool
-            interfaces. Do not memorize task answers. Prefer small localized changes.
-          modules: *id002
-          strategy: component_rca
-          editable_components:
-          - prompt
-          - skill
-          - plugin
-          - config
-          readonly_components: []
-        declarations: *id001
-evolution:
-  edit_budget: 6
-  max_evidence_chars: 120000
-  objective: Improve reusable supplied-context question answering using Train evidence.
-    Preserve model connections, accounting, budgets and native tool interfaces. Do
-    not memorize task answers. Prefer small localized changes.
-  modules: *id002
-  strategy: component_rca
-  editable_components:
-  - prompt
-  - skill
-  - plugin
-  - config
-  readonly_components: []
-training:
-  num_epochs: 1
-  batch_size: 2
-system_prompt: ''
+        required_entries:
+          AGENTS.md: true
+          config.toml: true
 loop:
   max_attempts: 1
   run_seed: 42
@@ -156,6 +107,16 @@ loop:
     token_limit: 250000
     cost_limit: null
 evaluation:
+  benchmark:
+    use: searchqa
+    variant: skillopt-hard-f1
+    config:
+      source: skillopt2000
+      seed: 42
+      counts:
+        train: 2
+        val: 1
+        test: 1
   repetitions: 1
   execution_timeout: 420
   grading_timeout: 10

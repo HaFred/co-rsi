@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from importlib import import_module
 
 from corsi.agents.project_source import project_files, source_no_access
-from corsi.compatibility import keyword_aliases
 from corsi.substrate.configuration import fields, integer, number, text
 
 
@@ -133,7 +132,6 @@ def component(reference, config):
     return dict(module=module, name=name, config=config)
 
 
-@keyword_aliases(protected="no_access")
 @dataclass(frozen=True)
 class Harness:
     resources: str
@@ -195,6 +193,7 @@ HARNESSES = {
         resource_key="appworld",
         instruction_file="prompts/system.md",
         candidate_check="corsi.agents.liteagent.runner:validate_candidate",
+        resource_validator="corsi.agents.components:validate_agent",
         scoped_resource_check="corsi.agents.liteagent.scoped_resources:validate_scoped_resources",
         normalize="corsi.agents.appworld:normalize",
         execution_options="corsi.agents.appworld:execution_options",

@@ -34,7 +34,7 @@ def test_ahe_stops_and_returns_last_retained(monkeypatch):
         "conditions": {"metrics": {"score": {"direction": "maximize"}}},
     }
     rt.import_round.return_value = (0, None)
-    rt.rounds.side_effect = lambda method, start, *, limit: iter(range(start, limit))
+    rt.rounds.side_effect = lambda method, start, *, limit: iter(range(start, 2))
     rt.stop_reason.return_value = stop
     rt.version_state.return_value = {"current_version": "last" if steps else "root"}
     evidence = dict(effect="helpful", optimize_call="optimize-0", gate_call="gate-0")
@@ -46,7 +46,7 @@ def test_ahe_stops_and_returns_last_retained(monkeypatch):
     )
     monkeypatch.setattr(orchestrator, "_step", step)
     orchestrator.AHEOrchestrator().run(
-        SimpleNamespace(runtime=rt, root="root", config={"max_steps": 2, "target_score": 1})
+        SimpleNamespace(runtime=rt, root="root", config={"target_score": 1})
     )
     assert step.call_count == steps
     if steps:
@@ -98,13 +98,13 @@ def test_primary_direction_threshold_uses_committed_score(monkeypatch, direction
     runtime.version_state.return_value = {"current_version": selected}
 
     orchestrator.AHEOrchestrator().run(
-        SimpleNamespace(runtime=runtime, root="root", config={"max_steps": 1, "target_score": target})
+        SimpleNamespace(runtime=runtime, root="root", config={"target_score": target})
     )
 
     runtime.evaluate.assert_called_once_with("ahe:baseline", "root", "train")
     assert step.call_count == (0 if baseline_met else 1)
     if not baseline_met:
-        runtime.rounds.assert_called_once_with("ahe", 0, limit=1)
+        runtime.rounds.assert_called_once_with("ahe", 0, limit="run")
     assert runtime.commit_round.call_count == step.call_count
     reason = "max_steps" if threshold_case == "unmet" else "target_score"
     runtime.promote.assert_called_once_with(selected, key="ahe:promotion")
@@ -144,7 +144,7 @@ def test_ahe_validation_selection_can_choose_middle_or_initial(monkeypatch):
         SimpleNamespace(
             runtime=rt,
             root="root",
-            config={"max_steps": 2, "target_score": 1, "select_on_validation": True},
+            config={"target_score": 1, "select_on_validation": True},
         )
     )
     rt.promote.assert_called_once_with(selected, key="ahe:promotion")
@@ -185,7 +185,7 @@ def test_ahe_timeout_skips_mutation_and_preserves_parent():
         record=Mock(),
         evaluate=Mock(return_value=report),
         import_round=Mock(return_value=(0, None)),
-        rounds=lambda method, start, *, limit: iter(range(start, limit)),
+        rounds=lambda method, start, *, limit: iter(range(start, 1)),
         commit_round=Mock(),
         stop_reason=Mock(return_value=None),
         version_state=Mock(return_value=dict(current_version="root")),
@@ -206,7 +206,7 @@ def test_ahe_timeout_skips_mutation_and_preserves_parent():
 
     runtime.call = Mock(side_effect=call)
     orchestrator.AHEOrchestrator().run(
-        SimpleNamespace(runtime=runtime, root="root", config=dict(max_steps=1, target_score=1))
+        SimpleNamespace(runtime=runtime, root="root", config=dict(target_score=1))
     )
     assert [call.args[0] for call in runtime.call.call_args_list] == ["rollout", "diagnose", "optimize"]
     runtime.fail.assert_called_once_with("attempt-0", str(timeout))

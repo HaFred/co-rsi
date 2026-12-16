@@ -11,6 +11,7 @@ from corsi.contracts.models import ScopeSpec, validate_relative_path
 from corsi.substrate.storage.scope_guard import ScopeGuard
 
 DEFAULT_FILE = Path(__file__).parent / "liteagent/resources.yaml"
+CATEGORIES = frozenset({"prompt", "skill", "tool", "plugin", "code", "config"})
 
 
 class Loader(yaml.SafeLoader):
@@ -47,6 +48,9 @@ def rules(value=None):
         invalid_component = "Components require distinct names and nonempty path lists"
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name):
             raise ValueError(invalid_component)
+        if name not in CATEGORIES:
+            allowed = ", ".join(sorted(CATEGORIES))
+            raise ValueError(f"Unknown component category {name!r}; expected one of: {allowed}")
         if not isinstance(paths, list) or not paths or any(not isinstance(p, str) for p in paths):
             raise ValueError(invalid_component)
         if len(paths) != len(set(paths)):
@@ -189,15 +193,65 @@ def component_names(value, label, *, allow_empty=False, declarations=None):
     return value
 
 
-def validate_evolution_resources(policy, declarations=None, *, allow_subtrees=False):
-    """Check selected categories and module paths against the declared resource limit."""
+def _validate_scope_entry_list(value, label, declared, *, allow_empty=False, allow_subtrees=False):
+    if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+        raise ValueError(f"{label} must contain distinct declared categories or resource paths")
+    if len(set(value)) != len(value) or (not value and not allow_empty):
+        raise ValueError(f"{label} must contain distinct declared categories or resource paths")
+    all_declared = [path for paths in declared.values() for path in paths]
+    for item in value:
+        if item in declared:
+            continue
+        validate_relative_path(item)
+        if "*" in item:
+            valid_subtree = allow_subtrees and (
+                item == "skills/*/SKILL.md" or (item.endswith("/**") and item.count("*") == 2)
+            )
+            if not valid_subtree:
+                raise ValueError(f"Unsupported scope pattern in {label}: {item}")
+        if not any(_covers(bound, item) for bound in all_declared):
+            raise ValueError(f"{label} entry {item!r} is outside declared components")
+    return list(value)
+
+
+def evolution_categories(entries, declarations=None):
+    """Resolve category names and paths/patterns to unique declared category names."""
     declared = rules(declarations)
-    editable = component_names(policy["editable_components"], "editable_components", declarations=declared)
-    readonly = component_names(
-        policy["readonly_components"],
-        "readonly_components",
+    categories = []
+    for item in entries:
+        if item in declared:
+            if item not in categories:
+                categories.append(item)
+            continue
+        if "*" not in item:
+            cat = component_for(item, declared)
+            if cat is not None and cat not in categories:
+                categories.append(cat)
+            continue
+        for cat, bounds in declared.items():
+            if any(_covers(bound, item) or _covers(item, bound) for bound in bounds):
+                if cat not in categories:
+                    categories.append(cat)
+    return categories
+
+
+def validate_evolution_resources(policy, declarations=None, *, allow_subtrees=False):
+    """Check selected categories/paths and module paths against the declared resource limit."""
+    declared = rules(declarations)
+    if not isinstance(policy, dict):
+        raise ValueError("scope must be a mapping")
+    editable = _validate_scope_entry_list(
+        policy.get("editable"),
+        "editable",
+        declared,
+        allow_subtrees=allow_subtrees,
+    )
+    readonly = _validate_scope_entry_list(
+        policy.get("readonly", []),
+        "readonly",
+        declared,
         allow_empty=True,
-        declarations=declared,
+        allow_subtrees=allow_subtrees,
     )
     if set(editable) & set(readonly):
         raise ValueError("Editable and readonly resources must be disjoint")
@@ -205,8 +259,8 @@ def validate_evolution_resources(policy, declarations=None, *, allow_subtrees=Fa
         return editable, readonly
     modules = policy["modules"]
     if not isinstance(modules, dict):
-        raise ValueError("evolution.modules must map module names to exact file lists")
-    allowed = [path for name in editable for path in declared[name]]
+        raise ValueError("scope.modules must map module names to exact file lists")
+    allowed = [path for item in editable for path in (declared[item] if item in declared else [item])]
     for name, paths in modules.items():
         valid_name = isinstance(name, str) and bool(name.strip())
         if not valid_name or not isinstance(paths, list) or not paths:

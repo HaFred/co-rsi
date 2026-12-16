@@ -14,7 +14,7 @@ from tests.support.codex_provider import events, provider, serve
 
 
 def test_codex_has_no_invented_turn_limit():
-    options = load_experiment("builtin:hello_world/codex.yaml")["config"]["agent"]["target"]
+    options = load_experiment("builtin:hello_world/codex.yaml")["config"]["target"]["runtime"]
     assert "max_turns" not in normalize_options(options)
     with pytest.raises(ValueError, match="native loop"):
         normalize_options(dict(options, max_turns=10))

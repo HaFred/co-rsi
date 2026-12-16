@@ -196,22 +196,22 @@ def run_method_source(destination, benchmark, method, *, image=None, environment
     )
     algorithm_settings = dict(
         gepa=dict(num_epochs=1, reflection_minibatch_size=1),
-        ace=dict(num_epochs=1, batch_size=1, max_steps=1, max_reflection_rounds=1, eval_steps=1),
+        ace=dict(num_epochs=1, batch_size=1, max_reflection_rounds=1, eval_steps=1),
         opro=dict(candidate_count=1),
-        ahe=dict(max_steps=1, use_debugger=True, debugger_max_tasks=1),
+        ahe=dict(use_debugger=True, debugger_max_tasks=1),
     )
     if method == "component_rca":
-        config["training"] = dict(num_epochs=1, batch_size=1)
+        config["orchestrator"]["operators"]["rollout"] = dict(
+            module="library.common.operators.rollout.epoch_batch",
+            name="EpochBatchSampler",
+            config=dict(num_epochs=1, batch_size=1),
+        )
     else:
         config["orchestrator"]["config"].update(algorithm_settings[method])
-        if method in ("gepa", "opro"):
-            config["loop"]["max_attempts"] = 1
         if method == "ahe":
-            config["agent"]["worker"].update(edit_max_turns=4, edit_timeout=120)
-    from corsi.run.experiment import _bind_evolution
-
-    _bind_evolution(config, {})
-    write_single_config(path, dict(config, schema_version=1))
+            config["worker"].update(edit_max_turns=4, edit_timeout=120)
+    config["loop"]["max_attempts"] = 1
+    write_single_config(path, config)
     calls, workers = [], []
     scripted = None
 

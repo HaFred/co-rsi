@@ -332,10 +332,6 @@ def _invoke(
             journal.put(result_key, result)
         if result["status"] == "completed":
             value = decode(result["value"])
-            if key == "recipe:benchmark":
-                from corsi.compatibility import record as canonical
-
-                value = canonical(value)
             validate(value)
             saved = journal.put(key, value)
             emit("preparation_committed", stage=key, execution_id=execution_id)
@@ -448,9 +444,6 @@ class PreparedRun:
 
     def evaluate(self, snapshot_id, split, *, evaluation_id):
         self._check()
-        from corsi.compatibility import SPLITS
-
-        split = SPLITS.get(split, split)
         if split == "val" and not any(task.split == "val" for task in self._kernel.tasks):
             raise ValueError("Prepared benchmark has no Validation tasks")
         return self._kernel.evaluate_owned(
@@ -497,10 +490,8 @@ def _assemble(
 ):
     identity_file = directory / recipe_identity_path()
     identity = json.loads(read_regular(directory, recipe_identity_path())) if identity_file.exists() else None
-    from corsi.compatibility import record as canonical
-
     if identity is not None:
-        identity = recipe_identity(canonical(identity))
+        identity = recipe_identity(identity)
     if identity is not None and not resume:
         raise RunConflict("Run already exists; use resume_run")
     if identity is None:

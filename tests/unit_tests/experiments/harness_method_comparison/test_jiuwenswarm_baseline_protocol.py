@@ -42,16 +42,15 @@ def test_baseline_keeps_the_approved_benchmark_protocol_and_explicit_transport(t
     elif name == "searchqa":
         expected["variant"] = "skillopt-hard-f1"
         expected["config"]["source"] = "skillopt2000"
-    assert config["benchmark"] == expected
-    assert config["loop"]["max_attempts"] == 0 and config["training"] is None
+    assert config["evaluation"]["benchmark"] == expected
+    assert config["loop"]["max_attempts"] == 0
     assert config["orchestrator"] == dict(use="evaluation", config={}, operators={})
-    agent = config["agent"]
-    assert agent["backend"] == "jiuwenswarm" and agent["resources"] == "resources"
-    assert agent["target"]["prompt_profile"] == "qa_skill_v1"
-    assert agent["components"] == DECLARATIONS
-    assert config["evolution"]["strategy"] == "component_rca"
+    target_cfg = config["target"]
+    assert target_cfg["backend"] == "jiuwenswarm" and target_cfg["resources"] == "resources"
+    assert target_cfg["runtime"]["prompt_profile"] == "qa_skill_v1"
+    assert target_cfg["components"] == DECLARATIONS
     assert [row["path"] for row in result["sources"]] == [str(path)]
-    target, worker = agent["target"], agent["worker"]
+    target, worker = target_cfg["runtime"], config["worker"]
     assert target["model_api"] == worker["model_api"] == "auto"
     assert target["model_env"] == "MODEL_NAME" and worker["model_env"] == "WORKER_MODEL_NAME"
     assert target["max_calls"] == 11 and worker["max_calls"] == 4
@@ -69,7 +68,7 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
         mode="baseline",
         harness="jiuwenswarm",
         dataset="sampled",
-        overrides=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1)))),
+        overrides=dict(evaluation=dict(benchmark=dict(config=dict(counts=dict(train=1, val=1, test=1))))),
     )
     config = load_experiment(config_path)["config"]
     native = dict(
@@ -102,7 +101,7 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
         backend="jiuwenswarm",
         source_dir=None,
         python_executable=None,
-        environment=config["agent"]["environment"],
+        environment=config["target"]["environment"],
         dataset_cache=raw.parent,
         offline=True,
         cancelled=lambda: False,
@@ -125,7 +124,8 @@ def _prepare(name, raw, data, tmp_path, monkeypatch):
     assert binding["module"] == f"adapters.benchmarks.{name}.benchmark"
     assert binding["config"] == {"manifest": "dataset/manifest.json"}
     assert rules(yaml.safe_load((destination / "source/components.yaml").read_bytes())) == DECLARATIONS
-    assert (destination / "source/prompts/system.md").read_text(encoding="utf-8") == config["system_prompt"] + "\n"
+    prompt_text = config["target"]["system_prompt"] + "\n"
+    assert (destination / "source/prompts/system.md").read_text(encoding="utf-8") == prompt_text
     options = plan["profile"]["dataset_plan"]["options"]
     if name in ("aime", "searchqa"):
         manifest, files, _ = data.build(raw, **options)

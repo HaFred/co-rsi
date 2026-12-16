@@ -4,8 +4,14 @@
 from collections.abc import Mapping
 
 from corsi.kernel.recipe import RecipeError, ResolvedRecipe
-from corsi.orchestration.assembly import configurable_bindings, load, operator_slots
-from corsi.substrate.configuration import ConfigurationError, fields, json_copy
+from corsi.orchestration.assembly import (
+    configurable_bindings,
+    load,
+    operator_slots,
+    reconcile_orchestrator_config,
+)
+from corsi.orchestration.scope_limit import validate_scope_limit
+from corsi.substrate.configuration import ConfigurationError, dedupe_warnings, fields, json_copy
 
 
 def normalize_recipe(
@@ -20,14 +26,28 @@ def normalize_recipe(
     frozen=False,
 ):
     try:
-        from corsi.compatibility import paper_operator_binding
-        from corsi.compatibility import recipe as canonical_recipe
-
-        value = canonical_recipe(json_copy(dict(mapping) if isinstance(mapping, Mapping) else mapping))
+        value = json_copy(dict(mapping) if isinstance(mapping, Mapping) else mapping)
+        if isinstance(value, dict) and "scope_limit" in value:
+            raise ConfigurationError(
+                "scope_limit",
+                "scope_limit is declared by the algorithm library and cannot be set in a Recipe",
+            )
+        if isinstance(value, dict):
+            if "schema_version" in value:
+                value.pop("schema_version")
+                raise ConfigurationError(
+                    "schema_version",
+                    "schema_version is managed internally by run-format.json and must be omitted from user configs",
+                )
+            target = value.get("target")
+            if isinstance(target, dict) and "kind" in target:
+                kind = target.pop("kind")
+                if kind != "workspace":
+                    raise ConfigurationError("target.kind", f"Expected 'workspace', got {kind!r}")
         value = fields(
             value,
             dict(worker=None, trainer=None, loop={}, experience=None, observability={}, execution=None),
-            ("schema_version", "name", "target", "scope", "orchestrator", "evaluation"),
+            ("name", "target", "scope", "orchestrator", "evaluation"),
         )
         flow = fields(value.pop("orchestrator"), dict(use="default", config={}), ("operators",))
         execution = value.pop("execution")
@@ -39,13 +59,6 @@ def normalize_recipe(
                 raise ConfigurationError("execution", "Independent scheduling requires the default six-stage workflow")
         entry = load(flow["use"])
         operators = flow["operators"]
-        if isinstance(operators, dict):
-            for stage, binding in operators.items():
-                try:
-                    operators[stage] = paper_operator_binding(binding, frozen=frozen)
-                except ConfigurationError as exc:
-                    path = ".".join(filter(None, ("orchestrator", "operators", stage, exc.path)))
-                    raise ConfigurationError(path, exc.reason) from None
         extra_frozen = {}
         if frozen and isinstance(operators, dict):
             extra_frozen = {key: operators.pop(key) for key in tuple(operators) if key.startswith("stage.")}
@@ -56,19 +69,22 @@ def normalize_recipe(
             operators = {stage: value for stage, value in operators.items() if stage not in fixed}
         required, fixed = configurable_bindings(flow["use"], operators)
         operators = {**operators, **fixed}
-        try:
-            options = entry.normalize_config(flow["config"])
-        except ConfigurationError as exc:
-            raise ConfigurationError("orchestrator.config" + ("." + exc.path if exc.path else ""), exc.reason) from None
+        options = reconcile_orchestrator_config(flow["use"], entry, flow["config"], frozen=frozen)
         validate = getattr(entry, "validate_recipe", None)
         if validate is not None:
             validate(options, worker=value["worker"])
         from corsi.run.harness import configure_recipe_editor
 
         configure_recipe_editor(value, operators)
-        validate_scope = getattr(entry, "validate_scope", None)
-        if validate_scope is not None and isinstance(value.get("scope"), Mapping):
-            validate_scope(options, value["scope"])
+        if not frozen:
+            derive = getattr(entry, "derive_operator_defaults", None)
+            if callable(derive):
+                derive(value.get("scope"), operators)
+        if not frozen and isinstance(value.get("scope"), Mapping):
+            validate_scope = getattr(entry, "validate_scope", None)
+            if validate_scope is not None:
+                validate_scope(options, value["scope"])
+            validate_scope_limit(flow["use"], value["scope"], operators=operators)
         extra_ops, extra_kinds = {}, {}
         extract_extra = getattr(entry, "extract_stage_operators", None)
         if extract_extra is not None:
@@ -148,4 +164,5 @@ def normalize_recipe(
         input_resources=None
         if resolved.input_resources is None
         else {location(k): v for k, v in resolved.input_resources.items()},
+        warnings=dedupe_warnings(resolved.warnings),
     )

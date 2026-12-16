@@ -88,23 +88,23 @@ run --config 接收 Experiment，run --recipe 接收直接 Recipe；独立基线
 
 ## 从方法和数据组合到冻结 Recipe
 
-1. 新 Experiment 使用单文件 `schema_version: 3`，明确声明数据、Harness 和方法绑定。旧的继承配置、组合配置和方法模板可通过明确的迁移或模板生成入口展开为单文件。基线、演进、迁移分别校验允许的动作。
-2. 装配解析后端、算子与预算，结合资源声明、方法需求和用户选择计算 Scope。Benchmark 从注册名称及 variant 或自定义实现绑定，准备固定任务计划与评分材料；Harness 提供初始资源、Target/Worker 选项和资源身份。 [Harness](../D-20261125-harness-integration/design.md)
+1. 新 Experiment 使用单文件 `schema_version: 3`，明确声明数据、Harness 和方法绑定。范围与策略在 `evolution` 单次声明（使用规范字段 `editable`/`readonly`，元素可为注册类别或相对路径/通配规则；`modules` 可选），由公共装配派生并校验下层算子所需的 `policy`、`declarations`、`modules` 与 `optimization_object`（若显式给出冲突值则拒绝，避免多处漂移）。算法允许的最大资源上限（`scope_limit`）唯一声明在 `library/algorithms/*/recipe.yaml`，公共装配和策略编译共同以该声明为唯一上限（`frozen=True` 恢复绕过）。基线、演进、迁移分别校验允许的动作。
+2. 装配解析后端、算子与预算，结合资源声明、方法需求和用户选择计算 Scope（更细粒度的 `editable` 自动覆盖更宽的 `readonly`；`editable` 含 `prompt` 但未包含 `instruction_file` 时触发非阻断 WARN）。Benchmark 从注册名称及 variant 或自定义实现绑定，准备固定任务计划与评分材料；Harness 提供初始资源、Target/Worker 选项和资源身份。配置级非阻断告警通过统一 WARN 通道传出并写入 `reports/warnings.json`，不进入配置摘要或冻结运行身份。 [Harness](../D-20261125-harness-integration/design.md)
 3. Experiment 保存 reports/experiment.yaml 与 reports/experiment.json，其中是平铺配置和来源。临时准备生成 input/recipe.yaml 与资源，记录 Recipe 摘要后发布 input/。Kernel 用 Recipe 固定实现、运行和档案身份。 [组合解析](../../../../src/corsi/run/experiment_composition.py) · [准备与执行](../../../../src/corsi/run/experiment_run.py) · [Recipe 解析](../../../../src/corsi/kernel/recipe.py) · [S-11](../../specs/S-11-recipe-assembly.md)
 
 ### 方法阶段绑定
 
 编排入口声明需要哪些绑定，以及哪些实现由方法固定。用户在 `orchestrator.operators` 提供可配置阶段，公共装配先检查阶段再解析实际绑定，错误定位到具体配置路径。固定阶段随生效配方写入归档，这使 Lab 流程图和框架恢复能从同一份记录知道实际执行者。Lab 预览并选择配置，框架负责生成正式 Recipe。
 
-以 AHE 为例，编排入口固定 `ahe_attribution_gate`。用户可以配置 Rollout、Diagnose、Optimize、Filter 及有效阶段的超时。用户在 `orchestrator.operators.gate` 填任何覆盖时，框架在准备阶段报错。恢复读取冻结的固定绑定，比较当前方法声明和实现身份后才调度。方法间阶段对照与错误条件由 [S-11 §3.9](../../specs/S-11-recipe-assembly.md#39-显式绑定准备与冻结) 维护。归因如何进入下轮由 [编排设计](../D-20261116-orchestration/design.md) 维护。 [装配实现](../../../../src/corsi/orchestration/recipe.py)
+以 AHE 为例，编排入口固定 `ahe_attribution_gate`。用户可以配置 Rollout、Diagnose、Optimize、Filter 及有效阶段的超时。用户在 `orchestrator.operators.gate` 填任何覆盖时，框架在准备阶段报错。`artifact_group` 仅声明 `optimize`、`filter`、`gate` 三个可配置阶段，未声明的阶段直接由装配拒绝。恢复读取冻结的固定绑定，比较当前方法声明和实现身份后才调度。方法间阶段对照与错误条件由 [S-11 §3.9](../../specs/S-11-recipe-assembly.md#39-显式绑定准备与冻结) 维护。归因如何进入下轮由 [编排设计](../D-20261116-orchestration/design.md) 维护。 [装配实现](../../../../src/corsi/orchestration/recipe.py)
 
-## 历史名称、冻结配置与恢复
+## 规范名称、冻结配置与恢复
 
-新资源 profile 使用 benchmark-initial 和 benchmark-evolution。历史 flashrsi-searchqa-* 在装配时显式归一化，旧模块/类和术语按登记范围解释，数据包名称、评分标识、用户文本与资源字节保留原值。内部文件和新入口依职责命名。旧 Worker 资源标识、编排名和外部 Python import 按各自实际兼容范围处理。 [兼容代码](../../../../src/corsi/compatibility.py)
+新资源 profile 使用 benchmark-initial 和 benchmark-evolution。历史兼容映射、旧术语别名、`runtime_schema_version == 0` 与旧配置版本兼容层均已移除，数据包名称、评分标识、用户文本与资源字节保留原值。内部文件和新入口依职责命名。
 
 **继续原运行。** 恢复读取原运行冻结的平铺配置和已发布的输入，核对配置与 Recipe 摘要、准备身份及运行动作。输入尚未发布时，用冻结配置继续准备。直接 Recipe 入口按原准备记录继续。装配按兼容映射解析旧名称后，恢复仍须核对实现身份，按匹配的实现继续；不支持的记录格式明确拒绝。验收覆盖模板变更、输入发布前中断和冻结文件被改写。 [运行底座](../D-20261105-kernel-runtime/design.md) · [工作区](../D-20261109-run-views/design.md)
 
-**创建冻结迁移运行。** 装配从源运行的选中快照只读提取声明的资源，并交叉核对源方法和归档绑定。Runner 在新目录用目标数据独立评估，源运行保留原归档与正式事实。
+**创建冻结迁移运行。** 通过 `corsi evaluate --from-run <source> [--resources ...]` 或 `corsi prepare --from-run <source>` 从源运行选中快照只读提取已演进资源（或指定类别子集）并校验固定 Harness 文件未变化；迁移来源记录保存在 `reports/experiment.json["transfer"]`，不进入评估 `eval.yaml`。Runner 在新目录用目标数据独立评估，源运行保留原归档与正式事实。
 
 
 ## 行为契约与经验

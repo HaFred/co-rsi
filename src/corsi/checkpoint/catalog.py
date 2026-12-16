@@ -28,10 +28,9 @@ def open_source(directory):
     recorded = committed(archive, "recipe:identity")
     if recorded != identity:
         raise ValueError("Source Recipe identity differs from its archive")
-    from corsi.compatibility import record as canonical
     from corsi.kernel.component_identity import recipe_identity
 
-    return archive, store, recipe_identity(canonical(identity))
+    return archive, store, recipe_identity(identity)
 
 
 def committed(archive, key):

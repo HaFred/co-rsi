@@ -77,19 +77,19 @@ def experiment_environment(config, root, dataset_cache):
 
 
 def artifact_store_paths(config, dataset_cache):
-    declarations = config.get("artifact_stores", {})
+    declarations = (config.get("broker") or {}).get("artifact_stores", {})
     if not declarations:
         return {}
     from corsi.adapters.benchmarks.binding import experiment_name
 
-    name = experiment_name(config["benchmark"])
+    name = experiment_name(config["evaluation"]["benchmark"])
     cache = Path(dataset_cache or Path.home() / ".cache/corsi" / name)
     resolved = {}
     for name, declaration in declarations.items():
         if "target_source" in declaration:
-            source = config["agent"]["target"].get("source_environment")
+            source = (config["target"].get("runtime") or {}).get("source_environment")
             if not source:
-                raise ValueError(f"Configure agent.target.source_environment for {name}")
+                raise ValueError(f"Configure target.runtime.source_environment for {name}")
             directory = Path(source) / declaration["target_source"]
         else:
             directory = Path(os.environ.get(name) or cache / declaration["dataset_cache"])
@@ -100,7 +100,7 @@ def artifact_store_paths(config, dataset_cache):
 @contextmanager
 def experiment_artifact_stores(config, root, dataset_cache):
     """Use the same storage directory for dataset preparation and local Broker Tasks."""
-    declarations = config.get("artifact_stores", {})
+    declarations = (config.get("broker") or {}).get("artifact_stores", {})
     if not declarations:
         yield
         return

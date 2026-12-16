@@ -178,39 +178,59 @@ def check_actual_models(experiments, *, reader=None):
     return dict(actual_model_verified=True, target_model=dict(provider=provider, model=model))
 
 
-def transfer_inputs(candidate, config, *, source_run=None):
+def transfer_inputs(candidate, config, *, source_run=None, transfer=None):
     """Revalidate a frozen transfer's source and bytes; stored audits are not authority."""
 
     from corsi.adapters.shared.harness_options import normalize_native
     from corsi.run.experiment import _target_reference
-    from corsi.run.resource_transfer import rebase_source_export, selected_resources
+    from corsi.run.resource_transfer import rebase_source_export, resolve_source_run, selected_resources
+    from corsi.views.publication import metadata
 
+    candidate_root = Path(candidate)
+    if transfer is None:
+        if (candidate_root / "reports/experiment.json").is_file():
+            transfer = metadata(candidate_root).get("transfer")
+        elif (candidate_root / "input/transfer-provenance.json").is_file():
+            provenance_file = json.loads(read_regular(candidate_root, "input/transfer-provenance.json"))
+            transfer = {"from": provenance_file["source_run"], "resources": provenance_file["resources"]}
+    transfer = transfer or {}
+    transfer_from = transfer.get("from")
+    transfer_resources = transfer.get("resources")
     require(
-        config.get("transfer_from") and config["loop"]["max_attempts"] == 0,
+        transfer_from and config["loop"]["max_attempts"] == 0,
         "Frozen target must have transfer source and zero attempts",
     )
-    declared = Path(config["transfer_from"]).resolve()
-    source = declared if source_run is None else Path(source_run).resolve()
+    declared = resolve_source_run(transfer_from)
+    source = declared if source_run is None else resolve_source_run(source_run)
     require(source == declared, "Explicit source run differs from the frozen transfer configuration")
-    provenance, _, initial = selected_resources(source, config.get("transfer_resources", []))
+    provenance, exported, initial = selected_resources(source, transfer_resources)
     adapter = prepared_target(candidate)["adapter"]
     require(
         _target_reference(adapter) == _target_reference(provenance["target_adapter"])
-        and normalize_native(adapter["config"], Path(candidate) / "input") == provenance["target_adapter"]["config"],
+        and normalize_native(adapter["config"], candidate_root / "input") == provenance["target_adapter"]["config"],
         "Target adapter/model/budget differs from source",
     )
-    chosen = snapshot(source, provenance["selected_version"])
-    actual = tree(Path(candidate) / "input/source")
-    selected = chosen.files
-    if actual != states(selected):
-        selected, initial, _ = rebase_source_export(
-            selected,
+
+    def grafted(base, overlay, removed_paths):
+        merged = dict(base)
+        for item in removed_paths:
+            merged.pop(item, None)
+        merged.update(overlay)
+        return merged
+
+    actual = tree(candidate_root / "input/source")
+    removed = provenance.get("removed", ())
+    expected_files = grafted(initial, exported, removed)
+    if actual != states(expected_files):
+        exported, initial, removed = rebase_source_export(
+            exported,
             initial,
-            (),
+            removed,
             adapter["config"].get("backend"),
         )
+        expected_files = grafted(initial, exported, removed)
     require(
-        actual == states(selected),
+        actual == states(expected_files),
         "Transferred resources differ from source selected snapshot",
     )
     recorded = json.loads(read_regular(candidate, "input/transfer-provenance.json"))
@@ -220,21 +240,23 @@ def transfer_inputs(candidate, config, *, source_run=None):
 
 
 def check_inputs(baseline, candidate, *, reports=None, finals=None):
-    from corsi.views.publication import execution_config, metadata, root_path
+    from corsi.views.publication import execution_config, has_transfer, metadata, root_path, target_ref
 
     baseline, candidate = root_path(baseline), root_path(candidate)
-    configs = [execution_config(metadata(p)) for p in (baseline, candidate)]
+    metas = [metadata(p) for p in (baseline, candidate)]
+    configs = [execution_config(m) for m in metas]
     left, right = configs
     require(
-        left["loop"]["max_attempts"] == 0 and not left.get("transfer_from"),
+        left["loop"]["max_attempts"] == 0 and not has_transfer(metas[0]),
         "Baseline must use initial resources and zero attempts",
     )
     # A zero-search baseline is reusable across optimization methods. Worker,
     # search operators and training budgets do not execute in that condition.
-    agents = [{k: v for k, v in c["agent"].items() if k != "worker"} for c in configs]
-    require(agents[0] == agents[1], "Paired configuration differs: agent")
-    for key in ("evaluation", "system_prompt"):
-        require(left.get(key) == right.get(key), "Paired configuration differs: " + key)
+    targets = [target_ref(c) for c in configs]
+    require(targets[0] == targets[1], "Paired configuration differs: target")
+    require(left.get("evaluation") == right.get("evaluation"), "Paired configuration differs: evaluation")
+    if "system_prompt" in left or "system_prompt" in right:
+        require(left.get("system_prompt") == right.get("system_prompt"), "Paired configuration differs: system_prompt")
     require(left["loop"].get("run_seed") == right["loop"].get("run_seed"), "Paired run seeds differ")
     prepared = [
         benchmark_condition(root, (reports or {}).get(root), evaluation=(finals or {}).get(root))

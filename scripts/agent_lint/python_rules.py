@@ -18,6 +18,17 @@ _BUILTIN_EXCEPTIONS = {
     if isinstance(obj, type) and issubclass(obj, BaseException)
 }
 _TYPE_COMPARE_OPS = (ast.Is, ast.IsNot, ast.Eq, ast.NotEq, ast.In, ast.NotIn)
+_UPPER_CONST_RE = re.compile(r"^(_?[A-Z][A-Z0-9_]*|__[a-zA-Z0-9_]+__|_)$")
+_SCOPE_BOUNDARIES = (
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Lambda,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _NOQA_RE = re.compile(r"#\s*noqa(?::\s*([A-Za-z0-9_.,\s-]+))?", re.IGNORECASE)
 _CONCISE_RE = re.compile(r"^(.+?):(\d+):(\d+):\s*(.+)$")
@@ -30,29 +41,9 @@ def _git_executable() -> str:
     return str(Path(executable).absolute())
 
 
-def changed_lines(root: Path, rel: Path) -> set[int] | None:
-    """Return 1-based added/modified line numbers vs HEAD, or None to check the full file."""
-    git_bin = _git_executable()
-    rel_str = rel.as_posix()
-    status = subprocess.run(
-        [git_bin, "-C", str(root), "status", "--porcelain=v1", "--", rel_str],
-        capture_output=True,
-        text=True,
-    )
-    if status.returncode != 0:
-        return None
-    status_line = status.stdout.splitlines()[0] if status.stdout.splitlines() else ""
-    if not status_line or status_line[:2] in ("??", "A ", " A", "AM", "AD"):
-        return None
-    diff = subprocess.run(
-        [git_bin, "-C", str(root), "diff", "-U0", "HEAD", "--", rel_str],
-        capture_output=True,
-        text=True,
-    )
-    if diff.returncode != 0:
-        return None
+def _parse_diff_lines(diff_stdout: str) -> set[int]:
     lines: set[int] = set()
-    for line in diff.stdout.splitlines():
+    for line in diff_stdout.splitlines():
         match = _HUNK_RE.match(line)
         if not match:
             continue
@@ -61,6 +52,39 @@ def changed_lines(root: Path, rel: Path) -> set[int] | None:
         if count > 0:
             lines.update(range(start, start + count))
     return lines
+
+
+def changed_lines(root: Path, rel: Path, *, base: str = "HEAD") -> set[int] | None:
+    """Return 1-based added/modified line numbers vs base ref, or None to check the full file."""
+    git_bin = _git_executable()
+    rel_str = rel.as_posix()
+    if base == "HEAD":
+        status = subprocess.run(
+            [git_bin, "-C", str(root), "status", "--porcelain=v1", "--", rel_str],
+            capture_output=True,
+            text=True,
+        )
+        if status.returncode != 0:
+            return None
+        status_line = status.stdout.splitlines()[0] if status.stdout.splitlines() else ""
+        if not status_line or status_line[:2] in ("??", "A ", " A", "AM", "AD"):
+            return None
+    else:
+        exists_in_base = subprocess.run(
+            [git_bin, "-C", str(root), "cat-file", "-e", f"{base}:{rel_str}"],
+            capture_output=True,
+            text=True,
+        )
+        if exists_in_base.returncode != 0:
+            return None
+    diff = subprocess.run(
+        [git_bin, "-C", str(root), "diff", "-U0", base, "--", rel_str],
+        capture_output=True,
+        text=True,
+    )
+    if diff.returncode != 0:
+        return None
+    return _parse_diff_lines(diff.stdout)
 
 
 def _is_suppressed(source_lines: list[str], lineno: int, rule_id: str) -> bool:
@@ -202,7 +226,172 @@ def _check_fmt_04(tree: ast.AST, rel_str: str, source_text: str, source_lines: l
     return issues
 
 
-def check_file(root: Path, rel: Path, *, diff_only: bool = False) -> list[str]:
+def _is_literal_constant(expr: ast.AST | None) -> bool:
+    if expr is None:
+        return False
+    if isinstance(expr, ast.Constant):
+        return True
+    if isinstance(expr, ast.UnaryOp):
+        return _is_literal_constant(expr.operand)
+    return False
+
+
+def _check_nam_01_const(tree: ast.Module, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    for stmt in tree.body:
+        if not _line_intersects(stmt, lines):
+            continue
+        targets: list[ast.AST] = []
+        if isinstance(stmt, ast.Assign) and _is_literal_constant(stmt.value):
+            targets = list(stmt.targets)
+        elif isinstance(stmt, ast.AnnAssign) and _is_literal_constant(stmt.value):
+            targets = [stmt.target]
+        for target in targets:
+            if not isinstance(target, ast.Name) or _UPPER_CONST_RE.match(target.id):
+                continue
+            if _is_suppressed(source_lines, target.lineno, "G.NAM.01"):
+                continue
+            issues.append(f"{rel_str}:{target.lineno}: G.NAM.01 模块级常量 '{target.id}' 应使用 UPPER_CASE 命名")
+    return issues
+
+
+def _is_ignored_var_name(name: str) -> bool:
+    return name == "_" or (name.startswith("__") and name.endswith("__"))
+
+
+def _record_binding(bindings: dict[str, int], name: str, lineno: int) -> None:
+    if not _is_ignored_var_name(name) and name not in bindings:
+        bindings[name] = lineno
+
+
+def _collect_target_bindings(target: ast.AST, bindings: dict[str, int]) -> None:
+    if isinstance(target, ast.Name):
+        _record_binding(bindings, target.id, target.lineno)
+        return
+    if isinstance(target, ast.Starred):
+        _collect_target_bindings(target.value, bindings)
+        return
+    if isinstance(target, (ast.Tuple, ast.List)):
+        for elt in target.elts:
+            _collect_target_bindings(elt, bindings)
+
+
+def _collect_import_bindings(stmt: ast.Import | ast.ImportFrom, bindings: dict[str, int]) -> None:
+    for alias in stmt.names:
+        bound_name = alias.asname or alias.name.split(".")[0]
+        if bound_name != "*":
+            lineno = getattr(alias, "lineno", stmt.lineno)
+            _record_binding(bindings, bound_name, lineno)
+
+
+def _collect_stmt_binding(stmt: ast.AST, bindings: dict[str, int]) -> None:
+    if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+        _collect_import_bindings(stmt, bindings)
+    elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        _record_binding(bindings, stmt.name, stmt.lineno)
+    elif isinstance(stmt, ast.Assign):
+        for target in stmt.targets:
+            _collect_target_bindings(target, bindings)
+    elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+        _collect_target_bindings(stmt.target, bindings)
+    elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+        _collect_target_bindings(stmt.target, bindings)
+    elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+        for item in stmt.items:
+            if item.optional_vars is not None:
+                _collect_target_bindings(item.optional_vars, bindings)
+    elif isinstance(stmt, ast.ExceptHandler) and stmt.name:
+        _record_binding(bindings, stmt.name, stmt.lineno)
+
+
+def _collect_module_bindings(tree: ast.Module) -> dict[str, int]:
+    bindings: dict[str, int] = {}
+    for stmt in tree.body:
+        _collect_stmt_binding(stmt, bindings)
+    return bindings
+
+
+def _walk_scope_nodes(body: list[ast.stmt]):
+    stack: list[ast.AST] = list(reversed(body))
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, _SCOPE_BOUNDARIES):
+            continue
+        children = list(ast.iter_child_nodes(node))
+        stack.extend(reversed(children))
+
+
+def _collect_arg_bindings(args: ast.arguments, bindings: dict[str, int]) -> None:
+    all_args = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+    if args.vararg is not None:
+        all_args.append(args.vararg)
+    if args.kwarg is not None:
+        all_args.append(args.kwarg)
+    for arg in all_args:
+        _record_binding(bindings, arg.arg, arg.lineno)
+
+
+def _inspect_function_scope(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    outer_bindings: dict[str, int],
+    rel_str: str,
+    source_lines: list[str],
+    lines: set[int] | None,
+    issues: list[str],
+) -> None:
+    exempt: set[str] = set()
+    local_bindings: dict[str, int] = {}
+    _collect_arg_bindings(fn.args, local_bindings)
+    nested_nodes: list[ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef] = []
+    for node in _walk_scope_nodes(fn.body):
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            exempt.update(node.names)
+        else:
+            _collect_stmt_binding(node, local_bindings)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            nested_nodes.append(node)
+    for name, lineno in local_bindings.items():
+        if name in exempt or name not in outer_bindings:
+            continue
+        if lines is not None and lineno not in lines:
+            continue
+        if _is_suppressed(source_lines, lineno, "G.VAR.03"):
+            continue
+        outer_line = outer_bindings[name]
+        issues.append(
+            f"{rel_str}:{lineno}: G.VAR.03 禁止覆盖外部作用域中的标识符 '{name}'（外部定义在第 {outer_line} 行）"
+        )
+    for nested in nested_nodes:
+        _inspect_nested_scope(nested, outer_bindings, rel_str, source_lines, lines, issues)
+
+
+def _inspect_nested_scope(
+    node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+    outer_bindings: dict[str, int],
+    rel_str: str,
+    source_lines: list[str],
+    lines: set[int] | None,
+    issues: list[str],
+) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        _inspect_function_scope(node, outer_bindings, rel_str, source_lines, lines, issues)
+        return
+    for stmt in node.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _inspect_nested_scope(stmt, outer_bindings, rel_str, source_lines, lines, issues)
+
+
+def _check_var_03(tree: ast.Module, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    outer_bindings = _collect_module_bindings(tree)
+    issues: list[str] = []
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _inspect_nested_scope(stmt, outer_bindings, rel_str, source_lines, lines, issues)
+    return issues
+
+
+def check_file(root: Path, rel: Path, *, diff_only: bool = False, base: str = "HEAD") -> list[str]:
     """Run custom AST CodeCheck rules on one Python file relative to root."""
     if rel.parts and rel.parts[0] == "tests":
         return []
@@ -216,20 +405,22 @@ def check_file(root: Path, rel: Path, *, diff_only: bool = False) -> list[str]:
         return []
     source_lines = source_text.splitlines()
     rel_str = rel.as_posix()
-    lines = changed_lines(root, rel) if diff_only else None
+    lines = changed_lines(root, rel, base=base) if diff_only else None
     issues = _check_err_09(tree, rel_str, source_lines)
     issues.extend(_check_opr_04(tree, rel_str, source_lines))
     issues.extend(_check_fmt_04(tree, rel_str, source_text, source_lines))
     issues.extend(_check_typ_08(tree, rel_str, source_lines, lines))
     issues.extend(_check_exp_04(tree, rel_str, source_lines, lines))
+    issues.extend(_check_nam_01_const(tree, rel_str, source_lines, lines))
+    issues.extend(_check_var_03(tree, rel_str, source_lines, lines))
     return issues
 
 
-def check_files(root: Path, files: list[Path], *, diff_only: bool = False) -> list[str]:
+def check_files(root: Path, files: list[Path], *, diff_only: bool = False, base: str = "HEAD") -> list[str]:
     """Run custom AST CodeCheck rules across relative Python paths."""
     issues: list[str] = []
     for rel in files:
-        issues.extend(check_file(root, rel, diff_only=diff_only))
+        issues.extend(check_file(root, rel, diff_only=diff_only, base=base))
     return issues
 
 
@@ -264,11 +455,12 @@ def plr6301_diagnostics(root: Path, ruff: str, files: list[Path]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check Python files with custom CodeCheck AST rules.")
     parser.add_argument("--changed-lines", action="store_true", help="Restrict diff-scoped rules to changed lines.")
+    parser.add_argument("--base", default="HEAD", help="Base git ref used with --changed-lines (default: HEAD).")
     parser.add_argument("files", nargs="+", help="Python files relative to repository root.")
     args = parser.parse_args(argv)
     root = Path.cwd().resolve()
     rels = [Path(item) for item in args.files]
-    issues = check_files(root, rels, diff_only=args.changed_lines)
+    issues = check_files(root, rels, diff_only=args.changed_lines, base=args.base)
     if issues:
         logging.basicConfig(stream=sys.stdout, format="%(message)s")
         for issue in issues:

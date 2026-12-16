@@ -1,5 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
-"""Materialize fully bound v3 inputs from test fixture definitions."""
+"""Materialize canonical experiment inputs and rebase path references for tests."""
 
 import os
 from copy import deepcopy
@@ -8,57 +8,65 @@ from pathlib import Path
 import yaml
 
 
+def _rebase_path(owner, key, directory):
+    if not isinstance(owner, dict):
+        return
+    value = owner.get(key)
+    if value is not None and Path(value).is_absolute():
+        owner[key] = os.path.relpath(value, directory)
+
+
 def portable_experiment(resolved, destination):
-    """Materialize the effective bindings and rebase runtime input references."""
+    """Materialize effective canonical bindings and rebase filesystem input paths."""
     from corsi.agents.registry import harness
     from corsi.orchestration.assembly import load
     from corsi.run.evolution import compile_policy
     from corsi.run.harness import resource_declaration
 
-    config = deepcopy(resolved["config"])
-    agent = config["agent"]
-    selected = harness(agent["backend"])
-    if config["schema_version"] != 3:
-        scope_profile = dict(config, evolution=None) if config["orchestrator"]["use"] == "evaluation" else config
+    raw = resolved["config"] if isinstance(resolved, dict) and "config" in resolved else resolved
+    config = deepcopy(raw)
+    target = config["target"]
+    selected = harness(target["backend"])
+    flow = config["orchestrator"]
+    use = flow.setdefault("use", "default")
+    if use != "evaluation" and config.get("scope") is not None:
         _, operators = compile_policy(
-            scope_profile,
+            config,
             selected.no_access,
-            resource_declaration(selected, agent.get("components"), profile=agent.get("resources", "text")),
+            resource_declaration(
+                selected,
+                target.get("components"),
+                profile=target.get("resources", "text"),
+                runtime=target.get("runtime"),
+            ),
             instruction_file=selected.instruction_file,
             evolution_paths=selected.evolution_paths,
-            backend=agent["backend"],
+            backend=target["backend"],
         )
-        config["orchestrator"]["operators"] = operators
-    if (config.get("evolution") or {}).get("search") is not None:
-        config["evolution"].pop("search")
-    selection = resolved.get("composition")
-    if selection:
-        config["mode"] = selection["mode"]
-        if selection["mode"] == "transfer":
-            config["transfer_method"] = selection["method_id"]
-    flow = config["orchestrator"]
-    flow.setdefault("use", "default")
-    flow["config"] = load(flow["use"]).normalize_config(flow.get("config", {}))
-    config["schema_version"] = 3
+        flow["operators"] = operators
+    flow["config"] = load(use).normalize_config(flow.get("config", {}))
     directory = Path(destination).resolve().parent
-    for owner, key in (
-        (config, "transfer_from"),
-        (agent, "environment"),
-        (agent.get("worker", {}), "environment"),
-        (config["loop"].get("budget", {}), "price_file"),
-    ):
-        value = owner.get(key)
-        if value is not None and Path(value).is_absolute():
-            owner[key] = os.path.relpath(value, directory)
-    splits = config["benchmark"].get("config", {}).get("splits", {})
+    _rebase_path(target, "environment", directory)
+    _rebase_path(config.get("worker"), "environment", directory)
+    _rebase_path(config.get("loop", {}).get("budget"), "price_file", directory)
+    splits = ((config.get("evaluation") or {}).get("benchmark") or {}).get("config", {}).get("splits", {})
     for split, path in splits.items():
         splits[split] = os.path.relpath(path, directory)
     return config
 
 
 def write_fixture(source, destination):
-    from corsi.run.experiment import load_legacy_experiment
+    """Load either a descriptor YAML or canonical YAML and write a standalone canonical YAML."""
+    from corsi.run.experiment import load_experiment
+    from tests.unit_tests.run.experiment_configurations import compose_descriptor
 
-    value = portable_experiment(load_legacy_experiment(source), destination)
-    Path(destination).write_text(yaml.safe_dump(value), encoding="utf-8")
+    source_path = Path(source)
+    raw = yaml.safe_load(source_path.read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and {"harness", "dataset", "method"} & raw.keys():
+        canonical = compose_descriptor(raw, base_dir=source_path.parent)
+        resolved = load_experiment(destination, content=yaml.safe_dump(canonical).encode("utf-8"))
+    else:
+        resolved = load_experiment(source_path)
+    value = portable_experiment(resolved, destination)
+    Path(destination).write_text(yaml.safe_dump(value, sort_keys=False), encoding="utf-8")
     return destination

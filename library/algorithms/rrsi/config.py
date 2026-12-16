@@ -56,8 +56,8 @@ def normalize_search(value, max_attempts=None):
     if config["exploration_slots"] > config["candidates_per_round"]:
         raise ConfigurationError("exploration_slots", "Too many reserved candidate slots")
     if max_attempts is not None:
-        if type(max_attempts) is not int or max_attempts <= 0 or max_attempts % config["candidates_per_round"]:
-            raise ConfigurationError("candidates_per_round", "max_attempts must be a positive multiple")
+        if type(max_attempts) is not int or max_attempts <= 0:
+            raise ConfigurationError("max_attempts", "RRSI requires a positive max_attempts round limit")
     for key in ("beta0", "beta1", "w_s", "w_c", "w_n"):
         number(config[key], key, 0, inclusive=True)
     number(config["calibration_z"], "calibration_z")

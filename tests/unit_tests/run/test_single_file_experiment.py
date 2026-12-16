@@ -17,20 +17,18 @@ def test_experiment_yaml_size_limit_in_bytes(tmp_path):
     content = prefix.ljust(256 * 1024, b" ")
     path = tmp_path / "experiment.yaml"
     path.write_bytes(content)
-    assert load_experiment(path)["config"]["schema_version"] == 3
+    assert load_experiment(path)["config"]["target"]["kind"] == "agent"
     path.write_bytes(content + b" ")
     with pytest.raises(ExperimentError, match="256 KiB"):
         load_experiment(path)
 
 
-@pytest.mark.parametrize("field", ["evolution.search"])
+@pytest.mark.parametrize("field", ["scope.search"])
 def test_formal_loader_names_legacy_fields_before_reading_them(tmp_path, field):
-    document = {"schema_version": 3}
+    document = {"target": {"kind": "agent", "backend": "liteagent"}}
     if "." in field:
         owner, key = field.split(".")
         document[owner] = {key: "missing.yaml"}
-        if owner == "evolution":
-            document[owner]["strategy"] = "gepa"
     else:
         document[field] = "missing.yaml"
     with pytest.raises(ExperimentError, match=field.replace(".", r"\.") + ".*expected fields"):
@@ -53,8 +51,8 @@ def test_lab_cli_and_recipe_share_anchor_semantics(tmp_path, recipe_config, monk
     flow = config["orchestrator"]
     raw = raw.replace("  stage_timeout: 7200", "  stage_timeout: &timeout 7200", 1)
     raw = raw.replace("  execution_timeout: 420", "  execution_timeout: *timeout", 1)
-    raw = raw.replace("  target:\n", "  target:\n    <<: &options {upstream_stream: false}\n", 1)
-    raw = raw.replace("  worker:\n", "  worker:\n    <<: [*options, {max_turns: 15}]\n", 1)
+    raw = raw.replace("  runtime:\n", "  runtime:\n    <<: &options {upstream_stream: false}\n", 1)
+    raw = raw.replace("\nworker:\n", "\nworker:\n  <<: [*options, {max_turns: 15}]\n", 1)
     path = tmp_path / "experiment.yaml"
     path.write_text(raw)
     cli = json.loads(
@@ -78,9 +76,14 @@ def test_lab_cli_and_recipe_share_anchor_semantics(tmp_path, recipe_config, monk
     selected = cli["effective"]["operators"]["optimize"]
     assert selected["name"] == "ACEPlaybookUpdater"
     assert lab_preview["effective"]["operators"]["optimize"] == selected["module"] + "." + selected["name"]
-    assert cli["config"]["agent"]["worker"]["max_turns"] == 1
+    assert cli["config"]["worker"]["max_turns"] == 1
     assert cli["config"]["evaluation"]["execution_timeout"] == cli["config"]["loop"]["stage_timeout"]
-    assert cli["config"]["orchestrator"] == flow
+    assert cli["config"]["orchestrator"] == load_experiment(path)["config"]["orchestrator"]
+    assert cli["config"]["orchestrator"]["use"] == flow["use"]
+    assert cli["effective"]["operators"]["diagnose"]["config"]["optimization_object"] == {
+        "kind": "instruction",
+        "paths": ["prompts/system.md"],
+    }
 
     recipe_path = tmp_path / "recipe.yaml"
     recipe = yaml.safe_dump(recipe_config)
@@ -91,7 +94,7 @@ def test_lab_cli_and_recipe_share_anchor_semantics(tmp_path, recipe_config, monk
         == recipe_config["loop"]["max_attempts"]
     )
     for invalid in (
-        raw.replace("  worker:\n", "  worker:\n    max_turns: 2\n", 1),
+        raw.replace("\nworker:\n", "\nworker:\n  max_turns: 2\n", 1),
         raw.replace("{max_turns: 15}", "{max_turns: 15, max_turns: 10}"),
     ):
         with pytest.raises(ExperimentError, match="unique strings"):

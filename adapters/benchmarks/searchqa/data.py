@@ -56,10 +56,7 @@ def task_from_row(row, scoring):
 
 
 def build(raw, *, counts, seed, scoring="skillopt_hard_f1"):
-    from corsi.compatibility import SPLITS as SPLIT_ALIASES
-    from corsi.compatibility import aliases
-
-    counts = aliases(counts, SPLIT_ALIASES)
+    counts = dict(counts)
     source = definition()
     if full_pool(counts):
         counts = {role: source["counts"][native] for role, native in ROLES.items()}
@@ -183,9 +180,8 @@ def _verified_files(manifest_path):
         seed=manifest.get("seed"),
         scoring=manifest.get("scoring"),
     )
-    from corsi.compatibility import verify_dataset_contents
-
-    verify_dataset_contents(root, manifest, expected, files, "SearchQA")
+    if manifest != expected or any(read_regular(root, name) != payload for name, payload in files.items()):
+        raise ValueError("SearchQA dataset or manifest changed")
     return manifest, files
 
 

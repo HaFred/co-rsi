@@ -28,15 +28,18 @@ def _time():
 
 
 def _harness_identity(resolved):
-    if resolved["config"]["agent"]["backend"] == "liteagent":
+    if resolved["config"]["target"]["backend"] == "liteagent":
         from corsi.agents.liteagent import IMPLEMENTATION
 
         return {"harness_implementation": IMPLEMENTATION}
     return {}
 
 
-def _operation_digest(resolved, operation, dataset_plan):
-    key = json.dumps([resolved["sha256"], operation, dataset_plan], sort_keys=True)
+def _operation_digest(resolved, operation, dataset_plan, transfer=None):
+    payload = [resolved["sha256"], operation, dataset_plan]
+    if transfer is not None:
+        payload.append(transfer)
+    key = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -77,6 +80,20 @@ def stage(root, name):
                 failure.add_note("Stage diagnostics could not be completed: " + clean(str(logging_error)))
 
 
+def _emit_warnings(items, root=None):
+    from corsi.substrate.configuration import dedupe_warnings, format_warning
+    from corsi.substrate.telemetry.runtime_logging import progress_logger
+
+    warnings = dedupe_warnings(items)
+    if warnings:
+        warning_log = progress_logger(__name__, sys.stderr)
+        for item in warnings:
+            warning_log.warning("%s", format_warning(item))
+    if root is not None and warnings:
+        publish(root, "reports/warnings.json", json.dumps(warnings, ensure_ascii=False, indent=2))
+    return warnings
+
+
 def _initialize(
     directory,
     config,
@@ -85,6 +102,7 @@ def _initialize(
     offline=False,
     cancelled=lambda: False,
     evaluate_only=False,
+    transfer=None,
     plan=None,
 ):
     # Validate before creating output, so an invalid YAML leaves no partial tree.
@@ -101,11 +119,20 @@ def _initialize(
             offline=offline,
             cancelled=cancelled,
             operation=_action(False, evaluate_only),
+            transfer=transfer,
         )
     )
     resolved = plan["resolved"]
     operation = "evaluate" if evaluate_only else "run"
     dataset_plan = plan["profile"]["dataset_plan"]
+    transfer_record = (
+        {
+            "from": plan["transfer"]["source_run"],
+            "resources": list(plan["transfer"]["resources"]),
+        }
+        if plan.get("transfer") is not None
+        else None
+    )
     root = root_path(directory)
     if root.exists() and any(root.iterdir()):
         raise ValueError("New experiment output must be empty; use --resume for a managed experiment")
@@ -119,20 +146,24 @@ def _initialize(
             "reports/experiment.yaml",
             yaml.safe_dump(resolved["config"], allow_unicode=True, sort_keys=False),
         )
+        persisted_resolved = {k: v for k, v in resolved.items() if k != "warnings"}
+        record = dict(
+            schema_version=1,
+            layout=LAYOUT,
+            created_at=_time(),
+            experiment=persisted_resolved,
+            operation=operation,
+            operation_sha256=_operation_digest(resolved, operation, dataset_plan, transfer=transfer_record),
+            dataset_plan=dataset_plan,
+            **_harness_identity(resolved),
+        )
+        if transfer_record is not None:
+            record["transfer"] = transfer_record
         publish(
             root,
             "reports/experiment.json",
             json.dumps(
-                dict(
-                    schema_version=1,
-                    layout=LAYOUT,
-                    created_at=_time(),
-                    experiment=resolved,
-                    operation=operation,
-                    operation_sha256=_operation_digest(resolved, operation, dataset_plan),
-                    dataset_plan=dataset_plan,
-                    **_harness_identity(resolved),
-                ),
+                record,
                 ensure_ascii=False,
                 indent=2,
             ),
@@ -149,19 +180,15 @@ def _configuration(root):
     from corsi.substrate.yaml_config import load_configuration
 
     flat = load_configuration(raw)
-    version = flat.get("schema_version") if isinstance(flat, dict) else None
-    if type(version) is not int or version != 3:
-        raise ValueError(f"reports/experiment.yaml.schema_version: expected 3, got {version!r}")
-    envelope_version = meta["experiment"].get("schema_version")
-    if type(envelope_version) is not int or envelope_version != 3:
-        raise ValueError(f"reports/experiment.json.experiment.schema_version: expected 3, got {envelope_version!r}")
     from corsi.run.experiment_composition import verify_frozen
 
     verify_frozen(meta["experiment"], flat)
     if "operation_sha256" in meta and (
         meta.get("operation") not in ("run", "evaluate")
         or meta["operation_sha256"]
-        != _operation_digest(meta["experiment"], meta["operation"], meta.get("dataset_plan"))
+        != _operation_digest(
+            meta["experiment"], meta["operation"], meta.get("dataset_plan"), transfer=meta.get("transfer")
+        )
     ):
         raise ValueError("Frozen experiment operation changed; use a new output directory")
     return root / "reports/experiment.yaml"
@@ -228,7 +255,7 @@ def _prepare(root, *, dataset_cache, offline, cancelled, plan):
 
 
 def _validate_run_dataset(config, *, prepare_only, evaluate_only):
-    if prepare_only or evaluate_only or config["benchmark"]["config"].get("counts", {}).get("val"):
+    if prepare_only or evaluate_only or config["evaluation"]["benchmark"]["config"].get("counts", {}).get("val"):
         return
     from corsi.orchestration.assembly import required_training_splits
 
@@ -251,6 +278,7 @@ def execute(
     cancelled=lambda: False,
     recover_train=None,
     recover_ahe_validation=None,
+    transfer=None,
 ):
     recovery = {}
     if recover_train is not None:
@@ -267,6 +295,11 @@ def execute(
         raise ValueError("--resume uses the frozen configuration; do not pass --config")
     if not resume and config is None:
         raise ValueError("A new experiment requires --config")
+    if transfer is not None:
+        if resume:
+            raise ValueError("--resume uses the frozen transfer metadata; do not pass --from-run")
+        if not prepare_only and not evaluate_only:
+            raise ValueError("--from-run requires corsi evaluate or corsi prepare")
     plan = None
     if resume:
         root = root_path(directory)
@@ -281,6 +314,7 @@ def execute(
             offline=offline,
             cancelled=cancelled,
             operation=_action(prepare_only, evaluate_only),
+            transfer=transfer,
         )
         _validate_action(plan["resolved"], _action(prepare_only, evaluate_only))
         _validate_run_dataset(plan["resolved"]["config"], prepare_only=prepare_only, evaluate_only=evaluate_only)
@@ -291,6 +325,7 @@ def execute(
             offline=offline,
             cancelled=cancelled,
             evaluate_only=evaluate_only,
+            transfer=transfer,
             plan=plan,
         )
     checked = plan["checked_recipe"] if plan is not None else None
@@ -300,8 +335,11 @@ def execute(
     source_config = experiment["config"]
     source_evolves = source_config["loop"]["max_attempts"] > 0
     if evaluate_only is None:
-        mode = (experiment.get("composition") or source_config).get("mode")
-        evaluate_only = meta.get("operation") == "evaluate" or mode in ("baseline", "transfer")
+        from corsi.run.config import run_mode
+
+        evaluate_only = (
+            meta.get("operation") == "evaluate" or bool(meta.get("transfer")) or run_mode(source_config) == "baseline"
+        )
         if not evaluate_only and (root / "run/archive.jsonl").is_file():
             from corsi.views.reporting import read_report
 
@@ -355,6 +393,7 @@ def execute(
                 cancelled=cancelled,
                 frozen=recorded,
                 operation=_action(prepare_only and not evaluate_only, evaluate_only),
+                transfer=meta.get("transfer"),
             )
             if plan["profile"]["dataset_plan"] != meta.get("dataset_plan"):
                 raise ValueError("Benchmark data plan changed since the experiment was initialized")
@@ -376,7 +415,10 @@ def execute(
                     receipt["operation"] = "evaluate"
                     if "operation_sha256" in receipt:
                         receipt["operation_sha256"] = _operation_digest(
-                            receipt["experiment"], "evaluate", receipt.get("dataset_plan")
+                            receipt["experiment"],
+                            "evaluate",
+                            receipt.get("dataset_plan"),
+                            transfer=receipt.get("transfer"),
                         )
                     publish(
                         root,
@@ -401,6 +443,11 @@ def execute(
                         bind_reference(plan, reference, cancelled=cancelled)
                         checked = plan["checked_recipe"]
             _prepare(root, dataset_cache=dataset_cache, offline=offline, cancelled=cancelled, plan=plan)
+            if not resume and plan is not None:
+                _emit_warnings(
+                    [*plan.get("warnings", ()), *(checked.warnings if checked is not None else ())],
+                    root=root,
+                )
             prepared_view = summarize(root)
             if prepare_only:
                 return dict(prepared_view, model_calls=0), 1 if prepared_view["report_error"] else 0

@@ -53,7 +53,8 @@ class SkillOptDiagnose(DiagnoseOperator):
                         )
                         if succeeded == (source == "success"):
                             grouped.append(row)
-                    random.Random(inputs.get("batch_seed", config["seed"]) + (source == "success")).shuffle(grouped)
+                    seed = inputs.get("batch_seed", config.get("seed", ctx.config.get("seed", 0)))
+                    random.Random(seed + (source == "success")).shuffle(grouped)
                     for offset in range(0, len(grouped), size):
                         group = grouped[offset:offset + size]
                         reply = invoke(

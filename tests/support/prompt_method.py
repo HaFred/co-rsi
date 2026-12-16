@@ -38,14 +38,12 @@ def write_prompt_method_config(tmp_path, monkeypatch, method, benchmark):
                 harness="liteagent",
                 dataset="sampled",
                 overrides=dict(
-                    benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1))),
-                    evolution=dict(modules=dict(instruction=["prompts/alternate.md"])),
+                    evaluation=dict(benchmark=dict(config=dict(counts=dict(train=2, val=1, test=1)))),
+                    scope=dict(modules=dict(prompt=["prompts/alternate.md"]), editable=["prompts/alternate.md"]),
                     orchestrator=dict(config=search),
                     **({"loop": {"max_attempts": 1}} if method == "opro" else {}),
-                    agent=dict(
-                        target=dict(max_turns=1, max_tokens=256),
-                        worker=dict(execution="process", container_image=None, max_tokens=4096, upstream_stream=True),
-                    ),
+                    target=dict(runtime=dict(max_turns=1, max_tokens=256)),
+                    worker=dict(execution="process", container_image=None, max_tokens=4096, upstream_stream=True),
                 ),
             )
         )
@@ -55,22 +53,18 @@ def write_prompt_method_config(tmp_path, monkeypatch, method, benchmark):
 
         template = yaml.safe_load(files("library").joinpath("algorithms/gepa/recipe.yaml").read_text())
         template["orchestrator"]["config"].update(max_metric_calls=7, reflection_minibatch_size=2)
-        (tmp_path / "gepa.yaml").write_text(yaml.safe_dump(template))
         document = yaml.safe_load(config.read_text())
-        document["orchestrator"].pop("config", None)
-        document["recipe"] = "gepa.yaml"
-        config.write_text(yaml.safe_dump(document))
-    if method == "ace":
-        # Use an explicit template while migrating, then remove it and move
-        # the authored document to a directory containing just that YAML.
+        document["orchestrator"] = template["orchestrator"]
+        write_single_config(config, document)
+    elif method == "ace":
         from importlib.resources import files
 
-        template_path = tmp_path / "ace-template.yaml"
-        template_path.write_bytes(files("library").joinpath("algorithms/ace/recipe.yaml").read_bytes())
+        template = yaml.safe_load(files("library").joinpath("algorithms/ace/recipe.yaml").read_bytes())
         document = yaml.safe_load(config.read_text())
-        document["recipe"] = template_path.name
+        template_orch = template["orchestrator"]
+        template_orch["config"].update(document.get("orchestrator", {}).get("config", {}))
+        document["orchestrator"] = template_orch
         write_single_config(config, document)
-        template_path.unlink()
         standalone = tmp_path / "standalone"
         standalone.mkdir()
         config = config.rename(standalone / config.name)

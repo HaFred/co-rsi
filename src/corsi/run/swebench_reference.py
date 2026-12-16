@@ -32,12 +32,13 @@ def validate(config):
     selected = binding in (DIAGNOSE, AHE_DIAGNOSE)
     if declaration is None and not selected:
         return
-    source = config["agent"]["backend"] == "jiuwenswarm-source"
+    target = config["target"]
+    source = target["backend"] == "jiuwenswarm-source"
     if source and binding != AHE_DIAGNOSE:
         raise ValueError("Paired JiuwenSwarm source evolution requires SwebenchAHEDebugger")
     if binding == AHE_DIAGNOSE and (not source or config["orchestrator"].get("use") != "ahe"):
         raise ValueError("Paired AHE diagnosis requires the JiuwenSwarm source Target and AHE flow")
-    benchmark = config["benchmark"]
+    benchmark = config["evaluation"]["benchmark"]
     selection = benchmark.get("config", {})
     invalid_reference = "Trace comparison requires a SWE-bench Lite JiuwenSwarm evolution and managed reference"
     if not selected:
@@ -49,7 +50,7 @@ def validate(config):
     ):
         raise ValueError(invalid_reference)
     if (
-        config["agent"]["backend"] not in ("jiuwenswarm", "jiuwenswarm-source")
+        target["backend"] not in ("jiuwenswarm", "jiuwenswarm-source")
         or config["loop"]["max_attempts"] < 1
         or diagnose.get("config", {}).get("reference") is not None
     ):
@@ -77,7 +78,8 @@ def validate(config):
 def child_config(config):
     """Use the parent Train tasks as the DSH evaluation's sealed Test set."""
     declaration = config["trace_reference"]
-    benchmark = deepcopy(config["benchmark"])
+    evaluation = deepcopy(config["evaluation"])
+    benchmark = evaluation["benchmark"]
     selection = benchmark["config"]
     tasks = list(selection["instances"]["train"])
     selection["instances"] = dict(train=[], val=[], test=tasks)
@@ -87,24 +89,29 @@ def child_config(config):
     loop.pop("candidate_train", None)
     loop.pop("stage_overrides", None)
     child = dict(
-        schema_version=3,
         name="swebench-dsh-train-reference",
-        mode="baseline",
-        benchmark=benchmark,
-        agent=dict(backend="dsh", target=deepcopy(declaration["target"])),
-        system_prompt=declaration["system_prompt"],
+        target=dict(
+            kind="agent",
+            backend="dsh",
+            system_prompt=declaration["system_prompt"],
+            runtime=deepcopy(declaration["target"]),
+        ),
         loop=loop,
-        evaluation=deepcopy(config["evaluation"]),
+        evaluation=evaluation,
         orchestrator=dict(use="evaluation", operators={}),
-        training=None,
     )
-    if "broker" in config:
-        child["broker"] = deepcopy(config["broker"])
+    broker = deepcopy(config.get("broker") or {})
     stores = {
-        name: deepcopy(value) for name, value in config.get("artifact_stores", {}).items() if "dataset_cache" in value
+        name: deepcopy(value)
+        for name, value in broker.get("artifact_stores", {}).items()
+        if isinstance(value, dict) and "dataset_cache" in value
     }
     if stores:
-        child["artifact_stores"] = stores
+        broker["artifact_stores"] = stores
+    else:
+        broker.pop("artifact_stores", None)
+    if broker:
+        child["broker"] = broker
     return child
 
 
@@ -191,7 +198,7 @@ def prepare_reference(root, config, *, dataset_cache, offline, cancelled):
         if not value or not Path(value).is_absolute():
             raise ValueError(f"Historical Train reference requires an absolute directory in {key}")
         archive = Path(value).resolve(strict=True)
-        tasks = config["benchmark"]["config"]["instances"]["train"]
+        tasks = config["evaluation"]["benchmark"]["config"]["instances"]["train"]
         return dict(
             read_reference(archive / "dsh-reference", tasks, allow_subset=True),
             historical_parent=read_historical_parent(archive, tasks),
@@ -205,7 +212,7 @@ def prepare_reference(root, config, *, dataset_cache, offline, cancelled):
     saved = child / "reports/experiment.json"
     if saved.is_file() and metadata(child)["experiment"]["config"] != expected:
         raise ValueError("Frozen DSH reference does not match the parent Train selection")
-    tasks = projection["benchmark"]["config"]["instances"]["test"]
+    tasks = projection["evaluation"]["benchmark"]["config"]["instances"]["test"]
     if (child / "run/archive.jsonl").is_file():
         from corsi.views.reporting import read_report
 

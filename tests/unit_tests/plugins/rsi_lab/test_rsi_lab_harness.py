@@ -36,8 +36,8 @@ def test_harness_template_drives_the_preview_and_run(tmp_path, monkeypatch):
     form = dict(base=base, name="try-jiuwen", max_attempts=1, training_mode="attempts", agent_backend="codex")
     preview = core.create_experiment(tmp_path, {**form, "action": "preview-yaml"})
     config = yaml.safe_load(preview["content"])
-    assert config["agent"]["backend"] == "jiuwenswarm"
-    assert config["agent"]["environment"] == "/opt/corsi-backends/jiuwenswarm"
+    assert config["target"]["backend"] == "jiuwenswarm"
+    assert config["target"]["environment"] == "/opt/corsi-backends/jiuwenswarm"
     draft = tmp_path / "expanded.yaml"
     draft.write_text(preview["content"], encoding="utf-8")
     assert core._check_yaml_schema(tmp_path, draft, content=draft.read_text())["editable"] == ["prompts/system.md"]
@@ -56,8 +56,9 @@ def test_harness_template_drives_the_preview_and_run(tmp_path, monkeypatch):
         action="preview-yaml",
     )
     prompt_preview = yaml.safe_load(core.create_experiment(tmp_path, method_form)["content"])
-    assert prompt_preview["agent"]["backend"] == "jiuwenswarm"
-    assert prompt_preview["evolution"]["strategy"] == "gepa"
-    assert prompt_preview["orchestrator"]["config"]["max_iterations"] == 1
+    assert prompt_preview["target"]["backend"] == "jiuwenswarm"
+    assert prompt_preview["orchestrator"]["use"] == "population"
+    assert prompt_preview["loop"]["max_attempts"] == 1
+    assert "max_iterations" not in prompt_preview["orchestrator"]["config"]
     draft.write_text(yaml.safe_dump(prompt_preview), encoding="utf-8")
     assert core._check_yaml_schema(tmp_path, draft, content=draft.read_text())["editable"] == ["prompts/system.md"]

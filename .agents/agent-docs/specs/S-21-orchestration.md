@@ -243,7 +243,7 @@ Recipe 顶层可选 `execution`，不改变 `orchestrator.operators`。第一版
 
 编排器用受管 `runtime.map` 安排角色 Optimize，输入同一个父阵容和各自的角色任务及历史。候选并发度受角色数、`optimization_workers` 及框架并发额度约束。每个返回的候选先校验角色文件范围，再交给 Filter。通过后，只替换本角色并沿用相同的父本对手、种子和座位计划做 Val。评价不完整或存在未评分任务时记录拒绝，跳过 Gate。其余候选交给 Gate 比较两个报告，框架提交每个角色的裁决与评估引用。 [角色输入和 Gate 契约](S-08-basic-operators.md#通用产物策略与任务知识)
 
-失败、无变化、Filter 拒绝或 Gate 未接受的角色保留父本。全部角色取得终态后，编排器请求组合接受的修改并发布本轮保留阵容。该组合是下一轮的唯一父本。正式报告按各角色取其正式对照结果，组合快照本身不产出一个额外的全局评价。恢复沿同一轮键读取冻结计划、已完成调用、评价和正式裁决。已有轮末记录时直接复用发布的阵容。 `loop.max_attempts` 规定最多执行的群体轮数，独立时限与预算仍由框架检查。 [实现](../../../library/common/orchestrators/artifact_group.py) · [同计划评价、独立晋升与中断恢复](../../../tests/system_tests/library/common/orchestrators/test_artifact_group.py)
+失败、无变化、Filter 拒绝或 Gate 未接受的角色保留父本。全部角色取得终态后，编排器请求组合接受的修改并发布本轮保留阵容。该组合是下一轮的唯一父本。正式报告按各角色取其正式对照结果，组合快照本身不产出一个额外的全局评价。恢复沿同一轮键读取冻结计划、已完成调用、评价和正式裁决。已有轮末记录时直接复用发布的阵容。`artifact_group` 仅声明 `optimize`、`filter`、`gate` 三个可配置阶段（非冻结旧配置含 `select`/`rollout`/`diagnose` 占位绑定时触发 WARN 并忽略，`frozen=True` 兼容恢复）。`loop.max_attempts` 规定最多执行的群体轮数（与其余所有方法统一为外层最大轮数口径，独立种子 `orchestrator.config.evaluation_seed` 控制对局座次顺序），独立时限与预算仍由框架检查。 [实现](../../../library/common/orchestrators/artifact_group.py) · [同计划评价、独立晋升与中断恢复](../../../tests/system_tests/library/common/orchestrators/test_artifact_group.py)
 
 ### 11.2 调度与兼容
 

@@ -603,6 +603,7 @@ def environment_checks(
 
 def diagnose(
     *,
+    config=None,
     recipe=None,
     experiment=None,
     active=False,
@@ -619,24 +620,41 @@ def diagnose(
     checks = host_checks()
     if (Path.cwd() / ".gitattributes").is_file():
         checks.append(workspace_eol_check(Path.cwd()))
-    config = resolved = None
+    resolved_config = resolved = None
     plan = None
-    base_dir = Path(recipe).resolve().parent if recipe else Path.cwd()
+    input_source = config or experiment or recipe
+    base_dir = Path.cwd()
+    if input_source and not str(input_source).startswith("builtin:"):
+        base_dir = Path(input_source).resolve().parent
     try:
-        if recipe:
-            from corsi.kernel.recipe import load_recipe
+        if input_source:
+            import yaml
 
-            resolved = load_recipe(recipe, components=False)
-        elif experiment:
-            from corsi.run.experiment import plan_experiment
+            from corsi.run.config import ConfigLoadError, detect_config_kind_from_path
 
-            plan = plan_experiment(experiment, Path(run_dir or Path.cwd() / "doctor-plan") / "input")
-            base_dir = Path(plan["base_dir"])
-            from corsi.kernel.recipe import normalize_recipe
+            detected = None
+            try:
+                detected = detect_config_kind_from_path(input_source)
+            except (ConfigLoadError, OSError, yaml.YAMLError, ValueError):
+                if config is not None:
+                    raise
+            if detected == "workspace" or (detected is None and recipe):
+                from corsi.kernel.recipe import load_recipe
+                from corsi.run.experiment import _config_path
 
-            resolved = normalize_recipe(plan["recipe"], base_dir=plan["base_dir"], components=False)
+                resolved_path = _config_path(input_source)
+                base_dir = resolved_path.resolve().parent
+                resolved = load_recipe(resolved_path, components=False)
+            else:
+                from corsi.run.experiment import plan_experiment
+
+                plan = plan_experiment(input_source, Path(run_dir or Path.cwd() / "doctor-plan") / "input")
+                base_dir = Path(plan["base_dir"])
+                from corsi.kernel.recipe import normalize_recipe
+
+                resolved = normalize_recipe(plan["recipe"], base_dir=plan["base_dir"], components=False)
         if resolved is not None:
-            config = resolved.config
+            resolved_config = resolved.config
             checks.append(
                 check(
                     "config.data",
@@ -650,17 +668,18 @@ def diagnose(
                 check(
                     "config.data",
                     "skip",
-                    "Supply --recipe or --experiment for configuration checks",
+                    "Supply --config, --recipe or --experiment for configuration checks",
                     required=False,
                 )
             )
     except Exception as exc:
         from corsi.kernel.recipe import RecipeError
-        from corsi.run.experiment import MissingManagedEnvironment
+        from corsi.run.config import ConfigLoadError
+        from corsi.run.experiment import ExperimentError, MissingManagedEnvironment
 
         reason = (
             str(exc)
-            if isinstance(exc, (RecipeError, MissingManagedEnvironment))
+            if isinstance(exc, (RecipeError, MissingManagedEnvironment, ExperimentError, ConfigLoadError))
             else f"Invalid input ({type(exc).__name__})"
         )
         checks.append(
@@ -674,19 +693,19 @@ def diagnose(
         )
     scope_ok = not failed(checks[:2])
     if active or components:
-        missing_config = (recipe or experiment) and config is None
+        missing_config = input_source is not None and resolved_config is None
         if not scope_ok or missing_config:
             checks.append(
                 check(
                     "process.scope",
                     "blocked",
                     "Self-check prerequisites failed",
-                    blocked_by=["config.data" if config is None and (recipe or experiment) else "host.python"],
+                    blocked_by=["config.data" if resolved_config is None and input_source else "host.python"],
                     mode="active",
                 )
             )
             scope_ok = False
-        elif components and config is not None:
+        elif components and resolved_config is not None:
             # normalize_recipe performs the self-check directly before imports.
             try:
                 from corsi.kernel.recipe import normalize_recipe
@@ -694,8 +713,8 @@ def diagnose(
                 # The static pass already resolved method-owned bindings. Recheck
                 # that frozen configuration rather than treating its fixed Gate
                 # as a user override on this second normalization pass.
-                resolved = normalize_recipe(config, base_dir=base_dir, cancelled=cancelled, frozen=True)
-                config = resolved.config
+                resolved = normalize_recipe(resolved_config, base_dir=base_dir, cancelled=cancelled, frozen=True)
+                resolved_config = resolved.config
                 checks.append(check("process.scope", "pass", "Active scope self-check completed", mode="active"))
                 checks.append(
                     check(
@@ -766,18 +785,37 @@ def diagnose(
         checks.append(
             check(
                 "config.components",
-                "blocked" if components and config is not None and not scope_ok else "skip",
+                "blocked" if components and resolved_config is not None and not scope_ok else "skip",
                 "Component checks not performed",
-                required=components and config is not None,
+                required=components and resolved_config is not None,
                 blocked_by=["process.scope"] if components and not scope_ok else [],
             )
         )
-    if config is not None:
+    if resolved_config is not None:
+        from corsi.substrate.configuration import dedupe_warnings, format_warning
+
+        config_warnings = dedupe_warnings(
+            [
+                *(plan.get("warnings", ()) if plan else ()),
+                *(resolved.warnings if resolved is not None else ()),
+            ]
+        )
+        for index, item in enumerate(config_warnings):
+            message = format_warning(item, include_level=False)
+            checks.append(
+                check(
+                    f"config.warning.{index}",
+                    "warn",
+                    message,
+                    kind="configuration",
+                    required=False,
+                )
+            )
         checks.extend(
             environment_checks(
-                config,
+                resolved_config,
                 run_dir=run_dir,
-                planned=bool(experiment),
+                planned=plan is not None,
                 offline=offline,
                 dataset_cache=dataset_cache,
                 data_plan=plan["data_plan"] if plan else None,
@@ -827,17 +865,17 @@ def diagnose(
             checks.append(
                 check(
                     name,
-                    "blocked" if recipe or experiment else "skip",
+                    "blocked" if input_source else "skip",
                     "Configuration unavailable",
-                    required=bool(recipe or experiment),
-                    blocked_by=["config.data"] if recipe or experiment else [],
+                    required=bool(input_source),
+                    blocked_by=["config.data"] if input_source else [],
                 )
             )
     from corsi.doctor_probes import active_probes
 
     checks.extend(
         active_probes(
-            config,
+            resolved_config,
             deep=deep,
             probe_model=probe_model,
             image=image,
