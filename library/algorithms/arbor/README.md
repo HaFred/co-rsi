@@ -50,7 +50,7 @@ INIT: 评估初始主干 root (Train B_dev + Held-out Val 合并基线) -> 初�
 
 - **演进对象**：任意受管声明的研究工件与 Harness 资源（包括 `prompts/` 提示词、`skills/` 技能或经 `trusted_model_gateway` 声明的可编辑代码/配置子树），对应论文的通用 Autonomous Optimization（AO）对象 $M_0$。不修改评估器、数据集或主控搜索逻辑本身。
 - **CO-RSI 角色映射**：
-  - `Scope`：支持任意声明的可编辑组件与子树（`evolution.strategy: arbor`，`allow_subtrees=True`），底座 `ScopeGuard` 强制替代原仓库的 `protected_paths` 篡改校验；
+  - `Scope`：支持任意声明的可编辑组件与子树（`scope_limit: {editable: any, readonly: any}`，允许受控子树通配符），底座 `ScopeGuard` 强制替代原仓库的 `protected_paths` 篡改校验；
   - `Target`：冻结任务评估器与运行环境，在 Train（充当 `B_dev`）和 Held-out Validation（充当合并门禁 `B_test`）上独立评估候选快照；
   - `Worker`：Coordinator 阶段使用 `arbor_coordinator`（受管文本模型调用，负责规划、提炼、洞见回传与决策）；Executor 阶段默认使用 `direct_llm_patch`（跨平台单步补丁），在 Linux/容器环境下亦可切换为 `arbor_executor`（基于 `AgenticMutator` 的 Coding Agent）。
 
@@ -58,7 +58,7 @@ INIT: 评估初始主干 root (Train B_dev + Held-out Val 合并基线) -> 初�
 
 ### 接入方式
 
-- **Experiment 单文件配置（推荐）**：设置 `evolution.strategy: arbor` 与 `orchestrator.use: arbor`，参见 SearchQA 对照示例 [liteagent-searchqa-arbor.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml)。
+- **Experiment 单文件配置（推荐）**：设置 `target.kind: agent`、`scope`（`editable` / `modules`）与 `orchestrator.use: arbor`，参见 SearchQA 对照示例 [liteagent-searchqa-arbor.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml)。
 - **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，默认绑定 `orchestrator.use: arbor`、`diagnose: arbor_coordinator`、`optimize: direct_llm_patch` 与 `filter: resource_guard`；需要 Coding Agent 编辑代码仓库时，可将 `optimize` 替换为 `arbor_executor`。
 
 ### 前置约束
@@ -71,7 +71,8 @@ INIT: 评估初始主干 root (Train B_dev + Held-out Val 合并基线) -> 初�
    - Coding Agent 路径（`arbor_executor`）需配置对应的 Agentic Worker 后端与隔离执行环境；
    - 并发 `max_workers > 1` 时，`loop.scheduling.quotas.search.frontier` 与 `compute.slots` 均须 $\ge \text{max\_workers}$。
 3. **Target 与 Scope 边界**：
-   - 须声明至少一个可编辑路径（`evolution.modules`）；修改非 `prompts/`、`skills/` 路径（如可执行代码或配置）时，须按平台安全策略启用 `trusted_model_gateway: true`。
+   - 当接入具体数据集或新 Benchmark 进行测试时，注意该算法属于**多组件 Harness / 工件演进算法**，必须通过 `scope.modules`（必填非空，允许受控子树通配符）显式声明允许优化的组件路径（`prompt`、`skill`、`tool`、`code` 或 `config`）；
+   - 修改非 `prompts/`、`skills/` 路径（如可执行代码或配置）时，须按平台安全策略启用 `target.runtime.trusted_model_gateway: true`。
 
 ### 常用命令
 
@@ -79,7 +80,7 @@ INIT: 评估初始主干 root (Train B_dev + Held-out Val 合并基线) -> 初�
 
 ```sh
 # 1. 静态组件与配置自检（不发模型请求）
-corsi doctor --experiment examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml --components
+corsi doctor --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml --components
 
 # 2. 启动演进并在结束时执行 Sealed Test 最终审计
 corsi run --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml --output local_runs/searchqa/arbor --audit-final
@@ -116,7 +117,7 @@ corsi report --output local_runs/searchqa/arbor --format json
 | `convergence_parent_exhaustion_count` | `3` | 同一父节点连续未改善子节点数达该值时标记父节点耗尽 |
 | `convergence_warn_after` / `convergence_force_after` / `convergence_stop_after` | `3` / `5` / `8` | 连续未改善实验数升级为 `warn` / `paradigm_shift` / `stop` 的阈值 |
 | `coordinator_max_attempts` | `3` | Coordinator 结构化 JSON 解析失败时的最大重试次数 |
-| `seed` | `42` | 冒烟子集采样等过程的确定性随机种子 |
+| `loop.run_seed` | `42`（示例配方） | 冒烟子集采样等过程的确定性随机种子（统一配置于 `loop.run_seed`，不再写 `orchestrator.config.seed`） |
 | `max_evidence_chars` / `max_traces_per_candidate` / `max_trace_chars` | `24000` / `12` / `3000` | Coordinator 上下文证据字符上限、单候选最差优先轨迹条数与单条轨迹截断长度 |
 
 ## 与原论文/官方仓库未完全对齐项

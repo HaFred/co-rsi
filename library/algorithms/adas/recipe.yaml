@@ -1,0 +1,42 @@
+# Merge into a complete Recipe with Train/Validation, a Worker, and multi-component Harness Scope.
+# Editable scope: explicit scope.modules (code/prompt/skill/tool/config; subtrees allowed).
+# Editing paths outside prompts/ and skills/ (such as runtime/agent.py) requires trusted_model_gateway: true.
+scope_limit:
+  editable: any
+  readonly: any
+orchestrator:
+  use: adas
+  config:
+    n_generation: 30
+    reflection_rounds: 2
+    debug_max: 5
+    proposal_max_retries: 3
+    min_valid_score: 0.01
+    max_task_failure_rate: 0.5
+    accept_low_score_on_final_debug: false
+    edit_base_policy: root
+    bootstrap_samples: 2000
+    bootstrap_confidence: 0.95
+    include_reference_patterns: true
+    example_task_count: 1
+    domain_description: ""
+    initial_name: Initial Baseline Agent
+    initial_thought: Initial baseline agentic system before Meta Agent Search.
+    smoke_eval_size: 0
+    smoke_min_non_empty: 1
+    max_evidence_chars: 60000
+    max_val_candidates: 5
+  operators:
+    diagnose:
+      use: adas_meta_agent
+    optimize:
+      use: adas_code_applier
+      config:
+        objective: Design novel, effective agentic workflows and prompts in code via Meta Agent Search.
+    filter:
+      use: resource_guard
+      config:
+        required_entries: {}
+loop:
+  max_attempts: 150
+  run_seed: 42

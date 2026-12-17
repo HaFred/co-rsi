@@ -379,7 +379,7 @@ def _merge_template_operators(
         if method == "ahe" and stage == "filter":
             if instruction_file and visible.resolve(instruction_file) not in ("editable", "readonly"):
                 native.get("required_entries", {}).pop(instruction_file, None)
-        if method in ("gepa", "ace") and stage in ("diagnose", "optimize"):
+        if method in ("gepa", "ace", "evoprompt") and stage in ("diagnose", "optimize"):
             for key in ("components", "modules", "optimization_object"):
                 expected_val = native.get("modules" if key == "components" else key)
                 if key in override and override[key] != expected_val:
@@ -395,12 +395,12 @@ def _merge_template_operators(
         options = {
             key: value
             for key, value in source.items()
-            if not (method in ("gepa", "ace") and key in ("components", "modules", "optimization_object"))
+            if not (method in ("gepa", "ace", "evoprompt") and key in ("components", "modules", "optimization_object"))
         }
         override = {
             key: value
             for key, value in override.items()
-            if not (method in ("gepa", "ace") and key in ("components", "modules", "optimization_object"))
+            if not (method in ("gepa", "ace", "evoprompt") and key in ("components", "modules", "optimization_object"))
         }
         binding["config"] = merge_fn(
             merge_fn(native, options), override, ("orchestrator", "operators", stage, "config")
@@ -715,10 +715,14 @@ def compile_policy(
             "opro": {"diagnose": "opro_history", "optimize": "opro_text"},
             "skillopt": {"diagnose": "skillopt_reflection", "optimize": "skillopt_update"},
             "evo_harness": {"diagnose": "evo_harness_reflection", "optimize": "evo_harness_curator"},
+            "evoprompt": {"optimize": "evoprompt_evolver"},
             "dgm": {"diagnose": "dgm_reflection", "optimize": "direct_llm_patch"},
             "hyperagents": {"diagnose": "hyperagents_meta_reflect", "optimize": "direct_llm_patch"},
             "meta_harness": {"diagnose": "meta_harness_diagnose", "optimize": "direct_llm_patch"},
             "arbor": {"diagnose": "arbor_coordinator", "optimize": "direct_llm_patch"},
+            "adas": {"diagnose": "adas_meta_agent", "optimize": "adas_code_applier"},
+            "darwinx": {"diagnose": "darwinx_proposer", "optimize": "direct_llm_patch"},
+            "modular_rsi": {"diagnose": "modular_rsi_analyzer", "optimize": "modular_rsi_editor"},
         }[strategy]
         from corsi.agents.registry import harness
         from corsi.kernel.registry import builtin_registry

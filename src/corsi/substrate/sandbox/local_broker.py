@@ -413,6 +413,10 @@ def prepare(images, capabilities, policy, *, pinned=None, offline=False, probe=F
                     "--init",
                     "--cap-drop",
                     "ALL",
+                    # Retain read-only DAC bypass so UID 0 can read host-user-owned 0600
+                    # credentials under /run/corsi-broker on native Linux/WSL2 hosts.
+                    "--cap-add",
+                    "DAC_READ_SEARCH",
                     "--security-opt",
                     "no-new-privileges",
                     "--read-only",

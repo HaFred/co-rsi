@@ -27,6 +27,28 @@ from corsi.substrate.metering.external_usage import usage_is_complete
 from corsi.substrate.telemetry.log_redaction import redact
 
 
+def format_messages_instruction(messages):
+    """Convert chat messages into a worker instruction, preserving role headers when multi-turn."""
+    if not isinstance(messages, list):
+        raise ValueError("Agent invocation requires an instruction")
+    multi_turn = any(isinstance(message, dict) and message.get("role") == "assistant" for message in messages)
+    role_labels = {"system": "System", "user": "User", "assistant": "Assistant"}
+    parts = []
+    for message in messages:
+        if not isinstance(message, dict):
+            raise ValueError("Agent invocation messages must be mappings")
+        content = message.get("content")
+        if not isinstance(content, str):
+            raise ValueError("Agent invocation message content must be a string")
+        if multi_turn:
+            role = str(message.get("role") or "user").strip().lower()
+            label = role_labels.get(role, role.capitalize() or "User")
+            parts.append(f"### {label}\n{content}")
+        else:
+            parts.append(content)
+    return "\n\n".join(parts) if multi_turn else "\n".join(parts)
+
+
 @dataclass(frozen=True)
 class CandidateWorkerSpec:
     snapshot_id: str | None = None
@@ -106,9 +128,7 @@ class AgentClient:
         worker_entry=None,
     ):
         if instruction is None:
-            if not isinstance(messages, list):
-                raise ValueError("Agent invocation requires an instruction")
-            instruction = "\n".join(message["content"] for message in messages)
+            instruction = format_messages_instruction(messages)
         text(instruction, "instruction")
         config = operation_config(self.config, operation)
         if history_query is not None:

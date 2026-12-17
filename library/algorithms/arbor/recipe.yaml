@@ -1,3 +1,6 @@
+# Merge into a complete Recipe with Train/Validation, a Worker, and multi-component Harness/artifact Scope.
+# Editable scope: explicit scope.modules (prompt/skill/tool/code/config; subtrees allowed).
+# Editing paths outside prompts/ and skills/ requires trusted_model_gateway: true.
 scope_limit:
   editable: any
   readonly: any
@@ -33,8 +36,12 @@ orchestrator:
       use: arbor_coordinator
     optimize:
       use: direct_llm_patch
+      config:
+        objective: Improve reusable task solving via Arbor Hypothesis-Tree Refinement on Train evidence.
     filter:
       use: resource_guard
+      config:
+        required_entries: {}
 loop:
   max_retries: 0
   stage_timeout: 600

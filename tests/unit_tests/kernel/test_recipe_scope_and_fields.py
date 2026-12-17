@@ -3,6 +3,7 @@
 
 import importlib.util
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 import yaml
@@ -90,7 +91,20 @@ def test_algorithm_scope_limit_enforcement_full_recipe_rejection_and_frozen_bypa
     assert load_scope_limit("opro") == {"editable": ["prompt"], "readonly": []}
     assert load_scope_limit("skillopt") == {"editable": ["skill"], "readonly": []}
     assert load_scope_limit("evo_harness") == {"editable": ["skill"], "readonly": []}
-    for open_algo in ("ahe", "arbor", "dgm", "hyperagents", "meta_harness", "hgm", "rrsi"):
+    assert load_scope_limit("evoprompt") == {"editable": ["prompt"], "readonly": []}
+    open_algos = (
+        "ahe",
+        "arbor",
+        "dgm",
+        "hyperagents",
+        "meta_harness",
+        "hgm",
+        "rrsi",
+        "adas",
+        "modular_rsi",
+        "darwinx",
+    )
+    for open_algo in open_algos:
         assert load_scope_limit(open_algo) == {"editable": "any", "readonly": "any"}
     assert load_scope_limit("default") is None
 
@@ -168,13 +182,42 @@ def test_legacy_round_limit_rejected_and_rrsi_divisibility_removed(tmp_path):
 def test_orchestrator_seed_retirement_and_frozen_exception(tmp_path):
     retired = frozenset(use for use in BUILTINS if getattr(load(use), "RETIRES_ORCHESTRATOR_SEED", False))
     assert retired == frozenset(
-        {"population", "ace", "skillopt", "evo_harness", "dgm", "hyperagents", "meta_harness", "arbor", "artifact_group"}
+        {
+            "population",
+            "ace",
+            "skillopt",
+            "evo_harness",
+            "evoprompt",
+            "dgm",
+            "hyperagents",
+            "meta_harness",
+            "arbor",
+            "adas",
+            "modular_rsi",
+            "darwinx",
+            "artifact_group",
+        }
     )
     doc = _method_recipe(tmp_path, "population", extra_config={"seed": 42})
     with pytest.raises(RecipeError, match="Use loop.run_seed instead of orchestrator.config.seed"):
         normalize_recipe(doc, base_dir=tmp_path, components=False)
     frozen = normalize_recipe(doc, base_dir=tmp_path, components=False, frozen=True)
     assert frozen.config["orchestrator"]["config"]["seed"] == 42
+
+    # Valid unified Experiment -> plan_experiment -> normalize_recipe must remain idempotent
+    from corsi.run.experiment import plan_experiment
+
+    for variant in (
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-arbor.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evoprompt.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-adas.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-modular-rsi.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-darwinx.yaml",
+    ):
+        plan_dir = tmp_path / Path(variant).stem
+        planned = plan_experiment(PROJECT / variant, plan_dir)
+        assert "seed" not in planned["recipe"]["orchestrator"]["config"]
+        normalize_recipe(planned["recipe"], base_dir=plan_dir, components=False)
 
 
 def test_artifact_group_three_stages_and_legacy_six_stages(tmp_path):

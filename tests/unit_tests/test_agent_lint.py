@@ -716,3 +716,56 @@ def test_stop_catches_stale_st_selection_on_file_deletion(project):
     reply = CODEX.notify(project, CODEX.make_stop(False))
     assert reply["decision"] == CODEX.stop_decision
     assert "src/removed.py" in reply["reason"]
+
+
+def test_stop_reports_e302_err_13_fnm_03_and_typ_07(project):
+    stop = CODEX.make_stop(False)
+    target = project / "src/codecheck_sediment.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "class BudgetStop(RuntimeError):\n"
+        "    pass\n\n\n"
+        "class CustomFail(ValueError):\n"
+        "    pass\n\n\n"
+        "FAILURES = (CustomFail,)\n\n\n"
+        "def first_fn() -> int:\n"
+        "    return 1\n\n"
+        "def missing_blank_line() -> int:\n"
+        "    return 2\n\n\n"
+        "def too_many_args(a, b, c, d, e, f, g, h, i, j, k):\n"
+        "    return (a, b, c, d, e, f, g, h, i, j, k)\n\n\n"
+        "def bad_reraise_before_non_parent():\n"
+        "    try:\n"
+        "        return first_fn()\n"
+        "    except BudgetStop:\n"
+        "        raise\n"
+        "    except FAILURES:\n"
+        "        return 0\n\n\n"
+        "def ok_reraise_before_parent():\n"
+        "    try:\n"
+        "        return first_fn()\n"
+        "    except BudgetStop:\n"
+        "        raise\n"
+        "    except Exception:\n"
+        "        return 0\n\n\n"
+        "def dict_reads(key: str):\n"
+        "    grouped: dict[str, list[str]] = {}\n"
+        "    grouped.setdefault(key, []).append(key)\n"
+        "    bad = grouped[key]\n"
+        "    safe_get = grouped.get(key, [])\n"
+        "    safe_in = grouped[key] if key in grouped else []\n"
+        "    try:\n"
+        "        safe_try = grouped[key]\n"
+        "    except KeyError:\n"
+        "        safe_try = []\n"
+        "    return bad, safe_get, safe_in, safe_try\n"
+    )
+    reason = CODEX.notify(project, stop)["reason"]
+    assert "src/codecheck_sediment.py:15:1: blank-lines-top-level" in reason
+    assert "src/codecheck_sediment.py:19: G.FNM.03" in reason
+    assert "src/codecheck_sediment.py:26: G.ERR.13" in reason
+    assert "src/codecheck_sediment.py:35: G.ERR.13" not in reason
+    assert "src/codecheck_sediment.py:44: G.TYP.07" in reason
+    assert "src/codecheck_sediment.py:45: G.TYP.07" not in reason
+    assert "src/codecheck_sediment.py:48: G.TYP.07" not in reason
+

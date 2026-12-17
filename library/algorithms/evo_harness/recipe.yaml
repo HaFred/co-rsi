@@ -1,3 +1,6 @@
+# Merge into a complete Recipe with Skill-only Scope (skills/**), Train (and Validation for offline mode), and a Worker.
+# Editable scope: scope.editable: [skill], scope.readonly: [] (no prompts/ or source code edits).
+# Target must load skills/ from the evaluated snapshot (e.g. LiteAgent with skill_layout: flat).
 scope_limit:
   editable:
   - skill

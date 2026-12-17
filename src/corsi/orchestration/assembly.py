@@ -21,13 +21,15 @@ def reconcile_orchestrator_config(use, entry, raw_options, *, frozen=False):
             "orchestrator.config" + ("." + exc.path if exc.path else ""),
             exc.reason,
         ) from None
+    retires_seed = getattr(entry, "RETIRES_ORCHESTRATOR_SEED", False)
     if not frozen:
-        retires_seed = getattr(entry, "RETIRES_ORCHESTRATOR_SEED", False)
         if retires_seed and isinstance(raw_options, Mapping) and "seed" in raw_options:
             raise ConfigurationError(
                 "orchestrator.config.seed",
                 "Use loop.run_seed instead of orchestrator.config.seed",
             )
+        if retires_seed and isinstance(options, dict) and options.get("seed") is None:
+            options.pop("seed", None)
     return options
 
 

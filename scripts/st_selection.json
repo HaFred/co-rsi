@@ -308,6 +308,15 @@
       ],
       "live_env": []
     },
+    "algo-adas": {
+      "sources": [
+        "library/algorithms/adas/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/adas/test_adas_runtime.py"
+      ],
+      "live_env": []
+    },
     "algo-ahe": {
       "sources": [
         "library/algorithms/ahe/"
@@ -326,6 +335,15 @@
       ],
       "live_env": []
     },
+    "algo-darwinx": {
+      "sources": [
+        "library/algorithms/darwinx/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/darwinx/test_darwinx_runtime.py"
+      ],
+      "live_env": []
+    },
     "algo-dgm": {
       "sources": [
         "library/algorithms/dgm/"
@@ -341,6 +359,15 @@
       ],
       "replay_e2e": [
         "tests/system_tests/library/algorithms/evo_harness/test_evo_harness_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-evoprompt": {
+      "sources": [
+        "library/algorithms/evoprompt/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/evoprompt/test_evoprompt_runtime.py"
       ],
       "live_env": []
     },
@@ -388,6 +415,15 @@
       "replay_e2e": [
         "tests/system_tests/library/algorithms/model_harness_rsi/test_model_rsi_closed_loop.py",
         "tests/system_tests/adapters/targets/harness/test_hybrid_jev_agent_target.py"
+      ],
+      "live_env": []
+    },
+    "algo-modular-rsi": {
+      "sources": [
+        "library/algorithms/modular_rsi/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/modular_rsi/test_modular_rsi_runtime.py"
       ],
       "live_env": []
     },

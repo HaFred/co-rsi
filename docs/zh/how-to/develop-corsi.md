@@ -23,6 +23,7 @@ library/
 └── algorithms/gepa/
     ├── config.py                       # 参数和运行条件校验
     ├── orchestrator.py                 # 种群、循环和停止条件
+    ├── checkpoint.py                   # 断点状态导出、恢复与分支兼容
     ├── operators/
     │   ├── select/gepa_pareto_selector.py
     │   ├── rollout/gepa_minibatch_sampler.py
@@ -30,7 +31,7 @@ library/
     │   ├── optimize/gepa_instruction_mutator.py
     │   ├── filter/gepa_minibatch_guard.py
     │   └── gate/population_admission_gate.py
-    └── recipe.yaml                     # 默认策略绑定
+    └── recipe.yaml                     # scope_limit、默认策略绑定与 loop 默认值
 src/corsi/
 ├── contracts/interfaces.py             # 各阶段接口
 ├── kernel/registry.py                  # Operator 短名注册
@@ -99,7 +100,7 @@ class PromptLengthLimit(FilterOperator):
 
 ### 1.3 通过受管调用组织流程
 
-[GEPA config.py](../../../library/algorithms/gepa/config.py) 校验反思批次、预算和选择策略，并在 `prepare` 中核对任务及评分条件。其编排模块导出 `Orchestrator = PopulationOrchestrator`，由统一入口加载。
+[GEPA config.py](../../../library/algorithms/gepa/config.py) 校验反思批次、预算和选择策略，并在 `prepare` 中核对任务及评分条件。其编排模块导出 `Orchestrator = PopulationOrchestrator` 并声明 `RETIRES_ORCHESTRATOR_SEED = True`，由统一入口加载；运行时种子统一从 `ctx.runtime.run_seed`（即 `loop.run_seed`）读取，外层轮数上限统一读取 `loop.max_attempts`。
 
 下面摘录 GEPA 的父本选择调用。编排使用 Recipe 绑定的阶段对象，并把本轮输入交给 runtime：
 
@@ -217,11 +218,14 @@ runtime.finish_candidate_search(
 
 ### 1.4 注册并装配 Recipe
 
-Operator 短名登记在 [builtin_registry](../../../src/corsi/kernel/registry.py)，映射到模块和类；Recipe 也支持显式 `module`、`name` 引用。Orchestrator 短名登记在 [BUILTINS](../../../library/common/orchestrators/__init__.py)。当前 `population` 对应 `library.algorithms.gepa.orchestrator`，因此算法目录名和公开编排名并不相同。
+Operator 短名登记在 [builtin_registry](../../../src/corsi/kernel/registry.py)，映射到模块和类；Recipe 也支持显式 `module`、`name` 引用。Orchestrator 短名登记在 [BUILTINS](../../../library/common/orchestrators/__init__.py)。当前 `population` 对应 `library.algorithms.gepa.orchestrator`，因此算法目录名和公开编排名并不相同。若编排器通过 `commit_round` 持久化自定义 `archive` 状态，须在同目录提供 `checkpoint.py` 并在 [checkpoint binding](../../../src/corsi/checkpoint/binding.py) 中登记。
 
-[GEPA recipe.yaml](../../../library/algorithms/gepa/recipe.yaml) 保存算法默认组合。以下为绑定部分的摘录：
+[GEPA recipe.yaml](../../../library/algorithms/gepa/recipe.yaml) 保存算法的可编辑边界与默认组合。以下为关键部分的摘录：
 
 ```yaml
+scope_limit:
+  editable: [prompt]
+  readonly: []
 orchestrator:
   use: population
   operators:
@@ -231,9 +235,12 @@ orchestrator:
     optimize: {use: gepa_instruction}
     filter: {use: gepa_minibatch_guard}
     gate: {use: population_admission_gate}
+loop:
+  max_attempts: 100
+  run_seed: 42
 ```
 
-实际配置还需使用该文件中的编排参数和算子配置。`library` 下的 Recipe 是策略装配片段；完整运行还需要任务资源、Scope、Target、Benchmark 及必要的模型或 Worker 配置。算法参数与任务后端分别绑定，便于复用算法实现。
+实际配置还需使用该文件中的编排参数和算子配置。`library/algorithms/<algo>/recipe.yaml` 是算法模板片段，顶层须声明 `scope_limit`（`editable` / `readonly` 取 `"any"` 或闭合类别集合 `prompt`、`skill`、`tool`、`plugin`、`code`、`config` 的子集）、`orchestrator` 与 `loop`（不写 `orchestrator.config.seed`）；而完整用户配置须声明 `target.kind`（`agent` 或 `workspace`）、`scope`、`evaluation` 等完整节，且**禁止**在顶层编写 `scope_limit`。算法参数与任务后端分别绑定，便于复用算法实现。
 
 自定义实现可在完整配置的阶段绑定中直接使用模块和类名。例如，将 Filter 绑定替换为：
 

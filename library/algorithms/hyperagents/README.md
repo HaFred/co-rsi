@@ -4,15 +4,24 @@
 
 ## 使用
 
-提供以下两种接入方式（均需非空 `train` / `val` 切分，且在 `Scope` 中声明可编辑的 Task Agent 资产与 Meta Agent 资产路径）：
+### 前置约束
 
-1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `orchestrator.use: hyperagents` 与 `evolution.strategy: hyperagents`，完整 LiteAgent/SearchQA 示例见 [liteagent-searchqa-hyperagents.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-hyperagents.yaml)。
-2. **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，按需覆盖 `orchestrator.config` 与 `orchestrator.operators`（默认绑定 `hyperagents_meta_reflect` + `direct_llm_patch` + `resource_guard`；如需代码级自指 Worker，在 `agent.worker` 配置 `source: candidate_snapshot` 并绑定 `native_agent`）。
+1. **数据切分约束**：`train` 与 `val` 切分均须非空（Meta Agent 反思与 Archive 摘要严守仅 `train` 公开反馈；`val` 仅用于汇总标量分采样与终态选优，`test` 严格密封）。
+2. **Worker 能力要求**：默认路径（`hyperagents_meta_reflect` + `direct_llm_patch`）仅需受管文本模型 Worker；如需代码级自指 Worker，在 `worker` 配置 `source: candidate_snapshot` 并绑定 `native_agent`。
+3. **Target 与 Scope 边界（接入数据集测试必读）**：
+   - 当接入具体数据集或新 Benchmark 进行测试时，注意该算法属于**多组件 Harness（Task + Meta 共演化）算法**，支持通过 `scope.modules`（必填非空，允许受控子树通配符）优化 `prompt`、`skill`、`tool`、`code` 或 `config` 组件；
+   - **特别注意**：`Scope` / `scope.modules` 必须同时覆盖待优化的 Task Agent 资产与 `meta_agent_paths`（默认 `prompts/meta_agent.md`），否则 Meta Agent 策略文件无法参与自修改；
+   - 若可编辑路径超出 `prompts/` 与 `skills/`，按平台安全策略必须启用 `target.runtime.trusted_model_gateway: true`。
+
+### 接入方式
+
+1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `target.kind: agent`、`scope`（`editable` / `modules`）与 `orchestrator.use: hyperagents`，完整 LiteAgent/SearchQA 示例见 [liteagent-searchqa-hyperagents.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-hyperagents.yaml)。
+2. **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，按需覆盖 `orchestrator.config` 与 `orchestrator.operators`（默认绑定 `hyperagents_meta_reflect` + `direct_llm_patch` + `resource_guard`；如需代码级自指 Worker，在 `worker` 配置 `source: candidate_snapshot` 并绑定 `native_agent`）。
 
 准备好 Python 环境、数据、Docker（构建框架镜像 `corsi-corsi:latest`）与模型环境变量（`OPENAI_API_KEY`、`OPENAI_BASE_URL`、`MODEL_NAME`、`WORKER_MODEL_NAME`，可在项目根目录 `.env` 或环境中配置）后，执行自检并启动运行：
 
 ```sh
-corsi doctor --experiment examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-hyperagents.yaml --components
+corsi doctor --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-hyperagents.yaml --components
 corsi run --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-hyperagents.yaml --output local_runs/searchqa/hyperagents --audit-final
 ```
 
@@ -39,7 +48,7 @@ corsi report --output local_runs/searchqa/hyperagents --format json
 3. **两级分层 Train 评估与得分折算**：默认先在 `staged_eval_samples` 题上评估；超过 `staged_eval_threshold` 后触发剩余 Train 全量评估（`run_full_eval = true`）。未触发全量评估的节点仍可入库作为垫脚石，但在父本选择与排名时自动按 `staged_eval_frac` 折算得分（严格对齐官方 `get_saved_score`）。
 4. **消融基线与迁移开关**：支持官方 `run_baseline: no_selfimprove`（固定使用 `root` 的初始 Meta Agent 策略，并在校验层拒绝任何修改 `meta_agent_paths` 的候选）与 `run_baseline: no_archive`（强制 `parent_selection: latest` 且 Meta Agent 上下文仅保留直接父本而非全量 Archive），以及 `reset_task_agent` / `reset_meta_agent` 首代迁移消融开关。
 5. **代码级自指 Worker、沙箱父本选择与二阶集成评估**：
-   - `agent.worker.source: candidate_snapshot`（可选 `worker_entry`，如 `meta_agent.py`）：配合 `native_agent`（推荐启用 `allow_create_delete: true`），在 Optimize 阶段由内核透明装载当前父本快照源码作为容器化动态 Worker 并归因 `worker_snapshot_id`；候选执行失败自动将父本标为 `valid_parent=false` 后继续搜索。
+   - `worker.source: candidate_snapshot`（可选 `worker_entry`，如 `meta_agent.py`）：配合 `native_agent`（推荐启用 `allow_create_delete: true`），在 Optimize 阶段由内核透明装载当前父本快照源码作为容器化动态 Worker 并归因 `worker_snapshot_id`；候选执行失败自动将父本标为 `valid_parent=false` 后继续搜索。
    - `edit_select_parent: true`：通过隔离纯函数沙箱原语 `runtime.run_sandbox_hook` 执行当前有效快照演化出的 `select_next_parent.py`（断网、无模型网关、JSON→JSON、Journal 可重放），并在异常或越权返回值时安全回退到内置 `choose_parent`。
    - `optimize_option: ensemble | both`：通过二阶多快照评估原语 `runtime.evaluate_ensemble` 直接复用归档内既有的一阶预测输出，在隔离沙箱运行演化出的 `ensemble.py` 后复用 Benchmark 评分器出分，零额外 Target 调用且与一阶 Validation 报告同口径比较选优。
 

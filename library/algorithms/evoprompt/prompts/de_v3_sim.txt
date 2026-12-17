@@ -1,0 +1,27 @@
+Please follow the instruction step-by-step to generate a better prompt.    
+1. Randomly mutate Prompt 1 and Prompt 2    
+Prompt 1: Rewrite the input text into simpler text.    
+Prompt 2: Rewrite my complex sentence in simpler terms, but keep the meaning.    
+2. Combine mutated prompts generated in step1 with the following Prompt 3 to generate a new prompt.    
+Prompt 3: Rewrite the given input text into simpler English sentences while preserving the same meaning, so it can be understood by non-native English speakers.    
+3. Crossover the prompt generated in the step2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:    
+Basic Prompt: Make the sentence easier for people who do not speak English fluently to comprehend.
+
+1. Randomly mutate Prompt 1 and Prompt 2   
+Mutated Prompt 1: Transform the original text into a simpler version.
+Mutated Prompt 2: Simplify my complex sentence while maintaining its meaning.
+2. Combine mutated prompts generated in step 1 with the following Prompt 3 to generate a new prompt.
+New Combined Prompt: Transform the provided input text into simpler English sentences, maintaining the same meaning, to make it understood by non-native English speakers.
+3. Crossover the prompt generated in step 2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:
+Crossover Final Prompt: <prompt> Simplify the provided sentence to make it easier for non-native English speakers to understand, maintaining its meaning. </prompt>
+
+Please follow the instruction step-by-step to generate a better prompt.    
+1. Randomly mutate Prompt 1 and Prompt 2    
+Prompt 1: <prompt1>
+Prompt 2: <prompt2>  
+2. Combine mutated prompts generated in step1 with the following Prompt 3 to generate a new prompt.    
+Prompt 3: <prompt3>  
+3. Crossover the prompt generated in the step2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:    
+Basic Prompt: <prompt0>
+
+1. 

@@ -139,6 +139,7 @@ select = [
     "UP",
     "I",
     "A002",     # G.NAM.04: builtin argument shadowing
+    "E302",     # G.FMT.03: 2 blank lines before top-level def/class (preview)
     "E306",     # G.FMT.03: blank line before nested def/class (preview)
     "N802",     # G.NAM.01: lowercase function/method name
     "PLR0916",  # too many boolean expressions
@@ -157,6 +158,7 @@ explicit-preview-rules = true
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
     "A002",
+    "E302",
     "E306",
     "E501",
     "N802",

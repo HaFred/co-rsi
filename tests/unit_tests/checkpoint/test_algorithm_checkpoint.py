@@ -254,6 +254,10 @@ def test_scoring_change_is_rejected_by_dependent_methods(method, state):
         ("meta_harness", dict(versions=["root"], archive=[])),
         ("evo_harness", dict(current="now", best="best")),
         ("arbor", dict(tree={}, eval_ids=[])),
+        ("evoprompt", dict(population=["s1"], cur_best_id="s1", registry={"s1": {"eval_id": "e1"}})),
+        ("adas", dict(archive=[{"snapshot_id": "s1", "train_eval_id": "e1"}])),
+        ("modular_rsi", dict(retained_snapshots=["s1"], eval_ids=["e1"])),
+        ("darwinx", dict(archive={"nodes": [{"snapshot_id": "s1"}]}, eval_ids=["e1"])),
         ("artifact_group", dict(current="lineup")),
     ],
 )
@@ -288,3 +292,48 @@ def test_ace_mode_change_is_rejected_before_import():
     )
     with pytest.raises(IncompatibleCheckpoint, match="online and offline"):
         checkpoint_for("ace").plan_import(dict(current="s1"), context)
+
+
+@pytest.mark.parametrize(
+    ("method", "state", "expected_snapshots", "expected_evals"),
+    [
+        (
+            "evoprompt",
+            dict(
+                population=["s0", "s1"],
+                cur_best_id="s1",
+                registry={"s0": {"eval_id": "e0"}, "s1": {"eval_id": "e1"}},
+            ),
+            ("s0", "s1"),
+            ("e0", "e1"),
+        ),
+        (
+            "adas",
+            dict(archive=[{"snapshot_id": "s0", "train_eval_id": "e0"}, {"snapshot_id": "s1", "train_eval_id": "e1"}]),
+            ("s0", "s1"),
+            ("e0", "e1"),
+        ),
+        (
+            "modular_rsi",
+            dict(retained_snapshots=["s0", "s1"], eval_ids=["e0", "e1"]),
+            ("s0", "s1"),
+            ("e0", "e1"),
+        ),
+        (
+            "darwinx",
+            dict(archive={"nodes": [{"snapshot_id": "s0"}, {"snapshot_id": "s1"}]}, eval_ids=["e0", "e1"]),
+            ("s0", "s1"),
+            ("e0", "e1"),
+        ),
+    ],
+)
+def test_new_algorithm_checkpoints_dump_load_and_guard_scoring_context(
+    method, state, expected_snapshots, expected_evals
+):
+    checkpoint = checkpoint_for(method)
+    saved = checkpoint.dump(state)
+    assert saved.snapshots == expected_snapshots
+    assert saved.evaluations == expected_evals
+    assert checkpoint.load(saved.payload, checkpoint.state_version) == state
+    with pytest.raises(IncompatibleCheckpoint, match="scoring-dependent"):
+        checkpoint.plan_import(state, _context(scoring=True))

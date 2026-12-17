@@ -165,6 +165,24 @@ def builtin_registry() -> OperatorRegistry:
             "EvoHarnessCurator",
         ),
         (
+            "optimize",
+            "evoprompt_evolver",
+            "library.algorithms.evoprompt.operators.optimize.evoprompt_evolver",
+            "EvoPromptEvolver",
+        ),
+        (
+            "diagnose",
+            "adas_meta_agent",
+            "library.algorithms.adas.operators.diagnose.adas_meta_agent",
+            "ADASMetaAgent",
+        ),
+        (
+            "optimize",
+            "adas_code_applier",
+            "library.algorithms.adas.operators.optimize.adas_code_applier",
+            "ADASCodeApplier",
+        ),
+        (
             "diagnose",
             "arbor_coordinator",
             "library.algorithms.arbor.operators.diagnose.arbor_coordinator",
@@ -175,6 +193,24 @@ def builtin_registry() -> OperatorRegistry:
             "arbor_executor",
             "library.algorithms.arbor.operators.optimize.arbor_executor",
             "ArborAgenticExecutor",
+        ),
+        (
+            "diagnose",
+            "darwinx_proposer",
+            "library.algorithms.darwinx.operators.diagnose.darwinx_proposer",
+            "DarwinXProposer",
+        ),
+        (
+            "diagnose",
+            "modular_rsi_analyzer",
+            "library.algorithms.modular_rsi.operators.diagnose.modular_rsi_analyzer",
+            "ModularRSIAnalyzer",
+        ),
+        (
+            "optimize",
+            "modular_rsi_editor",
+            "library.algorithms.modular_rsi.operators.optimize.modular_rsi_editor",
+            "ModularRSIEditor",
         ),
         (
             "select",

@@ -1,0 +1,59 @@
+# Merge into a complete Recipe with Train/Validation, a Worker, and multi-component Harness Scope.
+# Editable scope: explicit scope.modules (prompt/skill/tool/code/config; subtrees allowed).
+# Editing paths outside prompts/ and skills/ requires trusted_model_gateway: true.
+scope_limit:
+  editable: any
+  readonly: any
+orchestrator:
+  use: modular_rsi
+  config:
+    epochs: 3
+    batch_size: 10
+    k_rollouts: 3
+    max_lanes: 2
+    locked_module: null
+    modules: {}
+    enable_cross_module_integration: true
+    integration_epochs: 1
+    enable_function_merge: true
+    function_merge_interval: 0
+    pass_threshold: 1.0
+    wasteful_episodes: 30
+    wasteful_repeat_ratio: 0.5
+    stuck_n: 3
+    cooldown_m: 2
+    enable_efficiency_analysis: true
+    enable_trajectory_memory: true
+    enable_program_check: true
+    enable_diff_review: true
+    enable_execution_validation: true
+    execution_val_samples: 2
+    max_impl_retries: 2
+    max_gate_repairs: 2
+    novelty_first: false
+    enable_confirm_rollback: true
+    confirm_min_shared: 3
+    confirm_margin: 0.34
+    validate_on_val: true
+    shuffle_tasks: true
+    analyzer_max_attempts: 3
+    max_evidence_chars: 24000
+    max_trace_chars: 3000
+  operators:
+    diagnose:
+      use: modular_rsi_analyzer
+      config:
+        max_evidence_chars: 24000
+        max_attempts: 3
+    optimize:
+      use: modular_rsi_editor
+      config:
+        objective: Improve generalizable harness behavior via ModularRSI contrastive module-scoped evolution.
+    filter:
+      use: resource_guard
+      config:
+        required_entries: {}
+loop:
+  max_retries: 0
+  stage_timeout: 600
+  run_seed: 42

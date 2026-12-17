@@ -11,11 +11,15 @@ NORMAL_ENDINGS = {
     "ahe": ("max_steps", "target_score"),
     "skillopt": ("stream_finished",),
     "evo_harness": ("stream_finished",),
+    "evoprompt": ("max_generations",),
     "dgm": ("max_generation",),
     "hyperagents": ("max_generation",),
     "meta_harness": ("max_iterations",),
     "hgm": ("hgm_evaluation_budget", "hgm_frontier_exhausted"),
     "arbor": ("max_cycles", "coordinator_stop", "convergence_stop", "frontier_exhausted"),
+    "adas": ("max_generations",),
+    "darwinx": ("total_steps", "pool_exhausted"),
+    "modular_rsi": ("modular_evolution_completed",),
 }
 
 
@@ -26,10 +30,14 @@ METHOD_FLOWS = {
     "opro": "opro",
     "skillopt": "skillopt",
     "evo_harness": "evo_harness",
+    "evoprompt": "evoprompt",
     "dgm": "dgm",
     "hyperagents": "hyperagents",
     "meta_harness": "meta_harness",
     "arbor": "arbor",
+    "adas": "adas",
+    "darwinx": "darwinx",
+    "modular_rsi": "modular_rsi",
 }
 FLOW_STRATEGIES = {flow: strategy for strategy, flow in METHOD_FLOWS.items()}
 METHODS = frozenset(METHOD_FLOWS)
@@ -87,6 +95,12 @@ def configure(config, *, sources=None, method=None):
             raise ValueError(f"orchestrator.operators.{stage}: {reason}")
     flow_config = load(use).normalize_config(_merge(definition["config"], override["config"]))
     flow_config.pop("seed", None)
+    scope_modules = (config.get("scope") or {}).get("modules")
+    needs_modular_scope = method == "modular_rsi" and not flow_config.get("modules")
+    has_scope_modules = isinstance(scope_modules, dict) and bool(scope_modules)
+    if needs_modular_scope and has_scope_modules:
+        flow_config = load(use).normalize_config(dict(flow_config, modules=scope_modules))
+        flow_config.pop("seed", None)
     if method == "ace" and flow_config["mode"] != "offline":
         raise ValueError("Benchmark ACE requires offline mode")
     config["orchestrator"] = dict(use=use, config=flow_config, operators=override["operators"])
@@ -129,9 +143,12 @@ def harness_adaptations(policy, *, instruction_file, editable_paths=None):
     method = policy["strategy"]
     if method in ("skillopt", "evo_harness"):
         return dict(diagnose=dict(config={}), optimize=dict(config={}))
-    if method in ("dgm", "hyperagents", "meta_harness", "arbor"):
+    if method in ("dgm", "hyperagents", "meta_harness", "arbor", "adas", "darwinx", "modular_rsi"):
+        diagnose_cfg = dict(max_evidence_chars=policy["max_evidence_chars"])
+        if method == "adas" and policy.get("edit_budget") is not None:
+            diagnose_cfg["edit_budget"] = policy["edit_budget"]
         return dict(
-            diagnose=dict(config=dict(max_evidence_chars=policy["max_evidence_chars"])),
+            diagnose=dict(config=diagnose_cfg),
             optimize=dict(config=dict(objective=policy["objective"])),
         )
     if method == "ahe":
@@ -149,6 +166,8 @@ def harness_adaptations(policy, *, instruction_file, editable_paths=None):
     paths = list(editable_paths) if editable_paths else ([instruction_file] if instruction_file else [])
     modules = dict(policy["modules"]) if policy.get("modules") else dict(instruction=paths)
     obj = dict(kind="instruction", paths=paths)
+    if method == "evoprompt":
+        return dict(optimize=dict(config=dict(objective=policy["objective"], optimization_object=obj)))
     diagnose = dict(
         modules=modules,
         optimization_object=obj,

@@ -1,0 +1,44 @@
+# Merge into a complete Recipe with Prompt-only Scope (single editable UTF-8 prompt file),
+# nonempty Train and Validation splits, and a model-capable Worker.
+# Editable scope: scope.editable: [prompt], scope.readonly: [] (single instruction_file,
+# e.g. prompts/system.md; no skills/ or executable source edits).
+# Target must load the edited prompt file from the evaluated snapshot.
+scope_limit:
+  editable:
+    - prompt
+  readonly: []
+orchestrator:
+  use: evoprompt
+  config:
+    evo_mode: de
+    popsize: 10
+    budget: 10
+    sel_mode: wheel
+    ga_mode: topk
+    template: v1
+    donor_random: false
+    demo_domain: auto
+    initial_mode: para_topk
+    initial_prompts: []
+    max_workers: 1
+    max_generation_retries: 2
+    max_val_candidates: 3
+    deduplicate_population: true
+  operators:
+    optimize:
+      use: evoprompt_evolver
+      config:
+        objective: Improve reusable task-solving prompts through evolutionary search.
+        optimization_object:
+          kind: instruction
+          paths:
+            - prompts/system.md
+    filter:
+      use: resource_guard
+      config:
+        required_entries: {}
+loop:
+  max_attempts: 109
+  run_seed: 42
+  stage_timeout: 3600
+  max_retries: 0

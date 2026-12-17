@@ -4,9 +4,17 @@
 
 ## 使用
 
-提供以下两种接入方式（均需非空 `train` / `val` 切分与至少一个可编辑文件，并发运行 `max_workers > 1` 时需确保 `loop.scheduling` 满足配额）：
+### 前置约束
 
-1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `orchestrator.use: meta_harness` 与 `evolution.strategy: meta_harness`，完整 LiteAgent/SearchQA 对照示例见 [liteagent-searchqa-meta-harness.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-meta-harness.yaml)。
+1. **数据切分约束**：`train` 与 `val` 切分均须非空（演进期经验文件系统仅收集 `train` 公开反馈与轨迹，结束后在完整 `val` 上选优，`test` 严格密封）。
+2. **Worker 能力要求**：默认通用模式（`meta_harness_diagnose` + `direct_llm_patch`）仅需受管文本模型 Worker；原生文件系统模式（`meta_harness_agentic_proposer`）需配置支持的 Coding Agent 后端与隔离环境；并发 `max_workers > 1` 时需确保 `loop.scheduling` 满足配额。
+3. **Target 与 Scope 边界（接入数据集测试必读）**：
+   - 当接入具体数据集或新 Benchmark 进行测试时，注意该算法属于**多组件 Harness 演进算法**，支持通过 `scope.modules`（必填非空，允许受控子树通配符）指定可优化的 `prompt`、`skill`、`tool`、`code` 或 `config` 组件（可仅开放 `prompts/system.md` 做轻量对比，也可开放完整 Harness 源码）；
+   - 一旦可编辑路径超出 `prompts/` 与 `skills/`，按平台安全策略必须启用 `target.runtime.trusted_model_gateway: true`。
+
+### 接入方式
+
+1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `target.kind: agent`、`scope`（`editable` / `modules`）与 `orchestrator.use: meta_harness`，完整 LiteAgent/SearchQA 对照示例见 [liteagent-searchqa-meta-harness.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-meta-harness.yaml)。
 2. **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，按需覆盖 `orchestrator.config` 与 `orchestrator.operators`：
    - **默认通用模式**：`meta_harness_diagnose` + `direct_llm_patch` + `resource_guard`（跨平台兼容，仅需 OpenAI 兼容模型服务）。
    - **原生 Coding Agent 文件系统模式（Linux/POSIX 或容器沙箱）**：将 `diagnose` 设为 `raw_passthrough`、`optimize` 设为 `meta_harness_agentic_proposer`，编排器会将完整历史候选的源码、分数与执行轨迹物化到 `state/experience/` 只读目录树，由 Coding Agent（`workswarm` / `codex` / `pi` / `command`）通过 `grep` / `cat` / `Read` 按需查阅并直接修改工作区。
@@ -14,7 +22,7 @@
 准备好 Python 环境、数据、Docker（构建框架镜像 `corsi-corsi:latest`）与模型环境变量（`OPENAI_API_KEY`、`OPENAI_BASE_URL`、`MODEL_NAME`、`WORKER_MODEL_NAME`，可在项目根目录 `.env` 或环境中配置）后，执行自检并启动运行：
 
 ```sh
-corsi doctor --experiment examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-meta-harness.yaml --components
+corsi doctor --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-meta-harness.yaml --components
 corsi run --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-meta-harness.yaml --output local_runs/searchqa/meta_harness --audit-final
 ```
 

@@ -746,7 +746,11 @@
         "library/algorithms/hyperagents/checkpoint.py",
         "library/algorithms/meta_harness/checkpoint.py",
         "library/algorithms/evo_harness/checkpoint.py",
-        "library/algorithms/arbor/checkpoint.py"
+        "library/algorithms/arbor/checkpoint.py",
+        "library/algorithms/evoprompt/checkpoint.py",
+        "library/algorithms/adas/checkpoint.py",
+        "library/algorithms/modular_rsi/checkpoint.py",
+        "library/algorithms/darwinx/checkpoint.py"
       ],
       "tests": [
         "tests/unit_tests/checkpoint/test_algorithm_checkpoint.py"
@@ -830,6 +834,43 @@
       ],
       "tests": [
         "tests/unit_tests/scripts/test_check_pr_st.py"
+      ]
+    },
+    "adas-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/adas/recipe.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-adas.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/adas/test_adas.py"
+      ]
+    },
+    "darwinx-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/darwinx/recipe.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-darwinx.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/darwinx/test_darwinx.py"
+      ]
+    },
+    "evoprompt-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/evoprompt/recipe.yaml",
+        "library/algorithms/evoprompt/prompts/",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evoprompt.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/evoprompt/test_evoprompt.py"
+      ]
+    },
+    "modular-rsi-recipe-and-experiment": {
+      "sources": [
+        "library/algorithms/modular_rsi/recipe.yaml",
+        "examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-modular-rsi.yaml"
+      ],
+      "tests": [
+        "tests/unit_tests/library/algorithms/modular_rsi/test_modular_rsi.py"
       ]
     }
   }

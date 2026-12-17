@@ -53,6 +53,7 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | ACE | 从任务反馈更新可复用的 Playbook | [ACE](../../../library/algorithms/ace/recipe.yaml) |
 | SkillOpt | 原版 patch 路径、cosine 编辑预算与跨 epoch 慢指导；快速更新严格准入，慢指导默认注入当前版本，交付验证最佳版本 | [SkillOpt 配置与协议](../../../library/algorithms/skillopt/README.md) |
 | Evo-Harness | 按 batch 执行轨迹反思与两级技能（Topic + General）策展编译；支持 `offline` 验证选版与 `online` 流式更新 | [Evo-Harness 配置与协议](../../../library/algorithms/evo_harness/README.md) |
+| EvoPrompt | 连接大语言模型与进化算法（GA / DE）的离散提示词种群优化，支持 Paraphrase 初始化与留出 Validation 选版 | [EvoPrompt 配置与协议](../../../library/algorithms/evoprompt/README.md) |
 | AHE | 根据失败诊断修改 Harness，并作归因准入 | [AHE](../../../library/algorithms/ahe/recipe.yaml) |
 | OPRO | 利用候选文本及训练成绩历史生成新候选 | [OPRO](../../../library/algorithms/opro/recipe.yaml) |
 | RRSI | 组织候选提议、批评筛选和评分反馈 | [RRSI](../../../library/algorithms/rrsi/recipe.yaml) |
@@ -60,6 +61,9 @@ Benchmark 负责准备任务和评分。选择时确认数据格式、评分协�
 | HyperAgents | 元认知自修改（Task + Meta 共演化）、动态 Top-k 中点父本采样与两级分层 Train 评估 | [HyperAgents](../../../library/algorithms/hyperagents/recipe.yaml) |
 | Meta-Harness | 全历史经验文件系统（源码、分数、执行轨迹）、多候选 Pareto 前沿搜索与可选冒烟预筛 | [Meta-Harness](../../../library/algorithms/meta_harness/recipe.yaml) |
 | Arbor | 持久假设树（IdeaTree）、第一性原理提案、自底向上洞见回传、停滞检测与 Held-out 验证合并门禁 | [Arbor 配置与协议](../../../library/algorithms/arbor/README.md) |
+| ADAS | 代码空间 Meta Agent Search：不断增长的架构 Archive（95% Bootstrap CI）、多轮自我反思与报错/全零分调试反思闭环 | [ADAS 配置与协议](../../../library/algorithms/adas/README.md) |
+| DarwinX | 自然选择种群演化、保旧扩新契约、反作弊/过拟合门禁、Reasoned Verifier 语义裁判、QD 专家归档与互补重组 | [DarwinX 配置与协议](../../../library/algorithms/darwinx/README.md) |
+| ModularRSI | 对比轨迹分桶与记忆、受限 Scope 独立模块演进、两路 Rebase、三重验证门禁与跨模块集成 | [ModularRSI 配置与协议](../../../library/algorithms/modular_rsi/README.md) |
 | HGM（简化版） | 用分支证据采样扩展父本，异步分配单题二元 Train 评测 | [HGM 配方与约束](../../../library/algorithms/hgm/README.md) |
 
 | 通用编排 | 用途 |

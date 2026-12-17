@@ -11,7 +11,7 @@ from io import BytesIO
 import pytest
 
 from corsi.adapters.workers.agentic.native_usage import session_usage
-from corsi.adapters.workers.client import AgentClient
+from corsi.adapters.workers.client import AgentClient, format_messages_instruction
 from corsi.contracts.models import DiagnosisReport
 from corsi.substrate.sandbox.gateways.chat import read_chat_stream
 from library.common.operators.optimize.agentic_mutator import AgenticMutator
@@ -143,3 +143,28 @@ def test_chunk_observer_preserves_tools_without_forwarding_role_or_premature_fin
 def test_generic_worker_rejects_target_file_tools():
     with pytest.raises(ValueError, match="Worker"):
         AgentClient(container_image="example", backend="liteagent", enable_file_tools=True)
+
+
+def test_format_messages_instruction_preserves_single_turn_and_marks_multi_turn_roles():
+    single = format_messages_instruction(
+        [
+            dict(role="system", content="sys"),
+            dict(role="user", content="ask"),
+        ]
+    )
+    assert single == "sys\nask"
+
+    multi = format_messages_instruction(
+        [
+            dict(role="system", content="sys"),
+            dict(role="user", content="propose"),
+            dict(role="assistant", content='{"name": "v1"}'),
+            dict(role="user", content="reflect"),
+        ]
+    )
+    assert multi == '### System\nsys\n\n### User\npropose\n\n### Assistant\n{"name": "v1"}\n\n### User\nreflect'
+
+    with pytest.raises(ValueError, match="instruction"):
+        format_messages_instruction(None)
+    with pytest.raises(ValueError, match="string"):
+        format_messages_instruction([dict(role="user", content=None)])

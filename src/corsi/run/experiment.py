@@ -476,10 +476,13 @@ def _validate_config(value, path, sources):
         raise ExperimentError("orchestrator.use: evaluation requires loop.max_attempts=0")
     orch_entry = load(use)
     configurable_bindings(use, orchestrator.get("operators"))
+    orch_config = dict(orchestrator.get("config", {}))
+    scope_modules = scope.get("modules") if isinstance(scope, dict) else None
+    inherit_modules = use == "modular_rsi" and not orch_config.get("modules")
+    if inherit_modules and isinstance(scope_modules, dict) and scope_modules:
+        orch_config["modules"] = deepcopy(scope_modules)
     try:
-        orchestrator["config"] = reconcile_orchestrator_config(
-            use, orch_entry, orchestrator.get("config", {}), frozen=False
-        )
+        orchestrator["config"] = reconcile_orchestrator_config(use, orch_entry, orch_config, frozen=False)
     except ConfigurationError as exc:
         raise ExperimentError(f"{exc.path}: {exc.reason}") from exc
     if not counts["train"] or (not train_only_search and not counts["val"]):
@@ -634,6 +637,10 @@ def plan_experiment(
             modules = (config.get("scope") or {}).get("modules") or {}
             for name, paths in modules.items():
                 modules[name] = [current_source_path(item, backend) for item in paths]
+            if (config.get("orchestrator") or {}).get("use") == "modular_rsi":
+                orch_modules = (config["orchestrator"].get("config") or {}).get("modules") or {}
+                for name, paths in orch_modules.items():
+                    orch_modules[name] = [current_source_path(item, backend) for item in paths]
     _require_active_data_source(benchmark["config"])
     selected = harness(target["backend"])
     native = {}

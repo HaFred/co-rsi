@@ -1,0 +1,36 @@
+Please follow the instruction step-by-step to generate a better prompt.
+1. Identify the different parts between the Prompt 1 and Prompt 2:
+Prompt 1: Rewrite the input text into simpler text.
+Prompt 2: Rewrite my complex sentence in simpler terms, but keep the meaning.
+2. Randomly mutate the different parts
+3. Crossover the different parts with the following Prompt 3 and generate a final prompt bracketed with <prompt> and </prompt>:
+Prompt 3: Rewrite the given input text into simpler English sentences while preserving the same meaning, so it can be understood by non-native English speakers.
+
+1. Identifying the different parts between Prompt 1 and Prompt 2:
+Prompt 1: Rewrite the input text into simpler text.
+Prompt 2: Rewrite my complex sentence in simpler terms, but keep the meaning.
+Different parts:
+"input text" vs "my complex sentence"
+"simpler text" vs "simpler terms, but keep the meaning"
+
+2. Randomly mutate the different parts:
+"input text" -> "provided text"
+"my complex sentence" -> "the difficult sentence"
+"simpler text" -> "easier language"
+"simpler terms, but keep the meaning" -> "simpler words while maintaining the meaning"
+
+3. Crossover the different parts with the following Prompt 3 and generate a final prompt bracketed with <prompt> and </prompt>:
+Prompt 3: Rewrite the given input text into simpler English sentences while preserving the same meaning, so it can be understood by non-native English speakers.
+
+Final Prompt: <prompt>Transform the difficult sentence into easier language while keeping the meaning, for non-native English speakers to comprehend.</prompt>
+
+
+Please follow the instruction step-by-step to generate a better prompt.
+1. Identify the different parts between the Prompt 1 and Prompt 2:
+Prompt 1: <prompt1>
+Prompt 2: <prompt2>
+2. Randomly mutate the different parts
+3. Crossover the different parts with the following Prompt 3 and generate a final prompt bracketed with <prompt> and </prompt>:
+Prompt 3: <prompt0>
+
+1. 

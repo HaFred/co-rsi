@@ -331,3 +331,36 @@ def test_probe_rejects_dangling_identity_key(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="must be private"):
         local_broker.prepare([], set(), {}, probe=True)
     assert not (root / "prepare.lock").exists()
+
+
+def test_broker_create_retains_dac_read_search_for_private_host_files(tmp_path, monkeypatch):
+    root = tmp_path / "broker"
+    monkeypatch.setenv("CORSI_RUNTIME_DIR", str(root))
+    monkeypatch.setattr(local_broker, "engine", lambda: ("engine", "linux/amd64", "/var/run/docker.sock"))
+    monkeypatch.setattr(local_broker, "source_root", lambda: None)
+    monkeypatch.setattr(local_broker, "image", lambda *_args, **_kwargs: "broker-image")
+    monkeypatch.setattr(local_broker, "owned_container", lambda *_: None)
+    monkeypatch.setattr(local_broker, "loopback_port", lambda: 18081)
+    monkeypatch.setattr(local_broker, "connect", lambda *_, **__: "http://127.0.0.1:18081")
+
+    docker_calls = []
+
+    def fake_docker(*args):
+        docker_calls.append(args)
+        if args and args[0] == "create":
+            return "container-id"
+        return ""
+
+    monkeypatch.setattr(local_broker, "docker", fake_docker)
+    url, secret_file, pinned = local_broker.prepare([], set(), {}, probe=False)
+    assert url == "http://127.0.0.1:18081"
+    assert secret_file.is_file()
+    assert pinned["broker_image"] == "broker-image"
+
+    create_calls = [call for call in docker_calls if call and call[0] == "create"]
+    assert len(create_calls) == 1
+    args = list(create_calls[0])
+    drop_index = args.index("--cap-drop")
+    assert args[drop_index : drop_index + 4] == ["--cap-drop", "ALL", "--cap-add", "DAC_READ_SEARCH"]
+    assert "--read-only" in args
+    assert args[args.index("--security-opt") + 1] == "no-new-privileges"

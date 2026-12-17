@@ -19,6 +19,8 @@ _BUILTIN_EXCEPTIONS = {
 }
 _TYPE_COMPARE_OPS = (ast.Is, ast.IsNot, ast.Eq, ast.NotEq, ast.In, ast.NotIn)
 _EXACT_NUMERIC_BOOL_TYPES = frozenset({"int", "float", "bool"})
+_KEY_ERROR_GUARDS = frozenset({"KeyError", "LookupError", "Exception", "BaseException"})
+_MAX_FUNCTION_ARGS = 10
 _UPPER_CONST_RE = re.compile(r"^(_?[A-Z][A-Z0-9_]*|__[a-zA-Z0-9_]+__|_)$")
 _SCOPE_BOUNDARIES = (
     ast.FunctionDef,
@@ -415,6 +417,182 @@ def _check_var_03(tree: ast.Module, rel_str: str, source_lines: list[str], lines
     return issues
 
 
+def _handler_catches_builtin_base(handler: ast.ExceptHandler) -> bool:
+    if handler.type is None:
+        return True
+    if isinstance(handler.type, ast.Name):
+        return handler.type.id in _BUILTIN_EXCEPTIONS
+    if isinstance(handler.type, ast.Tuple):
+        return any(isinstance(elt, ast.Name) and elt.id in _BUILTIN_EXCEPTIONS for elt in handler.type.elts)
+    return False
+
+
+def _is_bare_reraise_handler(handler: ast.ExceptHandler) -> bool:
+    return len(handler.body) == 1 and isinstance(handler.body[0], ast.Raise) and handler.body[0].exc is None
+
+
+def _check_err_13(tree: ast.AST, rel_str: str, source_lines: list[str]) -> list[str]:
+    issues: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try):
+            continue
+        for idx, handler in enumerate(node.handlers):
+            if not _is_bare_reraise_handler(handler):
+                continue
+            next_idx = idx + 1
+            later = node.handlers[next_idx:]
+            if any(_handler_catches_builtin_base(other) for other in later):
+                continue
+            if _is_suppressed(source_lines, handler.lineno, "G.ERR.13"):
+                continue
+            issues.append(
+                f"{rel_str}:{handler.lineno}: G.ERR.13 捕获异常后避免直接重新抛出（除非紧跟更宽泛父类 except 守卫）"
+            )
+    return issues
+
+
+def _function_signature_intersects(fn: ast.FunctionDef | ast.AsyncFunctionDef, lines: set[int] | None) -> bool:
+    if lines is None:
+        return True
+    end_line = fn.body[0].lineno - 1 if fn.body else (fn.end_lineno or fn.lineno)
+    sig_end = max(fn.lineno, end_line)
+    return any(ln in lines for ln in range(fn.lineno, sig_end + 1))
+
+
+def _check_fnm_03(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        arg_count = len(node.args.posonlyargs) + len(node.args.args)
+        if arg_count <= _MAX_FUNCTION_ARGS or not _function_signature_intersects(node, lines):
+            continue
+        if _is_suppressed(source_lines, node.lineno, "G.FNM.03"):
+            continue
+        issues.append(
+            f"{rel_str}:{node.lineno}: G.FNM.03 函数 '{node.name}' 参数过多（{arg_count}/{_MAX_FUNCTION_ARGS}），"
+            "建议通过 dataclass/namedtuple 封装"
+        )
+    return issues
+
+
+def _is_plain_dict_init(expr: ast.AST | None) -> bool:
+    if isinstance(expr, (ast.Dict, ast.DictComp)):
+        return True
+    return isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == "dict"
+
+
+def _catches_key_error(handlers: list[ast.ExceptHandler]) -> bool:
+    for handler in handlers:
+        if handler.type is None:
+            return True
+        if isinstance(handler.type, ast.Name) and handler.type.id in _KEY_ERROR_GUARDS:
+            return True
+        if isinstance(handler.type, ast.Tuple):
+            if any(isinstance(elt, ast.Name) and elt.id in _KEY_ERROR_GUARDS for elt in handler.type.elts):
+                return True
+    return False
+
+
+def _collect_local_plain_dicts(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, int]:
+    dicts: dict[str, int] = {}
+    for node in _walk_scope_nodes(fn.body):
+        if isinstance(node, ast.Assign) and _is_plain_dict_init(node.value):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id not in dicts:
+                    dicts[target.id] = node.lineno
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if _is_plain_dict_init(node.value) and node.target.id not in dicts:
+                dicts[node.target.id] = node.lineno
+    return dicts
+
+
+def _has_dict_key_guard(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    dict_name: str,
+    key_src: str,
+    before_line: int,
+) -> bool:
+    for node in _walk_scope_nodes(fn.body):
+        if getattr(node, "lineno", 0) > before_line:
+            continue
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+            comp = node.comparators[0]
+            if isinstance(comp, ast.Name) and comp.id == dict_name and ast.unparse(node.left) == key_src:
+                return True
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+            target = node.value
+            if isinstance(target, ast.Name) and target.id == dict_name and ast.unparse(node.slice) == key_src:
+                return True
+    return False
+
+
+def _visit_typ_07_body(
+    stmts: list[ast.stmt],
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    local_dicts: dict[str, int],
+    *,
+    guarded: bool,
+    rel_str: str,
+    source_lines: list[str],
+    lines: set[int] | None,
+    issues: list[str],
+) -> None:
+    stack: list[tuple[ast.AST, bool]] = [(stmt, guarded) for stmt in reversed(stmts)]
+    while stack:
+        node, is_guarded = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(node, ast.Try):
+            in_try = is_guarded or _catches_key_error(node.handlers)
+            for stmt in reversed(node.finalbody):
+                stack.append((stmt, is_guarded))
+            for stmt in reversed(node.orelse):
+                stack.append((stmt, is_guarded))
+            for handler in reversed(node.handlers):
+                stack.append((handler, is_guarded))
+            for stmt in reversed(node.body):
+                stack.append((stmt, in_try))
+            continue
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and not is_guarded:
+            if isinstance(node.value, ast.Name) and node.value.id in local_dicts:
+                dict_name = node.value.id
+                is_dynamic = not isinstance(node.slice, ast.Constant)
+                is_after_init = node.lineno > local_dicts[dict_name]
+                in_diff = lines is None or node.lineno in lines
+                if is_dynamic and is_after_init and in_diff:
+                    key_src = ast.unparse(node.slice)
+                    if not _has_dict_key_guard(fn, dict_name, key_src, node.lineno):
+                        if not _is_suppressed(source_lines, node.lineno, "G.TYP.07"):
+                            issues.append(
+                                f"{rel_str}:{node.lineno}: G.TYP.07 字典 '{dict_name}[{key_src}]' 取值"
+                                "请优先使用 .get() 或捕获 KeyError"
+                            )
+        for child in reversed(list(ast.iter_child_nodes(node))):
+            stack.append((child, is_guarded))
+
+
+def _check_typ_07(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        local_dicts = _collect_local_plain_dicts(node)
+        if not local_dicts:
+            continue
+        _visit_typ_07_body(
+            node.body,
+            node,
+            local_dicts,
+            guarded=False,
+            rel_str=rel_str,
+            source_lines=source_lines,
+            lines=lines,
+            issues=issues,
+        )
+    return issues
+
+
 def check_file(root: Path, rel: Path, *, diff_only: bool = False, base: str = "HEAD") -> list[str]:
     """Run custom AST CodeCheck rules on one Python file relative to root."""
     if rel.parts and rel.parts[0] == "tests":
@@ -431,8 +609,11 @@ def check_file(root: Path, rel: Path, *, diff_only: bool = False, base: str = "H
     rel_str = rel.as_posix()
     lines = changed_lines(root, rel, base=base) if diff_only else None
     issues = _check_err_09(tree, rel_str, source_lines)
+    issues.extend(_check_err_13(tree, rel_str, source_lines))
     issues.extend(_check_opr_04(tree, rel_str, source_lines))
     issues.extend(_check_fmt_04(tree, rel_str, source_text, source_lines))
+    issues.extend(_check_fnm_03(tree, rel_str, source_lines, lines))
+    issues.extend(_check_typ_07(tree, rel_str, source_lines, lines))
     issues.extend(_check_typ_08(tree, rel_str, source_lines, lines))
     issues.extend(_check_exp_04(tree, rel_str, source_lines, lines))
     issues.extend(_check_nam_01_const(tree, rel_str, source_lines, lines))

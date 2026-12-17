@@ -1,4 +1,7 @@
-# Merge into a complete Recipe with Scope, Train/Validation and a Worker.
+# Merge into a complete Recipe with Train/Validation, a Worker, and multi-component Harness Scope.
+# Editable scope: explicit scope.modules covering both Task Agent assets and meta_agent_paths (default: prompts/meta_agent.md).
+# Editing paths outside prompts/ and skills/ requires trusted_model_gateway: true.
+# Code-level self-referential Worker mode requires worker.source: candidate_snapshot with optimize: native_agent.
 scope_limit:
   editable: any
   readonly: any

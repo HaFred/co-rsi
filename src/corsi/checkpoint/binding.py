@@ -21,6 +21,10 @@ _MODULES = {
     "meta_harness": "library.algorithms.meta_harness.checkpoint",
     "evo_harness": "library.algorithms.evo_harness.checkpoint",
     "arbor": "library.algorithms.arbor.checkpoint",
+    "evoprompt": "library.algorithms.evoprompt.checkpoint",
+    "adas": "library.algorithms.adas.checkpoint",
+    "modular_rsi": "library.algorithms.modular_rsi.checkpoint",
+    "darwinx": "library.algorithms.darwinx.checkpoint",
 }
 
 

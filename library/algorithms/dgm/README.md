@@ -4,15 +4,23 @@
 
 ## 使用
 
-提供以下两种接入方式（均需非空 `train` / `val` 切分与至少一个可编辑文件，并发运行 `selfimprove_workers > 1` 时需确保 `loop.scheduling` 满足配额）：
+### 前置约束
 
-1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `orchestrator.use: dgm` 与 `evolution.strategy: dgm`，完整 LiteAgent/SearchQA 示例见 [liteagent-searchqa-dgm.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-dgm.yaml)。
-2. **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，按需覆盖 `orchestrator.config` 与 `orchestrator.operators`（默认绑定 `dgm_reflection` + `direct_llm_patch` + `resource_guard`，其中 `direct_llm_patch` 需提供 `objective`；如需开启自指 Worker，在 `agent.worker` 中配置 `source: candidate_snapshot` 并绑定 `native_agent`）。
+1. **数据切分约束**：`train` 与 `val` 切分均须非空（搜索期分层评估仅使用 `train`，结束时在完整 `val` 上选优，`test` 严格密封）。
+2. **Worker 能力要求**：默认路径（`dgm_reflection` + `direct_llm_patch`）仅需受管文本模型 Worker；开启代码级自指 Worker 时需配置 `worker.source: candidate_snapshot` 并绑定 `native_agent`；并发 `selfimprove_workers > 1` 时需确保 `loop.scheduling` 满足配额。
+3. **Target 与 Scope 边界（接入数据集测试必读）**：
+   - 当接入具体数据集或新 Benchmark 进行测试时，注意该算法属于**多组件 Harness 演进算法**，支持通过 `scope.modules`（必填非空，允许受控子树通配符）灵活指定可优化的 `prompt`、`skill`、`tool`、`code` 或 `config` 组件（默认 `direct_llm_patch` 仅编辑 `Scope` 中开放的文件）；
+   - 一旦可编辑路径超出 `prompts/` 与 `skills/`（如编辑工具脚本、运行源码或 `agent.yaml`），按平台安全策略必须启用 `target.runtime.trusted_model_gateway: true`。
+
+### 接入方式
+
+1. **单文件实验配置（推荐）**：在实验 YAML 中配置 `target.kind: agent`、`scope`（`editable` / `modules`）与 `orchestrator.use: dgm`，完整 LiteAgent/SearchQA 示例见 [liteagent-searchqa-dgm.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-dgm.yaml)。
+2. **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，按需覆盖 `orchestrator.config` 与 `orchestrator.operators`（默认绑定 `dgm_reflection` + `direct_llm_patch` + `resource_guard`，其中 `direct_llm_patch` 需提供 `objective`；如需开启自指 Worker，在 `worker` 中配置 `source: candidate_snapshot` 并绑定 `native_agent`）。
 
 准备好 Python 环境、数据、Docker（构建框架镜像 `corsi-corsi:latest`）与模型环境变量（`OPENAI_API_KEY`、`OPENAI_BASE_URL`、`MODEL_NAME`、`WORKER_MODEL_NAME`，可在项目根目录 `.env` 或环境中配置）后，执行自检并启动运行：
 
 ```sh
-corsi doctor --experiment examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-dgm.yaml --components
+corsi doctor --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-dgm.yaml --components
 corsi run --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-dgm.yaml --output local_runs/searchqa/dgm --audit-final
 ```
 
@@ -38,7 +46,7 @@ corsi report --output local_runs/searchqa/dgm --format json
 2. **分数 × 后代数加权父本选择**：默认 `choose_method: score_child_prop`，按 \(p_i \propto \frac{1}{1 + e^{-10(\alpha_i - 0.5)}} \cdot \frac{1}{1 + n_i}\) 采样每代 `selfimprove_size` 个父本；另支持 `score_prop`、`best`（按分数降序）、`random` 与消融基线 `no_darwin`。
 3. **保真提示词 + 祖先补丁链诊断**：`prompt_templates.py` 保真移植原版常规失败诊断、`solve_empty_patches`、`solve_stochasticity`、`solve_contextlength` 以及可选改后对比诊断（`post_improve_diagnose`）模板；`dgm_reflection` 将父本当前可见工作区文件与从 `root` 到该父本的祖先统一 diff 一并送入诊断，并严守 Val/Test 反馈隔离。
 4. **同代多分支并发与三级分层评估**：按 `selfimprove_workers` 通过 `runtime.submit_call` / `runtime.submit_evaluation` 与 `wait_any` 并行推进同代分支，按 `small` → `medium` → `full` 分层评估 Train，搜索结束后在完整 Validation 上比较 `root` 与 Train 排名前 `max_val_candidates` 的归档候选并提交正式选版。
-5. **配合底座动态自指 Worker 与单分支容错**：当在 `agent.worker`（或 Recipe 的 `worker.client.config`）配置 `source: candidate_snapshot`（与可选 `worker_entry`）并搭配 `native_agent`（推荐启用 `allow_create_delete: true`）时，内核自动将当前父本快照打包装载为容器化只读 Worker（`/opt/candidate-worker.tar.gz`，与可写 `/workspace` 隔离）并按 `worker_snapshot_id` 独立归因计量；若分支因自身语法或运行错误崩溃，仅将该父本标记 `valid_parent=false` 后跳过，不中断其余分支与后续代数搜索。
+5. **配合底座动态自指 Worker 与单分支容错**：当在 `worker`（或 Recipe 的 `worker.client.config`）配置 `source: candidate_snapshot`（与可选 `worker_entry`）并搭配 `native_agent`（推荐启用 `allow_create_delete: true`）时，内核自动将当前父本快照打包装载为容器化只读 Worker（`/opt/candidate-worker.tar.gz`，与可写 `/workspace` 隔离）并按 `worker_snapshot_id` 独立归因计量；若分支因自身语法或运行错误崩溃，仅将该父本标记 `valid_parent=false` 后跳过，不中断其余分支与后续代数搜索。
 
 ## 与原论文 / 官方仓库未完全对齐项
 

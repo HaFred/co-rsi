@@ -37,7 +37,7 @@ WorkSwarm 从「API 与模型」保存答题配置，单独指定 Worker 时可�
 
 | Target 和题池 | Train/Validation/Test | 基线与方法配方 |
 | --- | --- | --- |
-| LiteAgent 抽样 | 32/16/32 | [基线与组件演进](searchqa.yaml)、[ACE](variants/liteagent-sampled/liteagent-searchqa-ace.yaml)、[GEPA](variants/liteagent-sampled/liteagent-searchqa-gepa.yaml)、[OPRO](variants/liteagent-sampled/liteagent-searchqa-opro.yaml)、[AHE](variants/liteagent-sampled/liteagent-searchqa-ahe.yaml)、[SkillOpt](variants/liteagent-sampled/liteagent-searchqa-skillopt.yaml) |
+| LiteAgent 抽样 | 32/16/32 | [基线与组件演进](searchqa.yaml)、[ACE](variants/liteagent-sampled/liteagent-searchqa-ace.yaml)、[GEPA](variants/liteagent-sampled/liteagent-searchqa-gepa.yaml)、[OPRO](variants/liteagent-sampled/liteagent-searchqa-opro.yaml)、[AHE](variants/liteagent-sampled/liteagent-searchqa-ahe.yaml)、[SkillOpt](variants/liteagent-sampled/liteagent-searchqa-skillopt.yaml)、[ADAS](variants/liteagent-sampled/liteagent-searchqa-adas.yaml) |
 | LiteAgent 全量 | 400/200/1400 | [基线](variants/liteagent-full/liteagent-searchqa-baseline-full.yaml)、[ACE](variants/liteagent-full/liteagent-searchqa-ace-full.yaml)、[GEPA](variants/liteagent-full/liteagent-searchqa-gepa-full.yaml)、[OPRO](variants/liteagent-full/liteagent-searchqa-opro-full.yaml)、[AHE](variants/liteagent-full/liteagent-searchqa-ahe-full.yaml) |
 | JiuwenSwarm 抽样 | 32/16/32 | [基线](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-baseline.yaml)、[组件演进](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-component.yaml)、[ACE](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-ace.yaml)、[GEPA](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-gepa.yaml)、[OPRO](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-opro.yaml)、[AHE](variants/jiuwenswarm-sampled/jiuwenswarm-searchqa-ahe.yaml) |
 

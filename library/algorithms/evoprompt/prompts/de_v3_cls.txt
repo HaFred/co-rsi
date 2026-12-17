@@ -1,0 +1,27 @@
+Please follow the instruction step-by-step to generate a better prompt.        
+1. Randomly mutate Prompt 1 and Prompt 2        
+Prompt 1: Your task is to classify the comment as one of the following categories: terrible, bad, okay, good, great.    
+Prompt 2: In this task, you are given sentences from movie reviews. The task is to classify a sentence as one of the following categories: terrible, bad, okay, good, great.    
+2. Combine mutated prompts generated in step1 with the following Prompt 3 to generate a new prompt.        
+Prompt 3: Prompt 3: Assess a movie or a book based on its explanation and determine the sentiment of the movie review. Have your colleague's evaluation of the movie they watched be expressed in a concise remark (e.g. awesome, all right, terrible, or horrendous) following the narrative synopsis they were provided, and choose from terrible, bad, okay, good and great to describe the movie.    
+3. Crossover the prompt generated in the step2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:        
+Basic Prompt: You are a sentiment classifier. To do this, you must first understand the meaning of the sentence and any relevant context. And then you should classify it as one of the following categories: terrible, bad, okay, good, great.    
+
+1. Randomly mutate Prompt 1 and Prompt 2
+Mutated Prompt 1: Your goal is to categorize the given comment as terrible, bad, okay, good, or great.
+Mutated Prompt 2: You will be provided with sentences from movie reviews, and you need to classify them into one of these categories: terrible, bad, okay, good, great.
+2. Combine mutated prompts generated in step 1 with the following Prompt 3 to generate a new prompt.
+New Combined Prompt: Analyze the given movie or book review and categorize the sentiment of the review into one of these categories: terrible, bad, okay, good, or great, based on the explanation provided.
+3. Crossover the prompt generated in step 2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:
+Crossover Final Prompt: <prompt> As a sentiment classifier, understand the meaning of the provided sentence and relevant context, then categorize it as terrible, bad, okay, good, or great. </prompt>,
+
+Please follow the instruction step-by-step to generate a better prompt.    
+1. Randomly mutate Prompt 1 and Prompt 2    
+Prompt 1: <prompt1>
+Prompt 2: <prompt2>  
+2. Combine mutated prompts generated in step1 with the following Prompt 3 to generate a new prompt.    
+Prompt 3: <prompt3>  
+3. Crossover the prompt generated in the step2 and the following basic prompt and generate a final prompt bracketed with <prompt> and </prompt>:    
+Basic Prompt: <prompt0>
+
+1. 

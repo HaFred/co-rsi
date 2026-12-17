@@ -1,4 +1,6 @@
-# Merge into a complete Recipe with Scope, Train/Validation and a Worker.
+# Merge into a complete Recipe with Train/Validation, a Worker, and multi-component Harness Scope.
+# Editable scope: explicit scope.modules (prompt/skill/tool/code/config; subtrees allowed).
+# Editing paths outside prompts/ and skills/ requires trusted_model_gateway: true.
 scope_limit:
   editable: any
   readonly: any

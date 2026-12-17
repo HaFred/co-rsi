@@ -37,6 +37,8 @@ def test_release_client_configuration_and_messages_are_adapted_without_network(m
                 messages=[
                     dict(role="system", content="instruction"),
                     dict(role="user", content="data"),
+                    dict(role="assistant", content="draft"),
+                    dict(role="user", content="refine"),
                 ]
             )
         )
@@ -46,6 +48,11 @@ def test_release_client_configuration_and_messages_are_adapted_without_network(m
     assert captured["request"].model_name == "configured-model" and captured["request"].max_tokens == 150
     assert isinstance(captured["messages"][0], llm.SystemMessage)
     assert isinstance(captured["messages"][1], llm.UserMessage)
+    assert isinstance(captured["messages"][2], llm.AssistantMessage)
+    assert isinstance(captured["messages"][3], llm.UserMessage)
+    assert [m.content for m in captured["messages"]] == ["instruction", "data", "draft", "refine"]
+    with pytest.raises(KeyError, match="unsupported"):
+        asyncio.run(client.invoke(messages=[dict(role="unsupported", content="x")]))
 
 
 def test_release_client_transient_error_uses_stage_recovery():

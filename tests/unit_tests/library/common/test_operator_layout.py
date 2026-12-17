@@ -97,31 +97,84 @@ def test_every_algorithm_has_one_recipe_and_its_own_orchestrator():
     assert {path.name for path in algorithms.iterdir() if (path / "recipe.yaml").exists()} == {
         "gepa",
         "ace",
+        "adas",
         "ahe",
         "arbor",
+        "darwinx",
         "rrsi",
         "opro",
         "skillopt",
         "evo_harness",
-            "dgm",
-            "hyperagents",
-            "meta_harness",
-            "hgm",
-        }
+        "evoprompt",
+        "dgm",
+        "hyperagents",
+        "meta_harness",
+        "modular_rsi",
+        "hgm",
+    }
     for method in (
         "gepa",
         "ace",
+        "adas",
         "ahe",
         "arbor",
+        "darwinx",
         "rrsi",
         "opro",
         "skillopt",
         "evo_harness",
+        "evoprompt",
         "dgm",
         "hyperagents",
+        "modular_rsi",
     ):
         use = "population" if method == "gepa" else method
         assert load(use).__name__ == f"library.algorithms.{method}.orchestrator"
         if method != "rrsi":
             assert method_recipe(method)["orchestrator"]["use"] == use
     assert load("hgm").__name__ == "library.algorithms.hgm.orchestrator"
+
+
+def test_algorithm_recipe_operator_configs_are_valid():
+    from corsi.kernel.registry import builtin_registry
+    from corsi.orchestration.assembly import load
+    from corsi.run.native_methods import METHOD_FLOWS, method_recipe
+
+    registry = builtin_registry()
+    algorithms = PROJECT / "library/algorithms"
+    recipe_paths = sorted(algorithms.glob("*/recipe.yaml"))
+    assert recipe_paths
+    for recipe_path in recipe_paths:
+        method = recipe_path.parent.name
+        if method in METHOD_FLOWS:
+            overlay = method_recipe(method)
+        else:
+            overlay = yaml.safe_load(recipe_path.read_text(encoding="utf-8"))
+        orchestrator = overlay.get("orchestrator")
+        assert isinstance(orchestrator, dict), method
+        use = orchestrator.get("use")
+        assert isinstance(use, str) and use, method
+        flow = load(use)
+        flow.normalize_config(orchestrator.get("config", {}))
+        operators = orchestrator.get("operators")
+        assert isinstance(operators, dict) and operators, method
+        for stage, binding in operators.items():
+            assert isinstance(binding, dict), (method, stage)
+            op_name = binding.get("use")
+            if op_name is not None:
+                entry = registry.resolve(stage, op_name)
+                module_name, impl_name = entry.module, entry.implementation
+            else:
+                module_name = binding.get("module")
+                impl_name = binding.get("name")
+            assert isinstance(module_name, str) and isinstance(impl_name, str), (method, stage)
+            impl = getattr(importlib.import_module(module_name), impl_name)
+            normalize = getattr(impl, "normalize_config", None)
+            if callable(normalize):
+                cfg = dict(binding.get("config", {}))
+                if method in ("ace", "gepa") and stage == "diagnose":
+                    cfg.setdefault("modules", {"instruction": ["prompts/system.md"]})
+                    cfg.setdefault("optimization_object", {"kind": "instruction", "paths": ["prompts/system.md"]})
+                if method in ("ace", "gepa") and stage == "optimize":
+                    cfg.setdefault("optimization_object", {"kind": "instruction", "paths": ["prompts/system.md"]})
+                normalize(cfg, base_dir=recipe_path.parent)

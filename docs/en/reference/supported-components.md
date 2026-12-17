@@ -53,6 +53,7 @@ Algorithm recipes define strategy combinations, while experiment configurations 
 | ACE | Update a reusable Playbook from task feedback | [ACE](../../../library/algorithms/ace/recipe.yaml) |
 | SkillOpt | Upstream patch path, cosine edit budgets, and cross-epoch slow guidance; strict admission for fast updates, slow guidance injected into the current version by default, delivering the Validation-best snapshot | [SkillOpt configuration and protocol](../../../library/algorithms/skillopt/README.md) |
 | Evo-Harness | Batch execution reflection and two-level (topic + general) skill curation; supports `offline` Validation selection and `online` streaming updates | [Evo-Harness configuration and protocol](../../../library/algorithms/evo_harness/README.md) |
+| EvoPrompt | Population-based discrete prompt evolution connecting LLMs with GA and DE operators, paraphrase initialization, and held-out Validation selection | [EvoPrompt configuration and protocol](../../../library/algorithms/evoprompt/README.md) |
 | AHE | Modify the Harness from failure diagnosis with attribution-based admission | [AHE](../../../library/algorithms/ahe/recipe.yaml) |
 | OPRO | Generate new candidates from candidate text and training score history | [OPRO](../../../library/algorithms/opro/recipe.yaml) |
 | RRSI | Coordinate candidate proposal, critic filtering, and scoring feedback | [RRSI](../../../library/algorithms/rrsi/recipe.yaml) |
@@ -60,6 +61,9 @@ Algorithm recipes define strategy combinations, while experiment configurations 
 | HyperAgents | Metacognitive self-modification (Task + Meta co-evolution), dynamic top-k midpoint parent sampling, and two-stage Train evaluation | [HyperAgents](../../../library/algorithms/hyperagents/recipe.yaml) |
 | Meta-Harness | Full-history experience filesystem (source code, scores, execution traces), multi-candidate Pareto frontier search, and optional smoke screening | [Meta-Harness](../../../library/algorithms/meta_harness/recipe.yaml) |
 | Arbor | Persistent hypothesis tree (IdeaTree), first-principles ideation, bottom-up insight backpropagation, convergence detection, and held-out Validation merge gate | [Arbor configuration and protocol](../../../library/algorithms/arbor/README.md) |
+| ADAS | Code-space Meta Agent Search: ever-growing architecture archive (95% Bootstrap CI), multi-round self-reflection, and runtime-error / all-zero debug reflection loop | [ADAS configuration and protocol](../../../library/algorithms/adas/README.md) |
+| DarwinX | Natural-selection population evolution, preserve-and-extend contracts, anti-cheat/overfit guards, Reasoned Verifier verdicts, QD specialist archiving, and complementary recombination | [DarwinX configuration and protocol](../../../library/algorithms/darwinx/README.md) |
+| ModularRSI | Contrastive trajectory bucketing and memory, scope-isolated independent module evolution, two-lane rebase, three-stage validation gates, and cross-module integration | [ModularRSI configuration and protocol](../../../library/algorithms/modular_rsi/README.md) |
 | HGM (simplified) | Sample expansion parents using clade evidence and schedule asynchronous single-task binary Train evaluations | [HGM Recipe and limits](../../../library/algorithms/hgm/README.md) |
 
 | Common orchestrator | Purpose |

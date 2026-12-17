@@ -89,17 +89,19 @@ class AgentCoreClient:
         )
 
     async def invoke(self, *, messages, **kwargs):
-        from openjiuwen.core.foundation.llm import SystemMessage, UserMessage
+        from openjiuwen.core.foundation.llm import AssistantMessage, SystemMessage, UserMessage
 
-        classes = {"system": SystemMessage, "user": UserMessage}
+        classes = {"system": SystemMessage, "user": UserMessage, "assistant": AssistantMessage}
         try:
             typed_messages = []
             for message in messages:
-                role = message["role"]
+                role = message.get("role")
                 message_class = classes.get(role)
                 if message_class is None:
                     raise KeyError(role)
-                typed_messages.append(message_class(content=message["content"]))
+                if "content" not in message:
+                    raise KeyError("content")
+                typed_messages.append(message_class(content=message.get("content")))
             return await self.model.invoke(messages=typed_messages, **kwargs)
         except Exception as exc:
             from corsi.contracts.benchmark import AdapterError

@@ -8,16 +8,20 @@
 | optimize | `skillopt_update` | [SkillOptOptimize](../../../library/algorithms/skillopt/operators/optimize/skillopt_update.py) |
 | diagnose | `evo_harness_reflection` | [EvoHarnessReflector](../../../library/algorithms/evo_harness/operators/diagnose/evo_harness_reflection.py) |
 | optimize | `evo_harness_curator` | [EvoHarnessCurator](../../../library/algorithms/evo_harness/operators/optimize/evo_harness_curator.py) |
+| optimize | `evoprompt_evolver` | [EvoPromptEvolver](../../../library/algorithms/evoprompt/operators/optimize/evoprompt_evolver.py) |
 | diagnose | `ace_playbook_reflector` | [ACEPlaybookReflector](../../../library/algorithms/ace/operators/diagnose/ace_playbook_reflector.py) |
 | diagnose | `ace_reflection` | [ACEReflectionDiagnoser](../../../library/algorithms/ace/operators/diagnose/ace_reflection_diagnoser.py) |
+| diagnose | `adas_meta_agent` | [ADASMetaAgent](../../../library/algorithms/adas/operators/diagnose/adas_meta_agent.py) |
 | diagnose | `ahe_debugger` | [AHEDebugger](../../../library/algorithms/ahe/operators/diagnose/ahe_debugger.py) |
 | diagnose | `arbor_coordinator` | [ArborCoordinator](../../../library/algorithms/arbor/operators/diagnose/arbor_coordinator.py) |
+| diagnose | `darwinx_proposer` | [DarwinXProposer](../../../library/algorithms/darwinx/operators/diagnose/darwinx_proposer.py) |
 | diagnose | `artifact_agent_diagnoser` | [ArtifactAgentDiagnoser](../../../library/common/operators/diagnose/artifact.py) |
 | diagnose | `artifact_diagnoser` | [ArtifactDiagnoser](../../../library/common/operators/diagnose/artifact.py) |
 | diagnose | `dgm_reflection` | [DGMDiagnose](../../../library/algorithms/dgm/operators/diagnose/dgm_reflection.py) |
 | diagnose | `gepa_reflection` | [GEPAReflectionDiagnoser](../../../library/algorithms/gepa/operators/diagnose/gepa_reflection_diagnoser.py) |
 | diagnose | `hyperagents_meta_reflect` | [HyperAgentsMetaDiagnose](../../../library/algorithms/hyperagents/operators/diagnose/hyperagents_meta_reflect.py) |
 | diagnose | `meta_harness_diagnose` | [MetaHarnessDiagnose](../../../library/algorithms/meta_harness/operators/diagnose/meta_harness_diagnose.py) |
+| diagnose | `modular_rsi_analyzer` | [ModularRSIAnalyzer](../../../library/algorithms/modular_rsi/operators/diagnose/modular_rsi_analyzer.py) |
 | diagnose | `opro_history` | [OPROHistoryDiagnoser](../../../library/algorithms/opro/operators/diagnose/opro_history_diagnoser.py) |
 | diagnose | `raw_passthrough` | [RawPassthrough](../../../library/common/operators/diagnose/raw_passthrough.py) |
 | diagnose | `structured_rca_diagnoser` | [StructuredRCADiagnoser](../../../library/common/operators/diagnose/structured_rca_diagnoser.py) |
@@ -40,6 +44,7 @@
 | gate | `task_function_gate` | [TaskFunctionGate](../../../library/common/operators/gate/task_function.py) |
 | optimize | `ace_playbook` | [ACEPlaybookMutator](../../../library/algorithms/ace/operators/optimize/ace_playbook_mutator.py) |
 | optimize | `ace_playbook_updater` | [ACEPlaybookUpdater](../../../library/algorithms/ace/operators/optimize/ace_playbook_updater.py) |
+| optimize | `adas_code_applier` | [ADASCodeApplier](../../../library/algorithms/adas/operators/optimize/adas_code_applier.py) |
 | optimize | `agentic_mutator` | [AgenticMutator](../../../library/common/operators/optimize/agentic_mutator.py) |
 | optimize | `ahe_agentic_mutator` | [AHEAgenticMutator](../../../library/algorithms/ahe/operators/optimize/ahe_agentic_mutator.py) |
 | optimize | `ahe_liteagent_mutator` | [AHELiteAgentMutator](../../../library/algorithms/ahe/operators/optimize/ahe_liteagent_mutator.py) |
@@ -51,6 +56,7 @@
 | optimize | `direct_llm_patch` | [DirectLLMPatch](../../../library/common/operators/optimize/direct_llm_patch.py) |
 | optimize | `gepa_instruction` | [GEPAInstructionMutator](../../../library/algorithms/gepa/operators/optimize/gepa_instruction_mutator.py) |
 | optimize | `meta_harness_agentic_proposer` | [MetaHarnessAgenticProposer](../../../library/algorithms/meta_harness/operators/optimize/meta_harness_agentic_proposer.py) |
+| optimize | `modular_rsi_editor` | [ModularRSIEditor](../../../library/algorithms/modular_rsi/operators/optimize/modular_rsi_editor.py) |
 | optimize | `native_agent` | [NativeOptimize](../../../library/common/operators/optimize/native_agent.py) |
 | optimize | `opro_text` | [OPROTextOptimizer](../../../library/algorithms/opro/operators/optimize/opro_text.py) |
 | optimize | `rrsi_patch` | [RRSIPatch](../../../library/algorithms/rrsi/operators/optimize/rrsi_patch.py) |

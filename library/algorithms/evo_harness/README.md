@@ -42,7 +42,7 @@ Train Batch 执行 -> 逐题反思与提案 (Reflect / Propose)
 
 - **演进对象**：外部技能库（`skills/` 目录下的 Markdown `SKILL.md` 文件，包含 YAML frontmatter 与分节操作指南，以及可选索引 `skills/SKILL_TREE.md`）。不修改 Solver 模型权重、系统源码或评判器。
 - **CO-RSI 角色映射**：
-  - `Scope`：仅开放 `skills/**` 可编辑（`editable_components: [skill]`，`readonly_components: []`）；
+  - `Scope`：仅开放 `skills/**` 可编辑（`scope_limit` 约束 `scope.editable: [skill]`、`scope.readonly: []`）；
   - `Target`：冻结模型与 Harness 内核，执行任务并自动加载快照中的 `skills/` 资源；
   - `Worker`：纯模型结构化调用（`required_capabilities = ("model",)`），承担逐题反思（`evo_harness_reflection`）与两级技能策展（`evo_harness_curator`）。
 
@@ -50,7 +50,7 @@ Train Batch 执行 -> 逐题反思与提案 (Reflect / Propose)
 
 ### 接入方式
 
-- **Experiment 单文件配置**：设置 `evolution.strategy: evo_harness`、`evolution.editable_components: [skill]` 与 `orchestrator.use: evo_harness`，参见 SearchQA 对照示例 [liteagent-searchqa-evo-harness.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml)。
+- **Experiment 单文件配置**：设置 `target.kind: agent`、`scope.editable: [skill]` 与 `orchestrator.use: evo_harness`，参见 SearchQA 对照示例 [liteagent-searchqa-evo-harness.yaml](../../../examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml)。
 - **Recipe 组合**：将 [recipe.yaml](recipe.yaml) 合入完整 Recipe，绑定 `orchestrator.use: evo_harness`、`diagnose: evo_harness_reflection`、`optimize: evo_harness_curator` 与 `filter: resource_guard`。
 
 ### 前置约束
@@ -62,7 +62,7 @@ Train Batch 执行 -> 逐题反思与提案 (Reflect / Propose)
 2. **Worker 能力要求**：
    - 仅需支持文本对话调用的受管模型 Worker（无需文件编辑 Agent 工具或自指 `candidate_snapshot`）。
 3. **Target 与 Scope 边界**：
-   - `Scope` 仅允许编辑 `skills/**`，不允许设置只读组件或扩展至 `prompts/` / 源码路径；
+   - **当接入具体数据集或新 Benchmark 进行测试时，注意该算法仅支持优化 `skill` 组件**（`scope.editable: [skill]`、`scope.readonly: []`，`Scope` 仅允许编辑 `skills/**`，配置 `prompts/` 或源码路径会在装配期被直接拒绝）；
    - Target 必须能实际加载快照中的技能文件（`LiteAgent` 默认使用 `skill_layout: flat` 自动发现 `skills/<name>/SKILL.md` 并提供 `read_skill` 工具）。
 
 ### 常用命令
@@ -71,7 +71,7 @@ Train Batch 执行 -> 逐题反思与提案 (Reflect / Propose)
 
 ```sh
 # 1. 静态组件与配置自检（不发模型请求）
-corsi doctor --experiment examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml --components
+corsi doctor --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml --components
 
 # 2. 启动演进并在结束时执行 Sealed Test 最终审计
 corsi run --config examples/searchqa_harness/variants/liteagent-sampled/liteagent-searchqa-evo-harness.yaml --output local_runs/searchqa/evo_harness --audit-final
