@@ -201,3 +201,10 @@ Task 网关的共享 `max_calls` 涵盖主请求和具名角色请求，已派�
 原 S-12 的 `usage_context` 是账本解释视图。它与成本分组只消费主报告 sequence 内的已提交用量，旧报告保留当时的原始用量。只有冻结的评分计量声明为 `mode=none, no_model=true` 且账目来自相应的 grading 调用时，才解释为无模型评分。原始用量、Target 未知事实、第三方未计量评分和缺价格仍单独保留。 `budget_exhausted` 且存在 `incomplete_usage` 时，阅读页使用已提交的停止原因。 [阅读层用量解释](../../../src/corsi/views/usage.py)
 
 当 Rollout 算子退出而评估仍在进行，已发生的 Target 或 grade 用量按各自执行和模型调用身份保存。重读已存结果不增加用量，实际重派另计。流中的累计计数不能认证为终止用量；若已取得合法的提供方终止用量，结果因缺 DONE 或其他协议错误仍失败，但已知用量可保留。其余未结算部分标为未知。 [流传输边界](S-10-managed-execution.md#可信模型流传输)
+
+
+## Benchmark组合回执的入账边界
+
+组合Benchmark的token_usage.components由Evaluator展开，每个组件保留原provider/model/normalization/call_count/complete、合法role_usage，按冻结的组件计量模式分别调用既有UsageMeter.record。总量不再重复入账；稳定组件ID附着于原正式评分调用ID，恢复保持幂等。声明与失败处理见[S-05](S-05-evaluation-engine.md#组合评分用量回执)。本机制不改变网关自动计量和外部计量的归属，不把未知用量转换为已知零费用。
+
+组件省略 complete 时与单回执一致，默认按 true 处理，实际完整性仍由计量器结合计数检查。汇总按字段累加已知的输入、输出、缓存读取、缓存写入和推理计数，不重复累加到总消耗。外层汇总或声明不一致时，保留已知用量，各子账均标记为不完整。

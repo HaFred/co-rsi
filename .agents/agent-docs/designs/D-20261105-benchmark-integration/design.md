@@ -40,7 +40,9 @@ adapters/benchmarks/
 ├── split_dataset.py     # QA 数据切分与准备的共享逻辑
 ├── searchqa/            # 固定来源、用户输入及两种评分协议
 ├── cannbench/           # 官方评分、报告核验与阶段工具
-├── paper/               # Judge 判分与证据处理
+├── paper/               # 论文量表、证据与专用比较
+├── common/judge/        # 共用模型调用、证据检查与双向比较机制
+├── configured/          # 按任务配置组合检查
 └── games/tasks.py       # 游戏种子分区与任务计划
 adapters/benchmarks/registry.py         # 正式名称、变体与绑定声明
 src/corsi/adapters/benchmarks/registration.py # 注册数据类型、校验与按需加载
@@ -165,3 +167,9 @@ Benchmark 核对工件身份与摘要，在独立受管进程中恢复公开输�
 | `D-20261109-0949-corsi-qa-benchmarks` | longyongliu | longyongliu@huawei.com |
 | `B_20261126_1821_qa_jsonl_record_boundaries` | zhangzhongteng | zhangzhongteng1@huawei.com |
 | `F_20261126_1815_benchmark_dataset_layout` | zhangzhongteng | zhangzhongteng1@huawei.com |
+
+## 配置型公共裁判
+
+已有原生评分器继续直接接入；无原生检查的任务可使用configured Benchmark，冻结任务标准和证据选择后组合规则、LLM/VLM检查。论文复用common/judge中的调用与比较机制，领域量表保留在paper。详细协议见[S-39](../../specs/S-39-configured-judge.md)，实施选择与验证边界见[N-20261208-general-judge](../../notes/N-20261208-general-judge.md)。
+
+函数级代码原生评估的接入契约见[HumanEval+ S-40](../../specs/S-40-humanevalplus-judge.md)；不改变评估引擎与版本提交职责。

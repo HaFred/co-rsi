@@ -311,3 +311,10 @@ for name in sorted(left.keys() | right.keys()):
         print(name)
 PY
 ```
+
+
+### 同文比较与纯模型探针
+
+新建运行中，提供给裁判的两份正文完全相同时直接判平局，不调用模型；报告记录文本哈希和 `decision_basis=exact_text`。非同文比较继续采用原有量表和双向盲评。该规则仅说明正文相同，不能证明图片或附件相同。历史冻结条件不自动开启新规则。
+
+需要测模型本身的同文偏差时，在 `python -m adapters.benchmarks.paper.judge.calibration.run_pairwise` 的既有参数上添加 `--probe-model-on-identical`，使用独立输出目录；此模式仍发起真实模型调用。报告的 `exact_text_decisions` 与 `model_comparisons` 区分规则和模型结果。不要用含规则判断的总体一致率宣传模型精度。

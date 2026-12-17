@@ -113,6 +113,7 @@ def test_pairwise_runner_probes(bench, tmp_path, capsys):
             str(out),
             "--judge",
             "fake:longer",
+            "--probe-model-on-identical",
         ]
     )
     output = capsys.readouterr()
@@ -161,3 +162,51 @@ def test_metrics():
 def test_metrics_require_one_label_per_observation(metric, left, right):
     with pytest.raises(ValueError, match=f"{len(left)} and {len(right)}"):
         metric(left, right)
+
+
+def test_preflight_rejects_late_invalid_pair_without_any_calls(tmp_path, monkeypatch):
+    from adapters.benchmarks.paper.judge.pairwise import FakePairwiseJudge
+
+    client = FakePairwiseJudge("first")
+    monkeypatch.setattr(run_pairwise, "make_client", lambda args: client)
+    text = tmp_path / "doc.txt"
+    text.write_text("same text")
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(json.dumps(dict(paper_id="a", text_path=str(text))) + "\n")
+    pairs = tmp_path / "pairs.jsonl"
+    rows = [
+        dict(pair_id="valid", parent_ref="a", candidate_ref="a", parent_snapshot_id="p", candidate_snapshot_id="c"),
+        dict(pair_id="invalid", parent_ref="a", candidate_ref="a"),
+    ]
+    pairs.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="must differ"):
+        run_pairwise.main(["--pairs", str(pairs), "--manifest", str(manifest), "--out", str(tmp_path / "out")])
+    assert client.calls == 0
+
+
+def test_rule_summary_keeps_model_call_count_zero(tmp_path):
+    text = tmp_path / "doc.txt"
+    text.write_text("identical")
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(json.dumps(dict(paper_id="a", text_path=str(text))) + "\n")
+    pairs = tmp_path / "pairs.jsonl"
+    pairs.write_text(
+        json.dumps(
+            dict(
+                pair_id="same",
+                parent_ref="a",
+                candidate_ref="a",
+                parent_snapshot_id="p",
+                candidate_snapshot_id="c",
+                expected_outcome="tie",
+            )
+        )
+        + "\n"
+    )
+    summary = run_pairwise.main(
+        ["--pairs", str(pairs), "--manifest", str(manifest), "--out", str(tmp_path / "out"), "--judge", "fake:first"]
+    )
+    assert summary["exact_text_decisions"] == 1
+    assert summary["model_comparisons"] == 0
+    assert summary["calls"]["billed"] == 0
+    assert summary["slot_preference"]["ok_calls"] == 0

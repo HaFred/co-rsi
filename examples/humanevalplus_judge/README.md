@@ -1,0 +1,73 @@
+# HumanEval+ 代码裁判场景
+
+复用 CO-RSI 的 Benchmark、公共模型裁判和 TaskFunctionGate。原生测试确定功能正确性；模型判断独立保存，用于校准裁判能力，不覆盖原生失败，也不掺入风格或性能要求。
+
+```text
+公开函数要求 + 候选完整源码
+  ├─ 公共模型裁判 → 结构化判断、反例理由、证据引用（先冻结）
+  └─ 私有原始/增强测试 → EvalPlus 内核 → base_pass / plus_pass / correct
+                                             ↓
+                              同条件指标比较 → Gate → 原有运行时
+```
+
+## 接入
+
+这是 Recipe 模块引用接入，尚未新增 Experiment 名称、自动下载或全量任务生成入口。
+
+```yaml
+evaluation:
+  benchmark:
+    module: adapters.benchmarks.humanevalplus.benchmark
+    name: HumanEvalPlus
+    config:
+      dataset: /absolute/path/HumanEvalPlus.jsonl
+      task_ids: [HumanEval/0, HumanEval/1, HumanEval/2, HumanEval/3, HumanEval/4]
+      image: corsi-evalplus:0.3.1
+      split: val
+  primary_metric: correct
+  grading_timeout: 150
+```
+
+把此片段合入现有完整 Recipe。Target 返回完整 Python 源码，不能包含 Markdown 围栏；函数体补全需要调用方先和题面拼接。`examples.humanevalplus_judge.target.CodeFilesTarget` 用于裁判验收：读取已冻结快照中的 `HumanEval_0.py` 等源码，不调用模型生成答案。实际代码生成 Harness 可继续通过现有 Target 返回同类 answer。
+
+Gate 通过 `task_function_gate` 引用 `examples.humanevalplus_judge.gate:admit`。它要求同条件、完整 Validation 报告，候选所有选中任务正确且总体正确性严格改善；都正确时不晋升，模型偏好不能覆盖测试失败。Gate 只返回 Decision，不直接提交版本。
+
+## 独立模型判断
+
+```python
+from adapters.benchmarks.humanevalplus.judge import judge_solution
+report = judge_solution(candidate_id, public_prompt, candidate_source,
+                        client=configured_client, timeout=180)
+```
+
+函数只接收公开题面和候选源码，不接收隐藏测试及参考实现。复用公共 `EvaluationPlan / Evidence / evaluate`；要求指出有效输入反例，不确定与调用失败分别保留 unknown/error。正式正确性仍由原生测试决定。调用方负责归档、用量和权限；只有通过 Benchmark/正式运行入口才具备框架的归档与恢复保证。
+
+## 评估环境与固定条件
+
+采用 EvalPlus 0.3.1 的 `trusted_exec` 与 `untrusted_check`，按官方原始和增强输入分别执行；不是复制测试断言，也不是运行完整生成榜单 CLI。采用原生默认最小单输入时限 1 秒、参考执行时间倍数 4。当前输出每套测试的状态、输入总数和通过数，`correct=base_pass AND plus_pass`，不计算生成模型 pass@k。
+
+需要本机预先准备带 Python、NumPy、EvalPlus 测试内核依赖及 GNU timeout 的镜像；不自动拉镜像。服务器已准备 `corsi-evalplus:0.3.1`，prepare 固定实际 image ID、选题数据私有摘要和 runner 摘要。源码或固定条件改变后创建新运行，不覆盖旧报告。
+
+候选最多 1 MiB；容器 1 CPU、1 GiB 内存、64 PID、256 MiB 临时空间、无网络、只读根目录。可信入口读取 owner-only 私有输入后降权到 65534，再执行测试；不挂载凭据或 Docker socket。复用受限输出的进程执行器，退出后强制删除并复查容器。总评分时限须大于 12 秒，预留清理时间。缺镜像、整个任务超时、损坏报告等返回评估异常，不伪造正确性零分；原生测试明确报告的候选超时计未通过。
+
+不将 Python/EvalPlus 内核宣称为已通过对抗验证的防作弊隔离。异常中断后的未完成调用不自动重试（retry_safe=False）；清理无法确认则 ExecutionUncertain 并停止。已归档完成结果可正常恢复复用；宿主强杀中途的跨进程容器回收尚未验收。
+
+## 验证
+
+```bash
+PYTHONPATH=src:. .venv/bin/python -m pytest -q tests/unit_tests/adapters/benchmarks/humanevalplus
+CORSI_TEST_EVALPLUS_IMAGE=corsi-evalplus:0.3.1 PYTHONPATH=src:. .venv/bin/python -m pytest -q tests/system_tests/adapters/benchmarks/test_humanevalplus_native.py
+```
+
+首轮真实证据保存在 `local_runs/judge-humanevalplus-20261209/`：`protocol.json` 固定题目和候选，`model-frozen.json` 固定先于测试的模型判断，`native-reports-final.jsonl` 为最终原生结果，`managed-report-final.json` 为正式 Validation 汇总，`assessment.json` 为混淆统计和 Gate 策略回放。该目录为本机实验记录，不假定会被 Git 收录。
+
+只用 5 题、15 个受控候选验证接入和初步判别，不能证明通用代码裁判准确率；正式评估已验证，不等同于完整生成—修改—晋升演进实验。
+
+来源：[EvalPlus](https://github.com/evalplus/evalplus)、[HumanEval+ v0.1.10](https://github.com/evalplus/humanevalplus_release/releases/tag/v0.1.10)。
+
+
+## 分划验证和真实候选
+
+可选 task_splits 显式映射选中任务到 train/val/test；未指定仍沿用 split 默认 val。真实闭环使用现有 AgentCoreClient、raw_passthrough Diagnose、direct_llm_patch 和 native Gate，无新增生成服务。独立 Test 必须在候选选择后调用，不向 Optimize 提供其私有报告。
+
+`validate_generated.py` 从公开题面生成候选及受控隐蔽变异，匿名裁判全部冻结后才运行原生测试。使用新的 --output 目录，--dataset 指向冻结 JSONL，--task-ids 指定题目；凭证从环境读取。不要把裁判与原生分歧直接等同裁判错误：应独立核验给出的反例，并保留原生分数。新一轮调参应使用新的保留样本。

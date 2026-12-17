@@ -63,6 +63,11 @@ def main(argv=None):
     ap.add_argument("--pairs", required=True, nargs="+")
     ap.add_argument("--manifest", required=True, help="paper_id -> text_path")
     ap.add_argument("--split", default="calibration")
+    ap.add_argument(
+        "--probe-model-on-identical",
+        action="store_true",
+        help="Bypass exact-text rule to measure model bias on identical texts",
+    )
     ap.add_argument("--max-attempts", type=int, default=3)
     add_common_args(
         ap,
@@ -82,10 +87,26 @@ def main(argv=None):
     if args.limit:
         pairs = pairs[: args.limit]
 
+    seen = set()
+    for p in pairs:
+        if p["pair_id"] in seen:
+            raise ValueError("Duplicate pair_id")
+        seen.add(p["pair_id"])
+        if p.get("parent_snapshot_id", p["parent_ref"]) == p.get("candidate_snapshot_id", p["candidate_ref"]):
+            raise ValueError("Parent and candidate must differ")
+        for ref in (p["parent_ref"], p["candidate_ref"]):
+            with open(texts[ref], encoding="utf-8") as source:
+                source.read()
+
     conditions = pairwise_conditions(
         client,
         RUBRIC_V1,
-        {"blind": BLIND_VERSION, "iclr_blind": args.iclr_blind, "max_chars": args.max_chars},
+        {
+            "blind": BLIND_VERSION,
+            "iclr_blind": args.iclr_blind,
+            "max_chars": args.max_chars,
+            "exact_text_rule": not args.probe_model_on_identical,
+        },
     )
     cid = conditions_id(conditions)
     run_id = args.run_id or f"l2_{cid[5:13]}_s{args.seed}"
@@ -179,7 +200,8 @@ def build_summary(rep_path, meter_path, pairs, cid, client):
     # slot preference: does the judge pick a slot (A/B) regardless of content?
     raw = {"A": 0, "B": 0, "tie": 0}
     same_slot = 0
-    for r in reports:
+    model_reports = [r for r in reports if r.get("decision_basis") != "exact_text"]
+    for r in model_reports:
         f, v = (c["raw_winner"] for c in r["calls"])
         for w in (f, v):
             if w in raw:
@@ -191,12 +213,14 @@ def build_summary(rep_path, meter_path, pairs, cid, client):
     meters = [m for m in read_jsonl(meter_path) if m["report_id"] in report_ids]
     return {
         "conditions_id": cid,
+        "exact_text_decisions": len(reports) - len(model_reports),
+        "model_comparisons": len(model_reports),
         **s,
         "by_category": cats,
         "slot_preference": {
             "ok_calls": ok_calls,
             "raw_winner_rate": {k: round(v / ok_calls, 4) if ok_calls else 0.0 for k, v in raw.items()},
-            "same_slot_both_calls_rate": round(same_slot / len(reports), 4) if reports else 0.0,
+            "same_slot_both_calls_rate": round(same_slot / len(model_reports), 4) if model_reports else 0.0,
         },
         "dimension_position_conflict_rate": {
             d: round(

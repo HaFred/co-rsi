@@ -70,7 +70,7 @@ class TargetAdapter(Protocol):
 
 
 def _finite(value):
-    return type(value) in (float, int) and math.isfinite(value)
+    return (isinstance(value, (float, int)) and not isinstance(value, bool)) and math.isfinite(value)
 
 
 def _json(value):
@@ -94,11 +94,61 @@ def _artifact_references(value):
     )
 
 
+_TOKEN_COUNTERS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens")
+
+
 def _billing_receipt(value):
     if value is None:
         return {}, True
     if not isinstance(value, dict):
         return {"complete": False}, False
+    if "components" in value:
+        parts = value["components"]
+        if set(value) - {"components", "usage", "complete"} or not isinstance(parts, list):
+            return ({"complete": False}, False)
+        if not parts or len(parts) > 32:
+            return ({"complete": False}, False)
+        normalized_parts = []
+        ids = set()
+        all_valid = True
+        for part in parts:
+            if (
+                not isinstance(part, dict)
+                or set(part) - {"id", "receipt", "metering"}
+                or not {"id", "receipt"} <= set(part)
+            ):
+                return {"complete": False}, False
+            if "metering" in part and part["metering"] not in ("gateway", "external", "none"):
+                return ({"complete": False}, False)
+            if not isinstance(part["id"], str) or not part["id"]:
+                return ({"complete": False}, False)
+            if part["id"] in ids or not isinstance(part["receipt"], dict):
+                return ({"complete": False}, False)
+            if "components" in part["receipt"]:
+                return ({"complete": False}, False)
+            ids.add(part["id"])
+            receipt, valid = _billing_receipt(part["receipt"])
+            all_valid &= valid
+            normalized_parts.append(
+                dict(id=part["id"], receipt=receipt, **({"metering": part["metering"]} if "metering" in part else {}))
+            )
+        usages = [part["receipt"].get("usage") or {} for part in normalized_parts]
+        counters = {}
+        for key in _TOKEN_COUNTERS:
+            counts = [usage.get(key) for usage in usages if usage.get(key) is not None]
+            if counts:
+                counters[key] = sum(counts)
+        complete = all(part["receipt"].get("complete", True) is True for part in normalized_parts)
+        if "usage" in value:
+            summary = value["usage"]
+            if summary != counters or any(type(count) is not int for count in summary.values()):
+                all_valid = False
+        if "complete" in value and value["complete"] is not complete:
+            all_valid = False
+        if not all_valid:
+            for part in normalized_parts:
+                part["receipt"]["complete"] = False
+        return dict(components=normalized_parts, usage=counters, complete=complete and all_valid), all_valid
     normalized = {}
     normalization_fields = {
         "input_includes_cache",
@@ -111,7 +161,9 @@ def _billing_receipt(value):
         "scope_id": lambda field: field is None or isinstance(field, str),
         "complete": lambda field: field is True or field is False,
         "granularity": lambda field: field in ("aggregate", "detail"),
-        "call_count": lambda field: field is None or (type(field) is int and field >= 0),
+        "call_count": lambda field: (
+            field is None or ((isinstance(field, int) and not isinstance(field, bool)) and field >= 0)
+        ),
         "usage": lambda field: field is None or isinstance(field, dict),
         "role_usage": valid_role_usage,
         "normalization": lambda field: (
@@ -134,20 +186,37 @@ def _billing_receipt(value):
     usage = normalized.get("usage")
     if isinstance(usage, dict):
         counters = usage.copy()
-        for key in (
-            "input_tokens",
-            "output_tokens",
-            "cache_read_tokens",
-            "cache_write_tokens",
-            "reasoning_tokens",
-        ):
+        for key in _TOKEN_COUNTERS:
             count = counters.get(key)
-            if count is not None and (type(count) is not int or count < 0):
+            if count is not None and (not (isinstance(count, int) and not isinstance(count, bool)) or count < 0):
                 counters.pop(key)
                 valid = False
         normalized["usage"] = counters
     if not valid:
         normalized["complete"] = False
+    return normalized, valid
+
+
+def _stage_receipt(value, stage, mode, component_modes):
+    """Resolve billing from the prepared policy, including rejected calls and replay."""
+    normalized, valid = _billing_receipt(value)
+    parts = normalized.get("components")
+    if not parts:
+        return normalized, valid
+    if stage == "execute":
+        return {"usage": normalized["usage"], "complete": False}, False
+    for part in parts:
+        namespace = part["id"].partition(":")[0]
+        expected = component_modes.get(namespace, mode)
+        if component_modes and namespace not in component_modes:
+            valid = False
+        if part.get("metering", expected) != expected:
+            valid = False
+        part["metering"] = expected
+    if not valid:
+        normalized["complete"] = False
+        for part in parts:
+            part["receipt"]["complete"] = False
     return normalized, valid
 
 
@@ -169,7 +238,7 @@ def _execution_result(result, task, snapshot_id, target, *, spec=None):
     )
     for candidate in (result, payload):
         if isinstance(candidate, dict) and any(
-            type(candidate[key]) is not type(value) or candidate[key] != value
+            candidate[key].__class__ is not value.__class__ or candidate[key] != value
             for key, value in identity.items()
             if key in candidate
         ):
@@ -178,6 +247,9 @@ def _execution_result(result, task, snapshot_id, target, *, spec=None):
                 fatal=True,
                 facts=result,
             )
+    usage = result.get("token_usage")
+    if isinstance(usage, dict) and "components" in usage:
+        raise AdapterError("Component receipts are restricted to grading", fatal=True, facts=result)
     if getattr(target, "requires_usage", False):
         usage_fact, _ = _billing_receipt(result.get("token_usage"))
         complete = usage_fact.get("complete") is True
@@ -205,7 +277,9 @@ def _execution_result(result, task, snapshot_id, target, *, spec=None):
         from corsi.contracts.external_score import validate_score_receipt
 
         scoring["score_receipt"] = validate_score_receipt(
-            result["score_receipt"], identity, scoring["artifacts"],
+            result["score_receipt"],
+            identity,
+            scoring["artifacts"],
         )
     if "answer" in result:
         if not isinstance(result["answer"], str):
@@ -244,7 +318,7 @@ def _observed_tokens(calls, *, all_attempts):
         usage = normalized.get("usage") or {}
         for key in ("input_tokens", "output_tokens"):
             value = usage.get(key)
-            if type(value) is int and value >= 0:
+            if (isinstance(value, int) and not isinstance(value, bool)) and value >= 0:
                 total += value
     return total
 
@@ -343,6 +417,7 @@ class Evaluator:
         self.tasks = copy.deepcopy(tasks)
         self.target, self.benchmark = target, benchmark
         self.declaration = copy.deepcopy(prepared["conditions"])
+        self._component_modes = (self.declaration.get("grading") or {}).get("component_metering", {})
         conditions = self.declaration.get("execution", {})
         self.execution_spec = execution_spec(conditions)
         self.explicit_execution = bool({"workspace", "result"} & conditions.keys())
@@ -501,18 +576,22 @@ class Evaluator:
     ):
         """Schedule an evaluation, optionally reusing committed grades for a continuing run."""
         recovery = recovery if recovery is not None else Recovery()
-        if type(parallelism) is not int or parallelism < 1:
+        if not (isinstance(parallelism, int) and not isinstance(parallelism, bool)) or parallelism < 1:
             raise ValueError("Evaluation parallelism must be a positive integer")
         self._parallel_mode = parallelism > 1 or _cooperative
         if self._parallel_mode and (self.parallel_runner is None or not hasattr(self.call_runner, "iterate")):
             raise ValueError("Parallel evaluation requires a managed cooperative runner")
         tasks = self._conditions_tasks(split, task_ids)
+        target_metering = getattr(self.target, "metering", "none")
         execution_timeout = self.target.execution_timeout if execution_timeout is None else execution_timeout
         grading_timeout = self.grading_timeout if grading_timeout is None else grading_timeout
         limits_error = "Invalid evaluation limits"
-        if type(repetitions) is not int or repetitions < 1:
+        if not (isinstance(repetitions, int) and not isinstance(repetitions, bool)) or repetitions < 1:
             raise ValueError(limits_error)
-        if type(recovery.max_retries) is not int or recovery.max_retries < 0:
+        if (
+            not (isinstance(recovery.max_retries, int) and not isinstance(recovery.max_retries, bool))
+            or recovery.max_retries < 0
+        ):
             raise ValueError(limits_error)
         if any(not _finite(v) or v <= 0 for v in (execution_timeout, grading_timeout)):
             raise ValueError(limits_error)
@@ -651,6 +730,7 @@ class Evaluator:
                                 execution_timeout,
                                 grading_timeout,
                                 cancelled_item,
+                                target_metering,
                                 prior,
                             )
                             parallel_stopped[0] = parallel_stopped[0] or halt
@@ -703,6 +783,7 @@ class Evaluator:
                             execution_timeout,
                             grading_timeout,
                             cancelled,
+                            target_metering,
                             prior,
                         )
                     if item["status"] == "graded":
@@ -760,6 +841,7 @@ class Evaluator:
         execution_timeout,
         grading_timeout,
         cancelled,
+        target_metering,
         prior=(),
     ):
         stage, output = "execute", None
@@ -910,7 +992,9 @@ class Evaluator:
                                 if redact_text(name, secrets) == name
                             }
                     if "token_usage" in result:
-                        billing, valid_billing = _billing_receipt(result["token_usage"])
+                        billing, valid_billing = _stage_receipt(
+                            result["token_usage"], stage, conditions["grading_metering"]["mode"], self._component_modes
+                        )
                         if not valid_billing or not isinstance(result["token_usage"], dict):
                             billing["complete"] = False
                             raise AdapterError(
@@ -984,33 +1068,40 @@ class Evaluator:
             if self.usage_meter is not None:
                 component = self.target if stage == "execute" else self.benchmark
                 metering = (
-                    getattr(component, "metering", "none")
+                    target_metering
                     if stage == "execute"
                     else conditions["grading_metering"]["mode"]
                 )
-                report_usage, _ = _billing_receipt(usage_source.get("token_usage"))
-                self.usage_meter.record(
-                    f"{plan['evaluation_id']}:{task.task_id}:{task.repetition}:{len(item['calls'])}",
-                    CallContext(
-                        plan["run_id"],
-                        "target_usage" if stage == "execute" else "grading_usage",
-                        stage,
-                        attempt_id=plan["attempt_id"],
-                        evaluation_id=plan["evaluation_id"],
-                        snapshot_id=plan["snapshot_id"],
-                        task_id=task.task_id,
-                    ),
-                    report_usage.get("usage"),
-                    provider=report_usage.get("provider", getattr(component, "usage_provider", "")),
-                    model=report_usage.get("model", getattr(component, "usage_model", "")),
-                    granularity=report_usage.get("granularity", "aggregate"),
-                    call_count=report_usage.get("call_count"),
-                    scope_id=report_usage.get("scope_id"),
-                    normalization=report_usage.get("normalization"),
-                    complete=report_usage.get("complete", True) is True,
-                    metering=metering,
-                    **({"role_usage": report_usage["role_usage"]} if report_usage.get("role_usage") else {}),
+                report_usage, _ = _stage_receipt(
+                    usage_source.get("token_usage"), stage, metering, self._component_modes
                 )
+                receipts = report_usage.get("components")
+                receipts = receipts if receipts is not None else [dict(id=None, receipt=report_usage)]
+                for receipt_part in receipts:
+                    report_usage = receipt_part["receipt"]
+                    suffix = "" if receipt_part["id"] is None else ":component:" + receipt_part["id"]
+                    self.usage_meter.record(
+                        f"{plan['evaluation_id']}:{task.task_id}:{task.repetition}:{len(item['calls'])}" + suffix,
+                        CallContext(
+                            plan["run_id"],
+                            "target_usage" if stage == "execute" else "grading_usage",
+                            stage,
+                            attempt_id=plan["attempt_id"],
+                            evaluation_id=plan["evaluation_id"],
+                            snapshot_id=plan["snapshot_id"],
+                            task_id=task.task_id,
+                        ),
+                        report_usage.get("usage"),
+                        provider=report_usage.get("provider", getattr(component, "usage_provider", "")),
+                        model=report_usage.get("model", getattr(component, "usage_model", "")),
+                        granularity=report_usage.get("granularity", "aggregate"),
+                        call_count=report_usage.get("call_count"),
+                        scope_id=report_usage.get("scope_id"),
+                        normalization=report_usage.get("normalization"),
+                        complete=report_usage.get("complete", True) is True,
+                        metering=receipt_part.get("metering", metering),
+                        **({"role_usage": report_usage["role_usage"]} if report_usage.get("role_usage") else {}),
+                    )
             if failure is None:
                 if stage == "execute":
                     output, stage = result["scoring_input"], "grade"

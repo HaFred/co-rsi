@@ -16,6 +16,8 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from adapters.benchmarks.common.judge.comparison import normalize as _normalize
+
 from .cache import JudgeCache, pairwise_key, sha
 from .client import (
     JudgeCallPolicy,
@@ -127,7 +129,13 @@ def parse_judgment(text: str, rubric=RUBRIC_V1):
     if winner not in RAW_WINNERS:
         raise JudgeOutputError(f"bad winner {winner!r}")
     if not isinstance(dims, dict) or set(dims) != set(rubric) or any(v not in RAW_WINNERS for v in dims.values()):
-        raise JudgeOutputError("bad dimensions")
+        missing = [d for d in rubric if not isinstance(dims, dict) or d not in dims]
+        extra_count = len(set(dims) - set(rubric)) if isinstance(dims, dict) else 0
+        invalid = [d for d in rubric if isinstance(dims, dict) and d in dims and dims[d] not in RAW_WINNERS]
+        raise JudgeOutputError(
+            f"bad dimensions: object={isinstance(dims, dict)} missing={missing} "
+            f"extra_count={extra_count} invalid_values={invalid}"
+        )
     rationale = obj.get("rationale", "")
     return winner, {d: dims[d] for d in rubric}, rationale if isinstance(rationale, str) else ""
 
@@ -135,43 +143,8 @@ def parse_judgment(text: str, rubric=RUBRIC_V1):
 # ---------------------------------------------------------------- normalization
 
 
-def map_winner(raw, order, assignment):
-    """A/B verdict -> candidate/parent/tie, using slot order and the hidden assignment."""
-    if raw is None:
-        return None
-    if raw == "tie":
-        return "tie"
-    if raw not in ("A", "B"):
-        raise ValueError(f"Invalid raw winner: {raw!r}")
-    return assignment[order[raw]]
-
-
-def combine(first, second) -> str:
-    """Both candidate -> candidate_win; both parent -> parent_win; both tie -> tie;
-
-    a missing side -> invalid; any other combination (contradiction, win+tie) -> position_conflict.
-    """
-    if first is None or second is None:
-        return "invalid"
-    if first == second:
-        return {"candidate": "candidate_win", "parent": "parent_win", "tie": "tie"}[first]
-    return "position_conflict"
-
-
-def normalize(forward: dict, reverse: dict, assignment: dict, rubric=RUBRIC_V1) -> dict:
-    """Map both call winners and return outcomes and any position conflict."""
-    for call in (forward, reverse):
-        ok = call["status"] == "ok"
-        call["winner"] = map_winner(call["raw_winner"], call["order"], assignment) if ok else None
-        call["dimensions"] = (
-            {d: map_winner(v, call["order"], assignment) for d, v in call["raw_dimensions"].items()} if ok else {}
-        )
-    outcome = combine(forward["winner"], reverse["winner"])
-    return {
-        "outcome": outcome,
-        "dimension_outcomes": {d: combine(forward["dimensions"].get(d), reverse["dimensions"].get(d)) for d in rubric},
-        "position_conflict": outcome == "position_conflict",
-    }
+def normalize(forward, reverse, assignment, rubric=RUBRIC_V1):
+    return _normalize(forward, reverse, assignment, rubric)
 
 
 def length_outcome(lengths: dict) -> str:
@@ -191,8 +164,24 @@ def validate_pairwise_report(r: dict, rubric=RUBRIC_V1) -> None:
     ]:
         raise ValueError("Invalid blind assignment")
     lengths = r["lengths"]
-    if set(lengths) != {"parent", "candidate"} or any(type(v) is not int or v < 0 for v in lengths.values()):
+    if set(lengths) != {"parent", "candidate"} or any(
+        not (isinstance(v, int) and not isinstance(v, bool)) or v < 0 for v in lengths.values()
+    ):
         raise ValueError("Invalid document lengths")
+    if r.get("decision_basis") == "exact_text":
+        digests = r.get("document_digests", {})
+        value = digests.get("parent")
+        if r["calls"] or not isinstance(value, str):
+            raise ValueError("Invalid exact-text comparison")
+        if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError("Invalid exact-text comparison")
+        if digests.get("candidate") != value or lengths["parent"] != lengths["candidate"]:
+            raise ValueError("Invalid exact-text comparison")
+        if r["outcome"] != "tie" or r["position_conflict"]:
+            raise ValueError("Invalid exact-text comparison")
+        if r["dimension_outcomes"] != dict.fromkeys(rubric, "tie"):
+            raise ValueError("Invalid exact-text comparison")
+        return
     if len(r["calls"]) != 2:
         raise ValueError("Exactly two calls (forward, reverse) required")
     fwd, rev = r["calls"]
@@ -202,7 +191,11 @@ def validate_pairwise_report(r: dict, rubric=RUBRIC_V1) -> None:
     ) != ("judge.pairwise_reverse", {"A": "Y", "B": "X"}):
         raise ValueError("Calls must be forward (A=X) then reverse (A=Y)")
     for c in r["calls"]:
-        if c["status"] not in CALL_STATUSES or type(c["attempts"]) is not int or c["attempts"] < 1:
+        if (
+            c["status"] not in CALL_STATUSES
+            or not (isinstance(c["attempts"], int) and not isinstance(c["attempts"], bool))
+            or c["attempts"] < 1
+        ):
             raise ValueError("Invalid call status/attempts")
         if c["status"] == "ok":
             if (
@@ -309,6 +302,8 @@ def assign(pair_key: str, seed: int) -> dict:
 
 def pairwise_conditions(client, rubric=RUBRIC_V1, extra=None) -> dict:
     cond = {
+        "comparison_version": "pairwise-exact-text.v1",
+        "exact_text_rule": True,
         "judge_model": client.model,
         "decoding": client.decoding() if hasattr(client, "decoding") else {},
         "prompt_version": PROMPT_VERSION,
@@ -339,22 +334,20 @@ def compare(
 
     Documents must already be blinded.
     """
+    if split not in SPLITS:
+        raise ValueError("Invalid split")
+    if parent_snapshot_id == candidate_snapshot_id:
+        raise ValueError("Parent and candidate must differ")
+    if not isinstance(parent_doc, str) or not isinstance(candidate_doc, str):
+        raise ValueError("Comparison documents must be strings")
     t0 = time.monotonic()
     assignment = assign(f"{task_id}|{parent_snapshot_id}|{candidate_snapshot_id}", seed)
     docs = {slot: (candidate_doc if role == "candidate" else parent_doc) for slot, role in assignment.items()}
     calls = PairwiseCalls(task_id, docs, conditions, cache, rubric, JudgeCallPolicy(**call_kw))
-    fwd = run_call(
-        client,
-        calls,
-        role="judge.pairwise_forward",
-        order={"A": "X", "B": "Y"},
-    )
-    rev = run_call(
-        client,
-        calls,
-        role="judge.pairwise_reverse",
-        order={"A": "Y", "B": "X"},
-    )
+    exact = conditions.get("exact_text_rule", False) and parent_doc == candidate_doc
+    if not exact:
+        fwd = run_call(client, calls, role="judge.pairwise_forward", order={"A": "X", "B": "Y"})
+        rev = run_call(client, calls, role="judge.pairwise_reverse", order={"A": "Y", "B": "X"})
     cid = conditions_id(conditions)
     report = {
         "schema_version": SCHEMA_VERSION,
@@ -367,9 +360,18 @@ def compare(
         "candidate_snapshot_id": candidate_snapshot_id,
         "assignment": assignment,
         "lengths": {"parent": len(parent_doc), "candidate": len(candidate_doc)},
-        "calls": [fwd, rev],
+        "calls": [] if exact else [fwd, rev],
     }
-    report.update(normalize(fwd, rev, assignment, rubric))
+    if exact:
+        report.update(
+            decision_basis="exact_text",
+            document_digests={"parent": sha(parent_doc), "candidate": sha(candidate_doc)},
+            outcome="tie",
+            dimension_outcomes=dict.fromkeys(rubric, "tie"),
+            position_conflict=False,
+        )
+    else:
+        report.update(normalize(fwd, rev, assignment, rubric))
     report["wall_time_s"] = round(time.monotonic() - t0, 3)
     validate_pairwise_report(report, rubric)
     return report

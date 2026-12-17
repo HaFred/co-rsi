@@ -274,7 +274,8 @@ def test_v05_clear_improvement_and_same_document():
     assert seen == {"parent", "candidate"}
     assert _run(FakePairwiseJudge("longer"), "same", "same")["outcome"] == "tie"
     r = _run(FakePairwiseJudge("first"), "same", "same")
-    assert r["outcome"] == "position_conflict" and r["position_conflict"]
+    assert r["outcome"] == "tie" and r["calls"] == []
+    assert r["decision_basis"] == "exact_text"
 
 
 @pytest.mark.parametrize("policy", ["timeout"])
@@ -310,3 +311,72 @@ def test_failed_calls_not_cached_and_key_tracks_content(tmp_path):
     assert judge.calls == 4
     changed = _run(FakePairwiseJudge("longer"), "a", "bbb", cache=cache)
     assert [c["cache_hit"] for c in changed["calls"]] == [False, False]
+
+
+def test_cache_key_changes_with_content(tmp_path):
+    _run(FakePairwiseJudge("longer"), "a", "bb", cache=JudgeCache(tmp_path))
+    r = _run(FakePairwiseJudge("longer"), "a", "bbb", cache=JudgeCache(tmp_path))
+    assert [c["cache_hit"] for c in r["calls"]] == [False, False]
+
+
+def test_unknown_usage_counted_not_zeroed():
+    r = _run(FakePairwiseJudge("longer", usage="unknown"), "a", "bb")
+    u = r["calls"][0]["usage"]
+    assert (u["requests"], u["n_unknown"], u["input_tokens"]) == (1, 1, 0)
+
+
+def test_exact_text_rule_can_be_disabled_for_model_probe():
+    client = FakePairwiseJudge("first")
+    result = compare(
+        client,
+        run_id="probe",
+        split="calibration",
+        task_id="same",
+        parent_doc="same",
+        candidate_doc="same",
+        parent_snapshot_id="p",
+        candidate_snapshot_id="c",
+        conditions=pairwise_conditions(client, extra={"exact_text_rule": False}),
+        cache=JudgeCache(None),
+    )
+    assert result["outcome"] == "position_conflict"
+    assert client.calls == 2
+
+
+def test_invalid_identity_rejected_before_model_call():
+    client = FakePairwiseJudge("first")
+    with pytest.raises(ValueError, match="must differ"):
+        compare(
+            client,
+            run_id="probe",
+            split="calibration",
+            task_id="same",
+            parent_doc="a",
+            candidate_doc="b",
+            parent_snapshot_id="p",
+            candidate_snapshot_id="p",
+            conditions=pairwise_conditions(client),
+            cache=JudgeCache(None),
+        )
+    assert client.calls == 0
+
+
+def test_exact_text_report_requires_matching_evidence_and_no_calls():
+    client = FakePairwiseJudge("first")
+    r = _run(client, "same", "same")
+    assert client.calls == 0
+    validate_pairwise_report(r)
+    r["document_digests"]["candidate"] = "0" * 64
+    with pytest.raises(ValueError, match="exact-text"):
+        validate_pairwise_report(r)
+
+
+def test_dimension_errors_do_not_echo_unknown_model_content():
+    value = _good()
+    del value["dimensions"]["clarity"]
+    value["dimensions"]["private content"] = "private value"
+    with pytest.raises(JudgeOutputError) as exc:
+        parse_judgment(json.dumps(value))
+    assert "missing=['clarity']" in str(exc.value)
+    assert "extra_count=1" in str(exc.value)
+    assert "private" not in str(exc.value)

@@ -227,3 +227,10 @@ OrchestrationRuntime.evaluate_many(requests, parallelism=N) 接收各自含 eval
 ## 可选 Benchmark 批次派发
 
 Benchmark 可通过 batch_dispatch_enabled(config) 声明批次派发，并由受管 plan_evaluations(requests) 交付与请求等长的 JSON 分配项，包含非负整数 wave、phase。框架在执行前归档冻结计划，按 wave/phase 顺序组织独立 evaluate，保留请求顺序与单项记录。evaluation_dispatch 经 runtime 交给具体 Benchmark，评分业务由适配器决定；未启用的 Benchmark 不增加规划调用。dispatch_group 可将同一对照的多个测量绑定成同一资源、不同阶段。计划恢复复用已有结果，不重查/改派已开始测量。
+
+
+## 组合评分用量回执
+
+TaskScore仍使用token_usage字段；除原有单模型回执外，可返回components数组，每项为唯一非空id及一个原有receipt，可选metering=gateway/external/none，最多32项、不嵌套。仅评分阶段允许组件回执。计量模式由冻结的评分声明决定，Hybrid 在准备时按 native 和 checks 分别冻结，子请求沿用所属组件的模式。回执中的 metering 仅用于核对，冲突时拒绝回执。执行阶段若收到组件回执，拒绝执行结果，按 Target 冻结模式保留已知用量并标记不完整。Evaluator校验组件回执，按每个provider/model分别记录，调用身份为原评分调用ID加component及组件ID，不再额外把汇总值记一笔账。原单回执的调用ID与行为保持兼容。组件内合法的role_usage随该组件原样传入UsageMeter，不作为额外总量再次入账。
+
+组件汇总仅供总量展示；已知计数与未知状态分别保留，缺失回执不能被解释成零调用。无效子计数使评分回执无效，但已能确认的其他计数保留在失败facts中。规范化回执可再次读取；恢复沿已有保存调用和用量幂等身份，不重复记录各组件。不同模型不得混为一个模型身份估价。

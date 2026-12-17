@@ -1,0 +1,104 @@
+[
+  {
+    "plan": {
+      "task_id": "analysis-train",
+      "requirements": "Explain the assumptions and limitations of the analysis.",
+      "checks": [
+        {
+          "id": "limitations",
+          "source": "limitations",
+          "method": "contains",
+          "evidence": [
+            "answer"
+          ],
+          "required": true,
+          "weight": 1,
+          "params": {
+            "text": "limitations"
+          },
+          "feedback": true
+        }
+      ]
+    },
+    "split": "train",
+    "evidence": [
+      {
+        "id": "answer",
+        "source": "answer",
+        "name": "answer",
+        "format": "text",
+        "selector": {},
+        "public": true
+      }
+    ],
+    "references": {}
+  },
+  {
+    "plan": {
+      "task_id": "analysis-val",
+      "requirements": "Explain the assumptions and limitations of the analysis.",
+      "checks": [
+        {
+          "id": "limitations",
+          "source": "limitations",
+          "method": "contains",
+          "evidence": [
+            "answer"
+          ],
+          "required": true,
+          "weight": 1,
+          "params": {
+            "text": "limitations"
+          },
+          "feedback": true
+        }
+      ]
+    },
+    "split": "val",
+    "evidence": [
+      {
+        "id": "answer",
+        "source": "answer",
+        "name": "answer",
+        "format": "text",
+        "selector": {},
+        "public": true
+      }
+    ],
+    "references": {}
+  },
+  {
+    "plan": {
+      "task_id": "analysis-test",
+      "requirements": "Explain the assumptions and limitations of the analysis.",
+      "checks": [
+        {
+          "id": "limitations",
+          "source": "limitations",
+          "method": "contains",
+          "evidence": [
+            "answer"
+          ],
+          "required": true,
+          "weight": 1,
+          "params": {
+            "text": "limitations"
+          },
+          "feedback": true
+        }
+      ]
+    },
+    "split": "test",
+    "evidence": [
+      {
+        "id": "answer",
+        "source": "answer",
+        "name": "answer",
+        "format": "text",
+        "selector": {},
+        "public": true
+      }
+    ],
+    "references": {}
+  }
+]

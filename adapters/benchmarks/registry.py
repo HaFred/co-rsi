@@ -9,6 +9,7 @@ BENCHMARKS = {
         "appworld",
         dataset="adapters.benchmarks.appworld.data:DATASET",
     ),
+    "configured": Registration("adapters.benchmarks.configured.benchmark", "ConfiguredBenchmark"),
     "hello_world": Registration(
         "adapters.benchmarks.hello_world.benchmark",
         "HelloWorld",
@@ -41,9 +42,7 @@ BENCHMARKS = {
         "repository_patch",
         dataset="adapters.benchmarks.swebench.data:SWEBENCH",
     ),
-    "terminal_bench_2": Registration(
-        "adapters.benchmarks.terminal_bench.benchmark", "TerminalBench2"
-    ),
+    "terminal_bench_2": Registration("adapters.benchmarks.terminal_bench.benchmark", "TerminalBench2"),
     "cannbench": {
         variant: Registration(
             "adapters.benchmarks.cannbench.benchmark",

@@ -74,3 +74,14 @@ Train 用章节级 General 反馈；Gate 用同条件的父稿和候选正式 L1
 候选源文件按 `snapshot_id` 从 `run/snapshots/` 读取。文件差异以该快照自身的 `parent_id` 为基线，与父快照同路径的文本比较。父快照可读而文件是新增时，以空文本为基线。根稿、父快照不可读或无法进行文本比较时，返回文件内容或相应状态，diff 为空。
 
 PDF 构建键与 L0 编译缓存共用口径，由编译源树摘要、编译镜像摘要及主 TeX 文件确定。编译源树排除 `private/`。预览以所选快照定位 `<cache_dir>/build/<key>/result.json` 和主文件对应的 PDF。没有构建结果时可请求编译，完成后返回构建状态与诊断。缓存 PDF 生成的页图存放在运行目录的 `paper-preview/<key>/`。这些派生文件独立于正式的版本接受记录。 [构建实现](../../../examples/paper_refinement/src/_paper_latex.py) · [产品预览接口](S-26-artifact-recipes.md#论文候选预览)
+
+## 公共裁判机制复用
+
+论文client/cache入口指向adapters/benchmarks/common/judge的唯一实现；双向结果归一化同样提取为公共函数。论文提示、量表、阈值、报告格式及Gate行为保持原有定义。新增配置型任务不继承论文量表，详见[S-39](S-39-configured-judge.md)。
+
+
+### 完全相同文本的比较与校准
+
+新建比较条件包含 `comparison_version=pairwise-exact-text.v1` 和 `exact_text_rule=true`。在实际提供给裁判的两份文本完全相同时，比较结果为 `tie`，报告标记 `decision_basis=exact_text`、两份文本 SHA-256 和空 `calls`，不产生模型调用。该结论只覆盖提供的文本，不代表图片、附件或整个快照等价。非同文仍执行原有双向比较，量表与 Gate 阈值不变。未声明此规则的历史冻结条件沿用原行为。
+
+校准脚本可使用 `--probe-model-on-identical` 禁用规则，测量模型自身的同文偏差；规则判定数和模型比较数分别报告，不把规则正确率当作模型准确率。版本 ID 相同、无效 split 在比较请求前拒绝；校准批次开始前检查全部样本的版本身份和输入文件，避免前面的样本已计费后才发现配置错误。无效维度诊断仅报告预定义缺失维度、异常值所属维度和额外字段数量，不记录原始私有输出。
