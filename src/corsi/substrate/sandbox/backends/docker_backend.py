@@ -140,10 +140,22 @@ def kill_container_and_confirm(
 ) -> bool:
     """Send SIGKILL to a Docker container and wait until it reports non-running."""
     cid = quote(container_ref, safe="")
-    engine.json("POST", f"/containers/{cid}/kill")
+    try:
+        engine.json("POST", f"/containers/{cid}/kill")
+    except DockerError as exc:
+        if exc.status != 404:
+            raise
     deadline = time.monotonic() + timeout_sec
     while True:
-        state = inspector() if inspector is not None else engine.json("GET", f"/containers/{cid}/json")
+        if inspector is not None:
+            state = inspector()
+        else:
+            try:
+                state = engine.json("GET", f"/containers/{cid}/json")
+            except DockerError as exc:
+                if exc.status == 404:
+                    return True
+                raise
         if state is None or not state.get("State", {}).get("Running"):
             return True
         if time.monotonic() >= deadline:

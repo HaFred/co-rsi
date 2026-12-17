@@ -17,6 +17,7 @@ from corsi.substrate.sandbox.backends.docker_backend import (
     DockerSandboxBackend,
     build_hardened_host_config,
     confirm_container_absent,
+    kill_container_and_confirm,
     verify_docker_runtime,
 )
 from corsi.substrate.sandbox.backends.protocol import SandboxSpec, SandboxUnavailableError
@@ -80,6 +81,11 @@ class _MockDockerEngine:
             if cid not in self.containers:
                 raise DockerError(404)
             return self.containers[cid]
+        if method == "POST" and path.endswith("/kill"):
+            cid = path.split("/")[2]
+            if cid not in self.containers:
+                raise DockerError(404)
+            return {}
         raise AssertionError(f"Unexpected json call: {method} {path}")
 
     def request(
@@ -320,3 +326,50 @@ def test_shared_docker_helpers() -> None:
     assert confirm_container_absent(runc_engine, "missing-cid") is True
     runc_engine.containers["present-cid"] = {"Id": "present-cid"}
     assert confirm_container_absent(runc_engine, "present-cid") is False
+
+
+@pytest.mark.unit
+def test_kill_container_and_confirm_treats_missing_container_as_gone() -> None:
+    engine = _MockDockerEngine()
+    # Both the kill POST and the confirmation GET report 404 for a missing container.
+    assert kill_container_and_confirm(engine, "absent-cid") is True
+    assert ("POST", "/containers/absent-cid/kill", None) in engine.calls
+
+
+@pytest.mark.unit
+def test_kill_container_and_confirm_tolerates_kill_404() -> None:
+    class _KillGoneEngine:
+        def json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+            if method == "POST" and path.endswith("/kill"):
+                raise DockerError(404)
+            if method == "GET" and path.endswith("/json"):
+                return {"State": {"Running": False}}
+            raise AssertionError(f"Unexpected json call: {method} {path}")
+
+    assert kill_container_and_confirm(_KillGoneEngine(), "cid") is True  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+def test_kill_container_and_confirm_propagates_kill_errors_other_than_404() -> None:
+    class _KillBrokenEngine:
+        def json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+            if method == "POST" and path.endswith("/kill"):
+                raise DockerError(500)
+            raise AssertionError(f"Unexpected json call: {method} {path}")
+
+    with pytest.raises(DockerError) as exc_info:
+        kill_container_and_confirm(_KillBrokenEngine(), "cid")  # type: ignore[arg-type]
+    assert exc_info.value.status == 500
+
+
+@pytest.mark.unit
+def test_kill_container_and_confirm_propagates_unexpected_get_errors() -> None:
+    class _BrokenEngine:
+        def json(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+            if method == "POST" and path.endswith("/kill"):
+                return {}
+            raise DockerError(500)
+
+    with pytest.raises(DockerError) as exc_info:
+        kill_container_and_confirm(_BrokenEngine(), "cid")  # type: ignore[arg-type]
+    assert exc_info.value.status == 500

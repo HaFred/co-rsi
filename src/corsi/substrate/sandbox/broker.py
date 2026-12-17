@@ -817,7 +817,10 @@ class Broker:
                     self.engine,
                     record["resources"]["task"],
                     timeout_sec=5.0,
-                    inspector=lambda: self._owned(record, "task"),
+                    # absent=True keeps delete idempotent when the container disappears between the
+                    # initial inspect and this kill: 404 must fall through to "already gone" instead
+                    # of surfacing as BrokerUncertain/non-retryable 409.
+                    inspector=lambda: self._owned(record, "task", absent=True),
                 ):
                     raise BrokerUncertain("Task termination was not confirmed")
             task_started = task is not None and task["State"].get("Status") != "created"

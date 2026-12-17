@@ -174,3 +174,25 @@ def test_broker_delegates_delete_kill_and_force_cleanup(tmp_path) -> None:
     assert deleted["cleanup_confirmed"] is True
     assert any(m == "POST" and p.endswith(f"/containers/{task_id}/kill") for m, p in calls)
     assert any(m == "DELETE" and f"/containers/{task_id}?force=1&v=1" == p for m, p in calls)
+
+
+@pytest.mark.unit
+def test_broker_delete_tolerates_task_container_gone_before_kill(tmp_path) -> None:
+    broker, engine = _make_broker(tmp_path)
+
+    view = broker.create(_request(sandbox_hook=True, runtime="runc"))
+    task_id = view["resources"]["task"]
+    engine.resources[task_id]["State"] = {"Status": "running", "Running": True}
+
+    # Simulate the container disappearing between the initial inspect and the kill POST:
+    # both the kill request and the confirmation GET then hit 404.
+    orig_json = engine.json
+
+    def spy_json(method, path, body=None):
+        if method == "POST" and path.endswith("/kill"):
+            engine.resources.pop(task_id, None)
+        return orig_json(method, path, body)
+
+    engine.json = spy_json
+    deleted = broker.delete("run-v1", "exec-v1")
+    assert deleted["cleanup_confirmed"] is True
