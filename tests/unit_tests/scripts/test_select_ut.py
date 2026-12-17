@@ -576,17 +576,95 @@ def test_base_and_groups_cannot_overlap(tmp_path, rules):
     folder = selection.UT + "demo/"
     base_file = folder + "test_shared.py"
     other_file = selection.UT + "other/test_other.py"
-    paths = {base_file, other_file, "library/source.py"}
-    rules["base"] = [base_file + "::test_invariant"]
-    rules["groups"] = {"disjoint": {"sources": ["library/source.py"], "tests": [other_file]}}
-    write(tmp_path, selection.RULES, json.dumps(rules))
-    assert selection.load_rules(tmp_path, paths)["base"] == [base_file + "::test_invariant"]
+    source = "library/source.py"
+    paths = {base_file, other_file, source}
+    write(tmp_path, source)
+    write(tmp_path, base_file)
+    write(tmp_path, other_file)
 
-    for overlapping_target in (base_file, folder):
-        rules["groups"] = {"overlap": {"sources": ["library/source.py"], "tests": [overlapping_target]}}
+    rules["base"] = [base_file + "::test_invariant"]
+    rules["groups"] = {
+        "disjoint_file": {"sources": [source], "tests": [other_file]},
+        "disjoint_sibling": {"sources": [source], "tests": [base_file + "::test_feature"]},
+        "disjoint_prefix": {"sources": [source], "tests": [base_file + "::test_invariant_extra"]},
+    }
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    loaded = selection.load_rules(tmp_path, paths)
+    assert loaded["base"] == [base_file + "::test_invariant"]
+
+    selected = selection.select(tmp_path, paths, [("M", source)], loaded)
+    assert selected.targets == sorted(
+        [
+            base_file + "::test_invariant",
+            base_file + "::test_feature",
+            base_file + "::test_invariant_extra",
+            other_file,
+        ]
+    )
+
+    rules["base"] = [base_file + "::test_param[a]"]
+    rules["groups"] = {"disjoint_param": {"sources": [source], "tests": [base_file + "::test_param[b]"]}}
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    assert selection.load_rules(tmp_path, paths)["groups"]["disjoint_param"]["tests"] == [
+        base_file + "::test_param[b]"
+    ]
+
+    overlap_cases = [
+        ([base_file + "::test_invariant"], base_file),
+        ([base_file + "::test_invariant"], folder),
+        ([base_file + "::test_invariant"], base_file + "::test_invariant"),
+        ([base_file + "::test_param"], base_file + "::test_param[a]"),
+        ([base_file + "::test_param[a]"], base_file + "::test_param"),
+        ([base_file + "::TestSuite"], base_file + "::TestSuite::test_case"),
+        ([base_file + "::TestSuite::test_case"], base_file + "::TestSuite"),
+        ([base_file + "::test_first", base_file + "::test_second"], base_file + "::test_second"),
+    ]
+    for base_nodes, overlapping_target in overlap_cases:
+        rules["base"] = base_nodes
+        rules["groups"] = {"overlap": {"sources": [source], "tests": [overlapping_target]}}
         write(tmp_path, selection.RULES, json.dumps(rules))
-        with pytest.raises(selection.RuleError, match=r"groups\.overlap\.tests"):
+        with pytest.raises(selection.RuleError, match=r"groups\.overlap\.tests.*overlaps with base target"):
             selection.load_rules(tmp_path, paths)
+
+
+def test_group_rejects_node_in_sources_or_directory(tmp_path, rules):
+    folder = selection.UT + "demo/"
+    test_file = folder + "test_shared.py"
+    source = "library/source.py"
+    paths = {test_file, source}
+
+    rules["groups"] = {"bad_source": {"sources": [source + "::func"], "tests": [test_file]}}
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    with pytest.raises(selection.RuleError, match=r"groups\.bad_source\.sources: invalid repository path or node"):
+        selection.load_rules(tmp_path, paths)
+
+    rules["groups"] = {"bad_dir_node": {"sources": [source], "tests": [folder + "::test_case"]}}
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    with pytest.raises(selection.RuleError, match=r"groups\.bad_dir_node\.tests: expected a UT target"):
+        selection.load_rules(tmp_path, paths)
+
+
+def test_deduplicate_and_removed_group_node_fallback(tmp_path, rules):
+    test_file = selection.UT + "demo/test_shared.py"
+    sibling_a = test_file + "::test_a"
+    sibling_b = test_file + "::test_b"
+    param_child = test_file + "::test_a[p1]"
+    suite = test_file + "::TestSuite"
+    method = suite + "::test_m"
+    assert selection.deduplicate([sibling_b, sibling_a, param_child, suite, method]) == sorted(
+        [sibling_a, sibling_b, suite]
+    )
+
+    source = "library/sample.py"
+    old_node = test_file + "::test_old"
+    new_node = test_file + "::test_new"
+    selector_test = selection.UT + "scripts/test_select_ut.py"
+    old = {"groups": {"edit": {"sources": [source], "tests": [old_node]}}}
+    rules["groups"] = {"edit": {"sources": [source], "tests": [new_node]}}
+    paths = {selection.RULES, source, test_file, selector_test}
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    plan = selection.plan_for(tmp_path, paths, [("M", selection.RULES)], collect=False, previous=old)
+    assert plan.targets == sorted([test_file, selector_test])
 
 
 def test_two_hop_truncates_cross_subsystem_and_hub_fanout(tmp_path, rules):

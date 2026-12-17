@@ -109,6 +109,18 @@ def matches(path, pattern):
     return path.startswith(pattern) if pattern.endswith("/") else path == pattern.partition("::")[0]
 
 
+def target_covers(parent, child):
+    if parent == child:
+        return True
+    if "::" in parent:
+        return "::" in child and child.startswith((parent + "[", parent + "::"))
+    return matches(child.partition("::")[0], parent)
+
+
+def targets_overlap(first, second):
+    return target_covers(first, second) or target_covers(second, first)
+
+
 def test_file(path, prefix):
     name = PurePosixPath(path).name
     return path.startswith(prefix) and name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
@@ -116,13 +128,11 @@ def test_file(path, prefix):
 
 def deduplicate(targets):
     targets = set(targets)
-    selected = []
-    for target in targets:
-        path = target.partition("::")[0]
-        parents = (other for other in targets if other != target and "::" not in other)
-        if not any(matches(path, parent) for parent in parents):
-            selected.append(target)
-    return sorted(selected)
+    return sorted(
+        target
+        for target in targets
+        if not any(target_covers(other, target) for other in targets if other != target)
+    )
 
 
 def unique_fields(pairs):
@@ -147,14 +157,16 @@ def entries(value, label, paths, *, tests=False, empty=False, test_prefix=UT):
         if not isinstance(item, str) or item in seen:
             raise RuleError(f"{label}: invalid or duplicate entry {item!r}")
         seen.add(item)
-        path = item.partition("::")[0] if label in {"base", "replay_e2e"} else item
+        path = item.partition("::")[0] if tests else item
         normalized = PurePosixPath(path)
         canonical = normalized.as_posix() == path.removesuffix("/") and path not in {".", "./", ""}
         relative = not normalized.is_absolute() and ".." not in normalized.parts
-        forbidden = any(marker in path for marker in ("\\", "\0", "::")) or "" in item.split("::")
+        forbidden = any(marker in path for marker in ("\\", "\0", "::")) or "\0" in item or "" in item.split("::")
         if forbidden or not relative or not canonical:
             raise RuleError(f"{label}: invalid repository path or node {item!r}")
-        valid_target = test_file(path, test_prefix) or (path.startswith(test_prefix) and path.endswith("/"))
+        valid_target = test_file(path, test_prefix) or (
+            "::" not in item and path.startswith(test_prefix) and path.endswith("/")
+        )
         if tests and not valid_target:
             tier = "UT" if test_prefix == UT else "ST"
             raise RuleError(f"{label}: expected a {tier} target, got {item!r}")
@@ -176,13 +188,10 @@ def load_rules(root, paths, *, rules_root=None):
 
 
 def _validate_base_group_disjoint(base_targets, groups):
-    base_by_file = {}
-    for target in base_targets:
-        base_by_file.setdefault(target.partition("::")[0], target)
     for name, group in groups.items():
         for target in group["tests"]:
             overlap = next(
-                (base_target for base_file, base_target in base_by_file.items() if matches(base_file, target)),
+                (base_target for base_target in base_targets if targets_overlap(base_target, target)),
                 None,
             )
             if overlap is not None:
@@ -252,9 +261,7 @@ def check_collection(root, targets):
         nodes = json.loads(report.read_text(encoding="utf-8")) if report.exists() else []
 
     def collected(target):
-        if "::" in target:
-            return any(node == target or node.startswith((target + "[", target + "::")) for node in nodes)
-        return any(matches(node.partition("::")[0], target) for node in nodes)
+        return any(target_covers(target, node) for node in nodes)
 
     missing = [target for target in sorted(targets) if not collected(target)]
     if result.returncode or missing:
@@ -517,8 +524,10 @@ def add_changed_rule_targets(plan, previous, current, paths):
         old = old_groups.get(name, {})
         new = current["groups"].get(name, {})
         if old != new:
-            targets.update(old.get("tests", []))
-            targets.update(new.get("tests", []))
+            new_tests = new.get("tests", [])
+            targets.update(new_tests)
+            for old_target in old.get("tests", []):
+                targets.add(old_target if old_target in new_tests else old_target.partition("::")[0])
     targets.add(UT + "scripts/test_select_ut.py")
     for target in targets:
         if any(matches(path, target) for path in paths):
