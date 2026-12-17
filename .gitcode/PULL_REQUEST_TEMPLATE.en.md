@@ -30,6 +30,12 @@ Fixes #
 * Need to describe clearly
 
 
+**Associated ST Report**:
+<!-- 
+For non-exempt code or ST changes, run `uv run python scripts/check_pr_st.py --run-local --base upstream/develop --head HEAD` and paste the ST report table below. Leave blank or note N/A for exempt-only changes.
+-->
+
+
 **Self-checklist**:（**Please check carefully,and mark an x in the [] brackets. We will review your completion status.**）
 
 + - [ ] **Design**: Has the solution corresponding to the PR been reviewed by the Maintainer, and have all review comments been replied to and revised

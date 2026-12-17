@@ -767,3 +767,35 @@ def test_shutdown_closes_nested_calls_once_and_remains_idempotent() -> None:
         pending.result()
     coord.require_idle()
     coord.close()
+
+
+def test_coordinator_drain_keeps_cancel_token_open_for_follow_up_calls() -> None:
+    coord = Coordinator(None)
+    driver = ScriptedDriver()
+
+    def pending_call():
+        yield ExecutionRequest(("pending-work",), {}, driver=driver)
+
+    def ready():
+        if False:
+            yield
+        return "ready"
+
+    pending = coord.submit("pending", pending_call)
+    coord.tick()
+    assert not pending.done()
+
+    coord.drain()
+    assert pending.done()
+    with pytest.raises(CancelledError):
+        pending.result()
+    assert coord.calls == {}
+    assert coord.executions == []
+    assert not coord.cancel_token.is_cancelled
+    assert not coord.cancellation_requested()
+
+    assert coord.run_calls([ready]) == ("ready",)
+
+    coord.close()
+    assert coord.cancel_token.is_cancelled is True
+    assert coord.cancel_token.reason == "coordinator_closed"

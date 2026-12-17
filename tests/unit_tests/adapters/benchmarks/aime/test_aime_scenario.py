@@ -2,7 +2,6 @@
 """Pinned data/role integrity and the upstream numeric answer protocol."""
 
 import json
-from pathlib import Path
 from urllib import request
 
 import pytest

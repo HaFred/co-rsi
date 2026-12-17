@@ -161,11 +161,12 @@ def test_st_type_change_runs_only_base_in_ci_and_includes_st_locally(tmp_path, m
     git("config", "user.name", "selection test")
     st = selection.ST + "test_changed.py"
     ut = selection.UT + "test_smoke.py"
+    ut_node = ut + "::test_runs"
     test_body = "from pathlib import Path\ndef test_runs(): Path(__file__).with_suffix('.ran').touch()\n"
     write(tmp_path, ut, test_body)
     write(tmp_path, ".gitignore", "__pycache__/\n")
     write(tmp_path, "fixture.txt", "link target")
-    write(tmp_path, selection.RULES, json.dumps({"base": [ut], "groups": {}}))
+    write(tmp_path, selection.RULES, json.dumps({"base": [ut_node], "groups": {}}))
     (tmp_path / selection.ST).mkdir(parents=True)
     try:
         (tmp_path / st).symlink_to("../../fixture.txt")
@@ -187,11 +188,11 @@ def test_st_type_change_runs_only_base_in_ci_and_includes_st_locally(tmp_path, m
     monkeypatch.setattr(selection, "ROOT", tmp_path)
     assert selection.main(["--ci-run", "--base", base, "--head", head]) == 0
     assert (tmp_path / ut).with_suffix(".ran").exists()
-    assert f"Execution targets: {[ut]!r}" in caplog.text
+    assert f"Execution targets: {[ut_node]!r}" in caplog.text
     assert not (tmp_path / st).with_suffix(".ran").exists()
     (tmp_path / ut).with_suffix(".ran").unlink()
     assert selection.main(["--run", "--base", base, "--head", head]) == 0
-    assert f"Execution targets: {[st, ut]!r}" in caplog.text
+    assert f"Execution targets: {[st, ut_node]!r}" in caplog.text
     assert (tmp_path / ut).with_suffix(".ran").is_file()
     assert (tmp_path / st).with_suffix(".ran").is_file()
 
@@ -372,17 +373,18 @@ def test_overlap_review_thresholds(tmp_path, count, group_warning, table_warning
     assert ("Review all groups" in warnings) == table_warning
 
 
-def test_base_registers_collectable_files_only(tmp_path, rules):
+def test_base_registers_node_ids_only(tmp_path, rules):
     folder = selection.UT + "demo/"
     paths = {folder + "test_sample.py", "library/source.py"}
-    for target in ("test_sample.py", "test_sample.py::test_one"):
-        rules["base"] = [folder + target]
-        write(tmp_path, selection.RULES, json.dumps(rules))
-        assert selection.load_rules(tmp_path, paths)["base"] == [folder + target]
-    rules["base"] = [folder]
+    node = folder + "test_sample.py::test_one"
+    rules["base"] = [node]
     write(tmp_path, selection.RULES, json.dumps(rules))
-    with pytest.raises(selection.RuleError, match="base:"):
-        selection.load_rules(tmp_path, paths)
+    assert selection.load_rules(tmp_path, paths)["base"] == [node]
+    for bad_target in (folder + "test_sample.py", folder):
+        rules["base"] = [bad_target]
+        write(tmp_path, selection.RULES, json.dumps(rules))
+        with pytest.raises(selection.RuleError, match="base:"):
+            selection.load_rules(tmp_path, paths)
 
 
 def test_ci_plan_uses_tested_commit_without_pytest(tmp_path, rules, monkeypatch):
@@ -517,6 +519,7 @@ def test_local_conftest_and_unmapped_dependencies(tmp_path, rules):
 @pytest.mark.parametrize("old_rules", [[], {"base": [], "groups": {"broken": 1}}])
 def test_ci_can_repair_invalid_baseline_rules(tmp_path, monkeypatch, caplog, old_rules):
     target = selection.UT + "test_example.py"
+    target_node = target + "::test_example"
     write(tmp_path, target, "def test_example(): pass\n")
     write(tmp_path, selection.RULES, json.dumps(old_rules))
     git = selection.git
@@ -525,13 +528,13 @@ def test_ci_can_repair_invalid_baseline_rules(tmp_path, monkeypatch, caplog, old
     git(tmp_path, "config", "user.email", "test@example.test")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-qm", "invalid baseline")
-    write(tmp_path, selection.RULES, json.dumps({"base": [target], "groups": {}}))
+    write(tmp_path, selection.RULES, json.dumps({"base": [target_node], "groups": {}}))
     git(tmp_path, "commit", "-qam", "repair rules")
     monkeypatch.setattr(selection, "ROOT", tmp_path)
     output = tmp_path / "plan.json"
     assert selection.main(["--ci-plan", str(output), "--base", "HEAD^", "--head", "HEAD"]) == 0
     plan = json.loads(output.read_text())
-    assert plan["targets"] == [target]
+    assert plan["targets"] == [target_node]
     assert plan["rule_error"] is None
     assert "Ignoring invalid baseline rules" in caplog.text
 
@@ -567,3 +570,59 @@ def test_replay_e2e_rejects_non_st_or_directory_targets(tmp_path):
         write(tmp_path, selection.RULES, json.dumps({"base": [], "replay_e2e": [bad_entry], "groups": {}}))
         with pytest.raises(selection.RuleError, match="replay_e2e:"):
             selection.load_rules(tmp_path, paths)
+
+
+def test_base_and_groups_cannot_overlap(tmp_path, rules):
+    folder = selection.UT + "demo/"
+    base_file = folder + "test_shared.py"
+    other_file = selection.UT + "other/test_other.py"
+    paths = {base_file, other_file, "library/source.py"}
+    rules["base"] = [base_file + "::test_invariant"]
+    rules["groups"] = {"disjoint": {"sources": ["library/source.py"], "tests": [other_file]}}
+    write(tmp_path, selection.RULES, json.dumps(rules))
+    assert selection.load_rules(tmp_path, paths)["base"] == [base_file + "::test_invariant"]
+
+    for overlapping_target in (base_file, folder):
+        rules["groups"] = {"overlap": {"sources": ["library/source.py"], "tests": [overlapping_target]}}
+        write(tmp_path, selection.RULES, json.dumps(rules))
+        with pytest.raises(selection.RuleError, match=r"groups\.overlap\.tests"):
+            selection.load_rules(tmp_path, paths)
+
+
+def test_two_hop_truncates_cross_subsystem_and_hub_fanout(tmp_path, rules):
+    same_leaf = "src/corsi/kernel/a.py"
+    same_mid = "src/corsi/kernel/b.py"
+    same_test = selection.UT + "kernel/test_b.py"
+
+    cross_src = "src/corsi/contracts/models.py"
+    cross_mid = "src/corsi/kernel/service.py"
+    cross_test = selection.UT + "kernel/test_service.py"
+
+    hub_leaf = "src/corsi/kernel/leaf.py"
+    hub_mid = "src/corsi/kernel/hub.py"
+    hub_tests = [f"{selection.UT}kernel/test_hub_{i}.py" for i in range(selection.HUB_FANOUT_LIMIT + 1)]
+
+    write(tmp_path, same_leaf, "VALUE = 1\n")
+    write(tmp_path, same_mid, "import corsi.kernel.a\n")
+    write(tmp_path, same_test, "import corsi.kernel.b\ndef test_b(): pass\n")
+    write(tmp_path, cross_src, "MODEL = 1\n")
+    write(tmp_path, cross_mid, "import corsi.contracts.models\n")
+    write(tmp_path, cross_test, "import corsi.kernel.service\ndef test_s(): pass\n")
+    write(tmp_path, hub_leaf, "LEAF = 1\n")
+    write(tmp_path, hub_mid, "import corsi.kernel.leaf\n")
+    for hub_test in hub_tests:
+        write(tmp_path, hub_test, "import corsi.kernel.hub\ndef test_h(): pass\n")
+
+    paths = {same_leaf, same_mid, same_test, cross_src, cross_mid, cross_test, hub_leaf, hub_mid, *hub_tests}
+
+    same_plan = selection.select(tmp_path, paths, [("M", same_leaf)], rules)
+    assert same_test in same_plan.targets
+
+    cross_plan = selection.select(tmp_path, paths, [("M", cross_src)], rules)
+    assert cross_test not in cross_plan.targets
+
+    hub_leaf_plan = selection.select(tmp_path, paths, [("M", hub_leaf)], rules)
+    assert not any(t in hub_leaf_plan.targets for t in hub_tests)
+
+    hub_direct_plan = selection.select(tmp_path, paths, [("M", hub_mid)], rules)
+    assert all(t in hub_direct_plan.targets for t in hub_tests)

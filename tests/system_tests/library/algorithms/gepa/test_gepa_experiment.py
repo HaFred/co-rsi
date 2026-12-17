@@ -1,7 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
 """GEPA experiment execution, archived selection and frozen transfer."""
 
-import hashlib
 import json
 
 import pytest
@@ -266,6 +265,7 @@ def test_gepa_frozen_transfer_from_recorded_versions(tmp_path, monkeypatch, offl
         }
         assert loaded_experiment["config"]["target"]["kind"] == "agent"
         assert not (output / "input/recipe.yaml").exists()
+        calls_before = len(requests)
         tampered = dict(parsed_receipt, transfer={"from": str((root / "run").resolve()), "resources": ["skill"]})
         try:
             receipt.write_text(json.dumps(tampered))
@@ -322,7 +322,7 @@ class ExperimentWorker:
                         hypothesis="Add format guidance",
                         task_ids=[],
                         paths=["prompts/alternate.md"],
-                        components=["instruction"],
+                        components=["prompt"],
                         insufficient_evidence="",
                     )
                 ],

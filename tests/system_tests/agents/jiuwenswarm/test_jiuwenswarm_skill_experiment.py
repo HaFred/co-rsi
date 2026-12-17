@@ -6,6 +6,7 @@ import os
 import re
 
 import pytest
+import yaml
 
 from corsi.run.experiment_run import execute
 from corsi.substrate.storage.snapshot_store import FileRules, SnapshotStore

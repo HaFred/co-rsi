@@ -18,7 +18,7 @@ from tests.unit_tests.reports.pair_conditions import (
 
 
 def test_method_publication_uses_selected_test_report():
-    method, reason = "gepa", "epoch_limit"
+    reason = "epoch_limit"
     from corsi.reports.publication import _final, _state
 
     report = dict(reason=reason, selected_version="selected", complete_read=True)

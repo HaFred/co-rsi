@@ -36,6 +36,7 @@ DOC_FILES = {
 CODE_ROOTS = ("src/corsi/", "library/", "adapters/", "examples/", "plugins/", "apps/")
 PYTEST = ("-m", "pytest", "-v", "-n", "2", "--dist=worksteal")
 RULE_FAILURE = 7
+HUB_FANOUT_LIMIT = 15
 
 
 class RuleError(ValueError):
@@ -174,6 +175,20 @@ def load_rules(root, paths, *, rules_root=None):
         raise RuleError(f"{RULES}: {exc}") from exc
 
 
+def _validate_base_group_disjoint(base_targets, groups):
+    base_by_file = {}
+    for target in base_targets:
+        base_by_file.setdefault(target.partition("::")[0], target)
+    for name, group in groups.items():
+        for target in group["tests"]:
+            overlap = next(
+                (base_target for base_file, base_target in base_by_file.items() if matches(base_file, target)),
+                None,
+            )
+            if overlap is not None:
+                raise RuleError(f"groups.{name}.tests: {target!r} overlaps with base target {overlap!r}")
+
+
 def parse_rules(content, paths=None):
     rules = json.loads(content, object_pairs_hook=unique_fields)
     if isinstance(rules, dict):
@@ -182,8 +197,8 @@ def parse_rules(content, paths=None):
     expected_fields = {"base", "groups"} | ({"replay_e2e"} if has_replay else set())
     fields(rules, expected_fields, RULES)
     entries(rules["base"], "base", paths, tests=True, empty=True)
-    if any(target.endswith("/") for target in rules["base"]):
-        raise RuleError("base: register individual UT files, not directories")
+    if any("::" not in target or not test_file(target.partition("::")[0], UT) for target in rules["base"]):
+        raise RuleError("base: register individual test nodes (file.py::test_name), not whole files or directories")
     if has_replay:
         entries(rules["replay_e2e"], "replay_e2e", paths, tests=True, empty=True, test_prefix=ST)
         if any(target.endswith("/") for target in rules["replay_e2e"]):
@@ -198,6 +213,7 @@ def parse_rules(content, paths=None):
         fields(group, {"sources", "tests"}, label)
         entries(group["sources"], f"{label}.sources", paths)
         entries(group["tests"], f"{label}.tests", paths, tests=True)
+    _validate_base_group_disjoint(rules["base"], groups)
     return rules
 
 
@@ -346,6 +362,25 @@ def shared(path):
     } or path in {"conftest.py", "tests/conftest.py"} or PurePosixPath(path).name == "pytest_plugins.py"
 
 
+def _subsystem(path):
+    stripped = path.removeprefix("src/corsi/")
+    parts = PurePosixPath(stripped).parts
+    if not parts:
+        return ""
+    if path.startswith("src/corsi/"):
+        return f"corsi/{parts[0]}"
+    if parts[0] in {"adapters", "library", "examples", "experiments", "plugins", "apps"} and len(parts) >= 2:
+        return f"{parts[0]}/{parts[1]}"
+    return parts[0]
+
+
+def _allows_two_hop(source, importer, reverse):
+    if not (importer.startswith("tests/support/") or _subsystem(importer) == _subsystem(source)):
+        return False
+    ut_importers = sum(1 for candidate in reverse.get(module(importer), ()) if test_file(candidate, UT))
+    return ut_importers <= HUB_FANOUT_LIMIT
+
+
 def automatic_matches(path, paths, python_changes, reverse):
     found = defaultdict(set)
     if path in paths and test_file(path, UT):
@@ -357,6 +392,8 @@ def automatic_matches(path, paths, python_changes, reverse):
         for importer in reverse.get(module(path), ()):
             if test_file(importer, UT):
                 found[importer].add("direct import")
+            if not _allows_two_hop(path, importer, reverse):
+                continue
             for test in reverse.get(module(importer), ()):
                 if test_file(test, UT):
                     found[test].add(f"two-hop import via {importer}")

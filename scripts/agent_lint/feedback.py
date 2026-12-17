@@ -43,6 +43,77 @@ def python_diagnostic(root, paths):
     return "\n".join(parts)
 
 
+def _rule_diagnostics(root: Path, paths: set[Path]) -> list[str]:
+    checks = (
+        ("scripts/ut_selection.json", "scripts/select_ut.py", "UT 选例规则校验失败。"),
+        ("scripts/st_selection.json", "scripts/check_pr_st.py", "ST 选例规则校验失败。"),
+    )
+    has_deleted = any(not p.exists() for p in paths)
+    items = []
+    for rule_rel, script_rel, fallback in checks:
+        rule_file = root / rule_rel
+        script_file = root / script_rel
+        if rule_file not in paths and not has_deleted:
+            continue
+        if not rule_file.is_file() or not script_file.is_file():
+            continue
+        result = subprocess.run(
+            [sys.executable, script_rel, "--check-rules", "--light"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode:
+            items.append(result.stderr.strip() or result.stdout.strip() or fallback)
+    return items
+
+
+def _direct_st_files(root: Path, paths: set[Path]) -> list[str]:
+    tests = []
+    st_root = root / "tests/system_tests"
+    for path in paths:
+        if not path.is_relative_to(st_root):
+            continue
+        if not (path.match("test_*.py") or path.match("*_test.py")):
+            continue
+        if path.is_file() and path.resolve() == path:
+            tests.append(str(path.relative_to(root)))
+    return sorted(tests)
+
+
+def _mapped_st_hint(root: Path, direct_tests: list[str]) -> str:
+    checker = root / "scripts/check_pr_st.py"
+    rules = root / "scripts/st_selection.json"
+    if not checker.is_file() or not rules.is_file():
+        return ""
+    result = subprocess.run(
+        [sys.executable, str(checker), "--plan", "--json"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode == 7:
+        return (result.stderr or result.stdout).strip() or "ST 选例规则校验失败。"
+    if result.returncode:
+        return ""
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        return ""
+    direct = set(direct_tests)
+    targets = [
+        target
+        for target in [*data.get("replay_e2e_local", []), *data.get("live_env", [])]
+        if target not in direct
+    ]
+    if not targets:
+        return ""
+    return (
+        f"改动命中关联 ST（{', '.join(targets)}），提交 PR 前请运行生成 ST 报告：\n"
+        "uv run python scripts/check_pr_st.py --run-local --base upstream/develop --head HEAD"
+    )
+
+
 def handle(event):
     if event.get("stop_hook_active") or event.get("continuationActive"):
         return {}
@@ -51,33 +122,26 @@ def handle(event):
         return {}
     from check import ROOT, changed
 
-    rule_file = "scripts/ut_selection.json"
-    paths = changed(ROOT, "*.md", "*.py", rule_file, "tests/system_tests/")
-    messages = []
-    if ROOT / rule_file in paths:
-        result = subprocess.run(
-            [sys.executable, "scripts/select_ut.py", "--check-rules", "--light"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode:
-            messages.append(result.stderr.strip() or result.stdout.strip() or "UT 选例规则校验失败。")
+    paths = changed(
+        ROOT,
+        "*.md",
+        "*.py",
+        "scripts/ut_selection.json",
+        "scripts/st_selection.json",
+        "tests/system_tests/",
+    )
+    messages = _rule_diagnostics(ROOT, paths)
     session = event.get("conversationId") or event["session_id"]
     messages.extend(document_and_example_diagnostics(session, {p for p in paths if p.suffix == ".md"}))
     diagnostic = python_diagnostic(ROOT, paths)
     if diagnostic:
         messages.append(diagnostic)
-    tests = []
-    for path in paths:
-        if not path.is_relative_to(ROOT / "tests/system_tests"):
-            continue
-        if not (path.match("test_*.py") or path.match("*_test.py")):
-            continue
-        if path.is_file() and path.resolve() == path:
-            tests.append(str(path.relative_to(ROOT)))
+    tests = _direct_st_files(ROOT, paths)
+    st_hint = _mapped_st_hint(ROOT, tests)
+    if st_hint and st_hint not in messages:
+        messages.append(st_hint)
     if tests:
-        command = shlex.join(["uv", "run", "--all-extras", "pytest", "--", *sorted(tests)])
+        command = shlex.join(["uv", "run", "--all-extras", "pytest", "--", *tests])
         messages.append(f"本地验证变更的 ST，并说明运行结果或环境缺口：\n{command}")
     return stop_reply(event, "\n".join(messages)) if messages else {}
 

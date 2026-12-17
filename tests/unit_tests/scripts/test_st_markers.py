@@ -38,8 +38,18 @@ sys.exit(pytest.main(["-o", "addopts=", "--collect-only", "-q", "tests/system_te
 """
 
 
+def _matching_markers(records: list[tuple[str, list[str]]], target: str) -> list[list[str]]:
+    if "::" in target:
+        return [
+            markers
+            for nodeid, markers in records
+            if nodeid == target or nodeid.startswith((target + "[", target + "::"))
+        ]
+    return [markers for nodeid, markers in records if nodeid.partition("::")[0] == target]
+
+
 def test_every_system_test_declares_a_single_tier_marker() -> None:
-    """Every collected ST node must carry exactly one of replay_e2e or live_env."""
+    """Verify ST tier markers once and cross-check st_selection.json and ut_selection.json."""
     with tempfile.TemporaryDirectory(prefix="corsi-st-markers-") as tmp:
         report = Path(tmp) / "markers.json"
         result = subprocess.run(
@@ -57,6 +67,26 @@ def test_every_system_test_declares_a_single_tier_marker() -> None:
     both = [nodeid for nodeid, markers in records if len(markers) > 1]
     assert not unmarked, f"Unmarked system tests ({len(unmarked)}): {unmarked[:10]}"
     assert not both, f"Dual-marked system tests ({len(both)}): {both[:10]}"
+
+    import scripts.check_pr_st as st
+
+    st_rules = st.load_st_rules(ROOT, repo_paths=st.repo_inventory(ROOT))
+    mismatches = [
+        f"{name}.{tier}: {target}"
+        for name, group in st_rules["groups"].items()
+        for tier in TIER_MARKERS
+        for target in group[tier]
+        if not any(tier in markers for markers in _matching_markers(records, target))
+    ]
+    assert not mismatches, f"st_selection.json tier mismatches: {mismatches}"
+
+    ut_rules = json.loads((ROOT / "scripts/ut_selection.json").read_text(encoding="utf-8"))
+    ci_mismatches = []
+    for target in ut_rules.get("replay_e2e", ()):
+        matched = _matching_markers(records, target)
+        if not matched or not all("replay_e2e" in markers for markers in matched):
+            ci_mismatches.append(target)
+    assert not ci_mismatches, f"ut_selection.json replay_e2e tier mismatches: {ci_mismatches}"
 
 
 def test_system_tests_do_not_define_adhoc_llm_http_stubs() -> None:

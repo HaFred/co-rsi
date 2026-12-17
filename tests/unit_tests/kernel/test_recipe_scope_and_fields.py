@@ -2,9 +2,7 @@
 """Contracts for CATEGORIES, algorithm scope_limit, round max_attempts, seeds, artifact_group, and WARN channel."""
 
 import importlib.util
-import json
 from copy import deepcopy
-from hashlib import sha256
 
 import pytest
 import yaml

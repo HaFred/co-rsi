@@ -37,6 +37,6 @@ python3 .agents/skills/corsi-contribute/scripts/gitcode.py pr publish --help
 
 Issue 先查重，使用 preview 离线核对，再按授权创建或更新。创建超时后先查找已经生成的 Issue。
 
-PR 的 preview 和 publish 接受相同参数。先核对正文、候选 SHA 和 squash message，再按授权发布。已存在的同源同目标 PR 会在原单更新。发布后核对关联；单独补关联使用 pr link。发布不执行合入。
+PR 的 preview 和 publish 接受相同参数。先核对正文、候选 SHA、关联 ST 报告（本地存在对应提交时自动校验，特殊豁免参数见 `--help`）和 squash message，再按授权发布。已存在的同源同目标 PR 会在原单更新。发布后核对关联；单独补关联使用 pr link。发布不执行合入。
 
 GitCode 创建接口接受 squash message，更新接口仅公开 squash 开关。已有 PR 需改 message、或详情未返回该字段时，脚本报告原 PR 与待核项并以非零状态退出。在页面核对或补设后再报告完成。401 检查 Token，403 检查权限；请保留已创建 PR 的编号。[创建接口](https://docs.gitcode.com/docs/apis/post-api-v-5-repos-owner-repo-pulls/) · [更新接口](https://docs.gitcode.com/docs/apis/patch-api-v-5-repos-owner-repo-pulls-number/)

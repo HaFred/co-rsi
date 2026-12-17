@@ -1079,8 +1079,17 @@ class Coordinator:
                 failure = failure or error
         return failure
 
+    def drain(self):
+        """Drain outstanding calls and executions without permanently closing the coordinator."""
+        if not self.calls and not self.executions:
+            return
+        self._drain()
+
     def close(self):
         self.cancel_token.cancel("coordinator_closed")
+        self._drain()
+
+    def _drain(self):
         errors: list[BaseException] = []
 
         def _drain_call(call):

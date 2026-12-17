@@ -156,7 +156,7 @@ def test_public_yaml_runner_selects_multiresource_candidate_and_transfers(tmp_pa
                 ),
             )
 
-    from corsi.run.experiment import _merge, load_experiment
+    from corsi.run.experiment import _merge
 
     config = tmp_path / "experiment.yaml"
     base = load_experiment(PROJECT / "tests/fixtures/evolution/resources.yaml")["config"]

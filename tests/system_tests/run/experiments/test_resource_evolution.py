@@ -91,7 +91,7 @@ def test_public_resource_evolution_selected_audit_cost_and_resume(tmp_path, monk
                 "42" if saw_skill and (kind == "skill" or saw_prompt) else "wrong"
             )
 
-    from corsi.run.experiment import _merge, load_experiment
+    from corsi.run.experiment import _merge
 
     config = tmp_path / "experiment.yaml"
     base = load_experiment(PROJECT / f"tests/fixtures/evolution/{kind}.yaml")["config"]
@@ -234,7 +234,7 @@ def test_resource_failure_is_visible_and_does_not_promote(tmp_path, monkeypatch,
         else:
             response["choices"][0]["message"]["content"] = "wrong"
 
-    from corsi.run.experiment import _merge, load_experiment
+    from corsi.run.experiment import _merge
 
     config = tmp_path / "bad.yaml"
     base = load_experiment(PROJECT / "tests/fixtures/evolution/skill.yaml")["config"]

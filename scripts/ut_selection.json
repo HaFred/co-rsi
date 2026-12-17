@@ -1,30 +1,12 @@
 {
   "base": [
-    "tests/unit_tests/adapters/benchmarks/harness/test_registered_task_delivery.py",
-    "tests/unit_tests/adapters/targets/harness/test_execution_outcome.py",
-    "tests/unit_tests/adapters/targets/harness/test_harness_agent_target.py",
-    "tests/unit_tests/adapters/workers/test_container_delivery.py",
-    "tests/unit_tests/contracts/test_validation.py",
-    "tests/unit_tests/doctor/test_declared_inputs.py",
-    "tests/unit_tests/doctor/test_input_resource_rules.py",
-    "tests/unit_tests/kernel/evaluation/test_dispatch_plan.py",
-    "tests/unit_tests/kernel/evaluation/test_evaluation_recovery.py",
-    "tests/unit_tests/kernel/test_evolution_round_commit.py",
-    "tests/unit_tests/kernel/test_process_scope.py",
-    "tests/unit_tests/kernel/test_registry.py",
-    "tests/unit_tests/kernel/test_stage_timeouts.py",
-    "tests/unit_tests/orchestration/test_filter_input_binding.py",
-    "tests/unit_tests/orchestration/test_worker_receipt_alignment.py",
-    "tests/unit_tests/reports/test_broker_usage.py",
+    "tests/unit_tests/contracts/test_validation.py::test_decisions_fail_closed",
+    "tests/unit_tests/kernel/test_evolution_round_commit.py::test_commit_validates_all_then_publishes_once_and_can_replay",
+    "tests/unit_tests/kernel/test_registry.py::test_builtin_discovery_without_imports",
     "tests/unit_tests/reports/test_experiment_progress.py::test_progress_sink_failure_never_stops_work",
-    "tests/unit_tests/run/test_evolution_recipe_binding.py",
-    "tests/unit_tests/run/test_experiment_config.py",
-    "tests/unit_tests/run/test_harness_selection.py",
-    "tests/unit_tests/run/test_initial_resource_preparation.py",
-    "tests/unit_tests/run/test_run_format.py",
-    "tests/unit_tests/run/test_worker_execution_binding.py",
-    "tests/unit_tests/run/test_yaml_resources.py",
-    "tests/unit_tests/substrate/metering/test_training_compute_budget.py",
+    "tests/unit_tests/run/test_yaml_resources.py::test_trusted_controls_cannot_enter_agent_config",
+    "tests/unit_tests/scripts/test_st_markers.py::test_every_system_test_declares_a_single_tier_marker",
+    "tests/unit_tests/scripts/test_st_markers.py::test_system_tests_do_not_define_adhoc_llm_http_stubs",
     "tests/unit_tests/substrate/test_archive.py::test_real_snapshot_edit_and_archive_acceptance_round_trip",
     "tests/unit_tests/substrate/test_archive.py::test_missing_gate_associations_cannot_publish_promotion",
     "tests/unit_tests/substrate/test_archive.py::test_unfinished_or_changed_artifact_cannot_publish_a_success_record",
@@ -35,9 +17,7 @@
     "tests/unit_tests/substrate/test_evaluator.py::test_rollout_rejects_non_train_feedback",
     "tests/unit_tests/substrate/test_evaluator.py::test_required_usage_cannot_be_bypassed_by_payload_marker",
     "tests/unit_tests/substrate/test_evaluator.py::test_recorder_retry_never_reexecutes_completed_work",
-    "tests/unit_tests/substrate/test_external_usage.py",
-    "tests/unit_tests/substrate/test_sandbox_audit_recovery.py",
-    "tests/unit_tests/substrate/test_sandbox_process.py",
+    "tests/unit_tests/substrate/test_sandbox_process.py::test_restricted_cannot_silently_fallback",
     "tests/unit_tests/substrate/test_scope_guard.py::test_real_views_editing_and_submission_use_the_same_immutable_scope",
     "tests/unit_tests/substrate/test_scope_guard.py::test_one_violation_rejects_entire_candidate_and_returns_safe_complete_report",
     "tests/unit_tests/substrate/test_scope_guard.py::test_workspace_parent_cannot_be_substituted_at_submission",
@@ -45,10 +25,7 @@
     "tests/unit_tests/substrate/test_snapshot_store.py::test_each_materialization_has_an_independent_directory",
     "tests/unit_tests/substrate/test_snapshot_store.py::test_successor_identity_includes_parent_and_inherited_root",
     "tests/unit_tests/substrate/test_snapshot_store.py::test_interrupted_save_never_publishes_a_partial_snapshot",
-    "tests/unit_tests/substrate/test_snapshot_store.py::test_load_validates_file_content_even_when_json_is_well_formed",
-    "tests/unit_tests/test_replay_engine.py",
-    "tests/unit_tests/scripts/test_st_markers.py",
-    "tests/unit_tests/scripts/test_verify_cassettes.py"
+    "tests/unit_tests/substrate/test_snapshot_store.py::test_load_validates_file_content_even_when_json_is_well_formed"
   ],
   "replay_e2e": [
     "tests/system_tests/substrate/sandbox/test_gateway_replay_e2e.py",
@@ -845,6 +822,14 @@
       ],
       "tests": [
         "tests/unit_tests/library/algorithms/arbor/test_arbor.py"
+      ]
+    },
+    "pr-st-selection-rules": {
+      "sources": [
+        "scripts/st_selection.json"
+      ],
+      "tests": [
+        "tests/unit_tests/scripts/test_check_pr_st.py"
       ]
     }
   }

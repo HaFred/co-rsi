@@ -25,6 +25,12 @@ Usage: `Fixes #<issue number>`, or `Fixes (paste link of issue)`.
 Fixes #
 
 
+**Associated ST Report**:
+<!-- 
+For non-exempt code or ST changes, run `uv run python scripts/check_pr_st.py --run-local --base upstream/develop --head HEAD` and paste the ST report table below. Leave blank or note N/A for exempt-only changes.
+-->
+
+
 **Code review checklist [[illustration]](https://gitcode.com/openJiuwen/community/blob/master/security/code_review_checklist_mechanism.md)**:
 
 + - [ ] whether to verify the function's return value (It is forbidden to use void to mask the return values of security functions and self-developed functions. C++ STL functions can be masked if there is no problem)

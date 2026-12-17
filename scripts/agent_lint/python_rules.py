@@ -18,6 +18,7 @@ _BUILTIN_EXCEPTIONS = {
     if isinstance(obj, type) and issubclass(obj, BaseException)
 }
 _TYPE_COMPARE_OPS = (ast.Is, ast.IsNot, ast.Eq, ast.NotEq, ast.In, ast.NotIn)
+_EXACT_NUMERIC_BOOL_TYPES = frozenset({"int", "float", "bool"})
 _UPPER_CONST_RE = re.compile(r"^(_?[A-Z][A-Z0-9_]*|__[a-zA-Z0-9_]+__|_)$")
 _SCOPE_BOUNDARIES = (
     ast.FunctionDef,
@@ -149,6 +150,27 @@ def _check_err_09(tree: ast.AST, rel_str: str, source_lines: list[str]) -> list[
     return issues
 
 
+def _contains_exact_numeric_bool_type(expr: ast.AST) -> bool:
+    if isinstance(expr, ast.Name) and expr.id in _EXACT_NUMERIC_BOOL_TYPES:
+        return True
+    if isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
+        return any(isinstance(elt, ast.Name) and elt.id in _EXACT_NUMERIC_BOOL_TYPES for elt in expr.elts)
+    return False
+
+
+def _is_allowed_exact_type_check(node: ast.Compare) -> bool:
+    if len(node.ops) != 1 or len(node.comparators) != 1:
+        return False
+    op = node.ops[0]
+    left, right = node.left, node.comparators[0]
+    if _is_single_arg_type_call(left) and _is_single_arg_type_call(right):
+        return True
+    if isinstance(op, (ast.Eq, ast.NotEq)):
+        return False
+    target = right if _is_single_arg_type_call(left) else left
+    return _contains_exact_numeric_bool_type(target)
+
+
 def _check_typ_08(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
     issues: list[str] = []
     for node in ast.walk(tree):
@@ -157,6 +179,8 @@ def _check_typ_08(tree: ast.AST, rel_str: str, source_lines: list[str], lines: s
         if not any(isinstance(op, _TYPE_COMPARE_OPS) for op in node.ops):
             continue
         if not any(_is_single_arg_type_call(expr) for expr in (node.left, *node.comparators)):
+            continue
+        if _is_allowed_exact_type_check(node):
             continue
         if _is_suppressed(source_lines, node.lineno, "G.TYP.08"):
             continue

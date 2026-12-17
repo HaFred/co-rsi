@@ -4,6 +4,8 @@ import argparse
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -172,7 +174,8 @@ def check_issue_section(body, issues):
     refs = []
     for line in visible.splitlines()[sections[0] + 1 :]:
         line = line.strip()
-        if line == "---" or line.startswith(("**What scenarios were tested", "**Code review checklist")):
+        headings = ("**What scenarios were tested", "**Associated ST Report", "**Code review checklist")
+        if line == "---" or line.startswith(headings):
             break
         if not line:
             continue
@@ -188,6 +191,62 @@ def check_message_language(message):
     subject = message.splitlines()[0].partition(":")[2]
     if not re.search(r"[A-Za-z]", subject) or any(char.isalpha() and not char.isascii() for char in message):
         raise ValueError("squash message 标题和正文请使用英文")
+
+
+def _git_resolve_commit(root, rev):
+    git = shutil.which("git")
+    if not git:
+        return None
+    proc = subprocess.run(
+        [git, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else None
+
+
+def check_st_receipt(args):
+    if getattr(args, "skip_st_check", False):
+        return
+    root = SKILL_DIR.parents[2]
+    checker = root / "scripts/check_pr_st.py"
+    if not checker.is_file():
+        return
+    if _git_resolve_commit(root, args.sha) is None:
+        if getattr(args, "operation", "preview") == "publish":
+            raise ValueError(
+                "本地仓库找不到候选提交 SHA，无法校验关联 ST 报告；请先拉取/切换提交，或确认豁免后传 --skip-st-check"
+            )
+        return
+    candidates = [args.st_base] if getattr(args, "st_base", None) else [
+        f"upstream/{args.base}",
+        f"origin/{args.base}",
+        args.base,
+    ]
+    base_ref = next((ref for ref in candidates if ref and _git_resolve_commit(root, ref) is not None), None)
+    if base_ref is None:
+        raise ValueError(
+            f"本地仓库找不到基准分支 {args.base}，请先 git fetch、通过 --st-base 指定，或传 --skip-st-check 豁免"
+        )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(checker),
+            "--verify-body",
+            str(args.body_file),
+            "--base",
+            base_ref,
+            "--head",
+            args.sha,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stdout + proc.stderr).strip()
+        raise ValueError(f"关联 ST 报告校验未通过：\n{detail}")
 
 
 def prepare(args):
@@ -209,6 +268,7 @@ def prepare(args):
     check_pr_comments(body, args.template)
     if not body or not args.title.strip() or not re.fullmatch("[a-fA-F0-9]{40}", args.sha):
         raise ValueError("需要标题、正文和完整的源提交 SHA")
+    check_st_receipt(args)
     head = args.head
     if args.source != args.repo:
         head = args.source.split("/")[0] + ":" + head
@@ -400,6 +460,12 @@ def main():
             "--issue", required=True, action="append", type=number, help="关联 Issue 编号（每个 PR 仅一个）"
         )
         sub.add_argument("--close", action="store_true", help="合入后关闭关联 Issue；默认保持开放")
+        sub.add_argument(
+            "--st-base",
+            default=None,
+            help="本地 ST 校验基准 Git 引用，默认依次查找 upstream/<base>、origin/<base>、<base>",
+        )
+        sub.add_argument("--skip-st-check", action="store_true", help="跳过本地关联 ST 报告校验（仅限特殊豁免）")
     args = parser.parse_args()
     if hasattr(args, "issue") and len(args.issue) != 1:
         parser.error("每个 PR 只允许关联一个 Issue")

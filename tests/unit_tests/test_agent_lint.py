@@ -246,6 +246,63 @@ def test_example_lint_reports_broken_entries(project):
     assert "configurations 需要" in harness.notify(project, stop)["reason"]
 
 
+def test_stop_hints_mapped_st_and_validates_st_rules(project):
+    harness = ANTIGRAVITY
+    shutil.copyfile(ROOT / "scripts/check_pr_st.py", project / "scripts/check_pr_st.py")
+    st_file = "tests/system_tests/pkg/test_pkg.py"
+    (project / "tests/system_tests/pkg").mkdir(parents=True)
+    (project / st_file).write_text(
+        "import pytest\npytestmark = pytest.mark.replay_e2e\ndef test_ok():\n    assert True\n"
+    )
+    (project / "src/pkg").mkdir(parents=True)
+    (project / "src/pkg/mod.py").write_text("X = 1\n")
+    (project / "scripts/st_selection.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "exempt_prefixes": ["scripts/", ".agents/", ".claude/", ".codex/", "tests/unit_tests/"],
+                "exempt_files": ["AGENTS.md", "pyproject.toml"],
+                "groups": {
+                    "pkg": {
+                        "sources": ["src/pkg/"],
+                        "replay_e2e": [st_file],
+                        "live_env": [],
+                    }
+                },
+            }
+        )
+    )
+    git = git_executable()
+    subprocess.run([git, "-C", project, "add", "."], check=True)
+    subprocess.run(
+        [
+            git,
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add st fixture",
+        ],
+        check=True,
+    )
+
+    (project / "src/pkg/mod.py").write_text("X = 2\n")
+    stop = harness.make_stop(False)
+    message = harness.notify(project, stop)["reason"]
+    assert st_file in message
+    assert "check_pr_st.py --run-local" in message
+
+    (project / "scripts/st_selection.json").write_text("invalid")
+    rule_message = harness.notify(project, stop)["reason"]
+    assert "Rule validation failed" in rule_message or "st_selection.json" in rule_message
+
+
 def test_stop_rechecks_edited_yaml_and_deleted_recipe(project):
     harness = ANTIGRAVITY
     case = project / "examples/demo"
@@ -410,7 +467,7 @@ def test_stop_reports_ast_codecheck_rules_and_diff_scoped_plr6301(project):
     legacy.parent.mkdir(parents=True)
     legacy.write_text(
         "def legacy_type_check(value: object) -> bool:\n"
-        "    return type(value) is int\n\n\n"
+        "    return type(value) is str\n\n\n"
         "class LegacyWorker:\n"
         "    def old_method(self, value: int) -> int:\n"
         "        return value + 1\n"
@@ -439,7 +496,7 @@ def test_stop_reports_ast_codecheck_rules_and_diff_scoped_plr6301(project):
         "        return value * 2\n\n\n"
         "def new_code(items: list[int], raw: object) -> list[int]:\n"
         "    try:\n"
-        "        ok = isinstance(raw, int) and type(raw) is not bool\n"
+        "        ok = isinstance(raw, int) and type(raw) is not dict\n"
         "    except (TimeoutError, OSError):\n"
         "        ok = False\n"
         "    _suppressed = type(raw) is str  # noqa: G.TYP.08\n"
@@ -588,3 +645,74 @@ def test_stop_reports_nam_01_const_var_03_and_base_diff(project):
     assert "src/scope_demo.py:16: G.VAR.03" in base_result.stdout
     assert "src/scope_demo.py:2:" not in base_result.stdout
     assert "src/scope_demo.py:6:" not in base_result.stdout
+
+
+def test_typ_08_exempts_exact_numeric_bool_and_same_type_checks(tmp_path):
+    from scripts.agent_lint import python_rules
+
+    sample = tmp_path / "src/demo.py"
+    sample.parent.mkdir(parents=True)
+    sample.write_text(
+        "def check(value: object, other: object) -> bool:\n"
+        "    _ok_int = type(value) is int\n"
+        "    _ok_bool = type(value) is not bool\n"
+        "    _ok_tuple = type(value) not in (int, float)\n"
+        "    _ok_same_is = type(value) is not type(other)\n"
+        "    _ok_same_eq = type(value) == type(other)\n"
+        "    _bad_str = type(value) is str\n"
+        "    _bad_eq_int = type(value) == int\n"
+        "    _bad_ne_float = type(value) != float\n"
+        "    _bad_bytes = type(value) in (str, bytes)\n"
+        "    return bool(_ok_int and _ok_bool and _ok_tuple and _ok_same_is and _ok_same_eq)\n"
+    )
+    issues = python_rules.check_files(tmp_path, [Path("src/demo.py")], diff_only=False)
+    lines = {int(issue.split(":")[1]) for issue in issues if "G.TYP.08" in issue}
+    assert lines == {7, 8, 9, 10}
+
+
+def test_stop_catches_stale_st_selection_on_file_deletion(project):
+    shutil.copyfile(ROOT / "scripts/check_pr_st.py", project / "scripts/check_pr_st.py")
+    removed = project / "src/removed.py"
+    removed.parent.mkdir(parents=True)
+    removed.write_text("VALUE = 1\n")
+    st_file = project / "tests/system_tests/test_smoke.py"
+    st_file.parent.mkdir(parents=True)
+    st_file.write_text("import pytest\n\n@pytest.mark.replay_e2e\ndef test_smoke(): pass\n")
+    (project / "scripts/st_selection.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "exempt_prefixes": ["docs/"],
+                "exempt_files": ["AGENTS.md"],
+                "groups": {
+                    "demo": {
+                        "sources": ["src/removed.py"],
+                        "replay_e2e": ["tests/system_tests/test_smoke.py"],
+                        "live_env": [],
+                    }
+                },
+            }
+        )
+    )
+    subprocess.run([git_executable(), "-C", project, "add", "."], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add st rules",
+        ],
+        check=True,
+    )
+    removed.unlink()
+    reply = CODEX.notify(project, CODEX.make_stop(False))
+    assert reply["decision"] == CODEX.stop_decision
+    assert "src/removed.py" in reply["reason"]

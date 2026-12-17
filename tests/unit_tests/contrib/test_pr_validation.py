@@ -1,5 +1,7 @@
 import importlib.util
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -215,3 +217,144 @@ def test_publish_rejects_mismatched_commit_id(monkeypatch):
     monkeypatch.setattr(mod, "api", fake_api)
     with pytest.raises(ValueError, match="源分支已变化"):
         mod.publish(_publish_args("a" * 40), _publish_payload())
+
+
+def test_pr_preview_st_receipt_gate(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copyfile(ROOT / "scripts/check_pr_st.py", repo / "scripts/check_pr_st.py")
+    st_file = "tests/system_tests/pkg/test_pkg.py"
+    (repo / "scripts/st_selection.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "exempt_prefixes": ["docs/", ".gitcode/", ".agents/", "scripts/"],
+                "exempt_files": [],
+                "groups": {
+                    "pkg": {
+                        "sources": ["src/pkg/"],
+                        "replay_e2e": [st_file],
+                        "live_env": [],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (repo / ".gitcode").mkdir()
+    shutil.copyfile(
+        ROOT / ".gitcode/PULL_REQUEST_TEMPLATE.zh-CN.md",
+        repo / ".gitcode/PULL_REQUEST_TEMPLATE.zh-CN.md",
+    )
+    script_dest = repo / ".agents/skills/corsi-contribute/scripts/gitcode.py"
+    script_dest.parent.mkdir(parents=True)
+    shutil.copyfile(SCRIPT, script_dest)
+    (repo / "src/pkg").mkdir(parents=True)
+    (repo / "src/pkg/mod.py").write_text("VAL = 1\n", encoding="utf-8")
+    (repo / "tests/system_tests/pkg").mkdir(parents=True)
+    (repo / st_file).write_text(
+        "import pytest\npytestmark = pytest.mark.replay_e2e\ndef test_ok():\n    assert True\n",
+        encoding="utf-8",
+    )
+
+    git_prefix = [
+        "git",
+        "-C",
+        str(repo),
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgsign=false",
+    ]
+    subprocess.run([*git_prefix, "init", "-q"], check=True)
+    subprocess.run([*git_prefix, "symbolic-ref", "HEAD", "refs/heads/develop"], check=True)
+    subprocess.run([*git_prefix, "add", "."], check=True)
+    subprocess.run([*git_prefix, "commit", "-q", "-m", "base"], check=True)
+
+    subprocess.run([*git_prefix, "checkout", "-q", "-b", "feat"], check=True)
+    (repo / "src/pkg/mod.py").write_text("VAL = 2\n", encoding="utf-8")
+    subprocess.run([*git_prefix, "commit", "-q", "-am", "feat edit"], check=True)
+    feat_sha = subprocess.run(
+        [*git_prefix, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    template_text = (repo / ".gitcode/PULL_REQUEST_TEMPLATE.zh-CN.md").read_text(encoding="utf-8")
+    base_body = template_text.replace("\nFixes #\n", "\nFixes #75\n")
+    body_no_receipt = tmp_path / "body_no_receipt.md"
+    body_no_receipt.write_text(base_body, encoding="utf-8")
+    msg_file = tmp_path / "message.txt"
+    msg_file.write_text("fix: update mod\n\nRefs: #75\n", encoding="utf-8")
+
+    def _run_preview(head_branch, sha, body_path, extra_args=()):
+        return subprocess.run(
+            [
+                sys.executable,
+                str(script_dest),
+                "pr",
+                "preview",
+                "--template",
+                "zh-CN",
+                "--repo",
+                "openJiuwen/co-rsi",
+                "--source",
+                "openJiuwen/co-rsi",
+                "--base",
+                "develop",
+                "--head",
+                head_branch,
+                "--sha",
+                sha,
+                "--title",
+                "fix: update mod",
+                "--issue",
+                "75",
+                "--body-file",
+                str(body_path),
+                "--message-file",
+                str(msg_file),
+                *extra_args,
+            ],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+        )
+
+    missing = _run_preview("feat", feat_sha, body_no_receipt)
+    assert missing.returncode != 0
+    assert "关联 ST 报告校验未通过" in missing.stderr
+
+    receipt_proc = subprocess.run(
+        [
+            sys.executable,
+            str(repo / "scripts/check_pr_st.py"),
+            "--run-local",
+            "--base",
+            "develop",
+            "--head",
+            feat_sha,
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    body_with_receipt = tmp_path / "body_with_receipt.md"
+    body_with_receipt.write_text(base_body + "\n\n" + receipt_proc.stdout, encoding="utf-8")
+    valid = _run_preview("feat", feat_sha, body_with_receipt)
+    assert valid.returncode == 0, valid.stderr
+
+    skipped = _run_preview("feat", feat_sha, body_no_receipt, extra_args=("--skip-st-check",))
+    assert skipped.returncode == 0, skipped.stderr
+
+    subprocess.run([*git_prefix, "checkout", "-q", "-b", "docs-only", "develop"], check=True)
+    (repo / "docs").mkdir(exist_ok=True)
+    (repo / "docs/note.md").write_text("# Doc only\n", encoding="utf-8")
+    subprocess.run([*git_prefix, "add", "docs/note.md"], check=True)
+    subprocess.run([*git_prefix, "commit", "-q", "-m", "doc edit"], check=True)
+    docs_sha = subprocess.run(
+        [*git_prefix, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    exempt_ok = _run_preview("docs-only", docs_sha, body_no_receipt)
+    assert exempt_ok.returncode == 0, exempt_ok.stderr

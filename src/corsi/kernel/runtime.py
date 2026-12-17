@@ -342,10 +342,15 @@ class Kernel:
         self.round_configuration = RoundConfiguration(self)
 
     def close(self):
-        self.events.close()
-        ledger = getattr(self, "scheduling_ledger", None)
-        if ledger is not None:
-            ledger.close()
+        try:
+            coordinator = getattr(self, "coordinator", None)
+            if coordinator is not None:
+                coordinator.close()
+        finally:
+            self.events.close()
+            ledger = getattr(self, "scheduling_ledger", None)
+            if ledger is not None:
+                ledger.close()
 
     def stop_reason(self):
         """Return the current cancellation or budget stop reason."""
@@ -1307,7 +1312,7 @@ class Kernel:
             self.coordinator.require_idle()
             return result
         finally:
-            self.coordinator.close()
+            self.coordinator.drain()
 
     def _reconcile_scheduling_ledger(self) -> None:
         ledger = getattr(self, "scheduling_ledger", None)

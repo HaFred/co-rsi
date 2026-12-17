@@ -1,0 +1,533 @@
+{
+  "version": 1,
+  "exempt_prefixes": [
+    "docs/",
+    ".agents/",
+    ".gitcode/",
+    ".claude/",
+    ".codex/",
+    "plugins/rsi-lab/skills/",
+    "tests/unit_tests/",
+    "tests/cassettes/",
+    "tests/acceptance/",
+    "scripts/"
+  ],
+  "exempt_files": [
+    "README.md",
+    "README.zh.md",
+    "adapters/README.md",
+    "library/README.md",
+    "CONTRIBUTING.md",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "LICENSE",
+    "Third_Party_Open_Source_Software_Notice.txt",
+    "tests/README.md",
+    "src/corsi/agents/AGENTS.md",
+    "src/corsi/agents/CLAUDE.md",
+    ".gitattributes",
+    ".gitignore",
+    ".dockerignore",
+    ".env.example",
+    "uv.lock",
+    "compose.yaml"
+  ],
+  "groups": {
+    "kernel": {
+      "sources": [
+        "src/corsi/kernel/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/kernel/test_kernel_runtime.py",
+        "tests/system_tests/kernel/recovery/test_evaluation_recovery.py"
+      ],
+      "live_env": []
+    },
+    "kernel-evaluation": {
+      "sources": [
+        "src/corsi/kernel/evaluation/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/kernel/evaluation/test_evaluation_recovery.py"
+      ],
+      "live_env": []
+    },
+    "orchestration": {
+      "sources": [
+        "src/corsi/orchestration/",
+        "library/__init__.py",
+        "library/algorithms/__init__.py",
+        "library/common/",
+        "library/domains/__init__.py",
+        "library/domains/harness/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/common/orchestrators/test_basic_operator_pipeline.py",
+        "tests/system_tests/library/common/orchestrators/test_platform_execution.py"
+      ],
+      "live_env": []
+    },
+    "checkpoint": {
+      "sources": [
+        "src/corsi/checkpoint/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/checkpoint/test_round_commit.py",
+        "tests/system_tests/checkpoint/test_branch.py"
+      ],
+      "live_env": []
+    },
+    "substrate-evaluation": {
+      "sources": [
+        "src/corsi/substrate/evaluation/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/substrate/evaluation/test_evaluation_outcomes.py",
+        "tests/system_tests/substrate/evaluation/test_two_stage_replay_e2e.py"
+      ],
+      "live_env": []
+    },
+    "substrate-sandbox": {
+      "sources": [
+        "src/corsi/substrate/sandbox/",
+        "config/broker.yaml",
+        "containers/agents/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/substrate/sandbox/test_gateway_failure_policy.py",
+        "tests/system_tests/substrate/sandbox/test_egress_proxy_replay_e2e.py"
+      ],
+      "live_env": [
+        "tests/system_tests/substrate/sandbox/test_sandbox_docker.py"
+      ]
+    },
+    "substrate-core": {
+      "sources": [
+        "src/corsi/substrate/",
+        "src/corsi/contracts/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/substrate/test_runtime_logging.py",
+        "tests/system_tests/kernel/test_kernel_runtime.py"
+      ],
+      "live_env": []
+    },
+    "doctor": {
+      "sources": [
+        "src/corsi/doctor.py",
+        "src/corsi/doctor_probes.py"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/cli/test_doctor.py"
+      ],
+      "live_env": []
+    },
+    "run-hotfix": {
+      "sources": [
+        "src/corsi/run/hotfix.py",
+        "src/corsi/kernel/hotfix.py"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/run/hotfix/test_component_hotfix.py"
+      ],
+      "live_env": []
+    },
+    "run-meta-agent": {
+      "sources": [
+        "src/corsi/run/meta_agent/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/run/test_meta_agent_end_to_end.py"
+      ],
+      "live_env": []
+    },
+    "run-and-cli": {
+      "sources": [
+        "src/corsi/run/",
+        "src/corsi/cli.py",
+        "src/corsi/__main__.py",
+        "src/corsi/__init__.py",
+        "src/corsi/views/",
+        "src/corsi/reports/",
+        "config/",
+        "examples/",
+        "tests/examples/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/run/experiments/test_experiment_composition.py",
+        "tests/system_tests/cli/test_cli.py"
+      ],
+      "live_env": []
+    },
+    "adapters-harness-targets": {
+      "sources": [
+        "src/corsi/adapters/targets/",
+        "src/corsi/adapters/shared/",
+        "src/corsi/adapters/__init__.py",
+        "adapters/targets/",
+        "adapters/shared/",
+        "adapters/__init__.py"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py",
+        "tests/system_tests/adapters/targets/harness/test_harness_recipe_role_usage.py"
+      ],
+      "live_env": []
+    },
+    "adapters-workers": {
+      "sources": [
+        "src/corsi/adapters/workers/",
+        "adapters/workers/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/workers/test_harness_worker_usage.py",
+        "tests/system_tests/adapters/workers/continuous_session/test_continuous_session_recipe.py"
+      ],
+      "live_env": [
+        "tests/system_tests/adapters/workers/continuous_session/test_continuous_session_lifecycle.py"
+      ]
+    },
+    "adapters-trainers": {
+      "sources": [
+        "src/corsi/adapters/trainers/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/trainers/test_causal_verl_bridge.py"
+      ],
+      "live_env": [
+        "tests/system_tests/adapters/trainers/test_causal_verl_smoke.py"
+      ]
+    },
+    "adapters-benchmarks": {
+      "sources": [
+        "src/corsi/adapters/benchmarks/",
+        "adapters/benchmarks/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/run/experiments/test_qa_evolution.py",
+        "tests/system_tests/cli/test_external_benchmark.py"
+      ],
+      "live_env": []
+    },
+    "adapters-benchmarks-appworld": {
+      "sources": [
+        "adapters/benchmarks/appworld/",
+        "adapters/targets/appworld.py",
+        "src/corsi/agents/appworld/",
+        "examples/appworld/",
+        "containers/appworld/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/benchmarks/appworld/test_interactive.py"
+      ],
+      "live_env": []
+    },
+    "agents-shared": {
+      "sources": [
+        "src/corsi/agents/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py",
+        "tests/system_tests/agents/liteagent/test_builtin_liteagent.py"
+      ],
+      "live_env": []
+    },
+    "agents-liteagent": {
+      "sources": [
+        "src/corsi/agents/liteagent/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/agents/liteagent/test_builtin_liteagent.py",
+        "tests/system_tests/agents/liteagent/test_ahe_file_boundary.py"
+      ],
+      "live_env": []
+    },
+    "agents-codex": {
+      "sources": [
+        "src/corsi/agents/codex/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py"
+      ],
+      "live_env": [
+        "tests/system_tests/agents/codex/test_codex_sdk_broker.py"
+      ]
+    },
+    "agents-claude": {
+      "sources": [
+        "src/corsi/agents/claude/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py"
+      ],
+      "live_env": [
+        "tests/system_tests/agents/claude/test_claude_sdk_broker.py"
+      ]
+    },
+    "agents-dsh": {
+      "sources": [
+        "src/corsi/agents/dsh/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py"
+      ],
+      "live_env": [
+        "tests/system_tests/agents/dsh/test_dsh_sdk_broker.py"
+      ]
+    },
+    "agents-pi": {
+      "sources": [
+        "src/corsi/agents/pi/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/adapters/targets/harness/test_capability_execution.py"
+      ],
+      "live_env": [
+        "tests/system_tests/agents/pi/test_pi_cli_broker.py"
+      ]
+    },
+    "agents-jiuwenswarm": {
+      "sources": [
+        "src/corsi/agents/jiuwenswarm/",
+        "library/domains/swebench/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/domains/swebench/operators/filter/test_jiuwenswarm_source_prompt_guard_dispatch.py"
+      ],
+      "live_env": [
+        "tests/system_tests/agents/jiuwenswarm/test_jiuwenswarm_client.py",
+        "tests/system_tests/agents/jiuwenswarm/test_jiuwenswarm_runtime_lifecycle.py"
+      ]
+    },
+    "algo-ace": {
+      "sources": [
+        "library/algorithms/ace/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/ace/test_ace_reflections.py"
+      ],
+      "live_env": []
+    },
+    "algo-ahe": {
+      "sources": [
+        "library/algorithms/ahe/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/ahe/test_ahe_search.py"
+      ],
+      "live_env": []
+    },
+    "algo-arbor": {
+      "sources": [
+        "library/algorithms/arbor/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/arbor/test_arbor_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-dgm": {
+      "sources": [
+        "library/algorithms/dgm/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/dgm/test_dgm_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-evo-harness": {
+      "sources": [
+        "library/algorithms/evo_harness/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/evo_harness/test_evo_harness_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-gepa": {
+      "sources": [
+        "library/algorithms/gepa/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/gepa/test_gepa_search.py"
+      ],
+      "live_env": []
+    },
+    "algo-hgm": {
+      "sources": [
+        "library/algorithms/hgm/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/hgm/test_hgm_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-hyperagents": {
+      "sources": [
+        "library/algorithms/hyperagents/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/hyperagents/test_hyperagents_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-meta-harness": {
+      "sources": [
+        "library/algorithms/meta_harness/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/meta_harness/test_meta_harness_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-model-harness-rsi": {
+      "sources": [
+        "library/algorithms/model_harness_rsi/",
+        "examples/jev_model_rsi/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/model_harness_rsi/test_model_rsi_closed_loop.py",
+        "tests/system_tests/adapters/targets/harness/test_hybrid_jev_agent_target.py"
+      ],
+      "live_env": []
+    },
+    "algo-opro": {
+      "sources": [
+        "library/algorithms/opro/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/opro/test_opro_search.py"
+      ],
+      "live_env": []
+    },
+    "algo-rrsi": {
+      "sources": [
+        "library/algorithms/rrsi/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/rrsi/test_rrsi_runtime.py"
+      ],
+      "live_env": []
+    },
+    "algo-skillopt": {
+      "sources": [
+        "library/algorithms/skillopt/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/library/algorithms/skillopt/test_skillopt_runtime.py"
+      ],
+      "live_env": []
+    },
+    "rsi-lab": {
+      "sources": [
+        "apps/__init__.py",
+        "apps/rsi_lab/",
+        "plugins/rsi-lab/",
+        "tests/plugins/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/plugins/rsi_lab/test_standalone.py",
+        "tests/system_tests/plugins/rsi_lab/test_registered_dataset.py"
+      ],
+      "live_env": [
+        "tests/system_tests/plugins/rsi_lab/test_rsi_lab_docker.py"
+      ]
+    },
+    "example-cannbench": {
+      "sources": [
+        "examples/cannbench/",
+        "adapters/benchmarks/cannbench/",
+        "adapters/targets/cannbench/",
+        "containers/cannbench/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/examples/cannbench/test_cannbench_scenario.py"
+      ],
+      "live_env": [
+        "tests/system_tests/adapters/benchmarks/cannbench/test_public_staging.py"
+      ]
+    },
+    "example-paper": {
+      "sources": [
+        "examples/paper_refinement/",
+        "adapters/benchmarks/paper/",
+        "adapters/targets/paper.py",
+        "containers/paper/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/examples/paper_refinement/test_paper_recipe.py"
+      ],
+      "live_env": []
+    },
+    "example-werewolf": {
+      "sources": [
+        "examples/werewolf_arena/",
+        "adapters/benchmarks/games/werewolf/",
+        "adapters/targets/games/werewolf.py"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/examples/werewolf_arena/test_werewolf_arena.py"
+      ],
+      "live_env": [
+        "tests/system_tests/examples/werewolf_arena/test_werewolf_sessions.py"
+      ]
+    },
+    "example-tank": {
+      "sources": [
+        "examples/tank_arena/",
+        "adapters/benchmarks/games/tank/",
+        "adapters/targets/games/tank.py"
+      ],
+      "replay_e2e": [],
+      "live_env": [
+        "tests/system_tests/examples/tank_arena/test_tank_engine.py"
+      ]
+    },
+    "example-tetris": {
+      "sources": [
+        "examples/tetris_group/",
+        "adapters/benchmarks/games/tetris/",
+        "adapters/targets/games/tetris.py"
+      ],
+      "replay_e2e": [],
+      "live_env": [
+        "tests/system_tests/examples/tetris/test_group_round.py"
+      ]
+    },
+    "example-games": {
+      "sources": [
+        "adapters/benchmarks/games/",
+        "adapters/targets/games/",
+        "examples/kitchen_coop/"
+      ],
+      "replay_e2e": [],
+      "live_env": [
+        "tests/system_tests/examples/games/test_game_interface.py"
+      ]
+    },
+    "replay-support": {
+      "sources": [
+        "tests/__init__.py",
+        "tests/conftest.py",
+        "tests/fixtures/",
+        "tests/support/"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/substrate/sandbox/test_gateway_failure_policy.py",
+        "tests/system_tests/agents/liteagent/test_builtin_liteagent.py"
+      ],
+      "live_env": []
+    },
+    "packaging": {
+      "sources": [
+        "pyproject.toml"
+      ],
+      "replay_e2e": [
+        "tests/system_tests/cli/test_doctor.py"
+      ],
+      "live_env": [
+        "tests/system_tests/packaging/test_swebench_wheel.py"
+      ]
+    }
+  }
+}
