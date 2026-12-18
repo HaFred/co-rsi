@@ -18,10 +18,11 @@ _BUILTIN_EXCEPTIONS = {
     if isinstance(obj, type) and issubclass(obj, BaseException)
 }
 _TYPE_COMPARE_OPS = (ast.Is, ast.IsNot, ast.Eq, ast.NotEq, ast.In, ast.NotIn)
-_EXACT_NUMERIC_BOOL_TYPES = frozenset({"int", "float", "bool"})
+_EXACT_NUMERIC_TYPES = frozenset({"int", "float"})
 _KEY_ERROR_GUARDS = frozenset({"KeyError", "LookupError", "Exception", "BaseException"})
 _MAX_FUNCTION_ARGS = 10
 _UPPER_CONST_RE = re.compile(r"^(_?[A-Z][A-Z0-9_]*|__[a-zA-Z0-9_]+__|_)$")
+_SNAKE_FUNC_RE = re.compile(r"^(_*[a-z][a-z0-9_]*|__[a-zA-Z0-9_]+__|_)$")
 _SCOPE_BOUNDARIES = (
     ast.FunctionDef,
     ast.AsyncFunctionDef,
@@ -152,11 +153,11 @@ def _check_err_09(tree: ast.AST, rel_str: str, source_lines: list[str]) -> list[
     return issues
 
 
-def _contains_exact_numeric_bool_type(expr: ast.AST) -> bool:
-    if isinstance(expr, ast.Name) and expr.id in _EXACT_NUMERIC_BOOL_TYPES:
+def _is_exact_numeric_type(expr: ast.AST) -> bool:
+    if isinstance(expr, ast.Name) and expr.id in _EXACT_NUMERIC_TYPES:
         return True
-    if isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
-        return any(isinstance(elt, ast.Name) and elt.id in _EXACT_NUMERIC_BOOL_TYPES for elt in expr.elts)
+    if isinstance(expr, (ast.Tuple, ast.List, ast.Set)) and expr.elts:
+        return all(isinstance(elt, ast.Name) and elt.id in _EXACT_NUMERIC_TYPES for elt in expr.elts)
     return False
 
 
@@ -170,7 +171,7 @@ def _is_allowed_exact_type_check(node: ast.Compare) -> bool:
     if isinstance(op, (ast.Eq, ast.NotEq)):
         return False
     target = right if _is_single_arg_type_call(left) else left
-    return _contains_exact_numeric_bool_type(target)
+    return _is_exact_numeric_type(target)
 
 
 def _check_typ_08(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
@@ -593,6 +594,85 @@ def _check_typ_07(tree: ast.AST, rel_str: str, source_lines: list[str], lines: s
     return issues
 
 
+def _check_nam_01_func(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if _SNAKE_FUNC_RE.match(node.name):
+            continue
+        if lines is not None and node.lineno not in lines:
+            continue
+        if _is_suppressed(source_lines, node.lineno, "G.NAM.01"):
+            continue
+        issues.append(
+            f"{rel_str}:{node.lineno}: G.NAM.01 函数/方法名 '{node.name}' 应使用 snake_case"
+            "（# noqa: N802 无法屏蔽上游 CodeCheck，HTTP Handler 请改用类属性赋值或动态映射绑定）"
+        )
+    return issues
+
+
+def _iter_nested_classes(tree: ast.AST):
+    for outer in ast.walk(tree):
+        if not isinstance(outer, ast.ClassDef):
+            continue
+        for inner in ast.walk(outer):
+            if inner is not outer and isinstance(inner, ast.ClassDef):
+                yield inner
+
+
+def _check_cls_11_nested(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    seen: set[tuple[int, int]] = set()
+    for inner in _iter_nested_classes(tree):
+        for attr in ast.walk(inner):
+            if not isinstance(attr, ast.Attribute):
+                continue
+            if not attr.attr.startswith("_") or attr.attr.startswith("__"):
+                continue
+            if not isinstance(attr.value, ast.Name) or attr.value.id in ("self", "cls"):
+                continue
+            if not _line_intersects(attr, lines):
+                continue
+            pos = (attr.lineno, attr.col_offset)
+            if pos in seen:
+                continue
+            seen.add(pos)
+            if _is_suppressed(source_lines, attr.lineno, "G.CLS.11") or _is_suppressed(
+                source_lines, attr.lineno, "SLF001"
+            ):
+                continue
+            issues.append(
+                f"{rel_str}:{attr.lineno}: G.CLS.11 嵌套类内避免通过外部变量 '{attr.value.id}.{attr.attr}' "
+                "访问受保护成员（请改为公开方法或提前绑定）"
+            )
+    return issues
+
+
+def _has_path_sep_concat(node: ast.BinOp) -> bool:
+    if isinstance(node.right, ast.Constant) and isinstance(node.right.value, str):
+        if len(node.right.value) > 1 and node.right.value.startswith(("/", "\\")):
+            return True
+    if isinstance(node.left, ast.Constant) and isinstance(node.left.value, str):
+        if len(node.left.value) > 1 and node.left.value.endswith(("/", "\\")):
+            return True
+    return False
+
+
+def _check_fio_05(tree: ast.AST, rel_str: str, source_lines: list[str], lines: set[int] | None) -> list[str]:
+    issues: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Add) or not _line_intersects(node, lines):
+            continue
+        if not _has_path_sep_concat(node) or _is_suppressed(source_lines, node.lineno, "G.FIO.05"):
+            continue
+        issues.append(
+            f"{rel_str}:{node.lineno}: G.FIO.05 避免用 '+' 直接拼接含路径分隔符的字符串"
+            "（文件路径用 Path/os.path.join，URL 用 f-string 或 urljoin）"
+        )
+    return issues
+
+
 def check_file(root: Path, rel: Path, *, diff_only: bool = False, base: str = "HEAD") -> list[str]:
     """Run custom AST CodeCheck rules on one Python file relative to root."""
     if rel.parts and rel.parts[0] == "tests":
@@ -617,6 +697,9 @@ def check_file(root: Path, rel: Path, *, diff_only: bool = False, base: str = "H
     issues.extend(_check_typ_08(tree, rel_str, source_lines, lines))
     issues.extend(_check_exp_04(tree, rel_str, source_lines, lines))
     issues.extend(_check_nam_01_const(tree, rel_str, source_lines, lines))
+    issues.extend(_check_nam_01_func(tree, rel_str, source_lines, lines))
+    issues.extend(_check_cls_11_nested(tree, rel_str, source_lines, lines))
+    issues.extend(_check_fio_05(tree, rel_str, source_lines, lines))
     issues.extend(_check_var_03(tree, rel_str, source_lines, lines))
     return issues
 
@@ -629,8 +712,22 @@ def check_files(root: Path, files: list[Path], *, diff_only: bool = False, base:
     return issues
 
 
-def plr6301_diagnostics(root: Path, ruff: str, files: list[Path]) -> list[str]:
-    """Report Ruff PLR6301 hits only on newly added/modified non-test method lines."""
+def _find_ruff() -> str | None:
+    sibling = Path(sys.executable).with_name("ruff")
+    if sibling.is_file():
+        return str(sibling)
+    return shutil.which("ruff")
+
+
+def plr6301_diagnostics(
+    root: Path,
+    ruff: str,
+    files: list[Path],
+    *,
+    diff_only: bool = True,
+    base: str = "HEAD",
+) -> list[str]:
+    """Report Ruff PLR6301 hits on non-test method lines (diff-scoped by default)."""
     prod_files = [rel for rel in files if rel.parts and rel.parts[0] != "tests"]
     if not prod_files:
         return []
@@ -648,9 +745,12 @@ def plr6301_diagnostics(root: Path, ruff: str, files: list[Path]) -> list[str]:
         match = _CONCISE_RE.match(raw_line)
         if not match:
             continue
+        if not diff_only:
+            issues.append(raw_line)
+            continue
         file_str, line_str = match.group(1), match.group(2)
         if file_str not in cached_diff:
-            cached_diff[file_str] = changed_lines(root, Path(file_str))
+            cached_diff[file_str] = changed_lines(root, Path(file_str), base=base)
         diff = cached_diff[file_str]
         if diff is None or int(line_str) in diff:
             issues.append(raw_line)
@@ -666,6 +766,9 @@ def main(argv: list[str] | None = None) -> int:
     root = Path.cwd().resolve()
     rels = [Path(item) for item in args.files]
     issues = check_files(root, rels, diff_only=args.changed_lines, base=args.base)
+    ruff = _find_ruff()
+    if ruff:
+        issues.extend(plr6301_diagnostics(root, ruff, rels, diff_only=args.changed_lines, base=args.base))
     if issues:
         logging.basicConfig(stream=sys.stdout, format="%(message)s")
         for issue in issues:

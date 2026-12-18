@@ -647,7 +647,7 @@ def test_stop_reports_nam_01_const_var_03_and_base_diff(project):
     assert "src/scope_demo.py:6:" not in base_result.stdout
 
 
-def test_typ_08_exempts_exact_numeric_bool_and_same_type_checks(tmp_path):
+def test_typ_08_exempts_exact_numeric_and_same_type_checks(tmp_path):
     from scripts.agent_lint import python_rules
 
     sample = tmp_path / "src/demo.py"
@@ -655,19 +655,125 @@ def test_typ_08_exempts_exact_numeric_bool_and_same_type_checks(tmp_path):
     sample.write_text(
         "def check(value: object, other: object) -> bool:\n"
         "    _ok_int = type(value) is int\n"
-        "    _ok_bool = type(value) is not bool\n"
         "    _ok_tuple = type(value) not in (int, float)\n"
         "    _ok_same_is = type(value) is not type(other)\n"
         "    _ok_same_eq = type(value) == type(other)\n"
+        "    _bad_bool = type(value) is not bool\n"
+        "    _bad_bool_tuple = type(value) in (int, bool)\n"
         "    _bad_str = type(value) is str\n"
         "    _bad_eq_int = type(value) == int\n"
         "    _bad_ne_float = type(value) != float\n"
         "    _bad_bytes = type(value) in (str, bytes)\n"
-        "    return bool(_ok_int and _ok_bool and _ok_tuple and _ok_same_is and _ok_same_eq)\n"
+        "    return bool(_ok_int and _ok_tuple and _ok_same_is and _ok_same_eq)\n"
     )
     issues = python_rules.check_files(tmp_path, [Path("src/demo.py")], diff_only=False)
     lines = {int(issue.split(":")[1]) for issue in issues if "G.TYP.08" in issue}
-    assert lines == {7, 8, 9, 10}
+    assert lines == {6, 7, 8, 9, 10, 11}
+
+
+def test_rules_catch_cls11_nested_fio05_nam01_and_cli_plr6301(tmp_path):
+    from scripts.agent_lint import python_rules
+
+    sample = tmp_path / "src/vault_like.py"
+    sample.parent.mkdir(parents=True)
+    sample.write_text(
+        "class Outer:\n"
+        "    def _secret(self) -> None:\n"
+        "        pass\n\n"
+        "    def public(self) -> None:\n"
+        "        pass\n\n"
+        "    def start(self, url: str, name: str, path: str) -> tuple[str, str, str, str]:\n"
+        "        outer = self\n\n"
+        "        class _Nested:\n"
+        "            def _own(self) -> None:\n"
+        "                pass\n\n"
+        "            def do_CONNECT(self) -> None:  # noqa: N802\n"
+        "                self._own()\n"
+        "                outer._secret()\n"
+        "                outer.public()\n\n"
+        "            def do_SAFE(self) -> None:  # noqa: G.NAM.01\n"
+        "                pass\n\n"
+        "        _bad_url = url + '/v1'\n"
+        "        _bad_rel = 'logs/' + name\n"
+        "        _ok_root = '/' + path\n"
+        "        _ok_fmt = f'{url}/v1'\n"
+        "        return _bad_url, _bad_rel, _ok_root, _ok_fmt\n"
+    )
+    issues = python_rules.check_files(tmp_path, [Path("src/vault_like.py")], diff_only=False)
+    cls11_lines = {int(issue.split(":")[1]) for issue in issues if "G.CLS.11" in issue}
+    fio05_lines = {int(issue.split(":")[1]) for issue in issues if "G.FIO.05" in issue}
+    nam01_lines = {int(issue.split(":")[1]) for issue in issues if "G.NAM.01" in issue}
+    assert cls11_lines == {17}
+    assert fio05_lines == {23, 24}
+    assert nam01_lines == {15}
+
+
+def test_python_rules_cli_reports_plr6301_with_changed_lines(project):
+    target = project / "src/plr_demo.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "class Worker:\n"
+        "    def old_method(self, value: int) -> int:\n"
+        "        return value + 1\n"
+    )
+    subprocess.run([git_executable(), "-C", project, "add", "src/plr_demo.py"], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add plr baseline",
+        ],
+        check=True,
+    )
+    target.write_text(
+        target.read_text()
+        + "\n    def new_static_candidate(self, value: int) -> int:\n"
+        "        return value * 2\n"
+    )
+    subprocess.run([git_executable(), "-C", project, "add", "src/plr_demo.py"], check=True)
+    subprocess.run(
+        [
+            git_executable(),
+            "-C",
+            project,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "add plr violation",
+        ],
+        check=True,
+    )
+    shutil.copyfile(ROOT / "scripts/agent_lint/python_rules.py", project / "scripts/agent_lint/python_rules.py")
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(project / "scripts/agent_lint/python_rules.py"),
+            "--changed-lines",
+            "--base",
+            "HEAD~1",
+            "src/plr_demo.py",
+        ],
+        cwd=project,
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 1
+    assert "src/plr_demo.py:5:9: no-self-use" in res.stdout
+    assert "src/plr_demo.py:2:" not in res.stdout
 
 
 def test_stop_catches_stale_st_selection_on_file_deletion(project):

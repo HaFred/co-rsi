@@ -168,11 +168,17 @@ class PosixLightSandboxBase:
         }
         env.update(handle.spec.env_whitelist)
         env.update(cpu_quota_env(handle.spec.cpu_quota_cores))
-        if handle.spec.network_mode == "egress-gateway" and handle.spec.proxy_port is not None:
-            proxy_url = f"http://127.0.0.1:{handle.spec.proxy_port}"
-            env["HTTP_PROXY"] = proxy_url
-            env["HTTPS_PROXY"] = proxy_url
-            env["CORSI_EGRESS_PROXY"] = proxy_url
+        if handle.spec.network_mode == "egress-gateway":
+            proxy_url = handle.spec.effective_egress_endpoint()
+            if proxy_url is not None:
+                env["HTTP_PROXY"] = proxy_url
+                env["HTTPS_PROXY"] = proxy_url
+                env["CORSI_EGRESS_PROXY"] = proxy_url
+                env.setdefault("OPENAI_BASE_URL", f"{proxy_url.rstrip('/')}/v1")
+            if handle.spec.egress_token:
+                env.setdefault("OPENAI_API_KEY", handle.spec.egress_token)
+                env.setdefault("ANTHROPIC_API_KEY", handle.spec.egress_token)
+                env.setdefault("CORSI_EGRESS_TOKEN", handle.spec.egress_token)
             env["CORSI_COMMAND_ID"] = command_id
         return env
 

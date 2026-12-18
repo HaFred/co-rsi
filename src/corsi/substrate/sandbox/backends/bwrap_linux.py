@@ -27,6 +27,7 @@ from .protocol import (
     BackendCapabilities,
     ExecResult,
     IsolationLevel,
+    MountSpec,
     SandboxSpec,
     SandboxUnavailableError,
 )
@@ -34,6 +35,7 @@ from .protocol import (
 __all__ = [
     "BwrapLinuxBackend",
     "build_bwrap_argv",
+    "build_bwrap_egress_bridge_argv",
     "build_seccomp_spec",
     "compile_seccomp_bpf",
     "render_nftables_rules",
@@ -89,7 +91,7 @@ def build_seccomp_spec() -> dict[str, Any]:
     }
 
 
-def compile_seccomp_bpf(machine: str | None = None) -> bytes:
+def compile_seccomp_bpf(machine: str | None = None, *, allow_af_unix: bool = False) -> bytes:
     """Compile the Stage-2 seccomp policy into a classic BPF program binary."""
     arch_name = (_platform.machine() if machine is None else machine).strip().lower()
     entry = _ARCH_SYSCALL_TABLE.get(arch_name)
@@ -97,18 +99,25 @@ def compile_seccomp_bpf(machine: str | None = None) -> bytes:
         raise SandboxUnavailableError(f"Unsupported architecture for seccomp BPF: {arch_name!r}")
     audit_arch, blocked_nrs, socket_nr = entry
     blocked_count = len(blocked_nrs)
+    arch_fail_jump = blocked_count + (2 if allow_af_unix else 5)
+    syscall_fail_offset = 0 if allow_af_unix else 3
     instructions: list[tuple[int, int, int, int]] = [
         (_BPF_LD_W_ABS, 0, 0, 4),
-        (_BPF_JMP_JEQ_K, 0, blocked_count + 5, audit_arch),
+        (_BPF_JMP_JEQ_K, 0, arch_fail_jump, audit_arch),
         (_BPF_LD_W_ABS, 0, 0, 0),
     ]
     for idx, nr in enumerate(blocked_nrs):
-        instructions.append((_BPF_JMP_JEQ_K, (blocked_count - idx) + 3, 0, nr))
+        instructions.append((_BPF_JMP_JEQ_K, (blocked_count - idx) + syscall_fail_offset, 0, nr))
+    if not allow_af_unix:
+        instructions.extend(
+            [
+                (_BPF_JMP_JEQ_K, 0, 2, socket_nr),
+                (_BPF_LD_W_ABS, 0, 0, 16),
+                (_BPF_JMP_JEQ_K, 1, 0, _AF_UNIX),
+            ]
+        )
     instructions.extend(
         [
-            (_BPF_JMP_JEQ_K, 0, 2, socket_nr),
-            (_BPF_LD_W_ABS, 0, 0, 16),
-            (_BPF_JMP_JEQ_K, 1, 0, _AF_UNIX),
             (_BPF_RET_K, 0, 0, _SECCOMP_RET_ALLOW),
             (_BPF_RET_K, 0, 0, _SECCOMP_RET_ERRNO_EPERM),
         ]
@@ -191,6 +200,12 @@ def build_bwrap_argv(
                 cmd.extend(["--ro-bind", anc_str, anc_str])
         cmd.extend(["--ro-bind", "/dev/null", denied])
 
+    for item in spec.mounts:
+        target_str = str(item.target).strip()
+        if target_str:
+            flag = "--ro-bind" if item.read_only else "--bind"
+            cmd.extend([flag, str(item.source), target_str])
+
     cmd.extend(["--unshare-user", "--unshare-pid"])
     if spec.network_mode == "no-network":
         cmd.append("--unshare-net")
@@ -200,6 +215,54 @@ def build_bwrap_argv(
     cmd.append("--")
     cmd.extend(argv)
     return cmd
+
+
+def build_bwrap_egress_bridge_argv(
+    spec: SandboxSpec,
+    workspace_dir: str | Path,
+    argv: Sequence[str],
+    *,
+    uds_path: str | Path,
+    listen_port: int = 18080,
+    seccomp_fd: int | None = None,
+    bwrap_bin: str = "/usr/bin/bwrap",
+    socat_bin: str = "/usr/bin/socat",
+    denied_paths: Sequence[str] = (),
+) -> list[str]:
+    """Build bubblewrap argv keeping --unshare-net active via a per-session Unix socket bridge."""
+    import shlex
+
+    uds_str = str(uds_path)
+    inner_shell = (
+        f"{shlex.quote(socat_bin)} TCP-LISTEN:{int(listen_port)},bind=127.0.0.1,fork,reuseaddr "
+        f"UNIX-CONNECT:{shlex.quote(uds_str)} >/dev/null 2>&1 & "
+        "BRIDGE_PID=$!; trap 'kill $BRIDGE_PID 2>/dev/null || true' EXIT; "
+        'exec "$@"'
+    )
+    bridged_argv = ["/bin/sh", "-c", inner_shell, "corsi-bwrap-bridge", *argv]
+    bridge_spec = SandboxSpec(
+        run_id=spec.run_id,
+        execution_id=spec.execution_id,
+        role=spec.role,
+        isolation_level=spec.isolation_level,
+        network_mode="no-network",
+        cpu_quota_cores=spec.cpu_quota_cores,
+        memory_limit_bytes=spec.memory_limit_bytes,
+        pids_limit=spec.pids_limit,
+        allowed_domains=spec.allowed_domains,
+        env_whitelist=spec.env_whitelist,
+        denied_paths=spec.denied_paths,
+        proxy_port=spec.proxy_port,
+        mounts=(*spec.mounts, MountSpec(source=uds_str, target=uds_str, read_only=False)),
+    )
+    return build_bwrap_argv(
+        bridge_spec,
+        workspace_dir,
+        bridged_argv,
+        seccomp_fd=seccomp_fd,
+        bwrap_bin=bwrap_bin,
+        denied_paths=denied_paths,
+    )
 
 
 class BwrapLinuxBackend(PosixLightSandboxBase):
@@ -222,6 +285,9 @@ class BwrapLinuxBackend(PosixLightSandboxBase):
         workspace_root: Path | None = None,
         apparmor_userns_path: Path | None = None,
         enable_seccomp: bool = True,
+        enable_socat_egress: bool = False,
+        socat_bin: str | None = None,
+        egress_uds_path: str | Path | None = None,
         event_log: Any = None,
     ) -> None:
         super().__init__(
@@ -238,6 +304,14 @@ class BwrapLinuxBackend(PosixLightSandboxBase):
             Path(apparmor_userns_path) if apparmor_userns_path is not None else _DEFAULT_APPARMOR_USERNS_PATH
         )
         self._enable_seccomp = bool(enable_seccomp)
+        self._enable_socat_egress = bool(enable_socat_egress)
+        self._socat_bin = socat_bin if socat_bin is not None else (shutil.which("socat") or "/usr/bin/socat")
+        self._egress_uds_path = Path(egress_uds_path) if egress_uds_path is not None else None
+
+    def _has_socat_bridge(self) -> bool:
+        if not self._enable_socat_egress or self._egress_uds_path is None:
+            return False
+        return Path(self._socat_bin).is_file() or shutil.which(self._socat_bin) is not None
 
     def _read_memory(self, handle_id: str) -> int | None:
         if self._memory_reader is not None:
@@ -350,14 +424,14 @@ class BwrapLinuxBackend(PosixLightSandboxBase):
             supports_offline_nic_removal=False,
             supports_cgroup_v2_memory_current=True,
             supports_snapshot_resume=False,
-            supports_enforced_egress_gateway=False,
+            supports_enforced_egress_gateway=self._has_socat_bridge(),
         )
 
     async def create(self, spec: SandboxSpec) -> str:
-        if spec.network_mode == "egress-gateway":
+        if spec.network_mode == "egress-gateway" and not self._has_socat_bridge():
             raise SandboxUnavailableError(
-                "BwrapLinuxBackend cannot kernel-enforce 'egress-gateway' without privileged netns/nftables; "
-                "use network_mode='no-network' or the container profile"
+                "BwrapLinuxBackend cannot kernel-enforce 'egress-gateway' without privileged netns/nftables "
+                "or socat bridge; use network_mode='no-network' or the container profile"
             )
         return await super().create(spec)
 
@@ -378,17 +452,40 @@ class BwrapLinuxBackend(PosixLightSandboxBase):
             raise ValueError("timeout_sec must be positive")
 
         env = self._build_child_env(handle, command_id)
+        is_egress = handle.spec.network_mode == "egress-gateway"
+        if is_egress and not self._has_socat_bridge():
+            raise SandboxUnavailableError(
+                "BwrapLinuxBackend cannot kernel-enforce 'egress-gateway' without an active socat UDS bridge"
+            )
         use_seccomp = self._runner is None and self._enable_seccomp and sys.platform.startswith("linux")
-        seccomp_fd = _write_seccomp_pipe(compile_seccomp_bpf()) if use_seccomp else None
+        seccomp_fd = _write_seccomp_pipe(compile_seccomp_bpf(allow_af_unix=is_egress)) if use_seccomp else None
         pass_fds: tuple[int, ...] = (seccomp_fd,) if seccomp_fd is not None else ()
         try:
-            cmd = build_bwrap_argv(
-                handle.spec,
-                handle.workspace_dir,
-                argv,
-                seccomp_fd=seccomp_fd,
-                bwrap_bin=self._bwrap_bin,
-            )
+            if is_egress:
+                listen_port = handle.spec.effective_proxy_port() or 18080
+                proxy_url = f"http://127.0.0.1:{listen_port}"
+                env["HTTP_PROXY"] = proxy_url
+                env["HTTPS_PROXY"] = proxy_url
+                env["CORSI_EGRESS_PROXY"] = proxy_url
+                env["OPENAI_BASE_URL"] = f"{proxy_url}/v1"
+                cmd = build_bwrap_egress_bridge_argv(
+                    handle.spec,
+                    handle.workspace_dir,
+                    argv,
+                    uds_path=str(self._egress_uds_path),
+                    listen_port=listen_port,
+                    seccomp_fd=seccomp_fd,
+                    bwrap_bin=self._bwrap_bin,
+                    socat_bin=self._socat_bin,
+                )
+            else:
+                cmd = build_bwrap_argv(
+                    handle.spec,
+                    handle.workspace_dir,
+                    argv,
+                    seccomp_fd=seccomp_fd,
+                    bwrap_bin=self._bwrap_bin,
+                )
 
             if self._runner is not None:
                 started = time.monotonic()
@@ -398,7 +495,7 @@ class BwrapLinuxBackend(PosixLightSandboxBase):
                 duration_ms = int((time.monotonic() - started) * 1000)
                 result = ExecResult(
                     command_id=command_id,
-                    exit_code=int(res["exit_code"]),
+                    exit_code=int(res.get("exit_code", 1)),
                     stdout=str(res.get("stdout", "")),
                     stderr=str(res.get("stderr", "")),
                     duration_ms=duration_ms,

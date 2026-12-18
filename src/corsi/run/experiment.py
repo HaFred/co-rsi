@@ -32,6 +32,7 @@ TOP_LEVEL_KEYS = (
     "loop",
     "evaluation",
     "broker",
+    "sandbox",
     "trace_reference",
 )
 TARGET_KEYS = ("kind", "backend", "environment", "resources", "components", "system_prompt", "runtime")
@@ -146,6 +147,8 @@ def load_experiment(path, *, content=None):
         _keys(value["scope"], ("editable", "readonly", "no_access", "modules"), "scope")
     if value.get("broker") is not None:
         _keys(value["broker"], ("max_calls", "artifact_stores"), "broker")
+    if value.get("sandbox") is not None and not isinstance(value["sandbox"], dict):
+        raise ExperimentError(f"sandbox: expected a mapping, got {value['sandbox']!r}")
     if value.get("worker") is not None and not isinstance(value["worker"], dict):
         raise ExperimentError(f"worker: expected a mapping, got {value['worker']!r}")
     try:
@@ -372,6 +375,10 @@ def _validate_config(value, path, sources):
             from corsi.run.broker_environment import validate_artifact_stores
 
             validate_artifact_stores(broker["artifact_stores"])
+    if "sandbox" in value and value["sandbox"] is not None:
+        from corsi.run.sandbox_environment import resolve_sandbox_environment
+
+        resolve_sandbox_environment(value["sandbox"])
     target = value.get("target")
     _keys(target, TARGET_KEYS, "target")
     if target.get("kind") != "agent":

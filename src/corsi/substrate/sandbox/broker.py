@@ -130,14 +130,28 @@ def _mark_interrupted_files(artifacts):
 
 class Broker:
     def __init__(
-        self, directory, secret, gateways, images, *, engine=None, resource_limits=None, max_artifact_bytes=None
+        self,
+        directory,
+        secret,
+        gateways,
+        images,
+        *,
+        engine=None,
+        resource_limits=None,
+        max_artifact_bytes=None,
+        gateway_image=None,
+        image_policy="audited",
     ):
         if not isinstance(secret, str) or len(secret) < 32:
             raise ValueError("Broker requires a random authentication secret")
+        if image_policy not in ("audited", "standard"):
+            raise ValueError(f"Unsupported Broker image_policy: {image_policy!r}")
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         (self.directory / "runs").mkdir(exist_ok=True, mode=0o700)
         self.secret, self.gateways = secret, gateways
+        self.gateway_image = gateway_image
+        self.image_policy = image_policy
         self.resource_limits = (
             deployment_resources()
             if resource_limits is None
@@ -278,7 +292,8 @@ class Broker:
                 artifact_limit = effective_artifact_limit(request, self.max_artifact_bytes)
             sandbox_hook = request.get("sandbox_hook") is True
             allowed_gateway = sandbox_hook or request["gateway_ref"] in self.gateways
-            if request["image"] not in self.images or not allowed_gateway:
+            image_allowed = request["image"] in self.images or self.image_policy == "standard"
+            if not image_allowed or not allowed_gateway:
                 raise ValueError("Sandbox image or gateway is not allowed")
             gateway = None
             if not sandbox_hook:
@@ -290,9 +305,13 @@ class Broker:
                 raise TimeoutError("Sandbox deadline reached before creation")
             runtime = request.get("runtime", "runc")
             verify_docker_runtime(self.engine, runtime)
-            image_ref = self.images[request["image"]] or request["image"]
+            image_ref = self.images.get(request["image"]) or request["image"]
             image_path = quote(image_ref, safe="")
             image = self.engine.json("GET", f"/images/{image_path}/json")["Id"]
+            gateway_image_id = image
+            if not sandbox_hook and self.gateway_image:
+                gw_path = quote(self.gateway_image, safe="")
+                gateway_image_id = self.engine.json("GET", f"/images/{gw_path}/json")["Id"]
             mounts = self.task_mounts(request)
             self._bind_run_policy(request, image)
             name = "corsi-sb-" + key[:32]
@@ -353,7 +372,7 @@ class Broker:
 
                     code = Path(chat.__file__).read_text()
                     base = dict(
-                        Image=image,
+                        Image=gateway_image_id,
                         Cmd=[],
                         HostConfig=build_hardened_host_config(
                             network_mode="bridge",

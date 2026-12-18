@@ -10,19 +10,30 @@ files:
 - src/corsi/substrate/sandbox/__init__.py
 - src/corsi/substrate/sandbox/broker.py
 - src/corsi/substrate/sandbox/client.py
+- src/corsi/substrate/sandbox/errors.py
 - src/corsi/substrate/sandbox/experiment_broker.py
 - src/corsi/substrate/sandbox/payload.py
 - src/corsi/substrate/sandbox/backends/__init__.py
 - src/corsi/substrate/sandbox/backends/protocol.py
+- src/corsi/substrate/sandbox/backends/registry.py
 - src/corsi/substrate/sandbox/backends/docker_backend.py
 - src/corsi/substrate/sandbox/backends/bwrap_linux.py
-- src/corsi/substrate/sandbox/backends/posix_light.py
 - src/corsi/substrate/sandbox/backends/seatbelt_darwin.py
+- src/corsi/substrate/sandbox/backends/posix_light.py
+- src/corsi/substrate/sandbox/backends/remote_broker.py
+- src/corsi/substrate/sandbox/control/ledger.py
+- src/corsi/substrate/sandbox/control/mailbox.py
+- src/corsi/substrate/sandbox/control/runner.py
+- src/corsi/substrate/sandbox/control/session.py
 - src/corsi/substrate/sandbox/egress/guard.py
+- src/corsi/substrate/sandbox/egress/metering.py
 - src/corsi/substrate/sandbox/egress/proxy.py
+- src/corsi/substrate/sandbox/egress/transport.py
+- src/corsi/substrate/sandbox/egress/vault.py
 - src/corsi/substrate/sandbox/terminal_session.py
 - src/corsi/substrate/sandbox/service_network.py
 - src/corsi/substrate/telemetry/observation_stream.py
+- src/corsi/run/sandbox_environment.py
 sources:
 - id: D-20261114-1532-corsi-sandbox
   author: zhangzhongteng
@@ -52,17 +63,28 @@ sources:
 
 ```text
 src/corsi/substrate/sandbox/
-├── __init__.py              # process / restricted / container 显式分派入口
+├── __init__.py              # process / restricted / container / managed 显式分派入口
+├── errors.py                # SandboxError / SandboxUnavailableError（切断控制面对 client 依赖）
 ├── backends/
-│   ├── __init__.py          # resolve_backend 按档位与平台无降级分派
-│   ├── protocol.py          # SandboxBackend、ExecutionState、cpu_quota_env（re-export tar 清洗）
+│   ├── __init__.py          # resolve_backend / create_backend（委托 BackendRegistry）
+│   ├── registry.py          # BackendRegistry 与隔离等级映射
+│   ├── protocol.py          # SandboxBackend、SandboxSpec、ExecutionState、cpu_quota_env
 │   ├── posix_light.py       # bwrap/seatbelt 共享工作区、tar 交接、pgid 强杀与事件记录基类
 │   ├── docker_backend.py    # Docker Engine API 异步后端与共享 runsc/HostConfig/404 原语
 │   ├── bwrap_linux.py       # Linux bubblewrap + seccomp 策略与探针（os_light）
-│   └── seatbelt_darwin.py   # macOS /usr/bin/sandbox-exec SBPL 策略与探针（os_light）
+│   ├── seatbelt_darwin.py   # macOS /usr/bin/sandbox-exec SBPL 策略与探针（os_light）
+│   └── remote_broker.py     # 将远端 Broker 收敛为可选 SandboxBackend
+├── control/
+│   ├── ledger.py            # SQLite WAL ExecutionLedger 状态机与独立 audit_saved
+│   ├── mailbox.py           # 通用有界 HostMailbox（二期容器侧传输通道按需扩展）
+│   ├── runner.py            # SandboxRunner 控制面编排与 AgentRuntimeSpec
+│   └── session.py           # ManagedSandboxSession ContextVar 共享会话状态
 ├── egress/
 │   ├── guard.py             # 四元组 SecretBinding、IMDS/私网阻断、30x 剥离与复用 log_redaction
-│   └── proxy.py             # 受控 HTTP(S) 代理服务端（复用 guard 守卫并记录观测索引）
+│   ├── transport.py         # DNS-pinned HTTPS 与 CONNECT 隧道共享转发内核
+│   ├── metering.py          # EgressLease / MeteringReceipt 与 JSON/SSE token 提取
+│   ├── proxy.py             # 受控 HTTP(S) 代理服务端（复用 guard/transport）
+│   └── vault.py             # 多租户 EgressVaultServer（Lease 隔离、配额与审计）
 ├── terminal_session.py      # 独立 tmux socket 与硬超时/无输出双看门狗
 ├── broker.py                # HMAC 执行身份、Docker 资源归属（复用 docker_backend 原语）、产物回收
 ├── experiment_broker.py     # Harness 策略、受信产物挂载、流结算与模型角色网关
@@ -191,6 +213,21 @@ sequenceDiagram
 | [S-06 调用计量规约](../../specs/S-06-call-metering.md) | 将网关审计账单与未知用量标记折算为正式费用账本 | 计量模块、Gate |
 
 相邻复盘经验见 [独立收尾窗口 N](../../notes/N-20261118-independent-cleanup-windows.md)。
+
+## V2 三边界清洁架构演进（`feat/sandbox-v2-clean-arch`）
+
+为在不削弱安全底线的前提下适配任意社区 OCI 镜像、第三方 Agent CLI 与非容器轻量基础设施，沙箱在 `SandboxBackend` 之上收敛为三条正交边界，保持既有 `process`/`restricted`/`container` 主链向后兼容：
+
+| 边界 | 模块 | 职责与演进要点 |
+| --- | --- | --- |
+| 控制面（Control Plane） | `src/corsi/substrate/sandbox/{errors.py,control/{ledger.py,mailbox.py,runner.py,session.py}}` | 以独立 `errors.py`（`SandboxError` / `SandboxUnavailableError`）切断对旧 HTTP 客户端的反向依赖；用 SQLite WAL `ExecutionLedger` 索引查询（`(cleanup_confirmed, deadline_at)`）替代全目录 JSON 扫描，保留 `CANCELLED_TOMBSTONE` 与独立 `audit_saved`；通用 `HostMailbox` 取代硬编码 `worker_history`；`SandboxRunner` 强制 `egress-gateway` 无 Vault 失败关闭并校验幂等状态重入，`ManagedSandboxSession` 支持多轮执行共享单实例 Vault 与账本。 |
+| 统一出口凭证库（Egress Vault） | `src/corsi/substrate/sandbox/egress/{transport.py,metering.py,vault.py}` | 抽取共享 `egress/transport.py` 内核（DNS-pinned `_PinnedHTTPSConnection` 与 `CONNECT` 隧道中继），消除 `proxy.py` 与 `vault.py` 重复转发代码；宿主机共享 `EgressVaultServer` 同时提供宿主机 `endpoint` 与容器 `container_endpoint`（`host.docker.internal`），支持 Header/Query 凭据注入、OpenAI JSON/SSE 与 Anthropic Messages 计量、429 配额、响应脱敏及 `ObservationStream` 审计落盘。 |
+| 可插拔后端（Pluggable Backends） | `src/corsi/substrate/sandbox/backends/{__init__.py,protocol.py,registry.py,docker_backend.py,bwrap_linux.py,seatbelt_darwin.py,remote_broker.py}` | 将 `AgentRuntimeSpec` 上移至 `control/`，在 `SandboxSpec` 补齐 `result_paths`、`effective_egress_endpoint()` 与 `effective_proxy_port()`；统一由 `BackendRegistry` 承接 `resolve_backend`；`DockerSandboxBackend` 支持任意黑盒社区镜像；`BwrapLinuxBackend` 与 `SeatbeltDarwinBackend` 对齐只读挂载与缺失能力失败关闭语义（`bwrap` 在 `socat` 桥接下保留含 `io_uring`/`ptrace`/`mount` 阻断的 `seccomp`）；`RemoteBrokerBackend` 透传 `result_paths` 并将传统 `Broker` 收敛为远程可选提供者。 |
+
+对应配置与上层接入同步收敛两项边界：
+
+1. **声明式配置与旧 `Broker` 解耦**：`src/corsi/run/sandbox_environment.py`、`src/corsi/run/experiment.py` 与 `src/corsi/run/experiment_run.py` 已接入顶层 `sandbox:` 配置校验与 `managed_sandbox_session`（`image_policy="audited"` 硬拒绝 `allow_loopback_model` / `dev_mount_source`），支持 `runsc` `default_level` 传递、`dev_mounts()` 与 Docker `0.0.0.0` Vault 监听；`execute()` 通过活跃 `ManagedSandboxSession` 跨请求复用 Vault 与账本；传统 `Broker.__init__` 新增 `gateway_image` 与 `image_policy=("audited"|"standard")` 解耦网关容器与社区 Task 镜像；`HostMailbox` 容器侧 IPC 通道与 `bwrap` 宿主机 `socat` 守护留在后续二期按需补齐。
+2. **二期基准与生态演进（同一 Feature 下分步交付）**：后续基于本 PR 的三边界底座独立推进清洁 Harbor 基准生态接入（`Dockerfile` 准备期预构建冻结、Agent 容器内直驱 `EgressVaultServer`，以及同容器断网切换后的原地隐藏 `tests/` 验分），不引入外部 `harbor` 调度器与反向 MCP 桥。
 
 ## 来源与署名
 

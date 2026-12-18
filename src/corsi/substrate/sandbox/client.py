@@ -15,12 +15,9 @@ from urllib.parse import urlsplit
 
 from corsi.contracts.records import ArtifactRef, ExecutionArtifactManifest
 
+from .errors import SandboxError
 from .options import ROLE_UPSTREAM_CAPABILITY, effective_artifact_limit, uses_role_upstreams
 from .payload import ARTIFACT_CHUNK, ARTIFACT_LIMIT, ARTIFACT_LIMIT_CAPABILITY, MAX_BYTES
-
-
-class SandboxError(RuntimeError):
-    pass
 
 
 class _TransientBrokerError(SandboxError):

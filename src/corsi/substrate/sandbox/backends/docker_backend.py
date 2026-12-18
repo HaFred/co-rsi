@@ -25,6 +25,7 @@ from .protocol import (
     BackendCapabilities,
     ExecResult,
     IsolationLevel,
+    MountSpec,
     SandboxSpec,
     SandboxUnavailableError,
     cpu_quota_env,
@@ -243,6 +244,43 @@ def _decode_docker_exec_output(raw: bytes) -> tuple[str, str]:
     return raw.decode("utf-8", errors="replace"), ""
 
 
+def _mounts_from_spec(spec_mounts: Sequence[MountSpec]) -> list[dict[str, Any]]:
+    mounts: list[dict[str, Any]] = []
+    for item in spec_mounts:
+        target = _validate_dest_dir(item.target)
+        entry: dict[str, Any] = {
+            "Type": item.kind,
+            "Target": target,
+            "ReadOnly": bool(item.read_only),
+        }
+        if item.kind == "bind" or item.source:
+            entry["Source"] = item.source
+        mounts.append(entry)
+    return mounts
+
+
+def _inject_egress_spec_env(merged_env: dict[str, str], spec: SandboxSpec) -> list[str]:
+    extra_hosts: list[str] = []
+    endpoint = spec.effective_egress_endpoint()
+    if spec.network_mode != "egress-gateway" or not endpoint:
+        return extra_hosts
+    merged_env.setdefault("HTTP_PROXY", endpoint)
+    merged_env.setdefault("HTTPS_PROXY", endpoint)
+    merged_env.setdefault("http_proxy", endpoint)
+    merged_env.setdefault("https_proxy", endpoint)
+    base_v1 = f"{endpoint.rstrip('/')}/v1"
+    merged_env.setdefault("OPENAI_BASE_URL", base_v1)
+    if spec.egress_token:
+        merged_env.setdefault("OPENAI_API_KEY", spec.egress_token)
+        merged_env.setdefault("ANTHROPIC_API_KEY", spec.egress_token)
+        merged_env.setdefault("CORSI_EGRESS_TOKEN", spec.egress_token)
+    else:
+        merged_env.setdefault("OPENAI_API_KEY", "task-local-placeholder")
+    if "host.docker.internal" in endpoint:
+        extra_hosts.append("host.docker.internal:host-gateway")
+    return extra_hosts
+
+
 def _merge_tar_archives(archives: Sequence[bytes]) -> bytes:
     """Combine multiple tar byte streams into one tar stream for unified sanitization."""
     if len(archives) == 1:
@@ -432,12 +470,15 @@ class DockerSandboxBackend:
 
         merged_env = dict(spec.env_whitelist)
         merged_env.update(cpu_quota_env(spec.cpu_quota_cores))
+        extra_hosts = _inject_egress_spec_env(merged_env, spec)
         env_list = [f"{key}={val}" for key, val in merged_env.items()]
 
+        effective_image = spec.image or self._image
+        working_dir = _validate_dest_dir(spec.working_dir or "/tmp/workspace")
         network_mode = "none" if spec.network_mode == "no-network" else self._egress_network
-        mounts = list(self._trusted_mounts)
-        if spec.isolation_level == "runsc" and not any(m.get("Target") == "/tmp/workspace" for m in mounts):
-            mounts.append({"Type": "volume", "Target": "/tmp/workspace"})
+        mounts = [*self._trusted_mounts, *_mounts_from_spec(spec.mounts)]
+        if spec.isolation_level == "runsc" and not any(m.get("Target") == working_dir for m in mounts):
+            mounts.append({"Type": "volume", "Target": working_dir})
         host_config = build_hardened_host_config(
             network_mode=network_mode,
             runtime=spec.isolation_level,  # type: ignore[arg-type]
@@ -447,11 +488,13 @@ class DockerSandboxBackend:
             mounts=mounts,
             init=True,
         )
+        if extra_hosts:
+            host_config["ExtraHosts"] = extra_hosts
 
         container_body: dict[str, Any] = {
-            "Image": self._image,
+            "Image": effective_image,
             "Cmd": ["sleep", "infinity"],
-            "WorkingDir": "/tmp/workspace",
+            "WorkingDir": working_dir,
             "Tty": False,
             "OpenStdin": False,
             "Env": env_list,
@@ -475,7 +518,7 @@ class DockerSandboxBackend:
             handle_id=handle_id,
             container_id=container_id,
             spec=spec,
-            image=self._image,
+            image=effective_image,
         )
         return handle_id
 

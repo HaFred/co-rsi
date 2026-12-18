@@ -3,9 +3,7 @@
 
 from __future__ import annotations
 
-import http.client
 import json
-import socket
 import threading
 import time
 import urllib.parse
@@ -19,13 +17,19 @@ from corsi.substrate.sandbox.egress.guard import (
     SecretBinding,
     extract_raw_host_port,
     is_blocked_egress_host,
-    is_blocked_ip,
     normalize_fqdn,
-    parse_ip_literal,
     redact_secrets,
     render_nftables_egress_rules,
     strip_cross_origin_headers,
     verify_egress_destination,
+)
+from corsi.substrate.sandbox.egress.transport import (
+    HOP_BY_HOP_HEADERS,
+    REDIRECT_STATUSES,
+    append_query_param,
+    resolve_and_verify_ip,
+    send_upstream_once,
+    strip_query_param,
 )
 
 __all__ = [
@@ -41,57 +45,11 @@ __all__ = [
     "verify_egress_destination",
 ]
 
-_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-_HOP_BY_HOP_HEADERS = frozenset(
-    {
-        "connection",
-        "keep-alive",
-        "proxy-authenticate",
-        "proxy-authorization",
-        "proxy-connection",
-        "te",
-        "trailers",
-        "transfer-encoding",
-        "upgrade",
-    }
-)
-
-
-def _strip_query_param(url: str, param_name: str) -> str:
-    parsed = urllib.parse.urlsplit(url)
-    if not parsed.query:
-        return url
-    pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-    filtered = [(k, v) for k, v in pairs if k != param_name]
-    new_query = urllib.parse.urlencode(filtered)
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
-
-
-def _append_query_param(url: str, param_name: str, value: str) -> str:
-    parsed = urllib.parse.urlsplit(url)
-    pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-    pairs.append((param_name, value))
-    new_query = urllib.parse.urlencode(pairs)
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
-
-
-def _resolve_and_verify_ip(host: str, port: int, *, allow_loopback: bool) -> str:
-    ip = parse_ip_literal(host)
-    if ip is not None:
-        if is_blocked_ip(ip, allow_loopback=allow_loopback):
-            raise ErrEgressBlocked("imds_or_private_network")
-        return str(ip)
-    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    if not infos:
-        raise OSError(f"DNS resolution returned no addresses for {host!r}")
-    resolved_addrs: list[str] = []
-    for info in infos:
-        addr = info[4][0]
-        resolved_ip = parse_ip_literal(addr)
-        if resolved_ip is None or is_blocked_ip(resolved_ip, allow_loopback=allow_loopback):
-            raise ErrEgressBlocked("imds_or_private_network")
-        resolved_addrs.append(str(resolved_ip))
-    return resolved_addrs[0]
+_REDIRECT_STATUSES = REDIRECT_STATUSES
+_HOP_BY_HOP_HEADERS = HOP_BY_HOP_HEADERS
+_strip_query_param = strip_query_param
+_append_query_param = append_query_param
+_resolve_and_verify_ip = resolve_and_verify_ip
 
 
 class EgressProxyServer:
@@ -232,47 +190,7 @@ class EgressProxyServer:
             headers.append((key, value))
         return headers
 
-    @staticmethod
-    def _send_upstream_once(
-        *,
-        method: str,
-        target_url: str,
-        connect_addr: str,
-        scheme: str,
-        norm_host: str,
-        port: int,
-        headers: list[tuple[str, str]],
-        body: bytes,
-    ) -> tuple[int, list[tuple[str, str]], bytes]:
-        parsed = urllib.parse.urlsplit(target_url)
-        path_query = parsed.path or "/"
-        if parsed.query:
-            path_query = f"{path_query}?{parsed.query}"
-
-        default_port = 443 if scheme == "https" else 80
-        host_header = norm_host if port == default_port else f"{norm_host}:{port}"
-
-        if scheme == "https":
-            conn: http.client.HTTPConnection = http.client.HTTPSConnection(connect_addr, port, timeout=15.0)
-        else:
-            conn = http.client.HTTPConnection(connect_addr, port, timeout=15.0)
-
-        out_headers: dict[str, str] = {"Host": host_header, "Connection": "close"}
-        for key, value in headers:
-            if key.lower() == "content-length":
-                continue
-            out_headers[key] = value
-        if body or method in ("POST", "PUT", "PATCH"):
-            out_headers["Content-Length"] = str(len(body))
-
-        try:
-            conn.request(method, path_query, body=body if body else None, headers=out_headers)
-            resp = conn.getresponse()
-            resp_body = resp.read()
-            resp_headers = list(resp.getheaders())
-            return resp.status, resp_headers, resp_body
-        finally:
-            conn.close()
+    _send_upstream_once = staticmethod(send_upstream_once)
 
     def handle_request(self, handler: BaseHTTPRequestHandler, method: str) -> None:
         content_len = int(handler.headers.get("Content-Length") or "0")

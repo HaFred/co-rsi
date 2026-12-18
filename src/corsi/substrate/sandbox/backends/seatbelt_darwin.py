@@ -18,6 +18,7 @@ from .protocol import (
     ExecResult,
     IsolationLevel,
     NetworkMode,
+    SandboxSpec,
     SandboxUnavailableError,
 )
 
@@ -226,6 +227,14 @@ class SeatbeltDarwinBackend(PosixLightSandboxBase):
             supports_enforced_egress_gateway=True,
         )
 
+    async def create(self, spec: SandboxSpec) -> str:
+        for mount in spec.mounts:
+            if mount.kind != "bind" or not mount.read_only:
+                raise SandboxUnavailableError(
+                    "SeatbeltDarwinBackend only supports read-only bind mounts"
+                )
+        return await super().create(spec)
+
     async def exec(
         self,
         handle_id: str,
@@ -242,11 +251,20 @@ class SeatbeltDarwinBackend(PosixLightSandboxBase):
         if timeout_sec <= 0:
             raise ValueError("timeout_sec must be positive")
 
+        extra_read_paths: list[str] = []
+        for mount in handle.spec.mounts:
+            if mount.kind != "bind" or not mount.read_only:
+                raise SandboxUnavailableError(
+                    "SeatbeltDarwinBackend only supports read-only bind mounts"
+                )
+            extra_read_paths.append(mount.source)
+
         profile_text = build_sbpl_profile(
             handle.workspace_dir,
             network_mode=handle.spec.network_mode,
             denied_paths=handle.spec.denied_paths,
-            proxy_port=handle.spec.proxy_port,
+            proxy_port=handle.spec.effective_proxy_port(),
+            extra_read_paths=extra_read_paths,
         )
         env = self._build_child_env(handle, command_id)
         with tempfile.TemporaryDirectory(prefix="corsi-sb-") as tmpdir:

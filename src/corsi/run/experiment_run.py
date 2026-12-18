@@ -485,6 +485,14 @@ def execute(
                         pass
                 summarize(root)
                 context = open_preflighted_run(run_dir, checked_recipe=checked, resume=True, cancelled=cancelled)
+            raw_sandbox = source_config.get("sandbox")
+            if raw_sandbox is not None and not (evaluate_only and prepared_view["final_complete"]):
+                from corsi.run.sandbox_environment import managed_sandbox_session, resolve_sandbox_environment
+
+                sandbox_cfg = resolve_sandbox_environment(raw_sandbox, source_root=root)
+                runtime.enter_context(
+                    managed_sandbox_session(sandbox_cfg, ledger_path=root / "sandbox_ledger.sqlite3")
+                )
             with stage(root, "run"):
                 summarize(root)
                 with context as run:

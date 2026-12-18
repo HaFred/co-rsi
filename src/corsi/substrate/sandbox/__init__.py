@@ -8,11 +8,57 @@ import time
 import uuid
 from collections.abc import Mapping
 from contextlib import ExitStack
+from pathlib import Path
 
-from .backends import SandboxSpec, SandboxUnavailableError, resolve_backend
+from .backends import (
+    BackendRegistry as BackendRegistry,
+)
+from .backends import (
+    MountSpec as MountSpec,
+)
+from .backends import (
+    SandboxSpec,
+    SandboxUnavailableError,
+    create_backend,
+    isolation_level_for_backend,
+    resolve_backend,
+)
 from .client import BrokerClient as BrokerClient
 from .client import SandboxError as SandboxError
-from .egress import EgressProxyServer, SecretBinding
+from .control import (
+    AgentRuntimeSpec as AgentRuntimeSpec,
+)
+from .control import (
+    ExecutionLedger as ExecutionLedger,
+)
+from .control import (
+    HostMailbox as HostMailbox,
+)
+from .control import (
+    SandboxRunner as SandboxRunner,
+)
+from .control import (
+    SandboxRunOutcome as SandboxRunOutcome,
+)
+from .control import (
+    SandboxRunRequest as SandboxRunRequest,
+)
+from .control import (
+    active_sandbox_session,
+)
+from .egress import (
+    EgressLease as EgressLease,
+)
+from .egress import (
+    EgressProxyServer,
+    SecretBinding,
+)
+from .egress import (
+    EgressVaultServer as EgressVaultServer,
+)
+from .egress import (
+    MeteringReceipt as MeteringReceipt,
+)
 from .payload import decode_files, extract_tar_to_bytes_map, pack_relative_tar, relative_path
 
 
@@ -217,9 +263,156 @@ async def _execute_restricted(request, decoded_files, backend, cancelled):
     return payload
 
 
+def _build_managed_run_request(
+    request,
+    decoded_files,
+    *,
+    isolation_level,
+    network_mode,
+    default_allow_loopback: bool = False,
+    default_mounts: tuple = (),
+):
+    allowed_domains, bindings = (
+        _parse_egress_config(request) if network_mode == "egress-gateway" else ([], [])
+    )
+    return SandboxRunRequest(
+        run_id=request["run_id"],
+        execution_id=request["execution_id"],
+        argv=tuple(request["argv"]),
+        role=request.get("role", "candidate"),
+        isolation_level=isolation_level,
+        network_mode=network_mode,
+        deadline_at=float(request["deadline"]),
+        cpu_quota_cores=int(request.get("cpu_quota_cores", 1)),
+        memory_limit_bytes=int(request.get("memory_limit_bytes", 512 * 1024 * 1024)),
+        image=request.get("image"),
+        working_dir=str(request.get("working_dir", "/tmp/workspace")),
+        mounts=(*default_mounts, *(request.get("mounts") or ())),
+        files=decoded_files,
+        result_paths=tuple(request.get("result_paths", ())),
+        denied_paths=tuple(request.get("denied_paths", ())),
+        env_whitelist=dict(request.get("env_whitelist") or {}),
+        allowed_domains=allowed_domains,
+        secret_bindings=bindings,
+        max_calls=int(request.get("max_calls", 11)),
+        allow_loopback_upstream=bool(request.get("egress_allow_loopback", default_allow_loopback)),
+        wire_api=str(request.get("wire_api", "chat")),
+        upstream_base_url=request.get("upstream_base_url"),
+        upstream_api_key=request.get("upstream_api_key"),
+        upstream_model=request.get("upstream_model"),
+    )
+
+
+def _format_managed_outcome(outcome) -> dict:
+    return {
+        "status": "timeout" if outcome.exec_result.timed_out else "completed",
+        "cleanup_confirmed": outcome.cleanup_confirmed,
+        "audit_saved": outcome.audit_saved,
+        "backend_type": outcome.backend_type,
+        "isolation_level": outcome.isolation_level,
+        "command_id": outcome.exec_result.command_id,
+        "metering": outcome.metering_receipt.to_dict() if outcome.metering_receipt else None,
+        "result": {
+            "exit_code": outcome.exec_result.exit_code,
+            "stdout": base64.b64encode(outcome.exec_result.stdout.encode("utf-8")).decode("ascii"),
+            "stderr": base64.b64encode(outcome.exec_result.stderr.encode("utf-8")).decode("ascii"),
+            "files": {
+                name: base64.b64encode(data).decode("ascii")
+                for name, data in outcome.result_files.items()
+            },
+            "timed_out": outcome.exec_result.timed_out,
+            "duration_ms": outcome.exec_result.duration_ms,
+        },
+    }
+
+
+def _execute_managed(request, *, directory=None, cancelled=lambda: False, policy_guard=None):
+    decoded_files = _validate_local_request(request)
+    _enforce_policy_guard(policy_guard, request)
+
+    session = active_sandbox_session()
+    requested_backend = request.get("backend")
+    can_reuse_session = (
+        session is not None
+        and "ledger_path" not in request
+        and "backend_options" not in request
+        and (requested_backend is None or requested_backend == session.backend_name)
+    )
+    if can_reuse_session and session is not None:
+        cfg = session.config
+        backend_name = session.backend_name
+        isolation_level = request.get("isolation_level") or (
+            cfg.isolation_level if cfg is not None else isolation_level_for_backend(backend_name)
+        )
+        network_mode = request.get("network_mode") or (cfg.network if cfg is not None else "no-network")
+        default_loopback = bool(getattr(cfg, "allow_loopback_model", False))
+        run_req = _build_managed_run_request(
+            request,
+            decoded_files,
+            isolation_level=isolation_level,
+            network_mode=network_mode,
+            default_allow_loopback=default_loopback,
+            default_mounts=cfg.dev_mounts() if cfg is not None else (),
+        )
+        outcome = asyncio.run(session.runner.execute(run_req, cancelled=cancelled))
+        return _format_managed_outcome(outcome)
+
+    if not isinstance(requested_backend, str) or not requested_backend.strip():
+        raise ValueError("Managed sandbox execution requires explicit 'backend' or active managed_sandbox_session")
+    isolation_level = request.get("isolation_level") or isolation_level_for_backend(
+        requested_backend, runtime=request.get("runtime")
+    )
+    backend_options = dict(request.get("backend_options") or {})
+    if requested_backend == "docker" and "default_level" not in backend_options:
+        backend_options["default_level"] = isolation_level
+    backend = create_backend(requested_backend, **backend_options)
+    ledger_path = (
+        request.get("ledger_path")
+        or (str(Path(directory) / "sandbox_ledger.sqlite3") if directory is not None else None)
+    )
+    if ledger_path is None:
+        import tempfile
+
+        tmp_dir = tempfile.TemporaryDirectory(prefix="corsi-ledger-")
+        ledger_path = str(Path(tmp_dir.name) / "sandbox_ledger.sqlite3")
+    else:
+        tmp_dir = None
+
+    async def _run_async():
+        ledger = ExecutionLedger(ledger_path)
+        try:
+            network_mode = request.get("network_mode", "no-network")
+            bind_host = (
+                "0.0.0.0" if backend.resource_capabilities().backend_type.startswith("docker_") else "127.0.0.1"
+            )
+            vault = EgressVaultServer(host=bind_host) if network_mode == "egress-gateway" else None
+            if vault is not None:
+                vault.start()
+            try:
+                runner = SandboxRunner(backend, ledger, vault=vault)
+                run_req = _build_managed_run_request(
+                    request,
+                    decoded_files,
+                    isolation_level=isolation_level,
+                    network_mode=network_mode,
+                )
+                return await runner.execute(run_req, cancelled=cancelled)
+            finally:
+                if vault is not None:
+                    vault.stop()
+        finally:
+            ledger.close()
+            if tmp_dir is not None:
+                tmp_dir.cleanup()
+
+    return _format_managed_outcome(asyncio.run(_run_async()))
+
+
 def execute(request, *, directory=None, client=None, cancelled=lambda: False, policy_guard=None):
     """Dispatch one fixed-deadline execution without implicit profile fallback."""
     profile = request.get("profile")
+    if profile == "managed" or (profile is None and "backend" in request):
+        return _execute_managed(request, directory=directory, cancelled=cancelled, policy_guard=policy_guard)
     if profile == "restricted":
         decoded_files = _validate_local_request(request)
         _enforce_policy_guard(policy_guard, request)

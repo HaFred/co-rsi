@@ -7,8 +7,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal, Protocol
+from urllib.parse import urlsplit
 
-from corsi.substrate.sandbox.client import SandboxError
+from corsi.substrate.sandbox.errors import SandboxError as SandboxError
+from corsi.substrate.sandbox.errors import SandboxUnavailableError as SandboxUnavailableError
 from corsi.substrate.sandbox.payload import sanitize_copy_out_tar as sanitize_copy_out_tar
 
 IsolationLevel = Literal["os_light", "runc", "runsc", "microvm"]
@@ -21,10 +23,6 @@ ISOLATION_RANK: dict[str, int] = {
     "runsc": 3,
     "microvm": 4,
 }
-
-
-class SandboxUnavailableError(SandboxError):
-    """Raised when the requested isolation backend or runtime is unavailable; fallback is forbidden."""
 
 
 class ExecutionState(StrEnum):
@@ -113,21 +111,53 @@ class BackendCapabilities:
 
 
 @dataclass(frozen=True)
+class MountSpec:
+    """Declarative read-only or writable mount specification for a SandboxBackend."""
+
+    source: str
+    target: str
+    read_only: bool = True
+    kind: Literal["bind", "volume"] = "bind"
+
+
+@dataclass(frozen=True)
 class SandboxSpec:
-    """Immutable specification required to instantiate an isolated sandbox."""
+    """Normalized resource and isolation specification passed to SandboxBackend."""
 
     run_id: str
     execution_id: str
     role: ExecutionRole
     isolation_level: IsolationLevel
     network_mode: NetworkMode
-    cpu_quota_cores: int
-    memory_limit_bytes: int
+    cpu_quota_cores: float | None = None
+    memory_limit_bytes: int | None = None
     pids_limit: int = 512
     allowed_domains: Sequence[str] = ()
     env_whitelist: Mapping[str, str] = field(default_factory=dict)
     denied_paths: Sequence[str] = ()
     proxy_port: int | None = None
+    image: str | None = None
+    mounts: Sequence[MountSpec] = ()
+    egress_endpoint: str | None = None
+    egress_token: str | None = None
+    working_dir: str = "/tmp/workspace"
+    result_paths: Sequence[str] = ()
+
+    def effective_egress_endpoint(self) -> str | None:
+        """Resolve normalized HTTP proxy/vault endpoint across legacy proxy_port and V2 egress_endpoint."""
+        if self.egress_endpoint:
+            return self.egress_endpoint.strip()
+        if self.proxy_port is not None:
+            return f"http://127.0.0.1:{self.proxy_port}"
+        return None
+
+    def effective_proxy_port(self) -> int | None:
+        """Resolve numeric proxy port across legacy proxy_port and V2 egress_endpoint."""
+        if self.proxy_port is not None:
+            return int(self.proxy_port)
+        if self.egress_endpoint:
+            return urlsplit(self.egress_endpoint).port
+        return None
 
 
 @dataclass(frozen=True)
